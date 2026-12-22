@@ -78,7 +78,7 @@ yolo export model=yolo26n.pt format=onnx
 yolo export model=yolo26n.pt format=onnx nms=False
 ```
 
-放到 `Plugins\YOLO\models\`，再在 RMT 的「全局模型库」里登记一次即可复用。
+RMT 已内置 YOLO26n。其他 ONNX 模型请在「设置 → 扩展 → YOLO」中导入，避免覆盖内置文件。
 登记信息在 `Setting/YoloModels.toml`，其中 `[Tasks]` 缓存每个模型的任务码，
 未命中时才用临时句柄读一次元数据。模型体积大，不进发行包。
 

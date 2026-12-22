@@ -291,6 +291,59 @@ PersistItemBreakpoints(item, tableItem, bpStr) {
 ; 仅登记从宏列表打开的顶层编辑器，嵌套分支可以独立打开。
 class ItemMacroEditors {
     static windows := Map()
+    ; 草稿只供编辑界面读取。列表其他字段随时可能触发整表写盘，不能提前改运行模型。
+    static drafts := Map()
+
+    static Text(item) {
+        return this.drafts.Has(item) ? this.drafts[item].text : item.Macro
+    }
+
+    static Stage(editor) {
+        item := editor._tlOwner
+        this.drafts[item] := {text:GetLangMacro(editor.GetMacroStr(), 2), hooks:editor._tlHooks,
+            tableID:editor.WindowBindingContext.TableID, action:editor.SureBtnAction, view:editor._TLCaptureView()}
+        MyMainWin.MarkSettingDirty("宏指令编辑器")
+        t := GetTableIndexByID(editor.WindowBindingContext.TableID)
+        if t && (i := GetItemIndexInTable(MySoftData.TableInfo[t], item.ID))
+            MyMainWin.RefreshItemRow(t,i)
+    }
+
+    static Applied(item) {
+        if !this.drafts.Has(item)
+            return
+        this.drafts.Delete(item)
+        if !this.drafts.Count && MyMainWin.HasOwnProp("_settingDirty") && MyMainWin._settingDirty.Has("宏指令编辑器") {
+            MyMainWin._settingDirty.Delete("宏指令编辑器")
+            pendingMacro := false
+            for ctrl,page in MyMainWin._settingDirty
+                if page=="macro"
+                    pendingMacro := true
+            if !pendingMacro
+                try MyMainWin.ui.Update("SetNavText_macro", "Text", GetLang("宏"))
+            MyMainWin._RefreshSettingDirtyState()
+        }
+    }
+
+    static ApplyPending() {
+        for key,editor in this.windows.Clone() {
+            if (editor is MacroEditGui && !editor._itemOpening && !editor._closed && editor._HasMacroChanges()
+                && !editor.ApplyMacro())
+                return false
+        }
+        for item,draft in this.drafts.Clone() {
+            ; 删除、替换条目后，不得把旧草稿写入同位置的新宏。
+            t := GetTableIndexByID(draft.tableID)
+            if !t || !(i := GetItemIndexInTable(MySoftData.TableInfo[t],item.ID))
+                || MySoftData.TableInfo[t].Items[i] != item {
+                this.Applied(item)
+                continue
+            }
+            if !MacroEditGui.Prototype._TLApplyHooks(draft.action,draft.text,draft.hooks,item,0)
+                return false
+            MacroEditGui.Prototype._TLStoreView(draft.view)
+        }
+        return true
+    }
 
     static Activate(key) {
         if (!this.windows.Has(key))
@@ -330,6 +383,12 @@ class ItemMacroEditors {
         if (useGraph)
             editor := MacroGraphGui()
         else {
+            ; 从图形节点切回时只传入绑定上下文，恢复条目才能正确暂存。
+            if !IsObject(item) && (t := GetTableIndexByID(context.TableID)) {
+                tableItem := MySoftData.TableInfo[t]
+                if (i := GetItemIndexInTable(tableItem,context.ItemID))
+                    item := tableItem.Items[i]
+            }
             editor := MyMacroGui._closed && !MyMacroGui.HasOwnProp("_itemKey") ? MyMacroGui : MacroEditGui()
             editor._tlOwner := item
             editor._bpAllowed := IsObject(item)
@@ -360,13 +419,27 @@ OnItemEditMacro(tableItem, index, *) {
     item := tableItem.Items[index]
     if (ItemMacroEditors.Activate(tableItem.ID "|" item.ID))
         return
-    macro := item.Macro
+    macro := ItemMacroEditors.Text(item)
 
     SureAction(sureMacro) {
+        current := GetItemIndexInTable(tableItem,item.ID)
+        if !current || tableItem.Items[current] != item || !MySoftData.TableInfo.Has(tableItem.Index)
+            || MySoftData.TableInfo[tableItem.Index] != tableItem
+            throw Error(GetLang("宏不存在"))
+        previous := item.Macro
         item.Macro := sureMacro
-        ; §18 宏内容即时持久化 + Worker 热重载：确定即写盘 + 广播 → CF → Worker 重载，不必等保存选「否」
-        HotReloadPublish(tableItem.Index, 0)
-        MyMainWin.RefreshItemRow(tableItem.Index, index)
+        try {
+            if !IsStaticTable(tableItem) && !SaveTableItemInfo(tableItem)
+                throw Error(GetLang("宏保存失败，请检查配置文件后重试。"))
+        } catch as err {
+            item.Macro := previous
+            throw err
+        }
+        if tableItem.HasOwnProp("_pendingMacroSave")
+            tableItem.DeleteProp("_pendingMacroSave")
+        ItemMacroEditors.Applied(item)
+        HotReloadPublish(tableItem.Index, 0, false)
+        MyMainWin.RefreshItemRow(tableItem.Index, current)
     }
 
     useGraph := false
@@ -377,7 +450,7 @@ OnItemEditMacro(tableItem, index, *) {
 
     if (!useGraph)
         MySoftData.SpecialTableItem.Items[1].Mode := item.Mode
-    ItemMacroEditors.Open({TableID: tableItem.ID, ItemID: item.ID}, macro, SureAction, useGraph, tableItem, item)
+    ItemMacroEditors.Open({TableID: tableItem.ID, ItemID: item.ID}, macro, SureAction, useGraph && !ItemMacroEditors.drafts.Has(item), tableItem, item)
 }
 
 OnItemEditReplaceKey(tableItem, index, *) {

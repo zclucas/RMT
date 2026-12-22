@@ -32,7 +32,7 @@ internal sealed partial class TimelineHost
         PublishSelection();
     }
     internal void PublishSelection(){
-        surface.Refresh();
+        RefreshSelection();
         if(Selected==null){send(Revision+",,,1");return;}
         send(Revision+","+Selected.Id+","+Selected.Pair+",1+"+string.Join("+",groupSelection));
     }

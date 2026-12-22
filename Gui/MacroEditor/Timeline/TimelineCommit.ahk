@@ -29,6 +29,7 @@
                 dst := op=="undo" ? this._tlHookRedo : this._tlHookUndo
                 if src.Length {
                     dst.Push(this._tlHooks), this._tlHooks := src.Pop()
+                    this._SetDirty(true)
                     this._ScheduleTimeline()
                 }
                 return
@@ -98,7 +99,7 @@
             else if op=="swapBlocks"
                 p := this._TLSwapBlocks(job,parts[4])
             else if op=="atomMove"
-                p := this._TLAtomMove(job,parts[4],a)
+                p := this._TLAtomMove(job,parts[4],a,input)
             else if op=="blockCommand" {
                 p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
                 if !IsObject(p)
@@ -115,17 +116,13 @@
                 this._TLLockCheck(p,ids[2])
             }
             if (p.HasOwnProp("note") && token)
-                return this._TLFeedback(rev,token,1,p.note)
+                return this._TLFeedback(rev,token,1,"")
             if token {
                 level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
-                old := parts[4]=="" ? {start:a,finish:a} : job.index[StrSplit(parts[4],"+")[1]]
-                delta := (op=="move" || op=="atomMove" || op=="left") ? p.focus.start-old.start : p.focus.finish-old.finish
-                offset := hook ? job.offset : 0
                 preview := ""
-                if !hook && RegExMatch(op,"^(left|right|move|atomMove|gap|pause|lower|upper)$")
+                if !hook && RegExMatch(op,"^(left|right|gap|pause|lower|upper)$")
                     try preview := this._TLDragProjection(p,ids.Length==2 ? ids[2] : "")
-                this._TLFeedback(rev,token,level,(p.focus.start+offset) "–" (p.focus.finish+offset) " ms  ·  " (p.focus.finish-p.focus.start)
-                    " ms  ·  Δ " delta " ms  ·  " GetLang("影响指令") " " p.affected p.impacts,preview)
+                this._TLFeedback(rev,token,level,"",preview)
                 return
             }
             if RegExMatch(op,"^(waitCommand|split|separate|merge|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")

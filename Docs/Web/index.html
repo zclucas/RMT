@@ -3740,8 +3740,8 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </ol>
 <p><strong>使用注意事项</strong></p>
 <ol>
-<li><strong>需要插件</strong>：首次使用要先有 <code>Plugins\YOLO\x64</code>（32 位为 <code>x86</code>）里的 <code>RMT_YOLO.dll</code>，以及同目录的 <code>DirectML.dll</code>、<code>onnxruntime.dll</code>、<code>onnxruntime_providers_shared.dll</code>（内核用动态加载方式使用 ONNX Runtime）。使用前请在「扩展与下载」中下载「YOLO」，一次安装模型与组件；手动替换内核时，四个 DLL 要一起换。新增指令前发现依赖缺失，会提示下载位置，也可以在工具页用「文件校验」统一检查。</li>
-<li><strong>模型来源</strong>：在「扩展与下载」中下载 YOLO，安装完成后会自动登记模型。</li>
+<li><strong>内置模型</strong>：软件自带 YOLO26n 和推理组件，首次使用即可离线检测，无需另行下载。自定义模型可在「设置 → 扩展 → YOLO」导入或训练。</li>
+<li><strong>文件修复</strong>：内置模型或组件缺失时，在工具页运行「文件校验」修复。</li>
 <li><strong>首次推理会慢</strong>：模型加载和预热在第一次调用时完成，之后同一个模型走缓存。换模型、改目标重叠、改设备会重新加载。</li>
 <li><strong>YOLO 监视器</strong>：在“识别目标”下拉列表中勾选一个或多个目标，选择“全部”可取消过滤。</li>
 <li><strong>掩膜占比是相对的</strong>：实例分割的 <code>maskRatio</code> 在模型输入尺度上算，含 letterbox 黑边，用来做“太小就丢”的比较，不是精确像素面积。</li>
@@ -5293,6 +5293,8 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>YOLO训练</strong>：显示目标 AP50 和模型 mAP50，悬停查看详情。</li>
 <li><strong>YOLO训练</strong>：右键重命名目标，同步更新指令和监视器。</li>
 <li><strong>YOLO监视器</strong>：目标标记可选不显示、红框、红框加相似度或中心点。</li>
+<li><strong>Ctrl+S</strong>：应用宏并保持编辑器打开，关闭时保留草稿。</li>
+<li><strong>分组管理</strong>：右键删除分组，模块和宏移至默认组。</li>
 <li><strong>配置管理</strong>：标记异常配置，同名导入前对比版本和宏数量。</li>
 <li><strong>配置管理</strong>：删除前提示关联文件，复制前检查磁盘空间。</li>
 <li><strong>图片搜索</strong>：保存指令时自动收录本地图片。</li>
@@ -5304,8 +5306,16 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>优化</h3>
 <ul>
+<li><strong>YOLO</strong>：内置推理组件和 YOLO26n 模型，无需下载。</li>
 <li><strong>YOLO</strong>：训练目标列表显示各目标的素材数量。</li>
 <li><strong>YOLO</strong>：训练图片预览改为 6×6，标注区改用黑灰棋盘格背景。</li>
+<li><strong>提交反馈</strong>：分开保存草稿，仅从报错弹窗附带只读诊断。</li>
+<li><strong>OCR</strong>：支持检测引擎、刷新语言，异常时临时回退。</li>
+<li><strong>右键菜单</strong>：调试相关项收进子菜单，一般菜单移除「移除区块」。</li>
+<li><strong>右键菜单</strong>：采用圆角阴影与细线箭头，快捷键改为右侧对齐。</li>
+<li><strong>箭頭按鈕</strong>：淡化宏編輯器箭頭按鈕</li>
+<li><strong>跳转指令</strong>：让选中线条高光显示</li>
+<li><strong>跳转指令</strong>：循环跳过变量为循环-下一轮</li>
 <li><strong>配置管理</strong>：移除配置包导出加密和导入解密。</li>
 <li><strong>备份记录</strong>：按来源简短编号，修正自动备份时间。</li>
 <li><strong>使用说明</strong>：支持展开长文、放大图片，保存时统一应用修改。</li>
@@ -5324,13 +5334,53 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>配置升级</strong>：配置版本跟随软件版本，简化失败提示。</li>
 <li><strong>配置兼容</strong>：支持 1.0.8 之后的正式版及 1.3F7。</li>
 <li><strong>配置管理</strong>：选择不支持升级的配置时弹窗提示。</li>
+<li><strong>时间轴</strong>：原子支持左右吸附，跨轨移动不再撑宽按键。</li>
+<li><strong>时间轴</strong>：原子可跨轨插入按键内部或交界，同刻共用列宽。</li>
+<li><strong>时间轴</strong>：原子固定宽 30 DIP，指令最窄 30 DIP。</li>
+<li><strong>时间轴</strong>：短按键跨轨吸附不挤动其他轨道，保留原时长。</li>
+<li><strong>时间轴</strong>：工具栏仅在操作被禁止时提示原因。</li>
 <li><strong>时间轴</strong>：时间戳等待块显示目标时刻，后续显示相对时间。</li>
 <li><strong>时间轴</strong>：固定时长等待沿用长间隔压缩，块上显示实际时长。</li>
 <li><strong>时间轴</strong>：批量调时与粘贴选项移到选区右键菜单。</li>
+<li><strong>时间轴</strong>：右键调整按键时长、次数和每次间隔。</li>
+<li><strong>时间轴</strong>：斜线标出变量禁放区，随机间隔的固定下限可用。</li>
+<li><strong>时间轴</strong>：支持跨越随机间隔及独立按下、松开事件调时。</li>
+<li><strong>时间轴</strong>：拖动时固定数轴，选中或拖动时显示长间隔起止时刻。</li>
+<li><strong>时间轴</strong>：重开宏时保留手动拆分，减少长宏拖放闪动。</li>
+<li><strong>时间轴</strong>：支持移动零时长配对，短指令可右键放大。</li>
+<li><strong>时间轴</strong>：支持连点拆分、交错调整和按比例缩放。</li>
+<li><strong>时间轴</strong>：缩放范围调整为 20% 至 300%。</li>
+<li><strong>时间轴</strong>：长间隔压缩至 300 ms 宽，停留后按比例放置。</li>
+<li><strong>时间轴</strong>：支持批量调整带备注和编号的间隔。</li>
 <li><strong>若小兔</strong>：下载后立即刷新模型列表，未配置时自动选用首个本地模型。</li>
+<li><strong>多键盘</strong>：改为列表和图标操作，支持拖动交换、补回空位及保留重命名。</li>
 </ul>
 <h3>修复</h3>
 <ul>
+<li><strong>时间轴</strong>：修复拖放后指令回跳、数轴自动偏移的问题。</li>
+<li><strong>时间轴</strong>：修复删除末尾按键时误删前置间隔。</li>
+<li><strong>右键菜单</strong>：修复移动到二、三级菜单时有机会自动关闭。</li>
+<li><strong>右键菜单</strong>：修复菜单出現在左側移动過去会自动关闭。</li>
+<li><strong>主窗口</strong>：重建窗口后重新绑定搜索和保存快捷键。</li>
+<li><strong>提交反馈</strong>：保留未提交的报错，图片上传失败时停止发帖。</li>
+<li><strong>气泡提示</strong>：修复保存等提示背景过透明、文字难辨。</li>
+<li><strong>开机自启</strong>：修复主菜单预加载时气泡报错。</li>
+<li><strong>提交反馈</strong>：修复授权后上传附件时的握手错误。</li>
+<li><strong>YOLO</strong>：修复模型训练窗口偶尔无法打开的问题。</li>
+<li><strong>主窗口</strong>：修复开机自启后偶尔无法唤起主界面的问题。</li>
+<li><strong>拖拽提示</strong>：插入线随目标指令的缩进位置对齐。</li>
+<li><strong>区块连线</strong>：修复区块导致外层竖线断裂与错位。</li>
+<li><strong>區块右键菜单</strong>；修复區块的右键菜单九个选项均无反应</li>
+<li><strong>流程控制</strong>：选择「循环-跳过本轮」时隐藏层数。</li>
+<li><strong>时间轴</strong>：修复拖动按键原子后落点偏移、其他指令变轨的问题。</li>
+<li><strong>时间轴</strong>：修复跨轨复制错位与随机间隔预览回跳。</li>
+<li><strong>时间轴</strong>：按键跨过随机间隔时保留其位置和范围。</li>
+<li><strong>时间轴</strong>：修复拖动原子按键时轨道和按键闪烁。</li>
+<li><strong>时间轴</strong>：修复未选中间隔时长与刻度重叠。</li>
+<li><strong>时间轴</strong>：修复连点拆分、撤销重做丢失轨道的问题。</li>
+<li><strong>时间轴</strong>：修复随机间隔上限拖动偏差和主动拆分被合并。</li>
+<li><strong>时间轴</strong>：修正零间隔调时和删除连点后的按键位置。</li>
+<li><strong>时间轴</strong>：启用间隔浮动时保留独立间隔。</li>
 <li><strong>配置管理</strong>：拦截损坏的宏表，导入升级跳过无关附件。</li>
 <li><strong>配置导出</strong>：保留源配置和已有同名导出包。</li>
 <li><strong>合并分享</strong>：避免误用同号指令和携带无关图片。</li>

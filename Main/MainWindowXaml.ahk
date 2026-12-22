@@ -792,7 +792,7 @@ class MainWin {
         this.ui.OnEvent("BtnReload", "Click", ObjBindMethod(this, "_OnReloadClick"))
         this.ui.OnEvent("BtnReloadReady", "Click", MenuReload)
         this.ui.OnEvent("BtnHelp", "Click", (*) => OnOpenRmtDoc())
-        this.ui.OnEvent("BtnSave", "Click", OnSaveSetting)
+        this.ui.OnEvent("BtnSave", "Click", OnSaveSetting.Bind(true))
         try this._BindMacroListContextMenus()
         catch as e
             XamlUiDiag("bind macro ctx menus failed: " e.Message " @" e.Line, "MainWin", RMT_LV_ERROR)
@@ -1079,8 +1079,8 @@ class MainWin {
                 , this.ui.wpfHwnd, 0, 2)
             if (choice == 0 || choice == 3)
                 return
-            if (choice == 1)
-                try OnSaveSetting()
+            if (choice == 1 && !OnSaveSetting(true))
+                return
         }
         ; 首次关闭给一次提示，之后不再打扰（记在配置里）。
         ; 用软件自己的 Toast，不用 TrayTip——后者会弹 Windows 通知横幅，与界面风格割裂。

@@ -1277,26 +1277,24 @@ function Copy-RuntimePlugins {
 
 # YOLO 推理内核：产物在 Plugins\YOLO\<架构>\，onnxruntime.dll 必须与主库同目录
 # （内核用 load-dynamic 加载运行库，见 Plugins\YOLO\dll\README.md）。
-# 模型不进包（体积大），由用户放到 Plugins\YOLO\models 后在模型库里登记。
+# 仅复制内置模型和指定架构的依赖，避免包含本机训练的模型。
 function Copy-YoloKernel {
     param([string]$ReleaseDir, [string]$Arch)
-
-    $srcDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
-    if (-not (Test-Path $srcDir)) {
-        Write-Log "  [WARN] YOLO 内核未构建：Plugins\YOLO\$Arch（YOLO 指令不可用）" "Yellow"
-        return
+    $root = "Plugins\YOLO"
+    foreach ($name in @("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")) {
+        $path = "$root\$Arch\$name"
+        Copy-IntoRelease -Source (Join-Path $ProjectRoot $path) -Destination (Join-Path $ReleaseDir $path)
     }
-    $dlls = Get-ChildItem $srcDir -Filter *.dll -File
-    if ($dlls.Count -eq 0) {
-        Write-Log "  [WARN] YOLO 内核目录没有 DLL：$srcDir" "Yellow"
-        return
-    }
-
-    $dstDir = Join-Path $ReleaseDir "Plugins\YOLO\$Arch"
-    New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
-    foreach ($dll in $dlls) {
-        Copy-IntoRelease -Source $dll.FullName -Destination (Join-Path $dstDir $dll.Name)
-        Write-Log "  已复制: YOLO/$Arch/$($dll.Name)" "Gray"
+    $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'OptionalModelResources.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $model = $manifest.packages | Where-Object name -eq 'YoloModel_yolo26n_ultralytics.zip'
+    if ($model.files.Count -ne 2) { throw "YOLO 内置模型清单异常" }
+    foreach ($file in $model.files) {
+        $path = "$root\models\$($file.entry)"
+        $source = Join-Path $ProjectRoot $path
+        if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $file.sha256) {
+            throw "YOLO 内置文件校验失败：$path"
+        }
+        Copy-IntoRelease -Source $source -Destination (Join-Path $ReleaseDir $path)
     }
 }
 
@@ -1553,7 +1551,7 @@ function New-RMTAssets {
         @{ Dest = $_; Src = "Images\Soft\$_" }
     })
 
-    # YOLO 单包包含当前架构推理组件、默认检测模型及许可证。
+    # 为「文件校验」生成 YOLO 修复包。
     $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
     $yoloFiles = @("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")
     $yoloMissing = @($yoloFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $yoloDir $_)) })

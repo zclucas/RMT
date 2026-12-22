@@ -105,7 +105,7 @@
                 break
             prefix.Push(n)
             this._TLReadNode(j,n)
-            if j.unsafe || j.segment || j.configs.Count
+            if j.unsafe || j.segment || j.configs.Count || (j.blocks.Length && j.blocks[-1].kind=="gap" && j.blocks[-1].hold>300)
                 return
             if !j.held.Count
                 closed := A_Index
@@ -180,7 +180,7 @@
                 spec := scan.cache[raw]
             else {
                 if !RegExMatch(raw,"^(?:间隔_([0-9]{1,4})|按键_([A-Za-z0-9])_(按下|松开|点击_([0-9]{1,9})))\z",&m)
-                    || (m[1]!="" && Integer(m[1])>5000) {
+                    || (m[1]!="" && Integer(m[1])>300) {
                     job.DeleteProp("scan")
                     return
                 }
@@ -495,7 +495,7 @@
             GetLang("拆成独立点击"),
             GetLang("合并为点击"),
             GetLang("合并重叠"),
-            GetLang("可提交"),
+            "",
             GetLang("每次间隔"),
             GetLang("编辑"),
             GetLang("开始时间"),
@@ -522,7 +522,7 @@
             GetLang("转换为独立按键")]
             packet .= "|" this._TimelineField(label)
         ; 保持投影协议的 49 个轨道字段，已移除的工具不再发送文案。
-        tracks := Map(0,"等待",1,"添加轨道",2,"不能放入不确定间隔",3,"目标位置已有指令",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
+        tracks := Map(0,"等待",1,"添加轨道",2,"不能放入不确定间隔",3,"目标位置已有指令",4,"压缩时长",5,"实际范围",6,"停留 500 ms 后放置",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
         loop 49
             packet .= "|" (tracks.Has(A_Index-1) ? this._TimelineField(GetLang(tracks[A_Index-1])) : "")
         packet .= header

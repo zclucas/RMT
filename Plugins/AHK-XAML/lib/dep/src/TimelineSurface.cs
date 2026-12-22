@@ -42,6 +42,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
         visuals=new VisualCollection(this){content,hoverLayer,overlay};
         timer.Tick+=delegate {
             if(!IsMouseCaptured || pan)return;
+            if(drag!=null && drag.FoldPending && clock.ElapsedMilliseconds-drag.FoldSince>=FoldDelay)
+                MoveBlock(last);
             if(drag!=null && drag.Moved && drag.Op=="move"){
                 HoverPath(last);
                 if(last.Y<0)return;
@@ -69,12 +71,15 @@ internal sealed partial class TimelineSurface : FrameworkElement
     }
     protected override int VisualChildrenCount { get {return visuals.Count;} }
     protected override Visual GetVisualChild(int i){ return visuals[i]; }
+    bool DragChangesContent {
+        get{return MovingBlock || (drag!=null && (drag.Op=="lead" || (drag.Block!=null && drag.Block.Kind=="gap")));}
+    }
     internal void Stop(){
-        bool gapDrag=drag!=null && (drag.Op=="lead" || (drag.Block!=null && drag.Block.Kind=="gap"));
+        bool refresh=DragChangesContent;
         proposed=null;parentOpen=false;breadcrumbSince=-1;hoverId=null;timer.Stop();stroke=null;drag=null;host.CancelPreview();
         if(IsMouseCaptured)ReleaseMouseCapture();
         ClearHover();
-        if(gapDrag)Refresh();
+        if(refresh){host.BuildScale();Refresh();}
         else CursorLayer();
     }
     internal void ClearLayers(){
@@ -185,11 +190,25 @@ internal sealed partial class TimelineSurface : FrameworkElement
         var hatch=new Pen(ink,1);
         var edgePen=new Pen(ink,1){DashStyle=DashStyles.Dash};
         foreach(var cut in host.ScaleCuts(host.Left,host.Left+w-Label)){
+            if(cut.Proportional)continue;
             double left=Math.Max(Label,cut.X+Offset);
             double right=Math.Min(w,cut.R+Offset);
             if(right<=left)continue;
             var band=new Rect(left,top,right-left,bottom-top);
             dc.PushClip(new RectangleGeometry(band));
+            if(cut.Gap!=null){
+                dc.PushOpacity(.12);
+                dc.DrawRectangle(Brushes.LightGray,null,band);
+                dc.Pop();
+                var slash=new Pen(Brushes.Silver,1.5);
+                double middle=(cut.X+cut.R)/2+Offset;
+                for(double y=top+Row/2;y<bottom;y+=Row){
+                    dc.DrawLine(slash,new Point(middle-6,y+5),new Point(middle-1,y-5));
+                    dc.DrawLine(slash,new Point(middle+1,y+5),new Point(middle+6,y-5));
+                }
+                dc.Pop();
+                continue;
+            }
             dc.PushOpacity(.06);
             dc.DrawRectangle(ink,null,band);
             dc.Pop();
@@ -247,12 +266,26 @@ internal sealed partial class TimelineSurface : FrameworkElement
         hit=default(TimelineHost.SpanMap);
         return false;
     }
-    bool HitsCut(List<TimelineHost.SpanMap> cuts,double left,double width){
-        for(int i=0;i<cuts.Count;i++){
-            var cut=cuts[i];
-            if(left+width>cut.X+Offset-2 && left<cut.R+Offset+2)return true;
-        }
+    bool HitsCut(double left,double width){
+        foreach(var cut in cutHits)
+            if(left+width>cut.Area.Left-2 && left<cut.Area.Right+2)return true;
         return false;
+    }
+    void IndexFoldMarks(double w,bool hasCover,double coverStart,double coverEnd){
+        cutHits.Clear();
+        foreach(var cut in host.FoldMarks(host.Left,host.Left+w-Label)){
+            if(cut.Proportional)continue;
+            bool expanded=host.CutExpanded(cut);
+            double left=Math.Max(Label,cut.X+Offset),right=Math.Min(w,cut.R+Offset);
+            if(expanded){
+                // Keep the first tick visible and reserve only the collapse button.
+                left=Math.Max(left,Math.Min(left+22,right-22));
+                right=Math.Min(right,left+22);
+            }
+            if(right<=left || LabelCovered(left,right-left,hasCover,coverStart,coverEnd))continue;
+            cutHits.Add(new CutHit{Area=new Rect(left,0,right-left,TimelineHost.TickHeight),
+                Origin=cut.Origin,Full=cut.Full,Expanded=expanded,Gap=cut.Gap!=null});
+        }
     }
     bool GapCover(out double start,out double end){
         start=end=0;
@@ -274,6 +307,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         var cuts=host.ScaleCuts(host.Left,host.Left+w-Label).ToList();
         double coverStart,coverEnd;
         bool hasCover=GapCover(out coverStart,out coverEnd);
+        IndexFoldMarks(w,hasCover,coverStart,coverEnd);
         // Anchor all ticks at t=0. Scrolling changes only the viewport, never the tick origin.
         long edge=Math.Max(0,(long)Math.Round(host.Inverse(host.Left+w)));
         double pixels=Math.Max(40,RulerLabel(edge).Length*font*.65+9);
@@ -288,7 +322,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
             string anchor=RulerLabel(second);
             double anchorWidth=font*anchor.Length*.64+5;
             double anchorLeft=Label+3;
-            if(mark<Label-.01 && anchorLeft+anchorWidth<w && !HitsCut(cuts,anchorLeft,anchorWidth)
+            if(mark<Label-.01 && anchorLeft+anchorWidth<w && !HitsCut(anchorLeft,anchorWidth)
                 && !LabelCovered(anchorLeft,anchorWidth,hasCover,coverStart,coverEnd)){
                 Text(dc,anchor,anchorLeft,10,anchorWidth,ink);
                 if(labels!=null)labels.Add(new Rect(anchorLeft,0,anchorWidth,16));
@@ -301,7 +335,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         double step=(double)minor*subdivisions;
         var grid=new Pen(ink,1);
         double tick=Math.Floor(Math.Max(0,host.Inverse(host.Left))/step)*step;
-        // Skip the middle 100 ms compressed band cleanly so both 150 ms edges keep normal ticks.
+        // Skip compressed ranges without walking all their hidden ticks.
         for(int i=0;i<w+4 && tick<long.MaxValue;i++){
             long time=(long)tick;
             double px=Offset+host.Project(time,host.TimestampOrigin(host.SegmentAt(time))==time);
@@ -328,11 +362,19 @@ internal sealed partial class TimelineSurface : FrameworkElement
             }
             double width=font*label.Length*.64+5;
             double left=Math.Max(Label,Math.Min(px+3,w-width));
-            if(left>=lastLabelEnd+3 && !HitsCut(cuts,left,width)
+            if(left>=lastLabelEnd+3 && !HitsCut(left,width)
+                && !(MovingBlock && FindCut(cuts,left+width,out cutHit))
                 && !LabelCovered(left,width,hasCover,coverStart,coverEnd)){
                 Text(dc,label,left,10,width,ink);
                 if(labels!=null)labels.Add(new Rect(left,0,width,16));
                 lastLabelEnd=left+width-4;
+            }
+        }
+        if(MovingBlock){
+            foreach(var span in cuts){
+                if(span.Gap==null || !span.Proportional || span.Gap==host.Selected ||
+                    (span.Gap.Mark!="" && span.Origin>=span.Gap.BlockedStart))continue;
+                DrawGapScale(dc,span.Full,span.X+Offset,span.R+Offset,span.Origin);
             }
         }
         // Local offsets never add waits to the macro or change the next real timestamp.
@@ -340,16 +382,16 @@ internal sealed partial class TimelineSurface : FrameworkElement
         int nextLabel=0;
         for(int i=First(host.Points,host.Left);i<host.Points.Count;i++){
             var b=host.Points[i];
-            double x=b.X+Offset+TimelineHost.DiamondWidth/2;
+            double x=b.X+Offset+TimelineHost.MinBlockWidth/2;
             if(x>w)break;
             if(!TickCovered(x,hasCover,coverStart,coverEnd)){
                 dc.PushOpacity(.4);dc.DrawLine(grid,new Point(x,16),new Point(x,TimelineHost.TickHeight));dc.Pop();
             }
-            long n=host.PointOffset(b);
+            long n=(long)host.PointColumn(b)*TimelineHost.AtomLabelStepMs;
             if(n==0 || x-8<lastLabelEnd)continue;
             string local="+"+n;
             double width=font*local.Length*.64+4;
-            if(LabelCovered(x-8,width,hasCover,coverStart,coverEnd))continue;
+            if(HitsCut(x-8,width) || LabelCovered(x-8,width,hasCover,coverStart,coverEnd))continue;
             if(labels!=null){
                 while(nextLabel<labels.Count && labels[nextLabel].Right<x-8)nextLabel++;
                 if(nextLabel<labels.Count && labels[nextLabel].Left<x-8+width)continue;
@@ -357,31 +399,18 @@ internal sealed partial class TimelineSurface : FrameworkElement
             Text(dc,local,x-8,10,width,ink);
             lastLabelEnd=x-8+width;
         }
-        cutHits.Clear();
-        foreach(var cut in host.FoldMarks(host.Left,host.Left+w-Label)){
-            bool expanded=host.CutExpanded(cut);
-            string text=(expanded?">< ":"// ")+(cut.Full>0?cut.Full:cut.Z-cut.A)+" ms";
-            double width=Math.Min(w-Label-4,Math.Max(28,font*text.Length*.64+8));
-            double bandLeft=Math.Max(Label,cut.X+Offset),bandRight=Math.Min(w,cut.R+Offset);
-            double left=expanded?Math.Max(cut.X,host.Left)+Offset+3:(cut.X+cut.R)/2+Offset-width/2;
-            if(!expanded)width=Math.Min(width,Math.Max(0,bandRight-bandLeft-4));
-            left=Math.Max(expanded?Label:bandLeft+2,Math.Min(left,w-width));
-            Rect hitArea=expanded?new Rect(left,0,width,TimelineHost.TickHeight)
-                :new Rect(bandLeft,0,Math.Max(0,bandRight-bandLeft),TimelineHost.TickHeight);
-            if(LabelCovered(hitArea.Left,hitArea.Width,hasCover,coverStart,coverEnd))continue;
-            if(!expanded && bandRight>bandLeft){
+        foreach(var cut in cutHits){
+            var area=cut.Area;
+            if(!cut.Expanded){
                 dc.PushOpacity(.09);
-                dc.DrawRectangle(ink,null,new Rect(bandLeft,0,bandRight-bandLeft,TimelineHost.TickHeight));
+                dc.DrawRectangle(ink,null,area);
                 dc.Pop();
             }
-            if(width>=16){
-                var ft=new FormattedText(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,font,accent,dpi);
-                ft.MaxTextWidth=width;ft.MaxLineCount=1;ft.Trimming=TextTrimming.CharacterEllipsis;
-                double drawX=expanded?left:bandLeft+Math.Max(2,(bandRight-bandLeft-Math.Min(ft.Width,width))/2);
-                dc.DrawText(ft,new Point(drawX,(TimelineHost.TickHeight-ft.Height)/2));
-            }
-            if(hitArea.Width>0)
-                cutHits.Add(new CutHit{Area=hitArea,Origin=cut.Origin,Full=cut.Full,Expanded=expanded});
+            if(area.Width<12)continue;
+            var mark=new FormattedText(cut.Expanded?"><":"//",CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,face,Math.Min(font,12),cut.Gap?Brushes.DarkGray:accent,dpi);
+            if(mark.Width<=area.Width)
+                dc.DrawText(mark,new Point(area.Left+(area.Width-mark.Width)/2,(area.Height-mark.Height)/2));
         }
         dc.Pop();
     }
@@ -421,7 +450,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
     struct CutHit {
         internal Rect Area;
         internal long Origin,Full;
-        internal bool Expanded;
+        internal bool Expanded,Gap;
     }
     readonly List<CutHit> cutHits=new List<CutHit>();
     static string GapFace(TimelineItem gap){
@@ -467,6 +496,35 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
         return randomTail;
     }
+    void DrawGapScale(DrawingContext dc,long duration,double start,double end,long startMs){
+        // 选中和拖动时均沿用所在时间段的刻度。
+        long stamp=host.TimestampOrigin(host.SegmentAt(startMs));
+        long first=startMs-Math.Max(0,stamp);
+        string prefix=stamp>=0?"+":"";
+        string last=prefix+(first+duration).ToString(CultureInfo.InvariantCulture);
+        double width=end-start;
+        double size=Math.Min(font,12);
+        var total=new FormattedText(last+" ms",CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,size,ink,dpi);
+        double space=total.Width+13+size*last.Length*.3;
+        if(width<space*1.5){
+            total.SetFontSize(Math.Max(8,size*Math.Min(1,(width-12)/total.Width)));
+            total.MaxTextWidth=Math.Max(1,width-12);
+            total.MaxLineCount=1;
+            total.Trimming=TextTrimming.CharacterEllipsis;
+            dc.DrawText(total,new Point(start+3,(TimelineHost.TickHeight-total.Height)/2));
+            return;
+        }
+        int parts=width>=space*4?4:width>=space*2?2:1;
+        var pen=new Pen(ink,1);
+        for(int i=0;i<=parts;i++){
+            double x=start+width*i/parts;
+            if(i>0 && i<parts)dc.DrawLine(pen,new Point(x,17),new Point(x,21));
+            var ft=i==parts?total:new FormattedText(prefix+Math.Round(first+duration*(double)i/parts).ToString(CultureInfo.InvariantCulture),
+                CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,size,ink,dpi);
+            double left=i==0?start+5:i==parts?Math.Max(start+3,end-ft.Width-9):x-ft.Width/2;
+            if(left>=Label && left+ft.Width<=end-7)dc.DrawText(ft,new Point(left,(TimelineHost.TickHeight-ft.Height)/2));
+        }
+    }
     void DrawRulerGaps(DrawingContext dc,double width,bool selectedOnly){
         if(!selectedOnly)rulerGapHits.Clear();
         if(width<=Label)return;
@@ -479,7 +537,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 var gap=host.Gaps[i];
                 double start=gap.X+Offset;
                 if(start>=width)break;
-                double end=Math.Max(start+3,gap.Right+Offset);
+                double end=Math.Max(start+TimelineHost.MinBlockWidth,gap.Right+Offset);
                 double projectedEnd=Math.Max(end,host.GapRight(gap)+Offset);
                 if(projectedEnd<Label)continue;
                 rulerGapHits.Add(new RulerGapHit{Block=gap,Start=start,End=end,ProjectedEnd=projectedEnd});
@@ -506,8 +564,10 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 bool canHigh=isRand && !gap.HighVar;
                 double loX=canLow?Math.Max(rect.Left+1,host.At(gap.Start+gap.Low,gap.Segment)+Offset-2):0;
                 double hiX=canHigh?Math.Min(rect.Right-5,host.GapRight(gap)+Offset-2):0;
-                bool showHandles=!dragging && host.CanAdjustRulerGap(gap) && (rect.Width>=10 || !isRand);
-                if(!dragging && rect.Width>=18){
+                bool showHandles=!dragging && projectedEnd-start>TimelineHost.MinBlockWidth+.00001 && host.CanAdjustRulerGap(gap) && (rect.Width>=10 || !isRand);
+                if(!dragging && !isRand && !variable && gap.End-gap.Start>TimelineHost.GapLimitMs && host.Compressed(gap))
+                    DrawGapScale(dc,gap.End-gap.Start,start,projectedEnd,gap.Start);
+                else if(!dragging && rect.Width>=18){
                     string text=GapFace(gap);
                     double textLeft=rect.Left+6;
                     if(showHandles && canLow && loX<textLeft+2)textLeft=Math.Max(textLeft,loX+6);
@@ -597,10 +657,10 @@ internal sealed partial class TimelineSurface : FrameworkElement
         return p;
     }
     double BlockWidth(TimelineItem b){
-        double width=Math.Max(b.End==b.Start?3:5,b.Right-b.X);
+        double width=Math.Max(TimelineHost.MinBlockWidth,b.Right-b.X);
         if(b.Mark=="axis" && b.OpenEnd)width+=28;
         if(b.Kind=="point" || b.Kind=="motion" || b.Mark=="axis" || b.Kind=="wheel")width=Math.Max(10,width);
-        if(b.Diamond)width=TimelineHost.DiamondWidth;
+        if(b.DrawAsAtom)width=TimelineHost.MinBlockWidth;
         if(b.Dynamic && b.Start==b.End)width=Math.Max(88,width);
         if(b.Paths.Count>0 && b.Start==b.End)width=Math.Max(58,width);
         return width;
@@ -609,7 +669,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
         Text(dc,name,7,y+height/2,Label-10,ink);
         dc.PushOpacity(.065);dc.DrawLine(new Pen(ink,1),new Point(0,y+height),new Point(ActualWidth,y+height));dc.Pop();
         dc.PushClip(new RectangleGeometry(new Rect(Label,y,ActualWidth-Label,height)));
-        double previous=-10;
         const double MinSeam=3.0;
         foreach(int pass in new[]{0,1}){
             if(pass==1&&host.Selected==null)break;
@@ -621,7 +680,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 if(selected!=(pass==1))continue;
                 double width=BlockWidth(b);
                 double insetL=0,insetR=0;
-                if(!b.Diamond){
+                if(!b.DrawAsAtom && !b.Compact){
                     if(i>0){
                         var prev=list[i-1];
                         double gapL=x-(prev.X+Offset+BlockWidth(prev));
@@ -632,19 +691,18 @@ internal sealed partial class TimelineSurface : FrameworkElement
                         double gapR=(next.X+Offset)-(x+width);
                         if(gapR<MinSeam)insetR=(MinSeam-Math.Max(0,gapR))*0.5;
                     }
-                    double maxInset=Math.Max(0,width-3);
+                    double maxInset=Math.Max(0,width-TimelineHost.MinBlockWidth);
                     if(insetL+insetR>maxInset && insetL+insetR>0){
                         double ratio=maxInset/(insetL+insetR);
                         insetL*=ratio;insetR*=ratio;
                     }
                 }
                 double blockHeight=height;
-                double hitL=b.Diamond?x:(insetL>0?x:x-2);
-                double hitR=b.Diamond?x+width:(insetR>0?x+width:x+width+2);
-                hits.Add(new HitRegion(new Rect(hitL,y,Math.Max(hitR-hitL,b.Diamond?width:4),blockHeight),b));
-                // Keep every hit target, but avoid stacking thousands of subpixel glyphs.
-                if(!b.Diamond && !selected && x<previous+1 && b.Right-b.X<=5 && !b.Dynamic && b.Paths.Count==0)continue;
-                previous=x;
+                double hitL=b.Compact?x:(insetL>0?x:x-2);
+                double hitR=b.Compact?x+width:(insetR>0?x+width:x+width+2);
+                hits.Add(new HitRegion(new Rect(hitL,y,Math.Max(hitR-hitL,TimelineHost.MinBlockWidth),blockHeight),b));
+                // Moving blocks are drawn on the cursor layer, leaving the original hit targets intact.
+                if(MovingBlock && !drag.Copy && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && host.Chosen(b))))continue;
                 double left=Math.Max(Label-5,x+insetL),right=Math.Min(ActualWidth+5,x+width-insetR);
                 if(right<=left)continue;
                 Rect rect=new Rect(left,y+2,right-left,blockHeight-4);
@@ -652,7 +710,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 var border=dashed?new Pen(ColorFor(b),1){DashStyle=DashStyles.Dash}:selected?new Pen(accent,2):BlockSeamPen;
                 if(dashed && border.CanFreeze)border.Freeze();
                 dc.PushOpacity((b.Flags&16)!=0||b.Kind=="disabled"?.38:b.Dynamic?.85:1);
-                if(b.Diamond){
+                if(b.DrawAsAtom){
                     double half=width/2,ry=Math.Min(half,(blockHeight-2)/2),cy=y+blockHeight/2,cx=x+half;
                     var diamond=DiamondGeometry(cx,cy,half,ry);
                     dc.DrawGeometry(ColorFor(b),selected?border:BlockSeamPen,diamond);dc.Pop();
@@ -667,7 +725,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 if(selected || dashed)dc.DrawRoundedRectangle(null,border,rect,3,3);
                 else if(rect.Width>2 && rect.Height>2)
                     dc.DrawRoundedRectangle(null,BlockSeamPen,new Rect(rect.Left+0.5,rect.Top+0.5,rect.Width-1,rect.Height-1),2.5,2.5);
-                if(b.Retry>=0 || b.Timeout>=0 || b.Mark=="call")
+                if(!b.Compact && (b.Retry>=0 || b.Timeout>=0 || b.Mark=="call"))
                     dc.DrawRectangle(Brushes.White,null,new Rect(rect.Right-4,rect.Top+3,2,rect.Height-6));
                 DrawSegments(dc,b,rect,selected);
                 if(b.Mark=="axis")DrawAxis(dc,b,rect);
@@ -688,7 +746,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     dc.DrawLine(arrow,new Point(Math.Max(right-32,left+5),center),new Point(right-4,center));
                     Text(dc,"›",right-9,center,10,Brushes.White);
                 }
-                if(selected && right-left>=12)
+                if(selected && !b.Compact && right-left>=12)
                     dc.DrawEllipse(Brushes.White,new Pen(accent,1.5),new Point(right-5,y+height/2),3,3);
             }
         }
@@ -728,7 +786,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         CursorLayer();
     }
     IEnumerable<TimelineItem> AtPoint(Point p){
-        return hits.Where(h=>h.Item1.Contains(p)&&(p.Y>=host.Header||h.Item2.Track<0))
+        return hits.Where(h=>h.Item1.Contains(p) && p.X<h.Item1.Right && (p.Y>=host.Header||h.Item2.Track<0))
             .Select(h=>h.Item2).OrderByDescending(b=>b==host.Selected).ThenBy(b=>b.Kind=="gap").ThenBy(b=>b.Order);
     }
     void ClearHover(){
@@ -771,6 +829,14 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 return;
             }
             CutHit cut;
+            TimelineHost.SpanMap fold;
+            if(p.X>=Label && host.FoldAt(p.X-Offset,out fold)){
+                if(hoverBlock!=null)ClearHover();
+                Cursor=Cursors.Arrow;
+                ToolTip=host.T(4)+"  "+Math.Round(fold.Z-fold.A)+" ms\n"+host.T(5)+"  "+
+                    Math.Round(fold.A)+"–"+Math.Round(fold.Z)+" ms";
+                return;
+            }
             if(CutAt(p,out cut)){
                 if(hoverBlock!=null)ClearHover();
                 Cursor=Cursors.Hand;
@@ -821,14 +887,12 @@ internal sealed partial class TimelineSurface : FrameworkElement
             if(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
                 glow.BeginAnimation(Brush.OpacityProperty,new DoubleAnimation(.2,.9,TimeSpan.FromMilliseconds(95)){FillBehavior=FillBehavior.Stop});
             dc.PushClip(new RectangleGeometry(new Rect(Label,b.Track<0?0:host.Header,ActualWidth-Label,ActualHeight)));
-            if(b.Diamond){
-                if(op=="right")
-                    dc.DrawLine(new Pen(glow,3),new Point(area.Right-3,area.Top+8),new Point(area.Right-3,area.Bottom-8));
-                double half=TimelineHost.DiamondWidth/2,ry=Math.Min(half,(area.Height-2)/2);
+            if(b.DrawAsAtom){
+                double half=TimelineHost.MinBlockWidth/2,ry=Math.Min(half,(area.Height-2)/2);
                 dc.DrawGeometry(null,new Pen(glow,1.5),DiamondGeometry(area.Left+half,area.Top+area.Height/2,half,ry));
             }else if(op=="move" || op=="row" || expand){
                 dc.DrawRoundedRectangle(null,new Pen(glow,1.5),new Rect(left,area.Top+3,right-left,area.Height-6),3,3);
-                if(op=="move" && b.Editable && right-left>=26){
+                if(op=="move" && b.Editable && !b.Compact && right-left>=26){
                     var grip=new Pen(glow,1.5);
                     double center=area.Top+area.Height/2;
                     if(area.Left+2>=Label)dc.DrawLine(grip,new Point(left+3,center-4),new Point(left+3,center+4));
@@ -859,7 +923,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
         CutHit cut;
         if(!host.Waiting && !IsMouseCaptured && e.ChangedButton==MouseButton.Left && CutAt(p,out cut)
-            && host.ToggleCut(cut.Origin)){
+            && !cut.Gap && host.ToggleCut(cut.Origin)){
             e.Handled=true;Focus();return;
         }
         if(host.Partial){
@@ -958,31 +1022,43 @@ internal sealed partial class TimelineSurface : FrameworkElement
     }
     protected override void OnLostMouseCapture(MouseEventArgs e){
         proposed=null;parentOpen=false;breadcrumbSince=-1;timer.Stop();
-        bool gapDrag=drag!=null && (drag.Op=="lead" || (drag.Block!=null && drag.Block.Kind=="gap"));
+        bool refresh=DragChangesContent;
         pan=range=false;stroke=null;drag=null;Cursor=null;
         host.CancelPreview();host.EndDragScroll();
-        if(gapDrag)Refresh();
+        if(refresh){host.BuildScale();Refresh();}
         else CursorLayer();
     }
     protected override void OnMouseUp(MouseButtonEventArgs e){
         if(!IsMouseCaptured)return;
         if(stroke!=null && e.ChangedButton==MouseButton.Left)FinishStroke(e.GetPosition(this));
         else if(drag!=null && e.ChangedButton==MouseButton.Left){
-            var frame=candidate;
-            long a=drag.A,z=drag.Z;
-            var target=drag.Target;
-            MoveBlock(e.GetPosition(this));
-            if(drag==null || drag.Invalid || drag.A!=a || drag.Z!=z || drag.Target!=target || drag.Swap!=null || drag.Drop!=null)
-                frame=null;
-            FinishBlock();
-            if(host.Waiting && frame!=null){
-                pendingFrame=frame.surface.content.Drawing;
-                CursorLayer();
-            }
+            DropBlock(e.GetPosition(this));
         }else {
             Stop();
         }
         e.Handled=true;
+    }
+    void DropBlock(Point position){
+        var preview=candidate;
+        long a=drag.A,z=drag.Z;
+        var target=drag.Target;
+        MoveBlock(position);
+        DrawingGroup frame=null;
+        if(drag!=null && !drag.Invalid && !drag.FoldPending && drag.Drop==null){
+            if(MovingBlock && drag.Swap==null){
+                // 移动时底图已隐藏原指令，落点画在叠加层。松手前一起保留，直到新数据到达。
+                frame=new DrawingGroup();
+                frame.Children.Add(content.Drawing);
+                frame.Children.Add(overlay.Drawing);
+            }else if(preview!=null && drag.A==a && drag.Z==z && drag.Target==target && drag.Swap==null){
+                frame=preview.surface.content.Drawing;
+            }
+        }
+        FinishBlock();
+        if(host.Waiting && frame!=null){
+            pendingFrame=frame;
+            CursorLayer();
+        }
     }
     protected override void OnMouseWheel(MouseWheelEventArgs e){
         if(IsMouseCaptured){e.Handled=true;return;}

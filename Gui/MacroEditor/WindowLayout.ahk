@@ -37,21 +37,6 @@
             . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/>'
             . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
             . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>')
-        okBtn := '<Style x:Key="RmtEditOkBtn" TargetType="Button">'
-            . '<Setter Property="Height" Value="31"/><Setter Property="MinHeight" Value="31"/><Setter Property="MinWidth" Value="72"/>'
-            . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
-            . '<Setter Property="Background" Value="{DynamicResource Accent}"/>'
-            . '<Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>'
-            . '<Setter Property="BorderThickness" Value="1.5"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource ActionText}"/>'
-            . '<Setter Property="FontSize" Value="' bodyFs '"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True" UseLayoutRounding="True">'
-            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
-            . '</Border><ControlTemplate.Triggers>'
-            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>'
-            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         modeTab := '<Style x:Key="RmtEditModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="MinHeight" Value="0"/>'
             . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
@@ -209,7 +194,7 @@
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator">'
             . '<Border Height="1" Background="{DynamicResource ControlBorder}" SnapsToDevicePixels="True"/>'
             . '</ControlTemplate></Setter.Value></Setter></Style>'
-        return scopeMenu fold recordBtn okBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
+        return scopeMenu fold recordBtn modeTab graphFloat sbThumb sbV sbH svStyle svImplicit cmdRow catHead arrow badge
     }
 
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
@@ -372,7 +357,6 @@
         combo.Add("ComboBoxItem").Content(GetLang("逻辑树")).Tag("1")
         combo.Add("ComboBoxItem").Content(GetLang("文本")).Tag("2")
         menuHost.Add("CheckBox").Name("RecordTog").Visibility("Collapsed")
-        menuHost.Add("Button").Name("SaveBtn").Visibility("Collapsed")
         dbgHost := menuHost.Add("Border").Name("MenuDebugHost")
         dbgCM := dbgHost.Add("Border.ContextMenu").Add("ContextMenu").Name("MenuDebugCM").MinWidth("160").Placement("MousePoint").Background("{DynamicResource DropdownBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").Foreground("{DynamicResource TextMain}").InjectResources(this._ContextMenuScrollStyle()).InjectResources(this._MenuItemSubmenuStyle())
         dbgCM.Add("MenuItem").Name("MenuContinue").Header(this._ContinueLabel())
@@ -475,12 +459,10 @@
         ; 顶部工具条（仅覆盖树区域）
         toolWrap := content.Add("Border").Grid_Column(1).Grid_Row(0)
             .BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,0,1.5")
-        toolRow := toolWrap.Add("Grid")
-        toolRow.Cols("*", "Auto")
         recTip := GetLang("指令录制")
         try recTip := recTip "  " FormatHotkeyDisplay(MainSoftData.ToolRecordMacroHotKey)
 
-        leftTools := toolRow.Add("StackPanel").Grid_Column(0).Orientation("Horizontal").VerticalAlignment("Center").Margin("8,0,0,0")
+        leftTools := toolWrap.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("8,0,0,0")
         this._AddEditModeSeg(leftTools)
         this._AddEditVSplit(leftTools)
 
@@ -496,10 +478,6 @@
         this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
-
-        rightTools := toolRow.Add("StackPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,8,0")
-        rightTools.Add("Button").Name("BtnOk").Content(GetLang("确定")).ToolTip(GetLang("确定") " (Ctrl+S)").Style("{StaticResource RmtEditOkBtn}")
-            .Height(31).MinHeight(31).Padding("12,0")
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
         view.Cols("*", "Auto")
@@ -568,7 +546,6 @@
         this.MacroEditTextCon := MacroTextBox(this.ui, "MacroText")
         this.EditModeCon := MacroCombo(this.ui, "EditModeCombo")
         this.RecordMacroCon := MacroCheckBox(this.ui, "RecordTog")
-        this.SaveBtnCtrl := MacroButton(this.ui, "SaveBtn")
         this.ToolMenu := MacroMenuAdapter(this.ui)
 
         ; === 事件 ===
@@ -589,8 +566,6 @@
         this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearStr())
         this.ui.OnEvent("BtnUndo", "Click", (*) => this.Undo())
         this.ui.OnEvent("BtnRedo", "Click", (*) => this.Redo())
-        this.ui.OnEvent("BtnOk", "Click", (*) => this.OnSureBtnClick())
-        this.ui.OnEvent("SaveBtn", "Click", (*) => this.OnSaveBtnClick())
         this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", true))
         this.ui.OnEvent("BtnCollapse", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", false))
         this.ui.OnEvent("BtnTimeline", "Click", ObjBindMethod(this, "_ToggleTimeline"))

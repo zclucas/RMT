@@ -82,14 +82,12 @@ class RmtExtensionCleanup {
             if (entry.driver == "ahi")
                 this.Add(plan, RmtPaths.Join(entry.dir, "install-log.txt"))
         }
-        if (entry.kind == "asset" || entry.kind == "yolo") {
+        if (entry.kind == "asset") {
             for arch in ["x64", "x86"] {
-                for prefix in (entry.kind == "yolo" ? ["Yolo_", "Yolo_20261211_", "Yolo_DML_"] : ["TesseractOcr_20261203_", "TesseractOcr_"])
+                for prefix in ["TesseractOcr_20261203_", "TesseractOcr_"]
                     plan.names[StrLower(prefix arch ".zip")] := true
             }
         }
-        if (entry.kind == "yolo")
-            plan.names["yolomodel_yolo26n_ultralytics.zip"] := true
         if (entry.kind == "stt") {
             for spec in SttGui.ModelSpecs(entry.language) {
                 name := spec.Has("pkg") ? spec["pkg"] : "stt-" SttEngine.ModelLanguage(entry.language)
@@ -214,15 +212,6 @@ class RmtExtensionCleanup {
         for key, path in plan.files {
             if (FileExist(path))
                 FileDelete(path)
-        }
-        if (plan.entry.HasOwnProp("modelFile")) {
-            target := this.Full(RmtPaths.Join(plan.entry.modelDir, plan.entry.modelFile))
-            for name in YoloModelStore.List()
-                if (StrLower(this.Full(YoloModelStore.ResolvePath(name))) == StrLower(target)) {
-                    YoloModelStore.Delete(name)
-                    CfgDelete(YoloModelStore.File(), YoloModelStore.TaskSection, name)
-                    Cfg_FlushFile(YoloModelStore.File())
-                }
         }
         for key, path in plan.files
             this.Prune(path)

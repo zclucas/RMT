@@ -214,8 +214,8 @@
         this._ApplyRowSel(t, selIdx)
         macroStr := ""
         bpStr := ""
-        if (item && Trim(item.Macro) != "") {
-            macroStr := GetLangMacro(item.Macro, 1)
+        if (item && Trim(ItemMacroEditors.Text(item)) != "") {
+            macroStr := GetLangMacro(ItemMacroEditors.Text(item), 1)
             bpStr := item.HasProp("Breakpoints") ? item.Breakpoints : ""
         }
         context := item ? {TableID: MySoftData.TableInfo[t].ID, ItemID: item.ID} : ""
@@ -229,8 +229,12 @@
         item := this._ResolveSideTreeItem(t)
         if (!item)
             return
-        item.Macro := GetLangMacro(macroStr, 2)
-        HotReloadPublish(t, 0)
+        if ItemMacroEditors.drafts.Has(item)
+            ItemMacroEditors.drafts[item].text := GetLangMacro(macroStr, 2)
+        else {
+            item.Macro := GetLangMacro(macroStr, 2)
+            HotReloadPublish(t, 0)
+        }
         idx := GetItemIndexInTable(MySoftData.TableInfo[t], item.ID)
         if (idx >= 1) {
             ; 避免 RefreshItemRow → RefreshSideTree 递归重建当前树

@@ -42,7 +42,7 @@ Plugins/L2dHost/*.obj
 Cache/
 .arch/
 
-# YOLO 插件：Rust 构建缓存与模型不进库。
+# YOLO：忽略 Rust 构建缓存和用户模型。
 # 二进制内核 Plugins/YOLO/<架构>/ 仍入库（与 Plugins/OpenCV/<架构>/ 一致），打包脚本从这里取。
 Plugins/YOLO/dll/target/
 Plugins/YOLO/dll/x64/
@@ -50,6 +50,8 @@ Plugins/YOLO/dll/x86/
 Plugins/YOLO/dll/runtime/
 Plugins/YOLO/models/*
 !Plugins/YOLO/models/.gitkeep
+!Plugins/YOLO/models/yolo26n.onnx
+!Plugins/YOLO/models/yolo26n-LICENSE.txt
 
 # 本地 AI 的模型与官方按需下载运行库不纳入源码。
 /Plugins/AI/models/

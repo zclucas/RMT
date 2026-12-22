@@ -88,7 +88,8 @@ internal sealed partial class TimelineHost : Grid
     readonly Border slot;
     readonly Action<string> send;
     internal readonly TimelineSurface surface;
-    readonly Slider zoomSlider=new Slider{Minimum=20,Maximum=1600,Value=100,Width=140,
+    const double MinZoom=.2,MaxZoom=3;
+    readonly Slider zoomSlider=new Slider{Minimum=100*MinZoom,Maximum=100*MaxZoom,Value=100,Width=140,
         VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true,SmallChange=1,LargeChange=10,
         AutoToolTipPlacement=AutoToolTipPlacement.BottomRight,AutoToolTipPrecision=0};
     readonly ScrollBar horizontal = new ScrollBar { Orientation = Orientation.Horizontal, Height = 13 };
@@ -185,7 +186,7 @@ internal sealed partial class TimelineHost : Grid
         DockPanel.SetDock(zoom,Dock.Right);
         bar.Children.Add(zoom);
         bar.Children.Add(feedback);
-        feedbackTimer.Tick+=delegate{feedbackTimer.Stop();feedback.Text="";};
+        feedbackTimer.Tick+=delegate{ClearMessage();};
         surface = new TimelineSurface(this);
         Add(surface,2,0,1);
         Add(vertical,2,1,1);
@@ -197,7 +198,7 @@ internal sealed partial class TimelineHost : Grid
             if(busy)return;
             surface.Refresh();
             if(Partial && pageTotal>0 && !TimelineBusy && !revealing){
-                long from=(long)(Left/scale), to=(long)((Left+surface.ActualWidth-Labels)/scale);
+                long from=(long)Inverse(Left), to=(long)Inverse(Left+surface.ActualWidth-Labels);
                 if(items.Count==0 || from<items[0].Start || Math.Min(pageTotal,to)>total)
                     send("P,"+Revision+","+from+","+to);
             }
@@ -251,7 +252,7 @@ internal sealed partial class TimelineHost : Grid
         Waiting=false;
         foreach(var r in autoRows)r.Blocks.Clear();
         groupSelection.Clear();conflict=null;
-        spans.Clear();offsets.Clear();Points.Clear();expandedCuts.Clear();scaleDirty=true;
+        spans.Clear();offsets.Clear();atomSlots.Clear();Points.Clear();expandedCuts.Clear();scaleDirty=true;
         items.Clear();extents.Clear();byId.Clear();Breaks.Clear();Notes.Clear();Gaps.Clear();gapMaxRight.Clear();Lanes.Clear();Selected=null;
         surface.ClearLayers();
     }
@@ -318,12 +319,10 @@ internal sealed partial class TimelineHost : Grid
         if(partial && !page && next==revision && !Waiting && items.Count>0)return;
         if(!page)pageTotal=0;
         bool wasPartial=Partial;
+        double pageTime=wasPartial && next==revision?Inverse(Left):-1;
         Partial=partial;projectionBar.IsEnabled=!partial;
         revision=next;IsEnabled=true;
         var old=new Dictionary<string,TimelineItem>(byId);
-        var anchor=dropAnchor;
-        dropAnchor=double.NaN;
-        TimelineItem landing=null;
         // Projection-local interning avoids pinning user strings across editor sessions.
         var wordsInUse=new Dictionary<string,string>(StringComparer.Ordinal);
         Func<string,string> share=delegate(string text){
@@ -382,8 +381,13 @@ internal sealed partial class TimelineHost : Grid
                 {item.Track=lane;item.Pinned=true;}
             else if(old.TryGetValue(binding==""?item.Id:binding,out previous)){
                 item.AutoRow=previous.AutoRow;item.Pinned=previous.Pinned;
-                if(previous.Id==dropId)landing=item;
-                if(dropRow!=null && previous.Id==dropId){item.AutoRow=dropRow;item.Pinned=true;}
+                if((item.Diamond && previous.Diamond) || (item.TimedKey && previous.TimedKey)){
+                    item.AtomColumn=previous.AtomColumn;
+                    if(item.Start==previous.Start)item.Dock=previous.Dock;
+                }
+                if(dropRow!=null && previous.Id==dropId){
+                    item.AutoRow=dropRow;item.Pinned=true;item.AtomColumn=dropColumn;item.Dock=dropDock;
+                }
                 item.Track=autoRows.IndexOf(item.AutoRow);
                 if(item.Paths.Count!=0 && previous.Paths.Count!=0 && OpenPaths.Contains(previous.Paths[0].Path))
                     OpenPaths.Add(item.Paths[0].Path);
@@ -394,9 +398,14 @@ internal sealed partial class TimelineHost : Grid
         }
         if(!Life && restore && !Partial)RestoreLayout(replay?h[129].Substring(1):h[129]);
         Rebuild(false);
+        if(pageTime>=0){
+            long ms=(long)pageTime;
+            double x=Project(ms,false);
+            if(pageTime>ms)x+=(pageTime-ms)*(Project(ms+1,false)-x);
+            Scroll(x,TopOffset);
+        }
         if(!Partial && (replay || !restore || h[129]==""))SaveLayout(h[129]);
         long seek=long.Parse(h[37]);if(seek>=0)surface.Seek(seek);
-        AlignDrop(landing,anchor);
     }
 
     void ResizeSpan(string[] f){
@@ -414,7 +423,7 @@ internal sealed partial class TimelineHost : Grid
         groupSelection.Clear();Selected=key;
         key.X=At(a,key.Segment);key.Right=At(z,key.Last);
         gap.X=At(left,gap.Segment);gap.Right=At(right,gap.Last);
-        if(spans.Count!=0 || key.Slot || Math.Max(z-a,right-left)>CompressionLimitMs){scaleDirty=true;LayoutTracks();}
+        if(spans.Count!=0 || z-a<ShortLimit || right-left<ShortLimit || z-a>CompressionLimitMs || right-left>GapLimitMs){scaleDirty=true;LayoutTracks();}
         else {IndexGapExtents();surface.Refresh();}
         if(cursor>=0)surface.Seek(cursor);
     }
@@ -438,8 +447,14 @@ internal sealed partial class TimelineHost : Grid
             ordered=items.OrderBy(x=>x.Segment).ThenBy(x=>x.Start).ThenByDescending(x=>x.Slot).ThenByDescending(x=>x.Slot?0:x.Last).ThenByDescending(x=>x.End).ToList();
             break;
         }
+        long heldUntil=-1;
+        int heldSegment=-1;
         foreach(var b in ordered){
             if(Filter(b))continue;
+            if(heldSegment!=b.Segment){heldUntil=-1;heldSegment=b.Segment;}
+            // 点击拆成按下、间隔和松开后，内部等待不再独立扩张全局刻度。
+            b.InsideHold=b.Kind=="gap" && b.End>b.Start && b.End<=heldUntil;
+            if(b.TimedKey)heldUntil=Math.Max(heldUntil,b.End);
             if(b.Kind=="gap"){b.Track=-1;Gaps.Add(b);continue;}
             if(b.Kind=="comment"){Notes.Add(b);continue;}
             while(occupied.Count!=0){
@@ -477,90 +492,166 @@ internal sealed partial class TimelineHost : Grid
         return end;
     }
     // Piecewise projection. A slot at a single timestamp has visual width but no execution time.
+    internal const long GapLimitMs=300;
+    const double GapFoldWidth=40;
     internal const long CompressionLimitMs=400;
     internal const long CompressionEdgeMs=150;
     internal const long CompressionMiddleMs=CompressionLimitMs-2*CompressionEdgeMs;
-    internal const double DiamondWidth=28;
-    internal const double PointPitch=30;
+    internal const int AtomLabelStepMs=30;
+    internal const double MinBlockWidth=30;
+    const double ShortLimit=MinBlockWidth/MinZoom;
+    // 固定列宽只参与坐标映射，不改变指令时长。
+    struct SlotOffset {
+        internal double Fixed;
+        internal int Columns,ShortDuration;
+        internal double Width {get{return Fixed+Columns*MinBlockWidth;}}
+    }
     internal struct SpanMap {
-        internal long A,Z,Origin,Full;
+        internal long Origin,Full;
+        internal double A,Z;
+        internal TimelineItem Gap;
+        internal bool Proportional;
         internal double X,R,Minimum,CompressedWidth;
+        internal int ShortDuration;
     }
     readonly List<SpanMap> spans=new List<SpanMap>();
     bool scaleDirty=true;
     readonly HashSet<long> expandedCuts=new HashSet<long>();
-    readonly Dictionary<TimelineItem,double> offsets=new Dictionary<TimelineItem,double>();
+    readonly Dictionary<TimelineItem,SlotOffset> offsets=new Dictionary<TimelineItem,SlotOffset>();
+    readonly Dictionary<long,int> atomSlots=new Dictionary<long,int>();
     internal readonly List<TimelineItem> Points=new List<TimelineItem>();
-    void BuildScale(){
+    internal void BuildScale(){
         if(scaleDirty){
             scaleDirty=false;
             IndexScale();
         }
         // Zoom only updates the sparse transform, never re-sorts event boundaries.
-        long previous=0;
+        double previous=0;
         double x=0;
         for(int i=0;i<spans.Count;i++){
             var s=spans[i];
+            if(s.Gap!=null){
+                // The marker stays fixed in DIPs. The two linear edges share the rest.
+                s.Proportional=surface.MovingBlock || s.Gap==Selected || (s.Gap.Mark!="" && s.Origin>=s.Gap.BlockedStart);
+                double edge=s.Proportional?0:(GapLimitMs-GapFoldWidth/scale)/2;
+                s.A=s.Origin+edge;
+                s.Z=s.Origin+s.Full-edge;
+                s.CompressedWidth=s.Proportional?GapLimitMs*scale:GapFoldWidth;
+            }
             s.X=x+(s.A-previous)*scale;
             s.R=s.X+SpanWidth(s);
+            // 只补齐当前指令缺少的宽度，跨轨重叠的宽度不重复计算。
+            if(s.ShortDuration>0 && s.ShortDuration*scale<MinBlockWidth){
+                double start=s.Z-s.ShortDuration;
+                double left=start==s.A?s.X:Project((long)start,true);
+                s.R=Math.Max(s.R,left+MinBlockWidth);
+            }
             spans[i]=s;
             previous=s.Z;
             x=s.R;
         }
     }
+    // 分页只读视图仍依赖公共刻度反查下一页的时间范围。
+    bool ExpandOnScale(TimelineItem b){
+        return b.End>b.Start && b.End-b.Start<ShortLimit && !b.InsideHold &&
+            (Partial || (!b.TimedKey && b.Kind!="gap"));
+    }
     void IndexScale(){
-        spans.Clear();offsets.Clear();Points.Clear();
-        if(Partial)return;
+        spans.Clear();offsets.Clear();atomSlots.Clear();Points.Clear();
         long mainStart=-1,mainEnd=-1;
-        bool compress=false,slots=false;
+        bool compress=false,slots=false,shortBlocks=false;
         foreach(var b in items){
             if(Filter(b))continue;
-            if(b.End-b.Start>CompressionLimitMs)compress=true;
+            if(b.End-b.Start>(b.Kind=="gap"?GapLimitMs:CompressionLimitMs))compress=true;
             if((b.Mark=="random" || b.Mark=="randvar") && (b.High>CompressionLimitMs || b.Low>CompressionLimitMs))compress=true;
             if(b.Mark=="main" && b.End>b.Start){
                 mainStart=b.Start;mainEnd=b.End;
             }
-            if(b.Slot)slots=true;
+            if(b.Start==b.End)slots=true;
+            else if(ExpandOnScale(b))shortBlocks=true;
         }
-        if(!compress && !slots && mainStart<0)return;
-        var points=new SortedDictionary<long,double>();
+        if(Partial)compress=false;
+        if(!compress && !slots && !shortBlocks && mainStart<0)return;
+        var points=new SortedDictionary<long,SlotOffset>();
+        var longGaps=new Dictionary<long,TimelineItem>();
+        // 同时刻按轨道分别排队，原子列只参与本轨布局。跨段或遇到边界块后重新计数。
+        var columns=new Dictionary<TimelineRow,int>();
+        long slotTime=-1;
+        int slotSegment=-1;
+        int slotBase=0;
         foreach(var b in items){
             if(Filter(b))continue;
-            if(compress || mainStart>=0){
-                if(!points.ContainsKey(b.Start))points.Add(b.Start,0);
-                if(!points.ContainsKey(b.End))points.Add(b.End,0);
+            if(ExpandOnScale(b)){
+                if(!points.ContainsKey(b.Start))points.Add(b.Start,new SlotOffset());
+                SlotOffset end;
+                points.TryGetValue(b.End,out end);
+                int duration=(int)(b.End-b.Start);
+                if(end.ShortDuration==0 || duration<end.ShortDuration)end.ShortDuration=duration;
+                points[b.End]=end;
+            }
+            if((compress || mainStart>=0) && !b.InsideHold && !b.Diamond){
+                if(b.Kind=="gap" && b.End-b.Start>GapLimitMs){
+                    longGaps[b.Start]=b;
+                    if((b.Mark=="random" || b.Mark=="randvar") && b.Low>0 && b.Low<b.High)
+                        longGaps[b.Start+b.Low]=b;
+                }
+                if(!points.ContainsKey(b.Start))points.Add(b.Start,new SlotOffset());
+                if(!points.ContainsKey(b.End))points.Add(b.End,new SlotOffset());
                 if(b.Mark=="random" || b.Mark=="randvar"){
                     if(b.Low>0 && b.Low<b.High && !points.ContainsKey(b.Start+b.Low))
-                        points.Add(b.Start+b.Low,0);
+                        points.Add(b.Start+b.Low,new SlotOffset());
                     if(!points.ContainsKey(b.Start+b.High))
-                        points.Add(b.Start+b.High,0);
+                        points.Add(b.Start+b.High,new SlotOffset());
                 }
             }
-            if(b.Kind=="gap" && b.Start==b.End){
-                double previousWidth;
-                points.TryGetValue(b.Start,out previousWidth);
-                offsets[b]=previousWidth;
-            }
-            if(b.Slot){
-                double width;
+            if(b.Start==b.End){
+                SlotOffset width;
                 points.TryGetValue(b.Start,out width);
-                offsets[b]=width;
-                if(b.Diamond)Points.Add(b);
-                points[b.Start]=width+SlotWidth(b);
+                // 原子不能切开短按键的缩放区间，否则移动一颗原子会改变其他落点。
+                if(b.Diamond)atomSlots.TryGetValue(b.Start,out width.Columns);
+                if(b.Diamond && b.AutoRow!=null){
+                    if(slotTime!=b.Start || slotSegment!=b.Segment){
+                        slotTime=b.Start;slotSegment=b.Segment;slotBase=width.Columns;
+                        columns.Clear();
+                    }
+                    int column;
+                    columns.TryGetValue(b.AutoRow,out column);
+                    // 手动跨轨靠右时保留列号。前面的原子移走后不留下空列。
+                    if(b.AtomColumn>0){
+                        b.AtomColumn=Math.Min(b.AtomColumn,width.Columns-slotBase);
+                        column=Math.Max(column,b.AtomColumn);
+                    }
+                    columns[b.AutoRow]=column+1;
+                    offsets[b]=new SlotOffset{Fixed=width.Fixed,Columns=slotBase+column};
+                    // 每列只登记一次刻度。
+                    if(slotBase+column>=width.Columns){
+                        Points.Add(b);
+                        atomSlots[b.Start]=slotBase+column+1;
+                    }
+                }else{
+                    slotTime=-1;
+                    offsets[b]=width;
+                    if(b.Diamond){Points.Add(b);atomSlots[b.Start]=width.Columns+1;}
+                    else{width.Fixed+=SlotWidth(b);points[b.Start]=width;}
+                }
             }
         }
         long previous=0;
         foreach(var p in points){
             bool main=previous==mainStart && p.Key==mainEnd;
-            if(main || (compress && p.Key-previous>CompressionLimitMs)){
+            TimelineItem gap;
+            if(p.Key-previous>GapLimitMs && longGaps.TryGetValue(previous,out gap) && p.Key<=gap.End){
+                spans.Add(new SpanMap{Origin=previous,Full=p.Key-previous,Gap=gap});
+            }else if(main || (compress && p.Key-previous>CompressionLimitMs)){
                 bool compressible=p.Key-previous>CompressionLimitMs && !expandedCuts.Contains(previous);
                 // Keep 150 ms linear on each side and fold the middle into a 100 ms hatched band.
                 long edge=compressible?CompressionEdgeMs:0;
                 spans.Add(new SpanMap{A=previous+edge,Z=p.Key-edge,Origin=previous,Full=p.Key-previous,Minimum=main && !compressible?80:0,
                     CompressedWidth=compressible?CompressionMiddleMs:0});
-            }
-            if(p.Value>0)
-                spans.Add(new SpanMap{A=p.Key,Z=p.Key,Minimum=p.Value});
+            }else if(p.Value.ShortDuration>0)
+                spans.Add(new SpanMap{A=previous,Z=p.Key,ShortDuration=p.Value.ShortDuration});
+            if(p.Value.Fixed>0)
+                spans.Add(new SpanMap{A=p.Key,Z=p.Key,Minimum=p.Value.Fixed});
             previous=p.Key;
         }
         if(expandedCuts.Count>0){
@@ -573,23 +664,20 @@ internal sealed partial class TimelineHost : Grid
             expandedCuts.IntersectWith(keep);
         }
     }
-    // Any interval longer than 400 ms is compressed into a 400 ms visual span at the current zoom.
     double SpanWidth(SpanMap s){
+        if(s.Gap!=null)return s.CompressedWidth;
         double linear=(s.Z-s.A)*scale;
         if(s.CompressedWidth<=0)return Math.Max(s.Minimum,linear);
         return Math.Max(s.Minimum,Math.Min(linear,s.CompressedWidth*scale));
     }
     bool WouldCompress(SpanMap s){
-        return s.Full>CompressionLimitMs;
+        return s.Gap==null && s.Full>CompressionLimitMs;
     }
-    // Instant commands use a local 1 ms ruler. Keep each icon independently clickable.
     double SlotWidth(TimelineItem b){
         if(b.Mark=="waitStamp")return surface.TimestampWidth(Face(b));
-        return b.Diamond?PointPitch:b.Mark=="main"?100:88;
+        return b.Diamond || !b.Slot?MinBlockWidth:b.Mark=="main"?100:88;
     }
-    internal long PointOffset(TimelineItem b){
-        return Math.Max(0,(long)Math.Round((b.X-Project(b.Start,false))/PointPitch));
-    }
+    internal int PointColumn(TimelineItem b){return offsets[b].Columns;}
     internal double At(long ms,int segment){return Project(ms,true);}
     internal double Project(long ms,bool after){
         int l=0,r=spans.Count;
@@ -605,6 +693,16 @@ internal sealed partial class TimelineHost : Grid
         if(l==0)return x/scale;
         var s=spans[l-1];
         return x>=s.R?s.Z+(x-s.R)/scale:s.A+(x-s.X)*(s.Z-s.A)/(s.R-s.X);
+    }
+    internal bool FoldAt(double x,out SpanMap span,bool moving=false){
+        int l=0,r=spans.Count;
+        while(l<r){int i=(l+r)/2;if(spans[i].X<=x)l=i+1;else r=i;}
+        span=l==0?default(SpanMap):spans[l-1];
+        return span.Gap!=null && x<span.R && (!span.Proportional ||
+            (moving && (span.Gap.Mark=="" || span.Origin<span.Gap.BlockedStart)));
+    }
+    internal bool InFoldMarker(double x,SpanMap span){
+        return Math.Abs(x-(span.X+span.R)/2)<GapFoldWidth/2;
     }
     internal bool Compressed(long start,long end){
         int left=0,right=spans.Count;
@@ -642,7 +740,7 @@ internal sealed partial class TimelineHost : Grid
         }
     }
     internal bool CutExpanded(SpanMap s){
-        return expandedCuts.Contains(s.Origin);
+        return s.Gap==null && expandedCuts.Contains(s.Origin);
     }
     internal bool ToggleCut(long origin){
         if(Partial || origin<0)return false;
@@ -696,21 +794,52 @@ internal sealed partial class TimelineHost : Grid
             double w=Math.Max(1,surface.ActualWidth-Labels);
             double duration=DisplayDuration();
             double tail=Breaks.Count>0 && Breaks[Breaks.Count-1].End>=duration?88:0;
+            scaledGap=SelectedGapForScale();
             BuildScale();
             DurationWidth=Project(duration>=long.MaxValue?long.MaxValue:(long)duration,true)+tail;
             foreach(var b in items){
-                if(b.Kind=="gap" && b.Start==b.End && offsets.ContainsKey(b)){
-                    b.X=b.Right=Project(b.Start,false)+offsets[b];
-                }else if(!Partial && b.Slot && !Filter(b)){
-                    b.X=offsets[b]+Project(b.Start,false);
+                if(b.Start==b.End && !Filter(b)){
+                    b.X=offsets[b].Width+Project(b.Start,false);
                     b.Right=b.X+SlotWidth(b);
                 }else{
                     b.X=At(b.Start,b.Segment);
                     b.Right=b.End>b.Start?Project(b.End,false):b.X;
+                    // 短按键和拆分后的等待仅补足自身宽度，不扩张公共刻度。
+                    if(b.TimedKey && (b.End-b.Start)*scale<=MinBlockWidth)b.Right=b.X+MinBlockWidth;
+                    else if(b.TimedKey || b.Kind=="gap")b.Right=Math.Max(b.Right,b.X+MinBlockWidth);
+                    if(b.TimedKey && b.AtomColumn>0 && b.Compact){
+                        int count;
+                        if(atomSlots.TryGetValue(b.Start,out count)){
+                            b.AtomColumn=Math.Min(b.AtomColumn,count+1);
+                            b.X+=(b.AtomColumn-1)*MinBlockWidth;
+                            b.Right=b.X+MinBlockWidth;
+                        }else b.AtomColumn=0;
+                    }
                 }
             }
+            // 原子与其他轨道并行。仅同轨发生碰撞时顺排，保持每条指令的宽度。
+            foreach(var row in autoRows){
+                double edge=0;
+                foreach(var b in row.Blocks){
+                    if(b.Dock.Columns!=0 && b.DrawAsAtom){
+                        double x=At(b.Dock.Anchor,b.Segment)+b.Dock.Columns*MinBlockWidth;
+                        // 放大到参考按键超过一列后，沿用真实起止刻度。
+                        if(Math.Abs((b.Start-b.Dock.Anchor)*scale)<=Math.Abs(b.Dock.Columns)*MinBlockWidth){
+                            b.X=Math.Max(0,x);b.Right=b.X+MinBlockWidth;
+                        }
+                    }
+                    if(b.X<edge){b.Right+=edge-b.X;b.X=edge;}
+                    edge=b.Right;
+                }
+                DurationWidth=Math.Max(DurationWidth,edge);
+            }
+            for(int i=1;i<Points.Count;i++){
+                if(Points[i-1].X<=Points[i].X)continue;
+                Points.Sort((a,b)=>a.X.CompareTo(b.X));
+                break;
+            }
             IndexGapExtents();
-            if(Partial && pageTotal>0)DurationWidth=pageTotal*scale;
+            if(Partial && pageTotal>0)DurationWidth=Math.Max(DurationWidth,Project(pageTotal,true));
             horizontal.Maximum=DurationWidth<=w?0:DurationWidth-w+80;
             horizontal.ViewportSize=w;horizontal.SmallChange=32;horizontal.LargeChange=w*.9;
             double height=Math.Max(1,surface.ActualHeight-Header);
@@ -723,9 +852,15 @@ internal sealed partial class TimelineHost : Grid
         surface.Refresh();
     }
     internal void ZoomBy(double factor,double focus){
-        int segment;long ms=Time(Left+focus,out segment);
-        scale=Math.Max(.2,Math.Min(16,scale*factor));LayoutTracks();
-        Scroll(At(ms,segment)-focus,TopOffset);
+        double x=Left+focus;
+        int segment;long ms=Time(x,out segment);
+        // 同刻多列反算得到同一个时刻，缩放时还要保留指针在列内的位置。
+        double start=Project(ms,false),end=At(ms,segment);
+        double fraction=end>start?Math.Max(0,Math.Min(1,(x-start)/(end-start))):1;
+        scale=Math.Max(MinZoom,Math.Min(MaxZoom,scale*factor));LayoutTracks();
+        double anchor=At(ms,segment);
+        if(fraction<1)anchor-=(anchor-Project(ms,false))*(1-fraction);
+        Scroll(anchor-focus,TopOffset);
     }
     bool extendedForDrag;
     internal void EndDragScroll(){
@@ -750,6 +885,15 @@ internal sealed partial class TimelineHost : Grid
         if(lane>=0&&(lane*Lane<y||(lane+1)*Lane>y+h))y=lane*Lane-h/2;
         Scroll(x<Left||x>=Left+w?x-w/3:Left,y);
     }
+    // Selection changes only the mapping inside a gap. Both endpoints stay fixed.
+    TimelineItem scaledGap;
+    void RefreshSelection(){
+        if(scaledGap!=SelectedGapForScale())LayoutTracks();
+        else surface.Refresh();
+    }
+    TimelineItem SelectedGapForScale(){
+        return Selected!=null && Selected.Kind=="gap" && Selected.End-Selected.Start>GapLimitMs?Selected:null;
+    }
     void SelectTree(string[] ids){
         if(ids[0]!=Revision)return;
         groupSelection.Clear();Selected=null;
@@ -766,13 +910,13 @@ internal sealed partial class TimelineHost : Grid
             if(!multiple)break;
             if(b.Kind!="gap")groupSelection.Add(b.Id);
         }
-        surface.Refresh();
+        RefreshSelection();
     }
     internal void Pick(TimelineItem b,int count,bool preserve=false){
         if(b!=null)surface.ClearRange();
         if(preserve && groupSelection.Count>1){Selected=b;PublishSelection();return;}
         if(!preserve)groupSelection.Clear();
-        Selected=b;surface.Refresh();
+        Selected=b;RefreshSelection();
         send(Revision+","+(b==null?",":b.Id+","+b.Pair)+","+count);
     }
     internal string Face(TimelineItem b){
@@ -824,7 +968,9 @@ internal sealed partial class TimelineItem
     internal long Start,End,Count,Hold,Pause;
     internal string Key,Target;
     internal TimelineRow AutoRow;
-    internal bool Pinned;
+    internal bool Pinned,InsideHold;
+    internal TimelineDock Dock;
+    internal int AtomColumn;
     internal int Flags;
     internal bool Editable {get{return (Flags&1)!=0;}}
     internal bool LowVar {get{return (Flags&128)!=0;}}
@@ -832,6 +978,8 @@ internal sealed partial class TimelineItem
     internal long BlockedStart {get{return Mark=="random" || (Mark=="randvar" && !LowVar && HighVar)?Start+Low:Start;}}
     internal int Segment,Last,Order,Track=-1;
     internal double X,Right;
+    internal bool Compact {get{return Right-X<=TimelineHost.MinBlockWidth+.00001;}}
+    internal bool DrawAsAtom {get{return Diamond || (Compact && TimedKey);}}
     internal bool Boundary {get{return Kind=="unknown"||Kind=="search"||Kind=="branch"||(Flags&8)!=0;}}
     internal bool Dynamic {get{return Boundary;}}
     internal bool TimedKey {get{return End>Start && Key!="" && (Kind=="key" || Kind=="joy" || Kind=="mouse");}}

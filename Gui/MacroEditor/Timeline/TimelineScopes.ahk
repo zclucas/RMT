@@ -638,27 +638,49 @@
 
     _TLSaveWithHooks(action,macroStr) {
         d := this.HasOwnProp("_tlHooks") ? this._tlHooks : ""
-        if !IsObject(d) || (d.PreMacro==d.basePre && d.PostMacro==d.basePost) {
-            action(macroStr)
-            this._TLStoreView()
-            return true
+        owner := this.HasOwnProp("_tlOwner") ? this._tlOwner : ""
+        if !this._TLApplyHooks(action,macroStr,d,owner,this.Hwnd())
+            return false
+        if IsObject(d) && (d.PreMacro!=d.basePre || d.PostMacro!=d.basePost) {
+            ; 历史草稿也以本次保存为基线，撤销后再次保存不会重复创建配置。
+            for stack in [this._tlHookUndo, this._tlHookRedo, [d]] {
+                for draft in stack {
+                    draft.basePre := d.PreMacro, draft.basePost := d.PostMacro
+                    if (draft == d)
+                        continue
+                    for key in d.writes
+                        if draft.writes.Has(key)
+                            draft.writes.Delete(key)
+                }
+            }
+            d.writes.Clear()
         }
-        owner := this._tlOwner
-        if owner.PreMacro!=d.basePre || owner.PostMacro!=d.basePost {
-            RmtDialog.Info(GetLang("生命周期") " · " GetLang("无法安全转换"),GetLang("时间轴"),this.Hwnd())
+        this._TLStoreView(this._TLCaptureView())
+        return true
+    }
+
+    _TLApplyHooks(action,macroStr,d,owner,hwnd) {
+        changed := IsObject(d) && (d.PreMacro!=d.basePre || d.PostMacro!=d.basePost)
+        if changed && (owner.PreMacro!=d.basePre || owner.PostMacro!=d.basePost) {
+            RmtDialog.Info(GetLang("生命周期") " · " GetLang("无法安全转换"),GetLang("时间轴"),hwnd)
             return false
         }
         saved := []
         try {
-            this._TLStoreConfigs(d,saved)
-            owner.PreMacro := d.PreMacro, owner.PostMacro := d.PostMacro
+            if changed {
+                this._TLStoreConfigs(d,saved)
+                owner.PreMacro := d.PreMacro, owner.PostMacro := d.PostMacro
+            }
             action(macroStr)
         } catch as err {
-            owner.PreMacro := d.basePre, owner.PostMacro := d.basePost
-            this._TLUndoConfigs(saved)
-            throw err
+            if changed {
+                owner.PreMacro := d.basePre, owner.PostMacro := d.basePost
+                this._TLUndoConfigs(saved)
+            }
+            try RMTLogUi("宏编辑器",err.Message,RMT_LV_ERROR)
+            RmtDialog.Info(GetLang("宏保存失败，请检查配置文件后重试。"),GetLang("宏指令编辑器"),hwnd)
+            return false
         }
-        this._TLStoreView()
         return true
     }
 
@@ -671,12 +693,10 @@
         return RmtPaths.Join(dir,"TimelineLayout.toml")
     }
 
-    _TLStoreView() {
+    _TLCaptureView() {
         file := this._TLLayoutFile()
         if file=="" || this.EditModeCon.Value!=1
-            return
-        for path,data in this._tlLayouts
-            this._TLWriteLayout(file,path,data)
+            return ""
         saved := [], pos := 1
         for node in this.MacroTreeViewCon.roots {
             if node.text=="" || SubStr(node.text,1,1)=="⎖"
@@ -685,17 +705,28 @@
                 saved.Push([pos,GetLangMacro(this._TLNodeCmd(node),2)])
             pos += node.HasOwnProp("tlTriple") ? this._TLExpandedParts(node).Length : 1
         }
-        if saved.Length
-            CfgWrite(JSON.stringify(saved,0),file,"SplitKeys",this._tlOwner.ID)
-        else
-            CfgDelete(file,"SplitKeys",this._tlOwner.ID)
+        return {file:file, id:this._tlOwner.ID, layouts:this._tlLayouts.Clone(),
+            splits:saved.Length ? JSON.stringify(saved,0) : ""}
     }
 
-    _TLRestoreSplits() {
+    _TLStoreView(view) {
+        if !IsObject(view)
+            return
+        for path,data in view.layouts
+            this._TLWriteLayout(view.file,view.id,path,data)
+        if view.splits!=""
+            CfgWrite(view.splits,view.file,"SplitKeys",view.id)
+        else
+            CfgDelete(view.file,"SplitKeys",view.id)
+    }
+
+    _TLRestoreSplits(view := "") {
         file := this._TLLayoutFile()
         if file==""
             return
-        data := CfgRead(file,"SplitKeys",this._tlOwner.ID,"")
+        if IsObject(view)
+            this._tlLayouts := view.layouts.Clone()
+        data := IsObject(view) ? view.splits : CfgRead(file,"SplitKeys",this._tlOwner.ID,"")
         if data==""
             return
         roots := this.MacroTreeViewCon.roots
@@ -744,7 +775,7 @@
         if IsSet(data) {
             ; 未保存的指令顺序只对应当前草稿。纯换轨仍立即保存。
             if !this._dirty
-                this._TLWriteLayout(file,path,data)
+                this._TLWriteLayout(file,this._tlOwner.ID,path,data)
             return
         }
         key := this._tlOwner.ID "_" StrReplace(path,".","_")
@@ -752,8 +783,8 @@
         return RegExMatch(layout,"^[0-9:;]*$") ? layout : ""
     }
 
-    _TLWriteLayout(file,path,data) {
-        key := this._tlOwner.ID "_" StrReplace(path,".","_")
+    _TLWriteLayout(file,id,path,data) {
+        key := id "_" StrReplace(path,".","_")
         return data=="" ? CfgDelete(file,"Tracks",key) : CfgWrite(data,file,"Tracks",key)
     }
 

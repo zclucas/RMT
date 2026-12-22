@@ -436,7 +436,7 @@
         col := ' Grid.Column="0"'
         if (vlMode)
             return '<Button' col ' Tag="Edit" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml("", true) '</Button>'
-        return '<Button' col ' Name="Edit_' t '_' i '" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(item.Macro) '</Button>'
+        return '<Button' col ' Name="Edit_' t '_' i '" Width="Auto" HorizontalAlignment="Stretch" Style="{StaticResource RmtItemEditBtn}" ToolTip="' tip '">' this._BuildItemEditBtnInnerXaml(ItemMacroEditors.Text(item)) '</Button>'
     }
 
     ; 所有模块与触发来源共用同一组宏操作列，不按触发状态切换覆盖层。
@@ -681,7 +681,7 @@
         try this.ui.Update("ItemCardInner_" t "_" i, "Opacity", (item.Forbid || GetItemFoldForbidState(tableItem, i)) ? this._ForbidContentOpacity() : "1")
         this.ui.Update("RowSelDot_" t "_" i, "Visibility", rowSel ? "Visible" : "Collapsed")
         this.UpdateItemColor(t, i)
-        this.ui.Update("Edit_" t "_" i, "AddXamlItem", this._BuildItemEditBtnInnerXaml(item.Macro))
+        this.ui.Update("Edit_" t "_" i, "AddXamlItem", this._BuildItemEditBtnInnerXaml(ItemMacroEditors.Text(item)))
         this._RefreshSideTreeIfItem(t, i)
     }
 

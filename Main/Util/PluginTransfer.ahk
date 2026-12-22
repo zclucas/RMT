@@ -11,7 +11,7 @@ class RmtPluginTransfer {
                 if (InStr(file.path, "Plugins\") != 1)
                     continue
                 ; 旧包混入了随主程序更新的组件，只保留导入校验所需的路径。
-                exact[file.path] := file.bundle != "RMT.zip" && file.bundle != "Xaml.zip"
+                exact[file.path] := file.bundle != "RMT.zip" && file.bundle != "Xaml.zip" && file.bundle != "Yolo.zip"
             }
         }
         ; 开发运行可使用 WebView2 引擎，发行包沿用固定的 ahk-xaml.dll 路径。
@@ -67,6 +67,10 @@ class RmtPluginTransfer {
                 }
             }
         }
+        ; 扫描模型目录与许可证时也会找到内置文件。
+        for path in rules.legacy
+            if (files.Has(StrLower(path)))
+                files.Delete(StrLower(path))
         result := []
         for key, file in files
             result.Push(file)

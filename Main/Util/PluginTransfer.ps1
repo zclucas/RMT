@@ -141,7 +141,7 @@ function Import-Plugins {
             } finally { $inputStream.Dispose() }
             if ((Get-Hash $prepared) -cne $row.sha256) { throw "Checksum mismatch: $path" }
             # 旧包中的主程序组件及其附带说明只校验，不覆盖当前版本或探测占用。
-            if ($script:legacyDirs.ContainsKey([IO.Path]::GetDirectoryName($path))) { continue }
+            if ($script:legacyFiles.ContainsKey($path) -or $script:legacyDirs.ContainsKey([IO.Path]::GetDirectoryName($path))) { continue }
             if ($path -match '^(?i:Plugins\\(?:AhiDriver|ViGEm)\\installer\\|Cache\\Downloads\\VIIPER\\).+\.(?i:exe)$') {
                 $script:hasDrivers = $true
             }
@@ -200,13 +200,19 @@ try {
         $script:exact[$path] = $true
         $script:licenseDirs[[IO.Path]::GetDirectoryName($path)] = $true
     }
+    $script:legacyFiles = @{}
     $script:legacyDirs = @{}
     if ($job.mode -eq 'import') {
         foreach ($path in $job.rules.legacy) {
             $script:exact[$path] = $true
             $dir = [IO.Path]::GetDirectoryName($path)
             $script:licenseDirs[$dir] = $true
-            $script:legacyDirs[$dir] = $true
+            # 用户模型与内置模型可以在同一目录，按文件排除。
+            if ($job.rules.trees -contains $dir) {
+                $script:legacyFiles[$path] = $true
+            } else {
+                $script:legacyDirs[$dir] = $true
+            }
         }
     }
     $script:hasDrivers = $false

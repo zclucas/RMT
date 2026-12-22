@@ -18,19 +18,19 @@ global XAML_IN_PROCESS_PREVIEW := false
 
 
 ;资源保存（带脏检查优化：只写入实际发生变化的配置项）
-OnSaveSetting(*) {
+OnSaveSetting(applyMacros := false, *) {
     global MySoftData, MyWorkPool, MyHotReloadBus, MyMainWin, RMTLogSysMinLevel, MyNetworkServer
     FeedbackDiagnostics.Record("配置操作-应用并保存")
     ; 主窗句柄回传前控件还不存在（启动链现在不阻塞等句柄），此时按保存会取到空控件，直接忽略
     if (!IsObject(MainSoftData.MyGui)) {
         XamlUiDiag("OnSaveSetting 忽略：主窗尚未就绪", "MainWin")
-        return
+        return false
     }
     threadCount := MainSoftData.MutiThreadNum
     if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.HasOwnProp("_setMods"))
         threadCount := Trim(MyMainWin.ui.Query("EditMutiThreadNum>Text"))
     if (!CheckAllValueSettingValid(threadCount))
-        return
+        return false
     MainSoftData.MutiThreadNum := Integer(threadCount)
     MyMainWin._CommitAiSettingsForm()
     AiSettingGui.SyncCurrent()
@@ -44,10 +44,9 @@ OnSaveSetting(*) {
         }
     }
 
-    ; §18 职责分离：宏表数据已在各 live 编辑点即时落盘（HotReloadPublish/SaveTableItemInfo），
-    ; 此处不再保存宏表；CommitAll 产生的模型变更经 _ApplyChange 已即时写盘。
-    ; 本函数只处理非热重载数据：全局设置（下方 CheckAndAddDirty 写入 TOML）+ 表结构批量变更
-    ; （表管理/合并路径在调用方显式 SaveAllTableItemInfo）。
+    ; 自动保存设置（例如切换语言）不能顺带发布未应用的宏草稿。
+    if applyMacros && !ItemMacroEditors.ApplyPending()
+        return false
 
     ; 静态变量：保存上次写入的值，用于脏检查
     static lastSavedSettings := Map()
@@ -201,7 +200,10 @@ OnSaveSetting(*) {
     MyCMDTipGui.ApplySettings()
     SetCMDTipValue(MySoftData.CMDTip)
     try MyMainWin.ClearSettingDirty()
+    if ItemMacroEditors.drafts.Count
+        try MyMainWin.MarkSettingDirty("宏指令编辑器")
     Toast.Success(GetLang("配置已保存"))
+    return true
 }
 
 CheckValueSettingValid(Name, Value) {

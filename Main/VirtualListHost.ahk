@@ -119,7 +119,7 @@ class VirtualListHost {
             . US . (item.Forbid ? "1" : "0")
             . US . this._Color(tableItem, i)
             . US . (BuildMacroGroupSequenceNumbers(tableItem)[i] ".")
-            . US . String(GetMacroEditKind(item.Macro))
+            . US . String(GetMacroEditKind(ItemMacroEditors.Text(item)))
             . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志（说明按钮/触发类型隐藏）
             . US . (isImageConfig ? "1" : "0")                    ; 轮盘/浮窗模块：图片配置按钮 + 隐藏触发类型
             . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
@@ -128,7 +128,7 @@ class VirtualListHost {
             . US . (HasTimingConfig(item) ? "1" : "0")
             . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")
             . this._GestureFields(tableItem, item)
-            . this._MacroPreviewFields(item.Macro)
+            . this._MacroPreviewFields(ItemMacroEditors.Text(item))
             . US MacroTriggerSourceIndex(tableItem, item)
             . US FoldKindCode(kind)
         this._ui.Update("FoldList_" t, "VL_ROW", val)
@@ -188,7 +188,7 @@ class VirtualListHost {
                     . US . (item.Forbid ? "1" : "0")
                     . US . this._Color(tableItem, i)
                     . US . (sequenceNumbers[i] ".")
-                    . US . String(GetMacroEditKind(item.Macro))
+                    . US . String(GetMacroEditKind(ItemMacroEditors.Text(item)))
                     . US . (symbol == "Network" ? "1" : "0")   ;§23 网络宏标志
                     . US . (foldIsImage ? "1" : "0")                    ; 轮盘/浮窗模块图片配置标志
                     . US . (configImagePath != "" ? "1" : "0")           ; 图片是否已配置且可读取
@@ -197,7 +197,7 @@ class VirtualListHost {
                     . US . (HasTimingConfig(item) ? "1" : "0")
                     . US . ((symbol == "Voice" || symbol == "Gesture") ? "1" : "0")  ; 单次事件触发
                     . this._GestureFields(tableItem, item)
-                    . this._MacroPreviewFields(item.Macro)
+                    . this._MacroPreviewFields(ItemMacroEditors.Text(item))
                     . US MacroTriggerSourceIndex(tableItem, item)
                     . US FoldKindCode(foldKind)
                     . RS
@@ -237,7 +237,7 @@ class VirtualListHost {
         tkStr := this._TKStr(tableItem, i, t)
         if (InStr(StrLower(tkStr), ql))
             return true
-        if (InStr(StrLower(this._Esc(item.Macro)), ql))
+        if (InStr(StrLower(this._Esc(ItemMacroEditors.Text(item))), ql))
             return true
         ; 模块名也参与匹配，方便「搜一个模块把整组带出来」。
         if (IsObject(fold) && InStr(StrLower(fold.Remark), ql))

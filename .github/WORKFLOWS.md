@@ -53,7 +53,7 @@ x64、x86 共用一个版本 Release，各自上传一个附件；不会为同�
 
 同时核对 Tesseract、RapidOCR、Voice 双架构包，清理已入包且无历史清单引用的模型散文件；逐项比对大小与 SHA-256 后更新 Common 清单，再删除重复附件。Common 整标签同步在回读校验后清理 GitCode 多余散文件。新版本只收录策略中声明的共享资源。
 
-OCR 与 YOLO 的可选模型清单固定在 `Scripts/OptionalModelResources.json`，记录来源、大小及 SHA-256。运行 `python Scripts/PrepareOptionalModels.py` 可在 `Test/output/optional-models` 重建十一份 OCR Common 附件和一份 YOLO 合包输入：八种 Tesseract 语言包、RapidOCR tiny/small/medium 统一模型及 Ultralytics 原生输出格式的 YOLO26n 检测模型。模型包随附许可证，不增加待签名 EXE/DLL。YOLO26n 独立模型 ZIP 仅作为合包输入；发行时由 `Scripts/PrepareYoloResources.py` 与各架构的四个 DLL 合并为 `Yolo.zip`，发布为 `Yolo_x64.zip`、`Yolo_x86.zip`，扩展面板只显示一个「YOLO」条目。
+`Scripts/OptionalModelResources.json` 记录 OCR 和 YOLO 模型的来源、大小及 SHA-256。`python Scripts/PrepareOptionalModels.py` 可重建 OCR 可选模型包和 YOLO26n 参考包。发行包直接从 `Plugins/YOLO` 复制对应架构的四个 DLL、内置 YOLO26n 模型和许可证。打包时校验模型与许可证的 SHA-256。`Scripts/PrepareYoloResources.py` 使用相同的本地文件生成 `Yolo_x64.zip`、`Yolo_x86.zip` 对应的文件校验修复包。
 
 - 版本标签 `v*` 推送：校验版本号、语言包和更新日志，双架构打包，发布本仓库 Release 与附件，再发布 RMTAssets 分层资源。
 - 手动运行：默认 `inspect` 只查看 GitHub 发行列表；可选择共享资源更新、清单补齐、发行说明与标签排序整理、历史资源迁移、恢复或废弃资源清理。

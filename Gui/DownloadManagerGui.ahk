@@ -4,11 +4,11 @@
 class DownloadManagerGui {
     static instance := ""
 
-    static Open(target := "") {
-        SetTimer(ObjBindMethod(DownloadManagerGui, "_OpenDeferred", target), -1)
+    static Open() {
+        SetTimer(ObjBindMethod(DownloadManagerGui, "_OpenDeferred"), -1)
     }
 
-    static _OpenDeferred(target) {
+    static _OpenDeferred() {
         inst := DownloadManagerGui.instance
         if (IsObject(inst) && !inst.closed && IsObject(inst.ui)) {
             hwnd := inst.Hwnd()
@@ -18,15 +18,13 @@ class DownloadManagerGui {
                 if (WinGetMinMax("ahk_id " hwnd) == -1)
                     inst.ui.Update("Window", "WindowState", "Normal")
                 try WinActivate("ahk_id " hwnd)
-                if (target == "yolo")
-                    inst._ShowYolo()
                 return
             }
             inst.OnClosing()
         }
         inst := DownloadManagerGui()
         DownloadManagerGui.instance := inst
-        inst.Show(target)
+        inst.Show()
     }
 
     __New() {
@@ -38,7 +36,7 @@ class DownloadManagerGui {
 
     Hwnd() => IsObject(this.ui) ? this.ui.wpfHwnd : 0
 
-    Show(target := "") {
+    Show() {
         xaml := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
         xaml := StrReplace(xaml, "%app%", this._BuildContent())
         xaml := StrReplace(xaml, "%resources%", "")
@@ -55,30 +53,8 @@ class DownloadManagerGui {
             this.OnClosing()
             return
         }
-        if (target == "yolo")
-            this._ShowYolo()
-        else
-            this._RefreshStatusPop(true)
-        SetTimer(this.timer, 500)
-    }
-
-    _ShowYolo() {
-        for entry in RmtExtensionCatalog.Snapshot() {
-            if (entry.id != "yolo")
-                continue
-            tab := entry.installed ? "Downloaded" : entry.busy ? "Downloads" : "Extensions"
-            this._statusDownloadTab := StrLower(tab)
-            this.ui.Update("StatusTab" tab, "IsChecked", "True")
-            break
-        }
         this._RefreshStatusPop(true)
-        ; 等动态插入的分组完成布局后再滚动，不影响后续手动切页。
-        SetTimer(ObjBindMethod(this, "_ScrollToYolo", this._statusDownloadTab), -50)
-    }
-
-    _ScrollToYolo(tab) {
-        if (!this.closed && this._statusDownloadTab == tab)
-            this.ui.Update("StatusYoloGroup", "BringIntoView", "")
+        SetTimer(this.timer, 500)
     }
 
     OnClose(*) {
@@ -321,7 +297,7 @@ class DownloadManagerGui {
             return entry.module
         if (entry.HasOwnProp("category"))
             return entry.category
-        return entry.kind == "asset" ? "ocr" : entry.kind == "yolo" ? "vision" : entry.kind == "viiper" ? "keyboard-driver" : entry.kind
+        return entry.kind == "asset" ? "ocr" : entry.kind == "viiper" ? "keyboard-driver" : entry.kind
     }
 
     _StatusDriverCategory(entry) {
@@ -336,7 +312,6 @@ class DownloadManagerGui {
             case "ocr": return "OCR"
             case "ocr-tesseract": return "Tesseract OCR"
             case "ocr-rapid": return "RapidOCR"
-            case "vision": return "YOLO"
             case "keyboard-driver": return GetLang("键鼠驱动")
             case "gamepad-driver": return GetLang("手柄驱动")
             default: return GetLang("文件下载")
@@ -349,7 +324,6 @@ class DownloadManagerGui {
             case "stt": return "#200EA5E9"
             case "translate": return "#208B5CF6"
             case "ocr", "ocr-tesseract", "ocr-rapid": return "#20F59E0B"
-            case "vision": return "#203B82F6"
             case "keyboard-driver": return "#2010B981"
             case "gamepad-driver": return "#20EC4899"
             default: return "#2094A3B8"
@@ -364,7 +338,7 @@ class DownloadManagerGui {
     _StatusEntryDescription(entry) {
         if (this._statusDownloadTab != "extensions")
             return GetLang(entry.description)
-        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "subtitle" || entry.kind == "stt" || entry.kind == "translate" || entry.kind == "yolo")
+        model := entry.HasOwnProp("kind") && (entry.kind == "ai" || entry.kind == "bundle" || entry.kind == "subtitle" || entry.kind == "stt" || entry.kind == "translate")
         return Format(GetLang(model ? "模型：{}" : "组件：{}"), GetLang(entry.description))
     }
 
@@ -402,7 +376,7 @@ class DownloadManagerGui {
         if (!groups.HasOwnProp("order"))
             return updates
         order := [], ordered := Map()
-        for category in ["ai", "stt", "translate", "vision", "ocr-rapid", "ocr-tesseract"]
+        for category in ["ai", "stt", "translate", "ocr-rapid", "ocr-tesseract"]
             if (groups.Has(category)) {
                 order.Push(category)
                 ordered[category] := true
@@ -412,8 +386,7 @@ class DownloadManagerGui {
                 order.Push(category)
         for category in order {
             rows := groups[category]
-            groupName := category == "vision" ? ' Name="StatusYoloGroup"' : ""
-            xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"' groupName ' Margin="0,0,0,12">'
+            xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,12">'
                 . '<TextBlock Text="' this._XmlEsc(this._StatusCategoryTitle(category)) '" FontWeight="SemiBold" Margin="4,8,4,4" Foreground="{DynamicResource TextSub}"/>'
                 . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>'
             loop Ceil(rows.Length / 2)

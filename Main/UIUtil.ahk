@@ -2188,10 +2188,7 @@ class RmtCommandPrerequisites {
         if (message == "")
             return false
         RmtDialog.Info(message, GetLang(command), owner)
-        if (command != "YOLO")
-            return false
-        DownloadManagerGui.Open("yolo")
-        return true
+        return command == "YOLO"
     }
 
     static AiReady() {
@@ -2235,7 +2232,7 @@ class RmtCommandPrerequisites {
                     return GetLang("使用 AI 判断前，请在「设置-AI」配置可用的本地模型或在线 AI；本地模型可在「扩展与下载」中下载。")
             case "YOLO":
                 if (!this.YoloReady())
-                    return GetLang("请先在「扩展与下载」中下载 YOLO 模型。")
+                    return GetLang("YOLO 组件或模型缺失，请使用「文件校验」修复。")
             case "抓图":
                 for name in ["RMT_OpenCV.dll", "opencv_world481.dll"]
                     if (RmtAssetMissing(RmtPaths.Join(OpenCvDllDir(), name)))

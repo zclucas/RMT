@@ -64,10 +64,16 @@
         return true
     }
 
-    ; F3：分支体子编辑器「确定」入口 —— 先回写分支体宏文本（同 OnSubNodeEdit），
+    ; F3：分支体子编辑器回写入口 —— 先回写分支体宏文本（同 OnSubNodeEdit），
     ; 再把该子编辑器本次新增的断点并入父树（父树已 RefreshTree，新节点就位，标记可命中）。
-    _OnSubEditorSure(nodeItemID, macroStr, srcEd) {
-        if (this.OnSubNodeEdit(nodeItemID, macroStr) && IsObject(srcEd))
+    _OnSubEditorSure(parentID, owner, branchIndex, label, macroStr, srcEd) {
+        ; 每次应用都会重建子节点。校验父节点身份，避免旧窗口写到同 ID 的新指令。
+        tree := this.MacroTreeViewCon
+        if !IsObject(tree) || tree.nodes.Get(parentID, "") != owner
+            || !(nodeID := this.GetNthChildItem(parentID, branchIndex))
+            || tree.GetText(nodeID) != label || !this.OnSubNodeEdit(nodeID, macroStr)
+            throw Error(GetLang("宏不存在"))
+        if IsObject(srcEd)
             this._IngestChildBreakpoints(srcEd.GetTreeBreakpoints())
     }
 

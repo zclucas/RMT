@@ -574,6 +574,8 @@ SelfCheckMissingFiles() {
             pg.Report("正在下载：" download.name, 100 * (A_Index - 1) / downloads.Count)
             selectedUrl := RmtDownloadSourceName(sourceUrl) == "GitHub" ? RmtDownloadDirectUrl(url) : url
             result := DownloadRmtAssetBundle(selectedUrl, download.files, pg)
+            if (download.name == "Yolo.zip" && !Yolo.MissingFiles().Length)
+                Yolo.ResetDll()
             if (result == "cancel") {
                 cancelled := true
                 break
@@ -1332,8 +1334,8 @@ RmtResourceFileGroups() {
         ; 特征模型只影响自适应搜图的补充查找，缺了像素匹配仍可用。发行包和 OpenCV.zip 都带上。
         {path: "Plugins\OpenCV\models\feat_s8.onnx", entry: "feat_s8.onnx", bundle: "OpenCV.zip"},
         {path: "Plugins\AhiDriver\installer\使用说明.txt", entry: "InstallReadme.txt", bundle: "AhiDriver.zip"},
-        ; YOLO 是可选指令：缺了只影响这一个指令，不该按关键文件告警，
-        ; 但要能被「文件校验」查出来并一键补齐。清单与 Yolo.Files 保持一致。
+        {path: "Plugins\YOLO\models\yolo26n.onnx", entry: "yolo26n.onnx", bundle: "Yolo.zip"},
+        {path: "Plugins\YOLO\models\yolo26n-LICENSE.txt", entry: "yolo26n-LICENSE.txt", bundle: "Yolo.zip"},
         {path: "Plugins\YOLO\" arch "\RMT_YOLO.dll", entry: "RMT_YOLO.dll", bundle: "Yolo.zip"},
         {path: "Plugins\YOLO\" arch "\DirectML.dll", entry: "DirectML.dll", bundle: "Yolo.zip"},
         {path: "Plugins\YOLO\" arch "\onnxruntime.dll", entry: "onnxruntime.dll", bundle: "Yolo.zip"},

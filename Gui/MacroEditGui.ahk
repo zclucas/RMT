@@ -146,13 +146,8 @@ class MacroEditGui {
         this.OnMacroChanged := ""
         this._sideActive := true           ; 侧栏实例：当前页签是否前台（热键门控）
         this._pendingSideNotify := false
-        ; 未保存保护：_dirty 表示「自打开/上次保存以来动过内容」。
-        ; 只由写操作置真（_PushUndo / 文本模式改字），由保存、确定、重新载入置假。
+        ; _dirty 用于标题栏的未保存提示。
         this._dirty := false
-        this._closeConfirming := false     ; 关闭确认进行中，防重复弹窗
-        this._closeRequested := false      ; 关闭请求已排队（延后一拍处理）
-        ; 稳定的绑定对象：SetTimer 关闭时要靠同一个引用才能命中，不能每次新建 ObjBindMethod。
-        this._closeConfirmTimer := ObjBindMethod(this, "_RunCloseConfirm")
         this._cleanSnapshot := ""          ; 最近一次「干净」的文本模式内容，用于判脏
         ; 调试启动确认：未开始调试时 F5 会真实执行宏，首次需确认一次
         this._debugStartConfirmed := false
@@ -164,7 +159,6 @@ class MacroEditGui {
 
         this.SureBtnAction := ""
         this.SaveBtnAction := ""
-        this.SaveBtnCtrl := {}
         this.SubGuiMap := map()
         this.MacroTreeViewCon := ""
         this.MacroEditTextCon := ""
@@ -314,13 +308,17 @@ class MacroEditGui {
         this.Gui := ""
     }
 
+    _HasMacroChanges() {
+        ; 快速关闭时，文本框的最后一次 TextChanged 可能仍在队列中。
+        return this._dirty || (this.EditModeCon.Value == 2 && this.MacroEditTextCon.Value != this._cleanSnapshot)
+    }
+
     OnCancelClick(state, ctrl, event) {
-        ; 标题栏 X = 「取消」语义，但有未保存改动时必须先问，不能静默丢弃。
-        ; 确认弹窗不能在本回调里同步开：XAML Click 回调里同步 CREATE_WINDOW 会嵌套死锁，
-        ; 因此统一 SetTimer(-1) 延后一拍。
-        if (this._dirty && !this._sideMode) {
-            this._RequestCloseConfirm()
-            return
+        if !this._sideMode && this._HasMacroChanges() {
+            if this.HasOwnProp("_itemKey") && IsObject(this._tlOwner)
+                ItemMacroEditors.Stage(this)
+            else if IsObject(this.SureBtnAction) && !this.ApplyMacro()
+                return
         }
         this._CloseWindow()
     }
@@ -334,32 +332,6 @@ class MacroEditGui {
         if (this.MacroEditTextCon.Value == this._cleanSnapshot)
             return
         this._SetDirty(true)
-    }
-
-    _RequestCloseConfirm() {
-        if (this._closeConfirming || this._closeRequested)
-            return
-        this._closeRequested := true
-        SetTimer(this._closeConfirmTimer, -1)
-    }
-
-    ; 三选一：保存 / 不保存 / 取消关闭。取消时什么都不做，窗口留着。
-    _RunCloseConfirm() {
-        this._closeRequested := false
-        if (!this._dirty || this._closed || this._closeConfirming)
-            return
-        this._closeConfirming := true
-        try {
-            choice := RmtDialog.Choose(GetLang("当前宏还有未保存的修改，关闭后将丢失。"), GetLang("未保存的修改")
-                , [GetLang("保存并关闭"), GetLang("不保存"), GetLang("取消")], this.Hwnd(), 0, 1)
-        } finally {
-            this._closeConfirming := false
-        }
-        if (choice == 1)
-            this.OnSureBtnClick()          ; 保存并关闭（沿用既有确定链路，含落盘与关闭）
-        else if (choice == 2)
-            this._CloseWindow()            ; 明确放弃
-        ; choice == 3 / 0（Esc 或点关闭）＝ 取消关闭，什么都不做
     }
 
     ; 脏标记 + 标题徽标。标题文字模板在 _BuildAndShow 里存进 _title。
@@ -376,7 +348,7 @@ class MacroEditGui {
         dispTitle := title
         try dispTitle := CmdEditorDisplayTitle(title)
         if (d)
-            dispTitle := GetLang("未保存") " · " dispTitle
+            dispTitle := GetLang("未保存") " (Ctrl+S) · " dispTitle
         try this.ui.Update("MacroEditorTitle", "Text", dispTitle)
     }
 
@@ -408,10 +380,6 @@ class MacroEditGui {
         ; 若在 DoDebugStep 激活(active:=true) 与复位之间进程被杀/异常退出，会残留 active=true →
         ; 之后真实触发宏时 TryInterceptDebugBranch 误拦截、静默跳过分支体。_CloseDebugHook 仅清标志，安全。
         this._CloseDebugHook()
-        ; 关闭/确定/取消三条路径都要复位，否则排队中的关闭确认会在下次打开时误触发。
-        try SetTimer(this._closeConfirmTimer, 0)
-        this._closeRequested := false
-        this._closeConfirming := false
         this._dirty := false
         ToolTip()
         this._debugToolbar := ""
@@ -460,14 +428,16 @@ class MacroEditGui {
         this._undoStack := []
         this._redoStack := []
         this._undoBatch := 0
-        this.SaveBtnCtrl.Visible := false
         ; 新节点默认展开，首帧直接渲染最终状态，避免先折叠再重建整棵树。
         this._allExpanded := true
         if !this._OpenPlainTree(MacroStr) {
             MacroStr := GetLangMacro(MacroStr, 1)
             this.InitTreeView(MacroStr)
         }
-        this._TLRestoreSplits()
+        draft := this.HasOwnProp("_itemKey") && IsObject(this._tlOwner) ? ItemMacroEditors.drafts.Get(this._tlOwner,"") : ""
+        if IsObject(draft)
+            this._tlHooks := draft.hooks
+        this._TLRestoreSplits(IsObject(draft) ? draft.view : "")
         ; 首次打开默认显示逻辑树。进入文本模式时再按当前树生成正文，避免首包重复发送整份宏。
         if this.EditModeCon.Value==2
             this.InitMacroText(MacroStr)
@@ -476,7 +446,7 @@ class MacroEditGui {
 
         this.ClearMultiSelection()
         this.CurItemID := 0
-        this._SetDirty(false)              ; 刚载入＝与磁盘一致
+        this._SetDirty(IsObject(draft))
         this.MacroTreeViewCon.Focus()
         if (IsObject(this.MacroTreeViewCon) && this.MacroTreeViewCon.HasMethod("Unselect"))
             this.MacroTreeViewCon.Unselect()
@@ -639,53 +609,17 @@ class MacroEditGui {
         MyMacroGraphGui.ShowGui(macroStr, this.WindowBindingContext)
     }
 
-    OnSaveBtnClick() {
-        macroStr := this.GetMacroStr()
-        macroStr := GetLangMacro(macroStr, 2)
+    ApplyMacro() {
         action := this.SureBtnAction
-        if !this._TLSaveWithHooks(action,macroStr)
-            return
-        this._SetDirty(false)              ; 已落盘
-
-        this.SureBtnAction := ""
-
-        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
-            try {
-                SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
-            }
-        }
-
-        this._HideWindow()
-
-        action := this.SaveBtnAction
-        action()
-        ; SureFocusCon 可能是原生控件 / XAML facade / 轻量对象，也可能是 ""
-        ; （宿主未提供，如 CompareProGui 传空）→ 必须先判对象，否则 "".Focus() 直接抛错
-        if (IsObject(this.SureFocusCon))
-            this.SureFocusCon.Focus()
-    }
-
-    OnSureBtnClick() {
-        macroStr := this.GetMacroStr()
-        macroStr := GetLangMacro(macroStr, 2)
-        action := this.SureBtnAction
-        if !this._TLSaveWithHooks(action,macroStr)
-            return
-        this._SetDirty(false)              ; 确定＝已交回宿主并落盘
-
-        this.SureBtnAction := ""
-
-        if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
-            try {
-                SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
-            }
-        }
-
-        this._HideWindow()
-        ; SureFocusCon 可能是原生控件 / XAML facade / 轻量对象，也可能是 ""
-        ; （宿主未提供，如 CompareProGui 传空）→ 必须先判对象，否则 "".Focus() 直接抛错
-        if (IsObject(this.SureFocusCon))
-            this.SureFocusCon.Focus()
+        if !IsObject(action)
+            return false
+        text := this.GetMacroStr()
+        if !this._TLSaveWithHooks(action, GetLangMacro(text, 2))
+            return false
+        if (this.EditModeCon.Value == 2)
+            this._cleanSnapshot := text
+        this._SetDirty(false)
+        return true
     }
 
     OnGuiClose() {

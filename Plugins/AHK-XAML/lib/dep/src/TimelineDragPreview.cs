@@ -10,20 +10,8 @@ internal sealed partial class TimelineHost
     // Keep the hit-test ruler immutable while projecting the candidate edit.
     string[] previewHeader;
     TimelineHost previewHost;
-    double dropAnchor=double.NaN;
 
-    internal void AnchorDrop(TimelineItem item,double left){
-        dropId=item.Id;
-        dropAnchor=left;
-    }
-    void AlignDrop(TimelineItem item,double anchor){
-        if(item==null || double.IsNaN(anchor))return;
-        double left=Math.Max(0,item.X-anchor);
-        if(Math.Abs(left-Left)<.5)return;
-        horizontal.Maximum=Math.Max(horizontal.Maximum,left);
-        horizontal.Value=left;
-    }
-    internal TimelineHost ProjectDrag(string data,TimelineItem focus,TimelineRow target,double anchor){
+    internal TimelineHost ProjectDrag(string data,TimelineItem focus,TimelineRow target){
         if(previewHost==null)
             previewHost=new TimelineHost(new Border(),previewHeader,(key,done)=>done(CommandIcon(key)),ignore=>{});
         var view=previewHost;
@@ -67,7 +55,6 @@ internal sealed partial class TimelineHost
         view.surface.Arrange(new Rect(size));
         view.Rebuild(false);
         view.Scroll(Left,TopOffset);
-        view.AlignDrop(view.Selected,anchor);
         return view;
     }
 }
@@ -89,9 +76,8 @@ internal sealed partial class TimelineSurface
     }
     internal void ShowCandidate(string data){
         ClearCandidate();
-        if(drag==null || drag.Invalid || !drag.Moved || drag.Swap!=null || drag.Drop!=null)return;
-        double anchor=drag.Op=="atomMove"?drag.GhostX-Label-TimelineHost.DiamondWidth/2:double.NaN;
-        candidate=host.ProjectDrag(data,drag.Block,drag.Target,anchor);
+        if(MovingBlock || drag==null || drag.Invalid || !drag.Moved || drag.Swap!=null || drag.Drop!=null)return;
+        candidate=host.ProjectDrag(data,drag.Block,drag.Target);
     }
     bool DrawCandidate(DrawingContext dc){
         if(pendingFrame!=null && host.Waiting){
@@ -111,9 +97,9 @@ internal sealed partial class TimelineSurface
             double width=Math.Max(3,b.Right-b.X),height=b.Kind=="gap"?TimelineHost.TickHeight-2:Row-4;
             var brush=drag.Level==1?Brushes.DarkOrange:Brushes.SeaGreen;
             dc.PushClip(new RectangleGeometry(new Rect(Label,0,ActualWidth-Label,ActualHeight)));
-            if(b.Diamond){
-                double half=TimelineHost.DiamondWidth/2;
-                dc.DrawGeometry(null,new Pen(brush,2),DiamondGeometry(x+half,y+height/2,half,half));
+            if(b.DrawAsAtom){
+                double half=TimelineHost.MinBlockWidth/2;
+                dc.DrawGeometry(null,new Pen(brush,2),DiamondGeometry(x+half,y+height/2,half,Math.Min(half,(Row-2)/2)));
             }else dc.DrawRoundedRectangle(null,new Pen(brush,2),new Rect(x,y,width,height),3,3);
             if(!double.IsNaN(drag.Snap)){
                 double line=drag.Op=="right"||drag.Op=="upper"||drag.Op=="gap"?x+width:

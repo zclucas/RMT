@@ -97,7 +97,7 @@
             : this._TLRandVarRaw(p,g,"lower",g.low-used)
     }
 
-    _TLAtomMove(job,id,targetMs) {
+    _TLAtomMove(job,id,targetMs,afterId:="") {
         if (!IsInteger(targetMs) || targetMs<0 || targetMs>0x1FFFFFFFFFFFFFFF || !job.index.Has(id))
             this._TLFail()
         atom := job.index[id]
@@ -106,6 +106,21 @@
             && job.order[atom.pair]==job.order[id]+1
         if !paired && !this._TLIsAtom(job,atom)
             this._TLFail()
+        ; 紧靠同轨原子时按指令顺序插入，零时长配对必须整体保留。
+        afterPos := 0
+        if afterId!="" {
+            prev := job.index.Get(afterId,"")
+            if !IsObject(prev) || prev==atom || prev.segment!=atom.segment || prev.start!=targetMs
+                || prev.finish!=targetMs || !job.order.Has(prev.id)
+                this._TLFail()
+            afterPos := job.order[prev.id]
+            if prev.pair {
+                if job.order.Get(prev.pair,0)!=afterPos+1
+                    this._TLFail()
+                afterPos++
+            } else if !this._TLIsAtom(job,prev)
+                this._TLFail()
+        }
         ; 单独按下或松开不能越过同键事件，否则会改变原有配对。
         if atom.key!="" {
             for other in job.blocks {
@@ -113,10 +128,17 @@
                     continue
                 if other.finish<Min(atom.start,targetMs) || other.start>Max(atom.start,targetMs)
                     continue
+                otherPos := job.order[other.id]
+                ; 已指定插入位置时直接比较指令顺序，同一毫秒内也不能跨过同键事件。
+                if otherPos<job.order[id]
+                    crosses := afterPos ? afterPos<job.order.Get(other.pair,otherPos) : targetMs<=other.finish
+                else
+                    crosses := afterPos ? afterPos>=otherPos : targetMs>other.start
+                if !crosses
+                    continue
                 for key in StrSplit(atom.key,"⎖")
                     for k in StrSplit(other.key,"⎖")
-                        if key=k && ((job.order[other.id]<job.order[id] && targetMs<=other.finish)
-                            || (job.order[other.id]>job.order[id] && targetMs>other.start))
+                        if key=k
                             this._TLFail("同键时间冲突")
             }
         }
@@ -133,6 +155,14 @@
             b := job.source.Get(i,"")
             if !IsObject(b)
                 this._TLFail()
+            if afterPos {
+                this._TLEmit(p,raw,i,false,job.path=="r" && this._tlAuto.Has(i))
+                if i==afterPos {
+                    this._TLEmit(p,atomRaw,srcPos,true)
+                    placed := true
+                }
+                continue
+            }
             if b.pair {
                 if (i == job.order[b.id])
                     s := b.start, e := b.start, seg := b.segment
@@ -269,6 +299,7 @@
         ; 单独按下和松开保留为原始事件，只有调间隔时才跟随后续指令平移。
         p.openKeys := Map()
         passKeys := keep && (op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize" || op=="pause" || op=="count")
+        p.anchorRandom := passKeys && op!="gap"
         pos := adding ? job.raw.Length+1 : job.order[focus.id]
         loop job.raw.Length {
             i := A_Index
@@ -504,11 +535,10 @@
     _TLAttachVariableGaps(p) {
         if (p.op=="gap")
             return
-        normalDrag := p.keep && (p.op=="right" || p.op=="left" || p.op=="move" || p.op=="resize" || p.op=="pause" || p.op=="count")
         this._TLSortGaps(p)
         loop p.gaps.Length {
             g := p.gaps[A_Index]
-            if (g.mark!="variable" && g.mark!="randvar" && !(normalDrag && g.mark=="random"))
+            if (g.mark!="variable" && g.mark!="randvar" && !(p.anchorRandom && g.mark=="random"))
                 continue
             minT := 0x7FFFFFFFFFFFFFFF, maxT := -1
             for part in p.parts {
@@ -523,7 +553,7 @@
             }
             if (maxT<0)
                 continue
-            if (normalDrag && maxT-g.start<=this._TLFixedPrefix(g)) {
+            if (p.anchorRandom && maxT-g.start<=this._TLFixedPrefix(g)) {
                 used := maxT-g.start
                 g.raw := this._TLRemainingRange(p,g,used)
                 g.start += used, g.low -= used, g.high -= used, g.hold -= used
@@ -532,7 +562,7 @@
                 p.adjustedGaps[g.seq] := g
                 continue
             }
-            if normalDrag
+            if p.anchorRandom
                 this._TLFail("不能放入不确定间隔")
             oldStart := g.start, oldFinish := g.finish
             delta := maxT-oldStart
@@ -746,9 +776,10 @@
             p.tailGap.start := p.now
             p.limit := p.tailGap.finish := p.now+p.tailGap.hold
         }
+        ; 删除末尾按键后，保留剩余间隔到其结束点，不补回已删点击的时长。
         needTail := false, tailUntil := p.now
         for gap in p.gaps
-            if (!gap.HasOwnProp("used") && !this._TLPlain(gap.raw))
+            if (!gap.HasOwnProp("used") && (p.op=="delete" || !this._TLPlain(gap.raw)))
                 needTail := true, tailUntil := Max(tailUntil,gap.finish)
         if (p.bounded || p.tail)
             this._TLWait(p,Max(p.limit,p.now))
@@ -909,6 +940,12 @@
         ; 只整理此次编辑碰到的相邻间隔，保留无关区域的原始写法。
         lo := Max(1,head), hi := Min(next.Length,next.Length-tail+1)
         protected := Map()
+        ; 调整按键时，随机间隔前后的固定等待必须独立，否则会改写抽样上下限。
+        if p.HasOwnProp("anchorRandom") && p.anchorRandom {
+            for g in p.gaps
+                if g.mark=="random" && p.mapped.Has(g.seq)
+                    protected[p.mapped[g.seq]] := true
+        }
         ; 在标尺上单独调整零间隔时，保留相邻指令及被选中的间隔。
         if p.HasOwnProp("op") && p.op=="gap" {
             for from,to in p.mapped {
@@ -1036,6 +1073,7 @@
     _TLWait(p,untilMs,eventSeq:=0) {
         if (untilMs<p.now)
             this._TLFail()
+        anchorRandom := p.HasOwnProp("anchorRandom") && p.anchorRandom
         while p.gapPos<=p.gaps.Length {
             g := p.gaps[p.gapPos]
             ; 同一时刻的零间隔按指令顺序穿插，不能提前移到所有按键前。
@@ -1069,7 +1107,7 @@
                 }
                 this._TLDelay(p,g.start-p.now)
                 diff := untilMs-g.finish
-                if (diff>0 && p.keep && (p.op=="right" || p.op=="left" || p.op=="move" || p.op=="gap"))
+                if (diff>0 && (anchorRandom || (p.op=="gap" && p.keep)))
                     diff := 0
                 if (p.gapPos<=p.gaps.Length && p.gaps[p.gapPos].start==g.finish)
                     diff := Min(0,diff)
@@ -1092,7 +1130,7 @@
             if (p.gapPos<=p.gaps.Length) {
                 nextGap := p.gaps[p.gapPos]
                 if ((nextGap.mark=="random" || nextGap.mark=="randvar" || nextGap.mark=="variable") && nextGap.start==g.finish && untilMs>g.finish && !g.chosen && this._TLPlain(g.raw)
-                    && !p.inserted && (p.gapPos==p.gaps.Length || p.gaps[p.gapPos+1].start>untilMs)) {
+                    && !anchorRandom && !p.inserted && (p.gapPos==p.gaps.Length || p.gaps[p.gapPos+1].start>untilMs)) {
                     shift := untilMs-nextGap.finish
                     if (nextGap.mark=="randvar" || nextGap.mark=="variable")
                         shift := untilMs>=g.start+nextGap.hold ? Min(0,shift) : 0

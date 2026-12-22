@@ -218,7 +218,7 @@ internal sealed partial class TimelineSurface {
             dc.PushOpacity(k==0?1:.55);
             foreach(var item in path.Blocks){
                 double left=Offset+host.At(at+item.Item1,owner.Segment);
-                double w=Math.Max(3,Offset+host.Project(at+item.Item2,false)-left);
+                double w=Math.Max(TimelineHost.MinBlockWidth,Offset+host.Project(at+item.Item2,false)-left);
                 if(left+w<Label||left>ActualWidth)continue;
                 dc.DrawRoundedRectangle(brush,null,new Rect(left,y+4,w,Row-8),2,2);
                 CommandFace(dc,new Rect(left,y+4,w,Row-8),item.Item4,item.Item3);
@@ -243,7 +243,7 @@ internal sealed partial class TimelineSurface {
         if(random.IsEmpty || random.Width<=0)return;
         dc.PushClip(new RectangleGeometry(random));
         dc.PushOpacity(.28);
-        dc.DrawRectangle(b.Mark=="randvar"?Brushes.DarkGoldenrod:accent,null,random);
+        dc.DrawRectangle(Brushes.DarkGoldenrod,null,random);
         dc.Pop();
         dc.PushOpacity(.42);
         var pen=new Pen(Brushes.White,1);
@@ -379,7 +379,7 @@ internal sealed partial class TimelineSurface {
             long t=start+k*period;
             double x=host.At(t,b.Segment)+Offset;
             if(x>ActualWidth)break;
-            double width=Math.Max(3,host.Project(t+dropDuration,false)+Offset-x);
+            double width=Math.Max(TimelineHost.MinBlockWidth,host.Project(t+dropDuration,false)+Offset-x);
             if(period>0)k=Math.Max(k,(long)((host.Inverse(x-Offset+4)-start)/period)-1);
             Shade(dc,new Rect(x,host.Header+index*Row-host.TopOffset+3,width,Row-6),color);
         }

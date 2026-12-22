@@ -8,6 +8,12 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
+// 菱形吸附的局部位置。参考时刻和相邻列数只用于显示，不写入按键时长。
+internal struct TimelineDock {
+    internal long Anchor;
+    internal int Columns;
+    internal TimelineDock(long anchor,int columns){Anchor=anchor;Columns=columns;}
+}
 // Manual placement is view state. Persist logical rows, never expanded path indices.
 internal sealed class TimelineRow
 {
@@ -31,6 +37,11 @@ internal sealed partial class TimelineHost
     internal string T(int i){return trackWords[i];}
     TimelineRow dropRow;
     string dropId;
+    int dropColumn;
+    TimelineDock dropDock;
+    void ClearDropTarget(){
+        dropRow=null;dropId=null;dropColumn=0;dropDock=default(TimelineDock);
+    }
     internal bool Locked(TimelineItem b){
         return IsLifecycleMain(b) || (b.AutoRow!=null && b.AutoRow.Locked);
     }
@@ -50,12 +61,19 @@ internal sealed partial class TimelineHost
     void RestoreLayout(string data){
         foreach(string pair in data.Split(';')){
             var f=pair.Split(':');int pos,lane;uint tag;
-            if(f.Length!=3 || !int.TryParse(f[0],out pos) || pos<0 || pos>=items.Count ||
+            if((f.Length!=3 && f.Length!=4 && f.Length!=6) || !int.TryParse(f[0],out pos) || pos<0 || pos>=items.Count ||
                !int.TryParse(f[1],out lane) || lane<0 || lane>4096 || !uint.TryParse(f[2],out tag))continue;
             var b=items[pos];
             if(LayoutTag(b)!=tag || b.Kind=="gap" || b.Kind=="comment")continue;
             while(autoRows.Count<=lane)autoRows.Add(new TimelineRow());
             b.AutoRow=autoRows[lane];b.Track=lane;b.Pinned=true;
+            int column;
+            if(f.Length>=4 && (b.Diamond || b.TimedKey) && int.TryParse(f[3],out column) && column>0 && column<=items.Count)
+                b.AtomColumn=column;
+            long anchor;int steps;
+            if(f.Length==6 && (b.Diamond || b.TimedKey) && long.TryParse(f[4],out anchor) && anchor>=0 &&
+               int.TryParse(f[5],out steps) && steps>=0 && steps<=items.Count*2)
+                b.Dock=new TimelineDock(anchor,(steps%2==0?1:-1)*(steps/2));
         }
     }
     void SaveLayout(string previous=null){
@@ -70,7 +88,13 @@ internal sealed partial class TimelineHost
                 for(int j=0;j<autoRows.Count;j++)indices[autoRows[j]]=j;
             }
             int lane;
-            if(indices.TryGetValue(b.AutoRow,out lane))saved.Add(i+":"+lane+":"+LayoutTag(b));
+            if(!indices.TryGetValue(b.AutoRow,out lane))continue;
+            string entry=i+":"+lane+":"+LayoutTag(b);
+            int steps=b.Dock.Columns;
+            if(b.AtomColumn>0 || steps!=0)entry+=":"+b.AtomColumn;
+            // 轨道配置只允许数字和分隔符，最低位记录左右方向。
+            if(steps!=0)entry+=":"+b.Dock.Anchor+":"+(Math.Abs(steps)*2+(steps<0?1:0));
+            saved.Add(entry);
         }
         string data=string.Join(";",saved);
         if(data!=previous)send("L,"+Revision+","+scope+","+data);
@@ -81,7 +105,7 @@ internal sealed partial class TimelineHost
     }
     void BuildRows(bool tidy,List<TimelineItem> ordered){
         if(tidy){
-            foreach(var b in items){b.Pinned=false;b.AutoRow=null;}
+            foreach(var b in items){b.Pinned=false;b.AutoRow=null;b.AtomColumn=0;b.Dock=default(TimelineDock);}
             SaveLayout();
             foreach(var row in autoRows)row.Blocks.Clear();
             autoRows.RemoveAll(r=>!r.Locked&&!r.Hidden);
@@ -113,7 +137,7 @@ internal sealed partial class TimelineHost
         }
         if(Selected!=null && Selected.Kind!="gap" && Selected.Kind!="comment" && !Visible(Selected))Selected=null;
         groupSelection.RemoveWhere(id=>!byId.ContainsKey(id)||!Visible(byId[id]));
-        dropRow=null;dropId=null;
+        ClearDropTarget();
     }
     TimelineRow Vacant(TimelineItem b,int index){
         for(int d=0;d<autoRows.Count;d++){
@@ -125,7 +149,7 @@ internal sealed partial class TimelineHost
         }
         var extra=new TimelineRow();autoRows.Add(extra);return extra;
     }
-    internal void Relocate(TimelineItem b,TimelineRow target){
+    internal void Relocate(TimelineItem b,TimelineRow target,int column=0,TimelineDock dock=default(TimelineDock)){
         if(ReadOnly||Partial||Locked(b)||!Visible(b)||target.Locked||target.Hidden||!autoRows.Contains(target))return;
         int i=autoRows.IndexOf(target);
         var source=b.AutoRow;
@@ -147,12 +171,15 @@ internal sealed partial class TimelineHost
         var row=autoRows.Where(r=>!r.Locked&&!r.Hidden&&!r.Blocks.Any(x=>x!=b&&x.Segment==b.Segment&&x.Start<b.End&&b.Start<x.End))
             .OrderBy(r=>Math.Abs(autoRows.IndexOf(r)-i)).FirstOrDefault();
         if(row==null){row=new TimelineRow();autoRows.Add(row);}
-        b.AutoRow=row;b.Pinned=true;Rebuild(false);SaveLayout();Reveal(b.X,b.Track);
+        b.AutoRow=row;b.Pinned=true;b.AtomColumn=column;b.Dock=dock;
+        Rebuild(false);SaveLayout();Reveal(b.X,b.Track);
     }
     static bool OverlapsInRow(TimelineItem a,TimelineItem b){
         return a!=b && a.Start<b.End && b.Start<a.End;
     }
-    internal void DropOn(TimelineRow row,string id){dropRow=row;dropId=id;}
+    internal void DropOn(TimelineRow row,string id,int column=0,TimelineDock dock=default(TimelineDock)){
+        dropRow=row;dropId=id;dropColumn=column;dropDock=dock;
+    }
     internal void SortRow(TimelineRow r,TimelineRow target){
         if(r==target || !Rows.Contains(r) || !Rows.Contains(target))return;
         int i=Rows.IndexOf(target);Rows.Remove(r);Rows.Insert(i,r);RowsChanged();

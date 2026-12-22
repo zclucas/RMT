@@ -107,24 +107,38 @@ class YoloModelStore {
         return RmtPaths.App("Setting\YoloModels.toml")
     }
 
-    static List() {
-        names := []
-        file := this.File()
-        root := Cfg_Load(file)
-        if (!root.Has(this.Section))
-            return names
-        for name, _ in root[this.Section]
-            names.Push(name)
-        names := this._Sort(names)
-        return names
+    static BuiltInPath := "Plugins\YOLO\models\yolo26n.onnx"
+
+    ; 旧版扩展可能已登记模型；同名自定义模型继续使用原路径。
+    static BuiltInName() {
+        name := "YOLO26n"
+        loop {
+            path := CfgRead(this.File(), this.Section, name, "")
+            if (path == "" || RmtPaths.Resolve(RmtPaths.App(), path) = RmtPaths.App(this.BuiltInPath))
+                return name
+            name := "YOLO26n (RMT" (A_Index == 1 ? "" : " " A_Index) ")"
+        }
     }
 
-    ; 首次使用优先选择随扩展安装的模型，明确指定的模型缺失时保留原名以便报错。
+    static List() {
+        names := []
+        root := Cfg_Load(this.File())
+        builtin := this.BuiltInName()
+        if (root.Has(this.Section)) {
+            for name, _ in root[this.Section]
+                if (name != builtin)
+                    names.Push(name)
+        }
+        if (FileExist(RmtPaths.App(this.BuiltInPath)))
+            names.Push(builtin)
+        return this._Sort(names)
+    }
+
     static DefaultName(preferred) {
         if (preferred != "")
             return preferred
-        if (FileExist(this.ResolvePath("YOLO26n")))
-            return "YOLO26n"
+        if (FileExist(RmtPaths.App(this.BuiltInPath)))
+            return this.BuiltInName()
         for name in this.List()
             if (FileExist(this.ResolvePath(name)))
                 return name
@@ -139,6 +153,8 @@ class YoloModelStore {
     }
 
     static Get(name) {
+        if (name == this.BuiltInName())
+            return this.BuiltInPath
         return CfgRead(this.File(), this.Section, name, "")
     }
 
@@ -154,6 +170,8 @@ class YoloModelStore {
 
     ; 任务名缓存：编辑器要靠它决定显示哪些参数，不能每次都去加载模型。
     static GetTask(name) {
+        if (name == this.BuiltInName())
+            return "detect"
         return CfgRead(this.File(), this.TaskSection, name, "")
     }
 
@@ -326,7 +344,7 @@ class Yolo {
             for path in missing
                 list .= (list == "" ? "" : "、") path
             ; Worker 会跨下载任务复用，缺文件的结论只对本次检查有效。
-            return Format(GetLang("YOLO 插件文件缺失：{}"), list)
+            return Format(GetLang("YOLO 组件文件缺失：{}"), list)
         }
         if (DllCall("GetModuleHandle", "Str", "RMT_YOLO.dll", "Ptr")) {
             this._ready := true
@@ -346,7 +364,7 @@ class Yolo {
 
         version := DllCall("RMT_YOLO.dll\RMT_Yolo_ApiVersion", "Cdecl Int")
         if (version != this.ApiVersion) {
-            this._dllError := Format(GetLang("YOLO 内核版本不匹配（期望 {}，实际 {}），请重新安装插件"), this.ApiVersion, version)
+            this._dllError := Format(GetLang("YOLO 内核版本不匹配（期望 {}，实际 {}），请重新安装 RMT"), this.ApiVersion, version)
             return this._dllError
         }
         this._ready := true

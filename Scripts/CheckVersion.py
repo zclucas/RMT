@@ -108,6 +108,9 @@ def audit_zip(run, out, version, arch):
                 if data[pe:pe+4] != b"PE\0\0" or machine != {"x86": 332, "x64": 34404}[arch]:
                     raise ValueError(f"{exe} 架构不符")
             for source in [*Path("Lang").glob("*.txt"), *Path("Plugins/RMTMcps").glob("*.dll"),
+                           Path("Plugins/YOLO/models/yolo26n.onnx"), Path("Plugins/YOLO/models/yolo26n-LICENSE.txt"),
+                           *(Path(f"Plugins/YOLO/{arch}") / dll for dll in
+                             ("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")),
                            Path("Images/Soft/rabitYolo.ico"), Path(f"Plugins/KeyboardCore/{arch}/KeyboardCore.dll")]:
                 if z.read(source.as_posix()) != source.read_bytes():
                     raise ValueError(f"包内文件不一致 {source}")

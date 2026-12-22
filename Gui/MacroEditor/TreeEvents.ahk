@@ -18,8 +18,7 @@
             MacroEditGui.SaveHotkey(this)
             return
         }
-        ; Alt+F4：引擎的 Closing 是 C# 侧异步上报、AHK 无法取消，必须在这里先拦下，
-        ; 统一走与标题栏 X 相同的未保存确认。
+        ; Alt+F4 和标题栏关闭按钮共用清理逻辑。
         if (StrLower(key) == "!f4") {
             this.OnCancelClick("", "", "")
             return
@@ -704,10 +703,12 @@
             macroStr := this.GetTreeMacroStr(this.CurItemID)
             ; F3：分支体子编辑器接入断点 —— 显示「断点」菜单；清空起始断点串避免重开串味；
             ; 保存时经 _OnSubEditorSure 把本次新增断点并入父树（见 _IngestChildBreakpoints）
-            nodeID := this.CurItemID
+            parentID := this.MacroTreeViewCon.GetParent(item)
+            owner := this.MacroTreeViewCon.nodes[parentID]
+            branchIndex := this.GetItemNumber(item)
             this.SubMacroEditGui._bpAllowed := true
             this.SubMacroEditGui._bpStr := ""
-            this.SubMacroEditGui.SureBtnAction := (m) => this._OnSubEditorSure(nodeID, m, this.SubMacroEditGui)
+            this.SubMacroEditGui.SureBtnAction := (m) => this._OnSubEditorSure(parentID, owner, branchIndex, itemText, m, this.SubMacroEditGui)
             this.SubMacroEditGui.SureFocusCon := this.MacroTreeViewCon
             ParentTile := StrReplace(this.Gui.Title, GetLang("编辑器"), "")
             this.SubMacroEditGui.ParentTile := ParentTile "-"

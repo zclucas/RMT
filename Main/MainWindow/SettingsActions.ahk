@@ -120,7 +120,7 @@
     }
 
     MarkSettingDirty(ctrl := "") {
-        pageId := ""
+        pageId := ctrl == "宏指令编辑器" ? "macro" : ""
         if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend|Yolo)"))
             pageId := "extensions"
         else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|CmbTimingTimezone|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio|KbdSlot|BtnAddKbdSlot)"))

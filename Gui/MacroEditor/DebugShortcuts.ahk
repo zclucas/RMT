@@ -114,7 +114,7 @@
         return keys
     }
 
-    ; 主窗与独立编辑器共用按键锁。确定会关闭窗口，长按时不能再触发下层窗口保存。
+    ; 主窗与独立编辑器共用按键锁。长按 Ctrl+S 只应用一次。
     static SaveHotkey(source, *) {
         static saving := false
         if saving
@@ -126,25 +126,12 @@
             else {
                 if (source.closed || !IsObject(source.ui))
                     return
-                editor := ""
-                ; 非模态编辑器允许切回主窗，最近打开的独立编辑器优先。
-                clients := MacroDebugHotkeys.clients
-                loop clients.Length {
-                    candidate := clients[clients.Length - A_Index + 1]
-                    if (candidate is MacroEditGui && !candidate._sideMode && !candidate._closed
-                        && XAMLHost.CanReuseWindow(candidate.Hwnd(), false)) {
-                        editor := candidate
-                        break
-                    }
-                }
-                if !IsObject(editor) {
-                    OnSaveSetting()
-                    return
-                }
+                OnSaveSetting(true)
+                return
             }
             if (!editor._closed && !editor._sideMode && IsObject(editor.ui) && !editor.ui._closeRequested
                 && DllCall("IsWindowEnabled", "Ptr", editor.Hwnd()))
-                editor.OnSureBtnClick()
+                editor.ApplyMacro()
         } finally {
             KeyWait("s")
             saving := false

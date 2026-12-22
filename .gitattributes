@@ -3,3 +3,6 @@
 #   - 不会出现整文件伪 diff 或行尾冲突（上游/本地都按 LF 比对）
 #   - 任何平台检出后工作区都是 CRLF，CI 的编码检查与本地编辑器行为一致
 *.[aA][hH][kK] text eol=crlf
+
+# 保持内置模型许可证的 SHA-256 与资源清单一致。
+Plugins/YOLO/models/yolo26n-LICENSE.txt text eol=crlf
