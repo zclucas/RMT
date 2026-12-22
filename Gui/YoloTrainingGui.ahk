@@ -2,10 +2,11 @@
 
 class YoloTraining {
     static Current := ""
-    static GallerySize := 5
+    static GallerySize := 6
     Root := RmtPaths.App("YoloTraining")
     ThumbRoot := RmtPaths.Cache("YoloTraining")
     Types := []
+    TypeIndex := 0
     Files := []
     Folder := ""
 
@@ -73,7 +74,8 @@ class YoloTraining {
         head.Cols("*", 28)
         head.Add("TextBlock").Text(GetLang("目标列表")).VerticalAlignment("Center").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
         CmdEditorForm.IconButton(head, "AddType", 0xE710, "添加目标").Grid_Column(1)
-        body.Add("ListBox").Name("Types").Grid_Row(2).Background("{DynamicResource InputBg}")
+        body.Add("ListBox").Name("Types").Grid_Row(2).SetProp("ScrollViewer.HorizontalScrollBarVisibility", "Disabled")
+            .Background("{DynamicResource InputBg}")
             .Foreground("{DynamicResource InputText}").BorderBrush("{DynamicResource ControlBorder}")
         body.Add("TextBlock").Name("Summary").Grid_Row(1).Grid_Column(2).TextTrimming("CharacterEllipsis")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
@@ -119,7 +121,9 @@ class YoloTraining {
         edit := main.Add("Grid").Name("Editor").Grid_Row(1).Margin("16,12,16,16").Visibility("Collapsed")
         edit.Rows("Auto", "*", "Auto")
         edit.Add("TextBlock").Name("Caption").TextTrimming("CharacterEllipsis").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
-        viewport := edit.Add("ScrollViewer").Name("Viewport").Grid_Row(1).Margin("0,10").Background("#191B20")
+        edit.InjectResources(RmtImageTools.TransparencyGrid())
+        edit.Add("Border").Grid_Row(1).Margin("0,10").Background("{StaticResource ImageTransparencyGrid}").IsHitTestVisible("False")
+        viewport := edit.Add("ScrollViewer").Name("Viewport").Grid_Row(1).Margin("0,10").Background("Transparent")
             .HorizontalScrollBarVisibility("Auto").VerticalScrollBarVisibility("Auto")
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center").CanContentScroll("False").Focusable("True")
         work := viewport.Add("Grid").Name("Surface").Background("Transparent").ClipToBounds("True").Focusable("True")
@@ -131,7 +135,7 @@ class YoloTraining {
         work.Add("Canvas").Name("Overlay").IsHitTestVisible("False")
         bar := edit.Add("Grid").Grid_Row(2)
         bar.Cols("*", "Auto", "Auto", "Auto")
-        bar.Add("TextBlock").Text(GetLang("拖动框选，拖边调整，按住 Shift 新建重叠框")).TextWrapping("Wrap")
+        bar.Add("TextBlock").Text(GetLang("拖动框选，拖边调整")).TextWrapping("Wrap")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         for i, key in ["删除选框", "取消", "保存"]
             bar.Add("Button").Name(["RemoveBox", "Cancel", "Save"][i]).Grid_Column(i).Content(GetLang(key)).Height(32).Margin("8,0,0,0")
@@ -399,7 +403,12 @@ class YoloTraining {
         for i, name in this.Types {
             if (name = preferred)
                 selected := i-1
-            xml := YoloTraining.Item i '"><TextBlock Text="{}' EscapeXamlXml(name) '"/></ListBoxItem>'
+            count := this.ScanSamples(this.Project "\" name)
+            xml := YoloTraining.Item i '" HorizontalContentAlignment="Stretch"><DockPanel>'
+                . '<TextBlock DockPanel.Dock="Right" Name="SampleCount' i '" Text="' count '" Margin="8,0,4,0"'
+                . ' VerticalAlignment="Center" FontSize="' Max(10, XAMLHost.FontSize()-2) '" Foreground="{DynamicResource TextSub}"/>'
+                . '<TextBlock Text="{}' EscapeXamlXml(name) '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>'
+                . '</DockPanel></ListBoxItem>'
             updates.Push({ControlName:"Types", PropertyName:"AddXamlItem", Value:xml})
         }
         if (this.Types.Length)
@@ -410,23 +419,34 @@ class YoloTraining {
 
     SelectType() {
         idx := this.ui.Query("Types>SelectedIndex")
-        dir := IsInteger(idx) && this.Types.Has(idx+1) ? this.Project "\" this.Types[idx+1] : ""
+        this.TypeIndex := IsInteger(idx) && this.Types.Has(idx+1) ? idx+1 : 0
+        dir := this.TypeIndex ? this.Project "\" this.Types[this.TypeIndex] : ""
         if (dir != "" && dir == this.Folder)
             return
         this.Folder := dir
         this.Scan()
     }
 
+    ScanSamples(folder, paths := unset) {
+        count := 0
+        loop files folder "\*", "F" {
+            if (InStr(A_LoopFileAttrib, "L") || !RegExMatch(A_LoopFileExt, "i)^(png|jpe?g|bmp)$"))
+                continue
+            count++
+            if IsSet(paths)
+                paths.Push(A_LoopFileFullPath)
+        }
+        return count
+    }
+
     Scan() {
         this.Files := []
-        if (this.Folder != "") {
-            loop files this.Folder "\*", "F"
-                if (!InStr(A_LoopFileAttrib, "L") && RegExMatch(A_LoopFileExt, "i)^(png|jpe?g|bmp)$"))
-                    this.Files.Push(A_LoopFileFullPath)
-        }
         updates := [{ControlName:"Gallery", PropertyName:"ClearItems", Value:""}]
-        SplitPath(this.Folder, &label)
-        summary := this.Folder == "" ? GetLang("请先添加目标") : label "  ·  " this.Files.Length "     " GetLang("拖入图片或点击 + 添加，右键删除")
+        if (this.Folder != "") {
+            count := this.ScanSamples(this.Folder, this.Files)
+            updates.Push({ControlName:"SampleCount" this.TypeIndex, PropertyName:"Text", Value:String(count)})
+        }
+        summary := this.Folder == "" ? GetLang("请先添加目标") : GetLang("点击图片进行编辑")
         updates.Push({ControlName:"Summary", PropertyName:"Text", Value:summary})
         full := this.Files.Length == YoloTraining.GallerySize ** 2
         updates.Push({ControlName:"AddAtEnd", PropertyName:"Visibility", Value:full ? "Visible" : "Collapsed"})
@@ -485,6 +505,10 @@ class YoloTraining {
                 Gdip_DisposeImage(dst)
             Gdip_DisposeImage(src)
         }
+    }
+
+    RenameError(dir, old, value) {
+        return Trim(value) = old ? "" : this.NameError(dir, value)
     }
 
     NameError(dir, value) {
@@ -621,12 +645,22 @@ class YoloTraining {
         this.Act("Pick", idx)
     }
 
+    CheckRename(path) {
+        if (IsObject(YoloTraining.Job) || YoloModelTransfer.Busy || this.Editing != "")
+            throw Error(GetLang("请先结束训练、模型传输或图片编辑，再重命名目标。"))
+        if (RmtPaths.Parent(path) != this.Project || !DirExist(path))
+            throw Error(GetLang("文件夹不存在:") path)
+        FolderPackager._RejectReparsePoint(path)
+    }
+
     Context(isType, state, *) {
         idx := state.Get("HitTag", "")
         if (!IsInteger(idx) || !(isType ? this.Types : this.Files).Has(Integer(idx)))
             return
         path := isType ? this.Project "\" this.Types[Integer(idx)] : this.Files[Integer(idx)]
         popup := Menu()
+        if (isType)
+            popup.Add(GetLang("重命名"), ObjBindMethod(this, "Act", "RenameType", path))
         popup.Add(GetLang(isType ? "删除" : "删除该样本"), ObjBindMethod(this, "Act", isType ? "RemoveType" : "RemoveFile", path))
         popup.Show()
     }
@@ -648,6 +682,23 @@ class YoloTraining {
                         this.ReloadModels(name)
                     else
                         this.Reload(name)
+                case "RenameType":
+                    this.CheckRename(value)
+                    SplitPath(value, &old, &dir)
+                    input := RmtDialog.Input(GetLang("目标名称"), GetLang("重命名"), old, owner,
+                        ObjBindMethod(this, "RenameError", dir, old))
+                    if (input.Result != "OK" || Trim(input.Value) == old)
+                        return
+                    name := Trim(input.Value)
+                    this.CheckRename(value)
+                    problem := this.RenameError(dir, old, name)
+                    if (problem != "")
+                        throw Error(problem)
+                    model := GetLang("默认模型")
+                    if (dir != this.Root)
+                        SplitPath(dir, &model)
+                    YoloTargetRename(model, old, name).Apply(value, dir "\" name)
+                    this.Reload(name)
                 case "OpenDir":
                     Run(this.Folder != "" ? this.Folder : this.Project)
                 case "Pick":
@@ -844,5 +895,157 @@ class YoloTraining {
         if (xml != "")
             updates.Push({ControlName:"Overlay", PropertyName:"AddXamlItem", Value:'<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">' xml '</Canvas>'})
         this.ui.BatchUpdate(updates)
+    }
+}
+
+; 训练目录是目标名的来源。先准备所有指令改动，再移动目录并逐文件原子写入。
+class YoloTargetRename {
+    __New(model, old, name) {
+        this.Model := model
+        this.Old := old
+        this.Name := name
+        this.Labels := YoloModelStore.Labels(model)
+        this.Changes := []
+    }
+
+    CheckLabels() {
+        this.Id := -1
+        path := YoloModelStore.ResolvePath(this.Model)
+        if (path == "")
+            return
+        if (Yolo.ProbeTask(path, &names) == "" || !IsSet(names) || !(names is Array))
+            throw Error(GetLang("读取模型信息失败。"))
+        ; 删除训练目录不会删除权重中的类别，必须按当前显示名校验冲突。
+        for i, label in YoloModelStore.DisplayNames(names, this.Labels) {
+            if (StrCompare(label, this.Old, false) == 0) {
+                this.Id := i-1
+                this.Original := String(names[i])
+            } else if (StrCompare(label, this.Name, false) == 0)
+                throw Error(GetLang("目标已存在"))
+        }
+    }
+
+    Replace(text) {
+        if (text == "")
+            return text
+        result := "", changed := false
+        for i, part in StrSplit(text, [",", "，"]) {
+            token := Trim(part)
+            ; 新的数字名称不能抢占旧指令按序号选中的其他目标。
+            if (IsNumber(token) && token == this.Name && token !== this.Old) {
+                part := "@id:" token
+                changed := true
+            } else if (!RegExMatch(this.Old, "[,，{}]") && (token == "@name:" this.Old
+                || (!RegExMatch(token, "^@(id|name):") && token = this.Old && (!IsNumber(token) || this.Id >= 0)))) {
+                if (this.Id < 0 && RegExMatch(this.Name, "[,，{}]"))
+                    throw Error(GetLang("读取模型信息失败。"))
+                part := Yolo.ClassToken(this.Name, this.Id)
+                changed := true
+            }
+            result .= (i == 1 ? "" : ",") part
+        }
+        return changed ? result : text
+    }
+
+    PrepareCommands(file) {
+        root := Cfg_Load(file, true)
+        if (!root.Has(SettingSection))
+            return
+        section := root[SettingSection].Clone(), changed := false
+        for serial, value in root[SettingSection] {
+            if (!InStr(value, '"Classes"'))
+                continue
+            data := JSON.parse(value, true)
+            if (!(data is Map) || !data.Has("Classes") || YoloModelStore.EffectiveName(data) != this.Model)
+                continue
+            classes := this.Replace(data["Classes"])
+            if (classes == data["Classes"])
+                continue
+            data["Classes"] := classes
+            section[serial] := JSON.stringify(data, 0)
+            changed := true
+        }
+        if (changed)
+            this.Stage(file, root, SettingSection, section)
+    }
+
+    Stage(file, root, key, section) {
+        updated := root.Clone()
+        updated[key] := section
+        this.Changes.Push({File:file, Before:root, After:updated})
+    }
+
+    PrepareLabels() {
+        if (this.Id < 0)
+            return
+        ; 连续改名始终从权重原名直接映射到最新名，改回原名时清理映射。
+        labels := this.Labels.Clone()
+        if (this.Original == this.Name)
+            labels.Delete(this.Original)
+        else
+            labels[this.Original] := this.Name
+        file := YoloModelStore.File(), root := Cfg_Load(file, true)
+        key := YoloModelStore.LabelSection
+        section := root.Get(key, Map()).Clone()
+        if (labels.Count)
+            section[this.Model] := JSON.stringify(labels, 0)
+        else if (section.Has(this.Model))
+            section.Delete(this.Model)
+        this.Stage(file, root, key, section)
+    }
+
+    Apply(source, dest) {
+        this.CheckLabels()
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            files := RmtPaths.PathMap()
+            files[MySoftData.DataFileMap["YOLO"]] := true
+            loop files RmtPaths.App("Setting\*"), "D" {
+                if (InStr(A_LoopFileAttrib, "L"))
+                    continue
+                file := A_LoopFileFullPath "\YoloFile.toml"
+                if (FileExist(file) && !InStr(FileGetAttrib(file), "L"))
+                    files[file] := true
+            }
+            for file in files
+                this.PrepareCommands(file)
+            this.PrepareLabels()
+            monitor := YoloMonitor.Settings
+            syncMonitor := IsObject(monitor) && YoloModelStore.EffectiveName(monitor) = this.Model
+            if (syncMonitor)
+                selected := this.Replace(monitor.Classes)
+            editors := Map()
+            for editor in YoloGui.OpenEditors
+                if (editor._modelName = this.Model)
+                    editors[editor] := this.Replace(editor._TargetValue())
+
+            if (!DllCall("MoveFileW", "Str", source, "Str", dest))
+                throw OSError()
+            written := 0
+            try {
+                for change in this.Changes {
+                    Cfg_WriteRoot(change.After, change.File)
+                    written++
+                }
+            } catch as err {
+                if (!DllCall("MoveFileW", "Str", dest, "Str", source))
+                    throw OSError()
+                loop written {
+                    change := this.Changes[written-A_Index+1]
+                    Cfg_WriteRoot(change.Before, change.File)
+                }
+                throw err
+            }
+            for serial, data in MySoftData.DataCacheMap.Clone()
+                if (InStr(serial, "YOLO") == 1)
+                    MySoftData.DataCacheMap.Delete(serial)
+            if (syncMonitor)
+                monitor.Classes := selected
+            if (written)
+                HotReloadPublish(0, 0, false)
+        } finally Critical(previous)
+        for editor, text in editors
+            try editor._RefreshTargets(text)
     }
 }

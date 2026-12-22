@@ -72,6 +72,35 @@ class YoloData {
 class YoloModelStore {
     static Section := "Models"
     static TaskSection := "Tasks"
+    static LabelSection := "TargetNames"
+
+    ; 权重中的原始类别名不变。按模型映射到训练目录现名，不修改共享会话的元数据。
+    static Labels(model) {
+        value := CfgRead(this.File(), this.LabelSection, model, "")
+        return value == "" ? Map() : JSON.parse(value)
+    }
+
+    static DisplayNames(names, labels) {
+        if (!labels.Count || !(names is Array))
+            return names
+        result := []
+        for name in names
+            result.Push(labels.Get(String(name), name))
+        return result
+    }
+
+    static ApplyLabels(raw, labels) {
+        if (!labels.Count)
+            return
+        for field in ["items", "probs"] {
+            for item in Yolo._Prop(raw, field, []) {
+                if (item.HasOwnProp("name"))
+                    item.name := labels.Get(String(item.name), item.name)
+            }
+        }
+        if (raw.HasOwnProp("top1") && IsObject(raw.top1) && raw.top1.HasOwnProp("name"))
+            raw.top1.name := labels.Get(String(raw.top1.name), raw.top1.name)
+    }
 
     static File() {
         return RmtPaths.App("Setting\YoloModels.toml")
@@ -118,6 +147,7 @@ class YoloModelStore {
 
     static Delete(name) {
         CfgDelete(this.File(), this.Section, name)
+        CfgDelete(this.File(), this.LabelSection, name)
     }
 
     ; 任务名缓存：编辑器要靠它决定显示哪些参数，不能每次都去加载模型。
@@ -493,7 +523,8 @@ class Yolo {
             region := this.ParseRegion(resolve(data.Region))
         opts := this.BuildOptions(task, data, resolve, region)
         opts.iou := iou
-        opts.names := this._Prop(info, "names", [])
+        labels := YoloModelStore.Labels(modelName)
+        opts.names := YoloModelStore.DisplayNames(this._Prop(info, "names", []), labels)
 
         if (cancelled())
             return ""
@@ -501,6 +532,7 @@ class Yolo {
         opts.hwnd := hwnd
         opts.cancelled := cancelled
         raw := this.RunFrame(session.Handle, region, opts, imagePath, hwnd)
+        YoloModelStore.ApplyLabels(raw, labels)
         raw.coordinateSpace := hwnd ? "client" : imagePath == "" ? "screen" : "image"
         if (live) {
             if (task == "depth" || task == "classify")
@@ -775,6 +807,12 @@ class Yolo {
                 return true
         }
         return false
+    }
+
+    static ClassToken(name, id) {
+        if (RegExMatch(name, "[,，{}]"))
+            return "@id:" id
+        return IsNumber(name) || RegExMatch(name, "^@(id|name):") ? "@name:" name : name
     }
 
     static ParseClasses(text, names := []) {

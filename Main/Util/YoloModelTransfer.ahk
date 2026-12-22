@@ -198,6 +198,9 @@ class YoloModelTransfer {
                     FileCopy(item.Weight, dir "\model.onnx")
                     if (!FileGetSize(dir "\model.onnx"))
                         throw Error(GetLang("读取模型信息失败。"))
+                    labels := YoloModelStore.Labels(item.Name)
+                    if (labels.Count)
+                        model.TargetNames := JSON.stringify(labels, 0)
                     task := YoloModelStore.GetTask(item.Name)
                     if (Yolo.Tasks.Has(task))
                         model.Task := task
@@ -262,7 +265,15 @@ class YoloModelTransfer {
             } else if (weight == "" || model.Legacy)
                 throw Error(invalid)
             task := model.HasOwnProp("Task") && Yolo.Tasks.Has(model.Task) ? model.Task : ""
-            items.Push({Name:name, Project:project, Weight:weight, Legacy:model.Legacy, Task:task})
+            targetNames := model.HasOwnProp("TargetNames") ? model.TargetNames : ""
+            if (targetNames != "") {
+                labels := JSON.parse(targetNames)
+                if !(labels is Map)
+                    throw Error(invalid)
+                for original, label in labels
+                    this.CheckName(label)
+            }
+            items.Push({Name:name, Project:project, Weight:weight, Legacy:model.Legacy, Task:task, TargetNames:targetNames})
         }
         return items
     }
@@ -303,6 +314,13 @@ class YoloModelTransfer {
         }
     }
 
+    SetLabels(name, value) {
+        if (value == "")
+            CfgDelete(YoloModelStore.File(), YoloModelStore.LabelSection, name)
+        else
+            CfgWrite(value, YoloModelStore.File(), YoloModelStore.LabelSection, name)
+    }
+
     ; 单个模型独立提交。外部登记的模型只改指向，不写回原文件。
     Install(item, backup) {
         t := this.Training, name := item.Name
@@ -324,6 +342,7 @@ class YoloModelTransfer {
             for folder in ["Plugins", "Plugins\YOLO", "Plugins\YOLO\models", this.Library]
                 FolderPackager._RejectReparsePoint(RmtPaths.App(folder))
             previous := YoloModelStore.Get(name), task := YoloModelStore.GetTask(name)
+            oldLabels := CfgRead(YoloModelStore.File(), YoloModelStore.LabelSection, name, "")
             FileCopy(item.Weight, backup ".onnx")
             ; 未安装推理组件时沿用包内任务类型，能加载 ONNX 时以实际探测为准。
             detected := item.HasOwnProp("Names") ? "detect" : (item.HasOwnProp("Task") ? item.Task : "")
@@ -357,6 +376,8 @@ class YoloModelTransfer {
             if (item.Weight != "") {
                 updating := true
                 YoloModelStore.Set(name, relative)
+                ; 新训练的权重已包含新名称，只有导入旧权重时才需要包内映射。
+                this.SetLabels(name, Yolo._Prop(item, "TargetNames"))
                 if (detected == "")
                     CfgDelete(YoloModelStore.File(), YoloModelStore.TaskSection, name)
                 else
@@ -374,6 +395,7 @@ class YoloModelTransfer {
                 else
                     YoloModelStore.Set(name, previous)
                 YoloModelStore.SetTask(name, task)
+                this.SetLabels(name, oldLabels)
                 Cfg_FlushFile(YoloModelStore.File())
             }
             this.KeepBackup := false

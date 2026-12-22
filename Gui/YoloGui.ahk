@@ -263,6 +263,7 @@ class YoloGui {
         CmdEditorForm.TextBox(row, "RefreshInterval").TextAlignment("Center").Tag("NumOnly|NoIME|MaxLen:5")
         row.Add("TextBlock").Grid_Column(2).Text("ms").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         CmdEditorForm.Combo(this._Row(right, "监视日志", "MonitorLog"), "MonitorLog").Grid_Column(1)
+        CmdEditorForm.Combo(this._Row(left, "YOLO目标标记", "TargetMarker"), "TargetMarker").Grid_Column(1)
     }
 
     _BuildFields(body) {
@@ -370,7 +371,7 @@ class YoloGui {
             return
         if (Yolo._Prop(info, "task") == "depth")
             return
-        names := Yolo._Prop(info, "names", [])
+        names := YoloModelStore.DisplayNames(Yolo._Prop(info, "names", []), YoloModelStore.Labels(this._modelName))
         if (!(names is Array))
             return
         loop Max(names.Length, Yolo._Prop(info, "nc", 0)) {
@@ -584,11 +585,7 @@ class YoloGui {
             subset := this._selectedTargets[i]
             loop (subset is Array) ? subset.Length : group.Last-group.First+1 {
                 id := (subset is Array) ? subset[A_Index] : group.First+A_Index-1
-                name := this._targetNames[id]
-                if (RegExMatch(name, "[,，{}]"))
-                    name := "@id:" (id-1)
-                else if (IsNumber(name) || RegExMatch(name, "^@(id|name):"))
-                    name := "@name:" name
+                name := Yolo.ClassToken(this._targetNames[id], id-1)
                 text .= (text == "" ? "" : ",") name
             }
         }
@@ -782,6 +779,7 @@ class YoloGui {
             this._ComboPush("MonitorLog", "AddItem", GetLang("禁用日志"))
             this._ComboPush("MonitorLog", "AddItem", GetLang("写入系统日志"))
             this._ComboPush("MonitorLog", "SelectedIndex", this.Data.LogCount ? 1 : 0)
+            this._FillChoice("TargetMarker", YoloMonitor.Markers, this.Data.TargetMarker)
         } else {
             this.SerialStr := parts.Length ? parts[1] : AllocateCommandSerial(this.CmdKey)
             this.Data := GetMacroCMDData(this.SerialStr)
@@ -1018,7 +1016,7 @@ class YoloGui {
         fields := ["Source", "MatchMode", "WinInfo", "ConfLevel", "Iou",
             "MinMaskRatio", "KeypointConf", "AnchorKpt", "TopK", "MinRatio", "SampleX", "SampleY", YoloGui.Coords*]
         if (this.Live)
-            fields.Push("RefreshInterval", "MonitorLog>SelectedIndex")
+            fields.Push("RefreshInterval", "MonitorLog>SelectedIndex", "TargetMarker")
         else {
             fields.Push("ImagePath", "CountVar", "ClassVar", "ConfVar", "RatioVar", "DepthVar", "ResultVar", "ErrorVar")
             fields.Push("SearchCountCon", "SearchIntervalCon", "MouseActionTypeCon>SelectedIndex",
@@ -1034,6 +1032,7 @@ class YoloGui {
         data.MatchMode := data.Source == "图片文件" ? "匹配所有" : this._EnumValue(state["MatchMode"], Yolo.Matches)
         data.Iou := Number(state["Iou"]) / 100
         if (this.Live) {
+            data.TargetMarker := this._EnumValue(state["TargetMarker"], YoloMonitor.Markers)
             data.LogCount := state["MonitorLog>SelectedIndex"] == 1
             data.RefreshInterval := Yolo.ParseInt(state["RefreshInterval"], YoloMonitor.DefaultInterval, 1, 60000, GetLang("刷新间隔须为 1 到 60000 毫秒的整数。"))
         } else
@@ -1384,6 +1383,8 @@ class YoloMonitor {
     static Editor := ""
     static Badge := ""
     static Overlay := ""
+    static Markers := ["不显示", "红框", "红框 + 相似度", "中心点"]
+    static ScoreLabels := []
     static Timer := ""
     static Generation := 0
 
@@ -1403,6 +1404,7 @@ class YoloMonitor {
             this.Settings.MatchMode := "匹配所有"
             this.Settings.RefreshInterval := this.DefaultInterval
             this.Settings.LogCount := false
+            this.Settings.TargetMarker := "红框"
         }
         if (IsObject(this.Timer)) {
             SetTimer(this.Timer, 0)
@@ -1507,6 +1509,7 @@ class YoloMonitor {
             SetTimer(this.Timer, 0)
         if (IsObject(this.Overlay))
             this.Overlay.Destroy()
+        this.ScoreLabels := []
         badge := this.Badge
         this.Overlay := this.Badge := this.Timer := ""
         if (IsObject(badge))
@@ -1546,10 +1549,28 @@ class YoloMonitor {
             RMTLog(RMT_LV_INFO, "system", GetLang("YOLO监视器"), String(count), true)
     }
 
-    ; 合并空心矩形到一个可穿透的窗口区域，不为每个目标创建窗口。
+    ; 分数标签与框共用穿透窗口，复用控件并把标签范围并入窗口裁剪区。
+    static _DrawScore(full, index, score, x, y, width) {
+        w := Round(52 * A_ScreenDPI / 96), h := Round(20 * A_ScreenDPI / 96)
+        x := Max(0, Min(x, width - w))
+        y := y >= h ? y - h : Max(0, y)
+        if (index > this.ScoreLabels.Length) {
+            label := this.Overlay.AddText("Hidden Center +0x200 BackgroundB81414 cFFFFFF w" w " h" h)
+            this.ScoreLabels.Push(label)
+        }
+        label := this.ScoreLabels[index]
+        label.Move(x, y)
+        label.Text := Round(score * 100) "%"
+        label.Visible := true
+        rect := DllCall("gdi32\CreateRectRgn", "Int", x, "Int", y, "Int", x+w, "Int", y+h, "Ptr")
+        try DllCall("gdi32\CombineRgn", "Ptr", full, "Ptr", full, "Ptr", rect, "Int", 2)
+        finally DeleteObject(rect)
+    }
+
     static Draw(items) {
-        ; 仅运行中的监视器绘制识别框，编辑或停止后不接受迟到的结果。
-        if (!items.Length || !IsObject(this.Timer) || !IsObject(this.Badge) || (IsObject(this.Editor) && !this.Editor._closed)) {
+        ; 仅运行中的监视器绘制标记，编辑或停止后不接受迟到的结果。
+        if (!items.Length || !IsObject(this.Timer) || !IsObject(this.Badge)
+            || (IsObject(this.Editor) && !this.Editor._closed) || this.Settings.TargetMarker == "不显示") {
             if (IsObject(this.Overlay))
                 this.Overlay.Hide()
             return
@@ -1557,14 +1578,25 @@ class YoloMonitor {
         if (!IsObject(this.Overlay)) {
             this.Overlay := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020 -DPIScale")
             this.Overlay.BackColor := "FF2020"
+            this.Overlay.SetFont("s10 Bold", "Segoe UI")
             WinSetTransparent(255, this.Overlay.Hwnd)
             DllCall("SetWindowDisplayAffinity", "Ptr", this.Overlay.Hwnd, "UInt", 0x11)
         }
-        left := SysGet(76), top := SysGet(77)
+        left := SysGet(76), top := SysGet(77), width := SysGet(78)
+        used := 0, radius := Round(3 * A_ScreenDPI / 96)
         full := DllCall("gdi32\CreateRectRgn", "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Ptr")
         try {
             for item in items {
                 box := item.box
+                if (this.Settings.TargetMarker == "中心点") {
+                    cx := Round((box[1] + box[3]) / 2) - left
+                    cy := Round((box[2] + box[4]) / 2) - top
+                    dot := DllCall("gdi32\CreateEllipticRgn", "Int", cx-radius, "Int", cy-radius,
+                        "Int", cx+radius+1, "Int", cy+radius+1, "Ptr")
+                    try DllCall("gdi32\CombineRgn", "Ptr", full, "Ptr", full, "Ptr", dot, "Int", 2)
+                    finally DeleteObject(dot)
+                    continue
+                }
                 x := Floor(box[1])-left, y := Floor(box[2])-top
                 r := Ceil(box[3])-left, b := Ceil(box[4])-top
                 outer := DllCall("gdi32\CreateRectRgn", "Int", x, "Int", y, "Int", r, "Int", b, "Ptr")
@@ -1577,12 +1609,16 @@ class YoloMonitor {
                     DeleteObject(inner)
                     DeleteObject(outer)
                 }
+                if (this.Settings.TargetMarker == "红框 + 相似度" && IsNumber(score := Yolo._Prop(item, "conf")) && score >= 0 && score <= 1)
+                    this._DrawScore(full, ++used, score, x, y, width)
             }
+            loop this.ScoreLabels.Length - used
+                this.ScoreLabels[used + A_Index].Visible := false
             if (DllCall("SetWindowRgn", "Ptr", this.Overlay.Hwnd, "Ptr", full, "Int", 1))
                 full := 0
             else
                 throw OSError()
-            this.Overlay.Show("NA x" left " y" top " w" SysGet(78) " h" SysGet(79))
+            this.Overlay.Show("NA x" left " y" top " w" width " h" SysGet(79))
         } finally {
             if (full)
                 DeleteObject(full)

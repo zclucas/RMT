@@ -325,6 +325,7 @@ GetLang(Key) {
             case "屏幕抓图": return "屏幕截图"
             case "窗口抓图": return "窗口截图"
             case "完整路径匹配": return "完整路径"
+            case "YOLO目标标记": return "目标标记"
         }
         return Key
     }

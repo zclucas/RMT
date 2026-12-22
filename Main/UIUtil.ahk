@@ -2005,6 +2005,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE029, "类别过滤"], ; Fluent filter
             [0xE02A, "目标重叠"], ; Fluent square_multiple
             [0xE02B, "置信度"], ; Fluent gauge
+            [0xE739, "YOLO目标标记|目标标记"], ; CheckBox 空框
             [0xE02C, "目标选择"], ; Fluent select_object
             [0xE02D, "采样点|点击锚点"], ; Fluent target
             [0xE02E, "点击偏移"], ; Fluent arrow_move
