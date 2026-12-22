@@ -1,6 +1,7 @@
 """Local YOLO training worker. The window reads atomic progress snapshots."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -108,7 +109,16 @@ def prepare(cache):
     run([python, "-I", "-X", "utf8", __file__, "--train"])
 
 
-def dataset(project):
+def sample_stamp(image, label):
+    # Match FileStamp() in the Windows UI. Preserve 100 ns precision for quick edits.
+    def stamp(path):
+        stat = path.stat()
+        ticks = stat.st_mtime_ns // 100 + 116444736000000000
+        return f"{ticks}|{stat.st_size >> 32}|{stat.st_size & 0xffffffff}"
+    return stamp(image) + ":" + stamp(label)
+
+
+def dataset(project, sources=None):
     from PIL import Image
 
     # One source image can have annotations in several target directories.
@@ -125,6 +135,7 @@ def dataset(project):
             label = Path(str(image) + ".json")
             if not label.is_file() or label.is_symlink():
                 continue
+            stamp = sample_stamp(image, label)
             boxes = json.loads(label.read_text(encoding="utf-8-sig"))
             if boxes == []:
                 continue
@@ -137,7 +148,9 @@ def dataset(project):
                     dest = WORK / f"{len(samples)}.png"
                     im.convert("RGB").save(dest)
                     samples[digest] = (dest, im.width, im.height, set())
-            _, w, h, labels = samples[digest]
+            dest, w, h, labels = samples[digest]
+            if sources is not None:
+                sources.setdefault(dest.name, []).append((cls, image.name, stamp, boxes))
             if cls == len(names):
                 names.append(folder.name)
             for left, top, right, bottom in boxes:
@@ -155,16 +168,27 @@ def dataset(project):
     for _, _, _, labels in rows:
         for cls in {box[0] for box in labels}:
             remaining[cls] += 1
-    nval = 0
-    for path, _, _, labels in rows:
-        check_cancel()
-        classes = {box[0] for box in labels}
-        split = "train"
-        if nval < len(rows)//5 and all(remaining[c] > 1 for c in classes):
-            split = "val"
-            nval += 1
+    # Spread the holdout across classes before filling the remaining 20% budget.
+    validation = [0] * len(names)
+    reserved = set()
+    quota = [n // 5 for n in remaining]
+    for fill in (False, True):
+        for path, _, _, labels in rows:
+            if len(reserved) >= len(rows) // 5:
+                break
+            classes = {box[0] for box in labels}
+            if path in reserved or any(remaining[c] <= 1 for c in classes):
+                continue
+            if not fill and not any(validation[c] < quota[c] for c in classes):
+                continue
+            reserved.add(path)
             for c in classes:
                 remaining[c] -= 1
+                validation[c] += 1
+    nval = len(reserved)
+    for path, _, _, labels in rows:
+        check_cancel()
+        split = "val" if path in reserved else "train"
         dest = WORK / "images" / split / path.name
         txt = WORK / "labels" / split / path.with_suffix(".txt").name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -175,16 +199,88 @@ def dataset(project):
     config.write_text(json.dumps({"path": WORK.as_posix(), "train": "images/train",
                                   "val": "images/val" if nval else "images/train",
                                   "names": names}, ensure_ascii=False), encoding="utf-8")
-    return config, names, len(rows)-nval
+    targets = [dict(name=name, train=remaining[i], val=validation[i]) for i, name in enumerate(names)]
+    return config, names, dict(train=len(rows) - nval, val=nval, targets=targets)
+
+
+def collect_scores(report, metrics):
+    """Use the exported checkpoint's final validation, never the training-set fallback."""
+    if not report["val"]:
+        return
+    box = metrics.box
+    for row, cls in enumerate(box.ap_class_index):
+        target = report["targets"][int(cls)]
+        if target["val"] < 2 or metrics.nt_per_image[cls] != target["val"]:
+            continue
+        precision, recall, ap50, _ = box.class_result(row)
+        if all(math.isfinite(v) and 0 <= v <= 1 for v in (ap50, precision, recall)):
+            target.update(ap50=float(ap50), precision=float(precision), recall=float(recall))
+    if all("ap50" in t for t in report["targets"]):
+        report["map50"] = float(box.map50)
+
+
+def box_iou(a, b):
+    overlap = (max(0, min(a[2], b[2]) - max(a[0], b[0])) *
+               max(0, min(a[3], b[3]) - max(a[1], b[1])))
+    return overlap / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - overlap)
+
+
+def score_image(boxes, predictions):
+    # Match each prediction and annotation at most once, highest confidence first.
+    unused = set(range(len(boxes)))
+    overlaps = []
+    for pred in sorted(predictions, key=lambda p: -p[4]):
+        if not unused:
+            break
+        iou, index = max((box_iou(pred, boxes[i]), i) for i in unused)
+        if iou >= 0.5:
+            unused.remove(index)
+            overlaps.append(iou)
+    tp = len(overlaps)
+    f1 = 2 * tp / (len(boxes) + len(predictions))
+    mean = sum(overlaps) / tp if tp else 0
+    return dict(score=round(60 * f1 + 40 * mean), tp=tp, fn=len(unused),
+                iou=round(mean, 6), predictions=predictions)
+
+
+def evaluate_samples(model, sources, scores, device):
+    images = [[] for _ in scores["targets"]]
+    for index, (filename, references) in enumerate(sources.items()):
+        check_cancel()
+        path = WORK / "images" / "train" / filename
+        validation = not path.exists()
+        if validation:
+            path = WORK / "images" / "val" / filename
+        # Use the same lossless, orientation-normalized copy as the training loader.
+        result = model.predict(str(path), imgsz=640, conf=0.4, device=device, verbose=False, save=False)[0]
+        predictions = {}
+        for x1, y1, x2, y2, conf, cls in result.boxes.data.tolist():
+            # Clipping to the image and rounding can collapse boxes in the padded area.
+            if not all(math.isfinite(v) for v in (x1, y1, x2, y2, conf, cls)):
+                continue
+            box = [round(v, 4) for v in (x1, y1, x2, y2, conf)]
+            if not (0 <= box[0] < box[2] and 0 <= box[1] < box[3] and 0 <= conf <= 1):
+                continue
+            predictions.setdefault(int(cls), []).append(box)
+        for cls, name, stamp, boxes in references:
+            record = score_image(boxes, predictions.get(cls, []))
+            images[cls].append(dict(file=name, stamp=stamp, validation=validation, **record))
+        percent = 92 + (index + 1) * 5 // len(sources)
+        if index == 0 or percent != 92 + index * 5 // len(sources):
+            progress("evaluate", percent)
+    for target, samples in zip(scores["targets"], images):
+        target["samples"] = samples
 
 
 def train(job, cache):
     progress("dataset", 8)
-    data = dataset(Path(job["project"]))
+    sources = {}
+    data = dataset(Path(job["project"]), sources)
     if not data:
         progress("error", 0, at="empty", error="")
         return
-    config, names, count = data
+    config, names, scores = data
+    count = scores["train"]
     progress("load", 12)
     import torch
     import onnx
@@ -205,11 +301,13 @@ def train(job, cache):
 
     model.add_callback("on_train_batch_end", report)
     check_cancel()
+    device = 0 if torch.cuda.is_available() else "cpu"
     model.train(data=str(config), epochs=job["epochs"], imgsz=640, batch=min(4, count),
-                project=str(WORK), name="run", exist_ok=True, workers=0, device=0 if torch.cuda.is_available() else "cpu",
+                project=str(WORK), name="run", exist_ok=True, workers=0, device=device,
                 plots=False, verbose=False, amp=False, fliplr=0, mosaic=0, close_mosaic=0, val=False)
     check_cancel()
-    progress("export", 94)
+    collect_scores(scores, model.trainer.validator.metrics)
+    progress("export", 92)
     best = model.trainer.best
     trained = YOLO(str(best if best.exists() else model.trainer.last))
     path = trained.export(format="onnx", imgsz=640, opset=17, dynamic=False, simplify=False, device="cpu")
@@ -223,7 +321,16 @@ def train(job, cache):
         elif entry.key == "description":
             entry.value = "RMT YOLO26n"
     onnx.save(graph, WORK / "model.onnx")
-    progress("ready", 98, names=names)
+    progress("evaluate", 92)
+    try:
+        evaluate_samples(trained, sources, scores, device)
+    except InterruptedError:
+        raise
+    except Exception as error:
+        # Keep the completed ONNX and validation report even if prediction fails.
+        progress("ready", 98, names=names, scores=scores, evaluation_error=str(error)[:400])
+        return
+    progress("ready", 98, names=names, scores=scores)
 
 
 if __name__ == "__main__":

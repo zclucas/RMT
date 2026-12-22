@@ -73,6 +73,7 @@ class YoloModelStore {
     static Section := "Models"
     static TaskSection := "Tasks"
     static LabelSection := "TargetNames"
+    static ScoreSection := "TrainingScores"
 
     ; 权重中的原始类别名不变。按模型映射到训练目录现名，不修改共享会话的元数据。
     static Labels(model) {
@@ -148,6 +149,7 @@ class YoloModelStore {
     static Delete(name) {
         CfgDelete(this.File(), this.Section, name)
         CfgDelete(this.File(), this.LabelSection, name)
+        CfgDelete(this.File(), this.ScoreSection, name)
     }
 
     ; 任务名缓存：编辑器要靠它决定显示哪些参数，不能每次都去加载模型。

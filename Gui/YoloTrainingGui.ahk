@@ -7,6 +7,11 @@ class YoloTraining {
     ThumbRoot := RmtPaths.Cache("YoloTraining")
     Types := []
     TypeIndex := 0
+    FilterIndex := 0
+    SortIndex := 0
+    Samples := Map()
+    ShowPredictions := false
+    Prediction := ""
     Files := []
     Folder := ""
 
@@ -62,14 +67,15 @@ class YoloTraining {
         body.Cols(196, 16, "*")
         body.Rows("Auto", 44, "*")
         model := body.Add("Grid").Grid_ColumnSpan(3)
-        model.Cols(CmdEditorForm.LabelWidth(), "2*", 8, "Auto", "*", "Auto")
+        model.Cols(CmdEditorForm.LabelWidth(), "2*", 8, "Auto", "Auto", "*", "Auto")
         CmdEditorForm.Label(model, "模型")
         model.Add("ComboBox").Name("Models").Grid_Column(1).Height(32)
-        create := model.Add("Button").Name("AddModel").Grid_Column(3).Height(32).Padding("10,0")
+        model.Add("Border", this.ScoreBadge("Model", true)).Grid_Column(3).VerticalAlignment("Center")
+        create := model.Add("Button").Name("AddModel").Grid_Column(4).Height(32).Padding("10,0")
             .Add("StackPanel").Orientation("Horizontal")
         create.Add("TextBlock").Text(Chr(0xE710)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(15).VerticalAlignment("Center").Margin("0,0,6,0")
         create.Add("TextBlock").Text(GetLang("创建模型")).VerticalAlignment("Center")
-        model.Add("Button").Name("OpenDir").Grid_Column(5).Content(GetLang("打开目录")).Height(32)
+        model.Add("Button").Name("OpenDir").Grid_Column(6).Content(GetLang("打开目录")).Height(32)
         head := body.Add("Grid").Grid_Row(1)
         head.Cols("*", 28)
         head.Add("TextBlock").Text(GetLang("目标列表")).VerticalAlignment("Center").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
@@ -77,7 +83,16 @@ class YoloTraining {
         body.Add("ListBox").Name("Types").Grid_Row(2).SetProp("ScrollViewer.HorizontalScrollBarVisibility", "Disabled")
             .Background("{DynamicResource InputBg}")
             .Foreground("{DynamicResource InputText}").BorderBrush("{DynamicResource ControlBorder}")
-        body.Add("TextBlock").Name("Summary").Grid_Row(1).Grid_Column(2).TextTrimming("CharacterEllipsis")
+        tools := body.Add("Grid").Grid_Row(1).Grid_Column(2).Cols("*", "Auto", "Auto", "Auto")
+        CmdEditorForm.IconButton(tools, "AddAtEnd", 0xE710, "添加图片").Grid_Column(3)
+            .Margin("8,0,0,0").VerticalAlignment("Center").Visibility("Collapsed")
+        filter := tools.Add("ComboBox").Name("SampleFilter").Grid_Column(1).MinWidth(114).MaxWidth(186).Height(28).SelectedIndex(0)
+        for option in [GetLang("全部素材"), GetLang("未标注"), GetLang("未评估"), GetLang("低分素材（<70）"), GetLang("存在漏检"), GetLang("存在误检")]
+            filter.Add("ComboBoxItem").Content(option)
+        order := tools.Add("ComboBox").Name("SampleOrder").Grid_Column(2).Margin("8,0,0,0").MinWidth(128).MaxWidth(190).Height(28).SelectedIndex(0)
+        for option in [GetLang("默认排序"), GetLang("评分从低到高"), GetLang("评分从高到低")]
+            order.Add("ComboBoxItem").Content(option)
+        tools.Add("TextBlock").Name("Summary").TextTrimming("CharacterEllipsis")
             .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         frame := body.Add("Border").Grid_Row(2).Grid_Column(2).CornerRadius(6).Padding("4")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness(1)
@@ -104,10 +119,6 @@ class YoloTraining {
         style.Add("Style.Triggers").Add("Trigger").Property("IsMouseOver").Value("True")
             .Add("Setter").Property("BorderBrush").Value("{DynamicResource Accent}")
 
-        ; 刚好填满预览区时，加号浮在末图右下角，不挤压缩略图。
-        CmdEditorForm.IconButton(area, "AddAtEnd", 0xE710, "添加图片").Grid_Row(size-1)
-            .HorizontalAlignment("Right").VerticalAlignment("Bottom").Margin("0,0,8,12").Visibility("Collapsed")
-
         footer := main.Add("Grid").Name("TrainFooter").Grid_Row(2).Margin("16,0,16,14")
         footer.Cols("*", "Auto", "Auto")
         status := footer.Add("StackPanel").VerticalAlignment("Center")
@@ -120,7 +131,10 @@ class YoloTraining {
         action.Add("TextBlock").Name("TrainText").VerticalAlignment("Center")
         edit := main.Add("Grid").Name("Editor").Grid_Row(1).Margin("16,12,16,16").Visibility("Collapsed")
         edit.Rows("Auto", "*", "Auto")
-        edit.Add("TextBlock").Name("Caption").TextTrimming("CharacterEllipsis").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
+        titleRow := edit.Add("Grid").Cols("*", "Auto")
+        titleRow.Add("CheckBox").Name("ShowPredictions").Grid_Column(1).Margin("8,0,0,0")
+            .Content(GetLang("显示预测框")).ToolTip(GetLang("绿色实线为人工标注，红色虚线为模型预测"))
+        titleRow.Add("TextBlock").Name("Caption").TextTrimming("CharacterEllipsis").FontWeight("SemiBold").Foreground("{DynamicResource TextMain}")
         edit.InjectResources(RmtImageTools.TransparencyGrid())
         edit.Add("Border").Grid_Row(1).Margin("0,10").Background("{StaticResource ImageTransparencyGrid}").IsHitTestVisible("False")
         viewport := edit.Add("ScrollViewer").Name("Viewport").Grid_Row(1).Margin("0,10").Background("Transparent")
@@ -154,6 +168,10 @@ class YoloTraining {
         this.ui.OnEvent("TrainButton", "Click", ObjBindMethod(this, "TrainingAction"))
         this.ui.OnEvent("Models", "SelectionChanged", (*) => DllCall("IsWindow", "Ptr", this.ui.wpfHwnd) && this.SelectModel())
         this.ui.OnEvent("Types", "SelectionChanged", (*) => DllCall("IsWindow", "Ptr", this.ui.wpfHwnd) && this.SelectType())
+        for control in ["SampleFilter", "SampleOrder"]
+            this.ui.OnEvent(control, "SelectionChanged", ObjBindMethod(this, "ChangeView"))
+        this.ui.OnEvent("ShowPredictions", "Checked", ObjBindMethod(this, "TogglePredictions", true))
+        this.ui.OnEvent("ShowPredictions", "Unchecked", ObjBindMethod(this, "TogglePredictions", false))
         this.ui.OnEvent("Types", "PreviewMouseRightButtonDown", ObjBindMethod(this, "Context", true))
         this.ui.OnEvent("Gallery", "PreviewMouseRightButtonDown", ObjBindMethod(this, "Context", false))
         this.ui.OnEvent("Gallery", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "GalleryClick"))
@@ -212,10 +230,11 @@ class YoloTraining {
         return false
     }
 
-    HasLabels() {
-        for target in this.Folders(this.Project) {
-            loop files this.Project "\" target "\*.json", "F" {
-                if (RegExMatch(A_LoopFileName, "i)\.(png|jpe?g|bmp)\.json$") && FileExist(SubStr(A_LoopFileFullPath, 1, -5)))
+    HasLabels(target := "") {
+        for name in (target == "" ? this.Folders(this.Project) : [target]) {
+            loop files this.Project "\" name "\*", "F" {
+                if (!InStr(A_LoopFileAttrib, "L") && RegExMatch(A_LoopFileExt, "i)^(png|jpe?g|bmp)$")
+                    && this.HasBoxes(A_LoopFileFullPath))
                     return true
             }
         }
@@ -252,12 +271,15 @@ class YoloTraining {
                 ps := RmtPaths.NativeSystem("WindowsPowerShell\v1.0\powershell.exe")
                 cmd := '"' ps '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' setup '"'
             }
+            stamps := Map()
+            for target in YoloTraining().Folders(project)
+                stamps[target] := YoloTraining.Stamp(project "\" target)
             Run(cmd, dir, "Hide", &pid)
         } catch as err {
             try DirDelete(dir, true)
             throw err
         }
-        this.Job := {Name:name, Dir:dir, Pid:pid, Timer:ObjBindMethod(this, "Poll"),
+        this.Job := {Name:name, Project:project, Stamps:stamps, Dir:dir, Pid:pid, Timer:ObjBindMethod(this, "Poll"),
             Exit:ObjBindMethod(this, "Cancel"), Status:GetLang("准备训练"), Percent:0, Cancelled:false}
         OnExit(this.Job.Exit)
         SetTimer(this.Job.Timer, 300)
@@ -296,7 +318,7 @@ class YoloTraining {
 
     static Poll() {
         static labels := Map("python", "正在下载并安装 Python", "install", "正在安装训练环境", "weights", "正在准备预训练权重",
-            "dataset", "正在整理标注", "load", "正在加载模型", "export", "正在导出 ONNX", "ready", "正在验证模型")
+            "dataset", "正在整理标注", "load", "正在加载模型", "export", "正在导出 ONNX", "evaluate", "正在评估素材", "ready", "正在验证模型")
         job := this.Job
         running := ProcessExist(job.Pid)
         state := ""
@@ -333,9 +355,19 @@ class YoloTraining {
             }
             if (state.stage != "ready" || !FileExist(job.Dir "\model.onnx"))
                 throw Error(GetLang("训练失败"))
-            transfer.Install({Name:job.Name, Project:"", Weight:job.Dir "\model.onnx", Names:state.names}, job.Dir "\backup")
+            scores := Yolo._Prop(state, "scores")
+            if IsObject(scores) {
+                for target in scores.targets
+                    target.stamp := job.Stamps.Get(target.name, -1)
+            }
+            transfer.Install({Name:job.Name, Project:"", Weight:job.Dir "\model.onnx",
+                Names:state.names, Scores:scores}, job.Dir "\backup")
             percent := 100
             message := Format(GetLang("训练完成，已添加模型“{}”。"), job.Name)
+            if state.HasOwnProp("evaluation_error") {
+                message .= " " GetLang("素材评估失败，模型已保留。")
+                try RMTLogDiag("YOLO", state.evaluation_error, RMT_LV_WARN)
+            }
         } catch as err {
             message := GetLang("训练失败") " · " err.Message
             try RMTLogDiag("YOLO", message, RMT_LV_ERROR)
@@ -343,8 +375,16 @@ class YoloTraining {
             this.Job := ""
             if (!transfer.KeepBackup)
                 try DirDelete(job.Dir, true)
-            if IsObject(this.Current)
+            if IsObject(this.Current) {
                 this.Current.ShowProgress(message, percent)
+                if (percent == 100 && this.Current.Project = job.Project) {
+                    this.Current.RefreshScores()
+                    if (this.Current.Editing == "")
+                        this.Current.Scan()
+                    else
+                        this.Current.RefreshPrediction()
+                }
+            }
             if (!job.Cancelled && (!percent || !IsObject(this.Current)))
                 RmtDialog.Info(message, GetLang("模型训练"), IsObject(this.Current) ? this.Current.ui.wpfHwnd : 0)
         }
@@ -396,8 +436,188 @@ class YoloTraining {
         }
     }
 
+    ; 用文件名、大小和高精度修改时间判断训练后是否变更，不解码图片。
+    static Stamp(folder) {
+        signature := 0
+        loop files folder "\*", "F" {
+            if (InStr(A_LoopFileAttrib, "L") || !RegExMatch(A_LoopFileExt, "i)^(png|jpe?g|bmp)$"))
+                continue
+            key := A_LoopFileName "|" FileStamp(A_LoopFileFullPath) "|" FileStamp(A_LoopFileFullPath ".json")
+            signature ^= DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", key, "UInt", StrLen(key)*2, "UInt")
+        }
+        return signature
+    }
+
+    ReadScores(model) {
+        value := CfgRead(YoloModelStore.File(), YoloModelStore.ScoreSection, model, "")
+        if (value != "") {
+            try {
+                report := JSON.parse(value, , false)
+                if this.ValidScores(report)
+                    return report
+            }
+        }
+        return ""
+    }
+
+    ValidScores(report) {
+        if (!(report.targets is Array) || !report.targets.Length || !IsInteger(report.train)
+            || report.train < 1 || !IsInteger(report.val) || report.val < 0)
+            return false
+        seen := Map(), total := 0, scored := 0
+        for row in report.targets {
+            if (Type(row.name) != "String" || row.name == "" || seen.Has(row.name) || !IsInteger(row.stamp)
+                || !IsInteger(row.train) || row.train < 1 || row.train > report.train
+                || !IsInteger(row.val) || row.val < 0 || row.val > report.val)
+                return false
+            seen[row.name] := true
+            if (row.HasOwnProp("samples") && !this.ValidSamples(row.samples))
+                return false
+            if !row.HasOwnProp("ap50")
+                continue
+            if (row.val < 2)
+                return false
+            for field in ["ap50", "precision", "recall"]
+                if (!IsNumber(row.%field%) || row.%field% < 0 || row.%field% > 1)
+                    return false
+            total += row.ap50
+            scored++
+        }
+        return scored == seen.Count ? (IsNumber(report.map50) && Abs(report.map50 - total/scored) < 0.00001)
+            : !report.HasOwnProp("map50")
+    }
+
+    ; 模型包不保留原文件时间。导出只携带是否匹配，导入时为随包素材重新计算。
+    TransferScores(report, project, labels, importing) {
+        valid := false
+        try valid := this.ValidScores(report)
+        if (!valid)
+            throw Error(GetLang("无效的打包文件格式"))
+        folders := Map()
+        if (project != "")
+            for name in this.Folders(project)
+                folders[name] := project "\" name
+        for row in report.targets {
+            if (Type(row.name) != "String" || !IsInteger(row.train) || !IsInteger(row.val))
+                throw Error(GetLang("无效的打包文件格式"))
+            name := labels.Get(row.name, row.name)
+            if (!folders.Has(name)) {
+                row.stamp := -1
+                if row.HasOwnProp("samples")
+                    row.DeleteProp("samples")
+                continue
+            }
+            if row.HasOwnProp("samples") {
+                current := []
+                for sample in row.samples {
+                    path := folders[name] "\" sample.file
+                    if (!FileExist(path) || !FileExist(path ".json"))
+                        continue
+                    fingerprint := this.SampleStamp(path)
+                    if (!importing && sample.stamp != fingerprint)
+                        continue
+                    sample.stamp := importing ? fingerprint : ""
+                    current.Push(sample)
+                }
+                row.samples := current
+            }
+            stamp := YoloTraining.Stamp(folders[name])
+            row.stamp := importing ? (row.stamp == 1 ? stamp : -1) : Integer(row.stamp == stamp)
+        }
+    }
+
+    ScoreBadge(id, overall := false) {
+        return '<Border Name="ScoreBox' id '" DockPanel.Dock="Right" VerticalAlignment="Center" ToolTipService.ShowDuration="20000"'
+            . ' Visibility="Collapsed" Margin="' (overall ? '0,0,10,0' : '0') '" BorderThickness="1" CornerRadius="5" Padding="' (overall ? '8,3' : '3,1') '" MinWidth="' (overall ? 96 : 46) '">'
+            . '<TextBlock Name="ScoreText' id '" FontSize="' Max(10, XAMLHost.FontSize()-2) '"'
+            . ' FontWeight="SemiBold" HorizontalAlignment="Center"/></Border>'
+    }
+
+    LoadScores() {
+        model := GetLang("默认模型")
+        if (this.Project != this.Root)
+            SplitPath(this.Project, &model)
+        this.Report := this.ReadScores(model)
+        this.Scores := Map(), this.Changed := Map()
+        if IsObject(this.Report) {
+            labels := YoloModelStore.Labels(model)
+            for row in this.Report.targets
+                this.Scores[labels.Get(row.name, row.name)] := row
+        }
+    }
+
+    RefreshScores(reload := true) {
+        if (reload)
+            this.LoadScores()
+        updates := []
+        for i, name in this.Types
+            this.UpdateScore(updates, i)
+        this.ModelScore(updates)
+        this.ui.BatchUpdate(updates)
+    }
+
+    UpdateScore(updates, i) {
+        if (!i || !this.Types.Has(i))
+            return
+        name := this.Types[i], row := this.Scores.Get(name, "")
+        dirty := IsObject(row) ? row.stamp != YoloTraining.Stamp(this.Project "\" name)
+            : IsObject(this.Report) && this.HasLabels(name)
+        if (dirty)
+            this.Changed[name] := true
+        else if this.Changed.Has(name)
+            this.Changed.Delete(name)
+        this.RenderScore(updates, i, row, dirty)
+    }
+
+    ModelScore(updates) {
+        if !this.HasOwnProp("Report")
+            return
+        ; 新增目标首次标注和已有目标变化由 Changed 记录，另检查已删除的训练目标。
+        remaining := this.Scores.Count
+        for name in this.Types
+            if this.Scores.Has(name)
+                remaining--
+        this.RenderScore(updates, "Model", this.Report, this.Changed.Count > 0 || remaining > 0)
+    }
+
+    RenderScore(updates, id, row, dirty) {
+        updates.Push({ControlName:"ScoreBox" id, PropertyName:"Visibility", Value:IsObject(row) ? "Visible" : "Collapsed"})
+        if !IsObject(row)
+            return
+        overall := id == "Model"
+        metric := overall ? "mAP50" : "AP50"
+        tip := overall ? GetLang("mAP50 · 各目标 AP50 的平均值") : GetLang("AP50 · 目标框与标注框的交并比达到 50% 时的平均精度")
+        value := Yolo._Prop(row, metric, -1)
+        colors := ["#F0F2F5", "#CDD3DB", "#566171"]
+        if (dirty) {
+            text := "↻"
+            tip .= "`n" GetLang("素材已变更，待重训")
+            colors := ["#FFF4DD", "#EAC076", "#945300"]
+        } else if (value < 0) {
+            text := "…"
+            tip .= "`n" GetLang("样本不足，每个目标至少需要 2 张独立验证图片")
+        } else {
+            text := Format("{:.1f}%", value * 100)
+            colors := value >= 0.9 ? ["#DEF7EA", "#91D6B0", "#12643C"]
+                : value >= 0.8 ? ["#EFF6D9", "#C3D68D", "#506910"]
+                : value >= 0.6 ? ["#FFF0DA", "#F1BD77", "#954600"]
+                : ["#FDE7E7", "#EEAAAA", "#AC2626"]
+        }
+        if (value >= 0) {
+            tip .= "`n" metric "    " Format("{:.1f}%", value * 100)
+            if (!overall)
+                tip .= "`n" Format(GetLang("精确率 {} · 召回率 {}"), Format("{:.1f}%", row.precision * 100), Format("{:.1f}%", row.recall * 100))
+        }
+        tip .= "`n" Format(GetLang("训练 {} 张 · 验证 {} 张"), row.train, row.val)
+        for prop, v in Map("Background",colors[1], "BorderBrush",colors[2], "ToolTip",tip)
+            updates.Push({ControlName:"ScoreBox" id, PropertyName:prop, Value:v})
+        updates.Push({ControlName:"ScoreText" id, PropertyName:"Foreground", Value:colors[3]})
+        updates.Push({ControlName:"ScoreText" id, PropertyName:"Text", Value:(overall ? "mAP50  " : "") text})
+    }
+
     Reload(preferred := "") {
         this.Types := this.Folders(this.Project)
+        this.LoadScores()
         updates := [{ControlName:"Types", PropertyName:"ClearItems", Value:""}]
         selected := 0
         for i, name in this.Types {
@@ -405,7 +625,8 @@ class YoloTraining {
                 selected := i-1
             count := this.ScanSamples(this.Project "\" name)
             xml := YoloTraining.Item i '" HorizontalContentAlignment="Stretch"><DockPanel>'
-                . '<TextBlock DockPanel.Dock="Right" Name="SampleCount' i '" Text="' count '" Margin="8,0,4,0"'
+                . this.ScoreBadge(i)
+                . '<TextBlock DockPanel.Dock="Right" Name="SampleCount' i '" Text="' count '" Margin="4,0,6,0"'
                 . ' VerticalAlignment="Center" FontSize="' Max(10, XAMLHost.FontSize()-2) '" Foreground="{DynamicResource TextSub}"/>'
                 . '<TextBlock Text="{}' EscapeXamlXml(name) '" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>'
                 . '</DockPanel></ListBoxItem>'
@@ -414,6 +635,7 @@ class YoloTraining {
         if (this.Types.Length)
             updates.Push({ControlName:"Types", PropertyName:"SelectedIndex", Value:selected})
         this.ui.BatchUpdate(updates)
+        this.RefreshScores(false)
         this.SelectType()
     }
 
@@ -439,25 +661,177 @@ class YoloTraining {
         return count
     }
 
+    ValidSamples(samples) {
+        if !(samples is Array)
+            return false
+        seen := Map()
+        for s in samples {
+            if (Type(s.file) != "String" || !RegExMatch(s.file, 'i)^[^\\/:*?"<>|\x00-\x1f]+\.(png|jpe?g|bmp)$')
+                || seen.Has(s.file) || Type(s.stamp) != "String" || !IsInteger(s.score) || s.score < 0 || s.score > 100
+                || !IsInteger(s.tp) || s.tp < 0 || !IsInteger(s.fn) || s.fn < 0 || s.tp + s.fn < 1
+                || !IsNumber(s.iou) || s.iou < 0 || s.iou > 1 || !(s.predictions is Array)
+                || s.predictions.Length < s.tp || !IsInteger(s.validation))
+                return false
+            seen[s.file] := true
+            for box in s.predictions {
+                if (!(box is Array) || box.Length != 5)
+                    return false
+                for v in box
+                    if (!IsNumber(v) || v < 0 || v > 1000000)
+                        return false
+                if (box[3] <= box[1] || box[4] <= box[2] || box[5] > 1)
+                    return false
+            }
+        }
+        return true
+    }
+
+    SampleStamp(path) => FileStamp(path) ":" FileStamp(path ".json")
+
+    ChangeView(*) {
+        if (this.Project == "" || this.Editing != "")
+            return
+        state := this.ui.Query("SampleFilter>SelectedIndex", "SampleOrder>SelectedIndex")
+        filter := state["SampleFilter>SelectedIndex"], order := state["SampleOrder>SelectedIndex"]
+        if (!IsInteger(filter) || !IsInteger(order) || filter < 0 || order < 0)
+            return
+        if (filter != this.FilterIndex || order != this.SortIndex) {
+            this.FilterIndex := Integer(filter), this.SortIndex := Integer(order)
+            this.Scan()
+        }
+    }
+
+    FilterSamples() {
+        byName := Map(), buckets := Map(), visible := []
+        this.Samples := Map()
+        if (this.TypeIndex && this.Types.Has(this.TypeIndex)) {
+            row := this.Scores.Get(this.Types[this.TypeIndex], "")
+            for sample in Yolo._Prop(row, "samples", [])
+                byName[sample.file] := sample
+        }
+        for path in this.Files {
+            SplitPath(path, &name)
+            marked := this.HasBoxes(path)
+            s := byName.Get(name, "")
+            if (!marked || !IsObject(s) || s.stamp != this.SampleStamp(path))
+                s := ""
+            scored := IsObject(s)
+            switch this.FilterIndex {
+                case 1: keep := !marked
+                case 2: keep := marked && !scored
+                case 3: keep := scored && s.score < 70
+                case 4: keep := scored && s.fn > 0
+                case 5: keep := scored && s.predictions.Length > s.tp
+                default: keep := true
+            }
+            if !keep
+                continue
+            this.Samples[path] := {marked:marked, result:s}
+            if !this.SortIndex {
+                visible.Push(path)
+                continue
+            }
+            ; 0 到 100 的整数分桶，同分沿用原顺序，未评估始终放在最后。
+            key := !scored ? 101 : this.SortIndex == 1 ? s.score : 100-s.score
+            if !buckets.Has(key)
+                buckets[key] := []
+            buckets[key].Push(path)
+        }
+        if this.SortIndex {
+            loop 102
+                if buckets.Has(A_Index-1)
+                    for path in buckets[A_Index-1]
+                        visible.Push(path)
+        }
+        this.Files := visible
+    }
+
+    SampleBadge(entry) {
+        s := entry.result
+        if !IsObject(s)
+            return ""
+        text := String(s.score)
+        bg := s.score >= 95 ? "#EB087447" : s.score >= 85 ? "#EB39802B" : s.score >= 70 ? "#EB936400"
+            : s.score >= 50 ? "#EBB44B09" : "#EBBE313D"
+        tip := Format(GetLang("素材评分 {} / 100"), text) "  ·  " (s.validation ? GetLang("验证集") : GetLang("训练集"))
+        tip .= "`n" Format(GetLang("标注 {} · 正确 {} · 漏检 {} · 误检 {}"), s.tp+s.fn, s.tp, s.fn, s.predictions.Length-s.tp)
+        tip .= "`n" Format(GetLang("精确率 {} · 召回率 {}"), s.predictions.Length ? Format("{:.1f}%", 100*s.tp/s.predictions.Length) : "—",
+            Format("{:.1f}%", 100*s.tp/(s.tp+s.fn)))
+        tip .= "`n" "F1 " Format("{:.1f}%", 200*s.tp/(s.tp+s.fn+s.predictions.Length)) " · "
+            . Format(GetLang("平均 IoU {}"), s.tp ? Format("{:.1f}%", 100*s.iou) : "—")
+        tip .= "`n" GetLang("评分由 F1（60%）和平均 IoU（40%）组成")
+        if (s.fn || s.predictions.Length > s.tp || s.score < 70)
+            tip .= "`n" GetLang("建议对照预测框检查漏标、错标和框的位置")
+        return '<Border Margin="0,2,0,0" Height="18" CornerRadius="4"'
+            . ' Width="22" Padding="1" Background="' bg '" ToolTipService.ShowDuration="20000" ToolTip="'
+            . StrReplace(EscapeXamlXml(tip), "`n", "&#10;") '"><Viewbox StretchDirection="DownOnly"><TextBlock Foreground="White"'
+            . ' FontWeight="SemiBold" FontSize="11" Text="' text '"/></Viewbox></Border>'
+    }
+
+    TogglePredictions(enabled, *) {
+        this.ShowPredictions := enabled
+        if (this.Editing != "")
+            this.Draw()
+    }
+
+    RefreshPrediction() {
+        this.Prediction := ""
+        SplitPath(this.Editing, &fileName, &folder)
+        SplitPath(folder, &name)
+        for sample in Yolo._Prop(this.Scores.Get(name, ""), "samples", []) {
+            if (sample.file == fileName && sample.stamp == this.SampleStamp(this.Editing)) {
+                this.Prediction := sample
+                break
+            }
+        }
+        this.ui.Update("ShowPredictions", "IsEnabled", IsObject(this.Prediction) ? "True" : "False")
+        this.ui.Update("ShowPredictions", "Content", IsObject(this.Prediction) && !this.Prediction.predictions.Length
+            ? GetLang("未检出当前目标") : GetLang("显示预测框"))
+        this.Draw()
+    }
+
+    PredictionXml(unit) {
+        xml := ""
+        for b in this.Prediction.predictions {
+            if (b[3] > this.W || b[4] > this.H)
+                continue
+            top := b[2] >= 18*unit ? b[2]-18*unit : b[2]
+            left := Max(0, Min(b[1], this.W-43*unit))
+            xml .= '<Rectangle Canvas.Left="' b[1] '" Canvas.Top="' b[2] '" Width="' (b[3]-b[1]) '" Height="' (b[4]-b[2])
+                . '" Stroke="#FF4040" StrokeDashArray="4,2" StrokeThickness="' (2*unit) '"/>'
+                . '<TextBlock Canvas.Left="' left '" Canvas.Top="' top '" Background="#D9B51B29" Foreground="White"'
+                . ' FontWeight="SemiBold" FontSize="' (12*unit) '" Text=" ' Round(b[5]*100) '% "/>'
+        }
+        return xml
+    }
+
     Scan() {
         this.Files := []
         updates := [{ControlName:"Gallery", PropertyName:"ClearItems", Value:""}]
         if (this.Folder != "") {
             count := this.ScanSamples(this.Folder, this.Files)
+            this.FilterSamples()
             updates.Push({ControlName:"SampleCount" this.TypeIndex, PropertyName:"Text", Value:String(count)})
+            this.UpdateScore(updates, this.TypeIndex)
+            this.ModelScore(updates)
         }
-        summary := this.Folder == "" ? GetLang("请先添加目标") : GetLang("点击图片进行编辑")
+        summary := this.Folder == "" ? GetLang("请先添加目标")
+            : this.FilterIndex && !this.Files.Length ? GetLang("没有符合条件的素材") : GetLang("点击图片进行编辑")
         updates.Push({ControlName:"Summary", PropertyName:"Text", Value:summary})
-        full := this.Files.Length == YoloTraining.GallerySize ** 2
-        updates.Push({ControlName:"AddAtEnd", PropertyName:"Visibility", Value:full ? "Visible" : "Collapsed"})
+        ; 预览区刚好铺满或启用筛选时，将添加按钮移到工具栏，避免遮住缩略图。
+        toolbarAdd := this.Folder != "" && (this.Files.Length == YoloTraining.GallerySize ** 2 || this.FilterIndex)
+        updates.Push({ControlName:"AddAtEnd", PropertyName:"Visibility", Value:toolbarAdd ? "Visible" : "Collapsed"})
         for i, path in this.Files {
             content := '<TextBlock Text="!" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             try content := '<Image Stretch="Uniform" Source="' EscapeXamlXml(RmtPaths.ImageSource(this.Thumbnail(path))) '"/>'
-            marked := this.HasBoxes(path) ? "Visible" : "Collapsed"
-            ; Canvas 不参与缩略图尺寸计算，两个角标独立浮在图层上。
-            content .= '<Canvas><Border Canvas.Left="3" Canvas.Top="3" Name="Marked' i '" Visibility="' marked '" IsHitTestVisible="False" Width="22" Height="22" CornerRadius="5" Background="#CC166534">'
+            entry := this.Samples[path]
+            marked := entry.marked ? "Visible" : "Collapsed"
+            ; 标注和评分上下对齐，窗口缩小时一起缩放，避免分数被裁切。
+            content .= '<Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="3">'
+                . '<StackPanel><Border Name="Marked' i '" Visibility="' marked '" IsHitTestVisible="False" Width="22" Height="22" CornerRadius="5" Background="#CC166534">'
                 . '<Path Data="{DynamicResource AnnotationBox}" Fill="White" Stretch="Uniform" Width="15" Height="15"/></Border>'
-                . '<Border Canvas.Right="3" Canvas.Top="3" Name="RemoveSample' i '" Width="22" Height="22" CornerRadius="11" ToolTip="' EscapeXamlXml(GetLang("删除该样本")) '">'
+                . this.SampleBadge(entry) '</StackPanel></Viewbox>'
+                . '<Canvas><Border Canvas.Right="3" Canvas.Top="3" Name="RemoveSample' i '" Width="22" Height="22" CornerRadius="11" ToolTip="' EscapeXamlXml(GetLang("删除该样本")) '">'
                 . '<Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#B3202020"/>'
                 . '<Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>'
                 . '<DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">'
@@ -470,7 +844,7 @@ class YoloTraining {
             if (Mod(i, 48) == 0)
                 this.ui.BatchUpdate(updates), updates := []
         }
-        if (this.Folder != "" && !full) {
+        if (this.Folder != "" && !toolbarAdd) {
             xml := YoloTraining.Item 'add" Height="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" ToolTip="' EscapeXamlXml(GetLang("添加图片")) '"><TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="32" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/></ListBoxItem>'
             updates.Push({ControlName:"Gallery", PropertyName:"AddXamlItem", Value:xml})
         }
@@ -732,15 +1106,14 @@ class YoloTraining {
                         this.Draw()
                     }
                 case "Save", "Cancel":
-                    if (action == "Save") {
+                    if (action == "Save")
                         this.SaveBoxes()
-                        this.ui.Update("Marked" this.EditIndex, "Visibility", this.Boxes.Length ? "Visible" : "Collapsed")
-                    }
                     this.Editing := "", this.Drag := ""
                     this.ui.Update("Editor", "Visibility", "Collapsed")
                     this.ui.Update("Photo", "Source", "")
                     this.ui.Update("TrainFooter", "Visibility", "Visible")
                     this.ui.Update("Browser", "Visibility", "Visible")
+                    this.Scan()
             }
         } catch as err {
             RmtDialog.Info(err.Message, title, owner)
@@ -772,7 +1145,7 @@ class YoloTraining {
         this.ui.Update("Editor", "Visibility", "Visible")
         this.ui.Update("Photo", "Source", RmtPaths.ImageSource(path))
         this.ui.Update("Viewport", "FitImage", "")
-        this.Draw()
+        this.RefreshPrediction()
     }
 
     SaveBoxes() {
@@ -782,11 +1155,14 @@ class YoloTraining {
                 FileRecycle(path)
             return
         }
+        saved := JSON.stringify(this.Boxes, 0)
+        if (FileExist(path) && FileRead(path, "UTF-8") == saved)
+            return
         tmp := path "." A_TickCount ".tmp"
         while FileExist(tmp)
             tmp := path "." A_TickCount "." A_Index ".tmp"
         try {
-            FileAppend(JSON.stringify(this.Boxes, 0), tmp, "UTF-8-RAW")
+            FileAppend(saved, tmp, "UTF-8-RAW")
             FileMove(tmp, path, true)
         } finally {
             if FileExist(tmp)
@@ -880,7 +1256,7 @@ class YoloTraining {
             {ControlName:"Overlay", PropertyName:"ClearItems", Value:""}]
         xml := "", unit := 1 / this.Zoom
         for i, b in this.Boxes {
-            color := i == this.Active ? "#FFBF47" : "#36D8EC"
+            color := this.ShowPredictions && IsObject(this.Prediction) ? "#27D981" : (i == this.Active ? "#FFBF47" : "#36D8EC")
             xml .= '<Rectangle Canvas.Left="' b[1] '" Canvas.Top="' b[2] '" Width="{Binding Source=' (b[3]-b[1]) '}" Height="{Binding Source=' (b[4]-b[2]) '}" Stroke="' color '" StrokeThickness="' (2*unit) '" Fill="#1426B9EF"/>'
             if (i != this.Active)
                 continue
@@ -892,6 +1268,8 @@ class YoloTraining {
                 }
             }
         }
+        if (this.ShowPredictions && IsObject(this.Prediction))
+            xml .= this.PredictionXml(unit)
         if (xml != "")
             updates.Push({ControlName:"Overlay", PropertyName:"AddXamlItem", Value:'<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">' xml '</Canvas>'})
         this.ui.BatchUpdate(updates)
