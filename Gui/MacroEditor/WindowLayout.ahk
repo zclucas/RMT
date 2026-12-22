@@ -403,19 +403,19 @@
             {name: "MenuInsertFavCmd", lang: "下插收藏指令"},
             {name: "MenuInsertNextCmd", lang: "下插指令"},
             "-",
+            {name: "MenuDebugGroupCmd", lang: "调试", items: [
+                {name: "MenuSkipCmd", lang: "跳过指令"},
+                {name: "MenuDebugCmd", lang: "调试起点"},
+                ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
+                {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
+            ]},
             {name: "MenuEditCmd", lang: "编辑"},
             {name: "MenuSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
             {name: "MenuCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
             {name: "MenuPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
             {name: "MenuDeleteCmd", lang: "删除", suffix: " (Delete)"},
-            "-",
-            {name: "MenuSkipCmd", lang: "跳过指令"},
-            {name: "MenuDebugCmd", lang: "调试起点"},
-            ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
-            {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
             {sep: "MenuBlockSeparator"},
-            {name: "MenuPackBlockCommentCmd", lang: "打包为区块"},
-            {name: "MenuUnpackBlockCommentCmd", lang: "移除区块"}
+            {name: "MenuPackBlockCommentCmd", lang: "打包为区块"}
         ])
 
         this._BuildCtxMenu(menuHost, "BranchCtxHost", "BranchCtxMenu", [
@@ -437,15 +437,16 @@
             {name: "MenuBlockInsertNextFavCmd", lang: "下插收藏指令"},
             {name: "MenuBlockInsertNextCmd", lang: "下插指令"},
             "-",
+            {name: "MenuBlockDebugGroupCmd", lang: "调试", items: [
+                {name: "MenuBlockSkipCmd", lang: "跳过指令"},
+                {name: "MenuBlockDebugCmd", lang: "调试起点"},
+                {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
+            ]},
             {name: "MenuBlockEditCmd", lang: "编辑"},
             {name: "MenuBlockSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
             {name: "MenuBlockCopyCmd", lang: "复制", suffix: " (Ctrl+C)"},
             {name: "MenuBlockPasteCmd", lang: "粘贴", suffix: " (Ctrl+V)"},
             {name: "MenuBlockDeleteCmd", lang: "删除", suffix: " (Delete)"},
-            "-",
-            {name: "MenuBlockSkipCmd", lang: "跳过指令"},
-            {name: "MenuBlockDebugCmd", lang: "调试起点"},
-            {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
             "-",
             {name: "MenuBlockUnpackCmd", lang: "移除区块"}
         ])
@@ -673,6 +674,14 @@
             mi := ctx.Add("MenuItem").Name(item.name).Header(header)
             if (item.HasProp("vis"))
                 mi.Visibility(item.vis)
+            if (item.HasProp("items")) {
+                for sub in item.items {
+                    subHeader := GetLang(sub.lang) . (sub.HasProp("suffix") ? sub.suffix : "")
+                    subMi := mi.Add("MenuItem").Name(sub.name).Header(subHeader)
+                    if (sub.HasProp("vis"))
+                        subMi.Visibility(sub.vis)
+                }
+            }
         }
         return ctx
     }

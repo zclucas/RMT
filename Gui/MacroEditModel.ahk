@@ -1290,8 +1290,28 @@ class MacroTreeAdapter {
             . '<StackPanel Name="CardInner_' node.id '" Orientation="Horizontal" VerticalAlignment="Stretch" MinHeight="28" Opacity="' skipOp '"'
             . ' Tag="RmtCard|' flags '|' this._EscapeXml(RmtPaths.AppImage(node.icon)) '|' this._JoyListFont() '|' dispText '">'
             . prefix '</StackPanel></Border>'
-        if (IsObject(blk))
+        if (IsObject(blk)) {
             xml := this._WrapOuterBlockBorders(node, blk.blkNode, xml, depth, colMode)
+            if (blkMarginLeft > 0 && depth > 1) {
+                guides := this._AncestorGuides(node, depth)
+                slot := this._SlotW()
+                outerPrefix := this._PadSlotXml(slot)
+                hasLine := false
+                loop parse guides {
+                    if (slot + 20 * A_Index > blkMarginLeft)
+                        break
+                    if (A_LoopField == "1") {
+                        hasLine := true
+                        outerPrefix .= '<Grid Width="20" VerticalAlignment="Stretch">'
+                            . '<Rectangle Width="1" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Stretch" Fill="{DynamicResource ControlBorder}" SnapsToDevicePixels="True"/>'
+                            . '</Grid>'
+                    } else
+                        outerPrefix .= this._PadSlotXml()
+                }
+                if (hasLine)
+                    xml := '<Grid><StackPanel Orientation="Horizontal" IsHitTestVisible="False" VerticalAlignment="Stretch">' outerPrefix '</StackPanel>' xml '</Grid>'
+            }
+        }
         return xml
     }
 
