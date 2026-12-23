@@ -17,14 +17,25 @@ namespace RMT
 
         static Http()
         {
+            // SystemDefault 的值为 0，按位追加 TLS 1.2 会使新版系统也无法协商 TLS 1.3。
+            // 仅设置状态请求，避免受其它插件修改进程默认协议的影响。
+            var handler = new HttpClientHandler();
             try
             {
-                System.Net.ServicePointManager.SecurityProtocol |=
-                    (System.Net.SecurityProtocolType)3072; // Tls12
+                handler.SslProtocols = System.Security.Authentication.SslProtocols.Tls12
+                    | (System.Security.Authentication.SslProtocols)12288; // Tls13
             }
-            catch { }
+            catch (ArgumentException)
+            {
+                // 旧版 .NET Framework 不识别 TLS 1.3。
+                handler.SslProtocols = System.Security.Authentication.SslProtocols.Tls12;
+            }
+            catch (NotSupportedException)
+            {
+                // 当前处理程序不支持单独指定协议，沿用系统配置。
+            }
 
-            SharedClient = new HttpClient();
+            SharedClient = new HttpClient(handler);
             SharedClient.Timeout = TimeSpan.FromSeconds(15);
         }
 

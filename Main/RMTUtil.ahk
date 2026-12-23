@@ -583,9 +583,14 @@ PollRMTServerStatus(*) {
     if (RMT_StatusPollFn != "")
         SetTimer(RMT_StatusPollFn, 0)
     if (st = 2) {
-        try ApplyRMTServerRsp(RMT_Http.TakeStatusResult())
-        catch {
-        }
+        try {
+            response := RMT_Http.TakeStatusResult()
+            if (response == "")
+                RMTLogNetwork("版本上报", "未收到服务器状态响应 " RMT_VERSION_DISPLAY, RMT_LV_WARN)
+            else
+                ApplyRMTServerRsp(response)
+        } catch as e
+            RMTLogNetwork("版本上报", "处理服务器状态失败 " e.Message, RMT_LV_WARN)
     }
 }
 
