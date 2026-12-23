@@ -4736,3 +4736,5 @@ RMT 在 {1} 上有 {2} 次提交=Commit di RMT su {1} · {2}
 并排显示=Visualizzazione affiancata
 关闭后如果指令与搜索指令都不会并排显示=Se disattivato, i comandi Se e Cerca non verranno visualizzati affiancati
 宏保存失败，请检查配置文件后重试。=Impossibile salvare la macro. Controlla il file di configurazione e riprova.
+普通模式=Modalità normale
+流重定向=Reindirizzamento stream

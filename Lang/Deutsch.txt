@@ -4736,3 +4736,5 @@ RMT 在 {1} 上有 {2} 次提交=RMT-Commits auf {1} · {2}
 并排显示=Nebeneinander anzeigen
 关闭后如果指令与搜索指令都不会并排显示=Wenn deaktiviert, werden Wenn- und Such-Befehle nicht nebeneinander angezeigt
 宏保存失败，请检查配置文件后重试。=Das Makro konnte nicht gespeichert werden. Prüfen Sie die Konfigurationsdatei und versuchen Sie es erneut.
+普通模式=Normalmodus
+流重定向=Stream-Umleitung

@@ -4736,3 +4736,5 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT sur {1} · {2}
 并排显示=Affichage côte à côte
 关闭后如果指令与搜索指令都不会并排显示=Une fois désactivé, les commandes Si et Rechercher ne s'affichent plus côte à côte
 宏保存失败，请检查配置文件后重试。=Impossible d’enregistrer la macro. Vérifiez le fichier de configuration et réessayez.
+普通模式=Mode normal
+流重定向=Redirection de flux

@@ -4736,3 +4736,5 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT en {1} · {2}
 并排显示=Mostrar en paralelo
 关闭后如果指令与搜索指令都不会并排显示=Al desactivarlo, los comandos Si y Buscar no se mostrarán en paralelo
 宏保存失败，请检查配置文件后重试。=No se pudo guardar la macro. Comprueba el archivo de configuración e inténtalo de nuevo.
+普通模式=Modo normal
+流重定向=Redirección de flujo
