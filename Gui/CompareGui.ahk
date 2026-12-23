@@ -370,7 +370,7 @@ class CompareGui {
         cmdArr := cmd != "" ? StrSplit(cmd, "_") : []
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("如果")
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
-        this.Data := this.HasOwnProp("TimelineDraft") ? this.TimelineDraft : GetMacroCMDData(this.SerialStr)
+        this.Data := GetMacroCMDData(this.SerialStr)
         this.Data.SerialStr := this.SerialStr
         ; 旧配置的停用条件不再显示，避免去掉勾选框后意外启用。
         this._EnsureCondiDataLen()
@@ -444,9 +444,7 @@ class CompareGui {
 
         this.SaveCompareData()
         action := this.SureBtnAction
-        accepted := action(this.GetCommandStr())
-        if this.HasOwnProp("TimelineDraft") && !accepted
-            return
+        action(this.GetCommandStr())
         this.OnGuiClose()
     }
 
@@ -501,8 +499,6 @@ class CompareGui {
     }
 
     TriggerMacro(*) {
-        if this.HasOwnProp("TimelineDraft")
-            return
         valid := this.CheckIfValid()
         if (!valid)
             return
@@ -528,8 +524,7 @@ class CompareGui {
             this.Data.VariableArr.Push(TranslateBuiltinVarReferences(this.ui.Query("VariableCon_" i)))
         }
 
-        if !this.HasOwnProp("TimelineDraft")
-            SaveMacroCMDData(this.Data)
+        SaveMacroCMDData(this.Data)
     }
 
     ; ---------------- 生命周期 ----------------

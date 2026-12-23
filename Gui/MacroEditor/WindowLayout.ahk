@@ -480,7 +480,7 @@
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
         view.Cols("*", "Auto")
         view.Rows("*", "Auto")
-        this._tlAuto := Map(), this._tlPicks := "", this._tlSeek := -1
+        this._tlRatios := Map(), this._tlAuto := Map(), this._tlPicks := "", this._tlSeek := -1
         this._tlVisible := CfgRead(SettingFile, SettingSection, "MacroTimelineVisible", "0") == "1"
         view.Add("Border").Name("MacroTimeline").Grid_Row(1).Grid_ColumnSpan(2)
             .Background("{DynamicResource BgColor}").ClipToBounds("True")

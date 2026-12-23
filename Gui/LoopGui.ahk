@@ -315,7 +315,7 @@ class LoopGui {
         this.SerialStr := cmdArr.Length >= 1 ? cmdArr[1] : AllocateCommandSerial("循环")
         this.ui.Update("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         ; 增删条件仅修改编辑副本，取消时不影响已缓存的指令。
-        this.Data := this.HasOwnProp("TimelineDraft") ? this.TimelineDraft : GetMacroCMDData(this.SerialStr).Clone()
+        this.Data := GetMacroCMDData(this.SerialStr).Clone()
         for field in ["ToggleArr", "NameArr", "CompareTypeArr", "VariableArr"]
             this.Data.%field% := this.Data.%field%.Clone()
 
@@ -390,9 +390,7 @@ class LoopGui {
         this.SaveLoopData()
         CommandStr := this.GetCommandStr()
         action := this.SureBtnAction
-        accepted := action(CommandStr)
-        if this.HasOwnProp("TimelineDraft") && !accepted
-            return
+        action(CommandStr)
         this.OnGuiClose()
     }
 
@@ -405,8 +403,6 @@ class LoopGui {
     }
 
     TriggerMacro(*) {
-        if this.HasOwnProp("TimelineDraft")
-            return
         this.SaveLoopData()
         RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
@@ -421,8 +417,7 @@ class LoopGui {
 
     SaveLoopData() {
         this._ReadLoopData()
-        if !this.HasOwnProp("TimelineDraft")
-            SaveMacroCMDData(this.Data)
+        SaveMacroCMDData(this.Data)
     }
 
     _ReadLoopData() {

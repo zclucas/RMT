@@ -105,7 +105,7 @@
                 break
             prefix.Push(n)
             this._TLReadNode(j,n)
-            if j.unsafe || j.segment || j.configs.Count || (j.blocks.Length && j.blocks[-1].kind=="gap" && j.blocks[-1].hold>300)
+            if j.unsafe || j.segment || j.configs.Count || (j.blocks.Length && j.blocks[-1].kind=="gap" && j.blocks[-1].hold>400)
                 return
             if !j.held.Count
                 closed := A_Index
@@ -129,19 +129,15 @@
     }
 
     _TLMarkEdges(j) {
-        closed := j.nodes.Length
         found := false
         for b in j.blocks {
             if b.kind!="key" || b.pair || b.count!=1 || b.hold<=0
                 continue
-            for delta in [-1,1] {
-                k := b.pos+delta
-                g := j.source.Get(k,"")
-                if IsObject(g) && g.kind=="gap" && g.hold>0 && (delta<0 || k<closed) {
-                    b.edges := (b.HasOwnProp("edges") ? b.edges : 0) | (delta<0 ? 32 : 64)
-                    found := true
-                }
-            }
+            ; 已闭合的独立点击右端只改自身，后文整体平移，不依赖下一条已加载。
+            b.edges := 64, found := true
+            g := j.source.Get(b.pos-1,"")
+            if IsObject(g) && g.kind=="gap" && g.hold>0 && this._TLPlain(g.raw)
+                b.edges |= 32
         }
         return found
     }
@@ -180,7 +176,7 @@
                 spec := scan.cache[raw]
             else {
                 if !RegExMatch(raw,"^(?:间隔_([0-9]{1,4})|按键_([A-Za-z0-9])_(按下|松开|点击_([0-9]{1,9})))\z",&m)
-                    || (m[1]!="" && Integer(m[1])>300) {
+                    || (m[1]!="" && Integer(m[1])>400) {
                     job.DeleteProp("scan")
                     return
                 }
@@ -462,21 +458,36 @@
         this._TLSendProjection(job,root)
     }
 
+    _TLIsDiamond(b) {
+        return b.start==b.finish && !b.HasOwnProp("display") && b.mark!="axis" && b.mark!="main"
+            && !b.HasOwnProp("paths") && !b.HasOwnProp("boundary")
+            && (b.kind=="point" || b.kind=="motion" || b.kind=="wheel" || b.kind=="key" || b.kind=="mouse" || b.kind=="joy" || b.kind=="wait")
+    }
+
+    _TLRatioPacket(job) {
+        table := this._TLRatioTable(job), result := ""
+        if IsObject(table) {
+            for pos,basis in table {
+                if job.source.Has(pos) && job.raw[pos]==basis.raw
+                    result .= job.source[pos].id ":" basis.hold ":" basis.pause ";"
+            }
+        }
+        return result
+    }
+
     _TLSendProjection(job,root,partial := false) {
         currentPage := partial && job.HasOwnProp("offset") ? this._tlEarly : ""
         header := this._TLPreviewHeader(job)
         if (job.rev != this._tlRevision)
             return
-        labels := [GetLang("主宏"), GetLang("轨道"), GetLang("游标"), GetLang("选区"), GetLang("选中"),
-            GetLang("预计"), "", GetLang("更多"), GetLang("间隔"), GetLang("注释"),
-            GetLang("瞬时指令"), GetLang("禁用指令"), "", "",
-            GetLang("恢复默认"), GetLang("未松开"), GetLang("重复按下"), GetLang("独立松开"), GetLang("未知耗时"),
-            GetLang("全局时间浮动"), GetLang("显示调用"), GetLang("生命周期"), GetLang("执行前宏"), GetLang("结束后宏"),
-            GetLang("时间轴"), GetLang("毫秒"), GetLang("秒")]
+        ; 维持首包字段位置，只发送当前界面使用的文案。
+        labels := Map(0,GetLang("主宏"),1,GetLang("轨道"),9,GetLang("注释"),
+            12,GetLang("同一个键尚未松开，又被按下。"),13,GetLang("这次松开没有对应的按下指令。"),
+            15,GetLang("未松开"),16,GetLang("重复按下"),17,GetLang("独立松开"),18,GetLang("未知耗时"),
+            20,GetLang("显示调用"),21,GetLang("生命周期"),22,GetLang("执行前宏"),23,GetLang("结束后宏"),24,GetLang("时间轴"))
         packet := job.rev "|" job.time "|" job.segment "|" XAMLHost.MacroBodyFontSize()
-        for label in labels
-            packet .= "|" this._TimelineField(label)
-        packet .= "|" MainSoftData.IntervalFloat "|" MainSoftData.HoldFloat "|" MainSoftData.PreIntervalFloat
+        loop 30
+            packet .= "|" (labels.Has(A_Index-1) ? this._TimelineField(labels[A_Index-1]) : "")
         if !partial && this.HasOwnProp("_tlAuto") && this._tlAuto.Count && (!this.HasOwnProp("_tlAutoRoot") || this._tlAutoRoot!=this._TLJoin(root.raw))
             this._tlAuto := Map()
         job.stamps := Map(), root.stamps := job.stamps
@@ -485,57 +496,44 @@
         ; 保留旧首包字段位置，固定采用保持时序的默认编辑方式。
         packet .= "|" job.blocks.Length "|1"
             . "|" CfgRead(SettingFile,SettingSection,"TimelineSnap","1") "|" (this.HasOwnProp("_tlSeek") ? this._tlSeek : -1)
-        for label in [GetLang("双击编辑"),
-            GetLang("吸附"),
-            GetLang("影响指令"),
-            GetLang("无法安全转换"),
-            GetLang("同键时间冲突"),
-            GetLang("时间浮动不等价"),
-            GetLang("持续时长"),
-            GetLang("拆成独立点击"),
-            GetLang("合并为点击"),
-            GetLang("合并重叠"),
-            "",
-            GetLang("每次间隔"),
-            GetLang("编辑"),
-            GetLang("开始时间"),
-            GetLang("结束时间"),
-            GetLang("次数"),
-            GetLang("复制"),
-            GetLang("剪切"),
-            GetLang("禁用"),
-            GetLang("删除"),
-            GetLang("点击"),
-            GetLang("按下"),
-            GetLang("松开"),
-            GetLang("新增指令"),
-            GetLang("间隔"),
-            GetLang("注释"),
-            GetLang("粘贴"),
-            "",
-            GetLang("撤销"),
-            GetLang("重做"),
-            GetLang("预览"),
-            GetLang("组合键展开"),
-            GetLang("仅修改当前位置并解除共享？"),
-            GetLang("修改全部引用请使用原编辑器"),
-            GetLang("转换为独立按键")]
-            packet .= "|" this._TimelineField(label)
+        edits := Map(0,GetLang("双击编辑"),1,GetLang("吸附"),2,GetLang("可用间隔不足"),3,GetLang("无法安全转换"),4,GetLang("同键时间冲突"),5,GetLang("已到时间轴起点"),6,GetLang("持续时长"),7,GetLang("时间轴正在加载，请稍候"),
+            9,GetLang("合并重叠"),11,GetLang("每次间隔"),13,GetLang("开始时间"),14,GetLang("结束时间"),
+            15,GetLang("次数"),16,GetLang("复制"),17,GetLang("剪切"),18,GetLang("禁用"),19,GetLang("删除"),26,GetLang("粘贴"))
+        loop 35
+            packet .= "|" (edits.Has(A_Index-1) ? this._TimelineField(edits[A_Index-1]) : "")
         ; 保持投影协议的 49 个轨道字段，已移除的工具不再发送文案。
         tracks := Map(0,"等待",1,"添加轨道",2,"不能放入不确定间隔",3,"目标位置已有指令",4,"压缩时长",5,"实际范围",6,"停留 500 ms 后放置",41,"已隐藏",42,"完整项",43,"跨界项",44,"轨道已锁定")
         loop 49
             packet .= "|" (tracks.Has(A_Index-1) ? this._TimelineField(GetLang(tracks[A_Index-1])) : "")
         packet .= header
-        for label in [GetLang("创建"), GetLang("循环"), GetLang("如果"), GetLang("如果Pro"), GetLang("区块注释"),
-            GetLang("提取独立宏"), "", "", GetLang("批量调整"), GetLang("执行速度"),
-            GetLang("时间比例"), GetLang("持续时长"), GetLang("移动"), GetLang("固定"), GetLang("开始"),
-            GetLang("结束"), GetLang("居中"), GetLang("左"), GetLang("右"), GetLang("等距排列"),
-            GetLang("依次排列"), GetLang("反向排列"), GetLang("空闲间隔"), GetLang("间隔指令"), GetLang("最大值"),
-            GetLang("删除"), GetLang("随机"), GetLang("运行时随机"), GetLang("重新生成"), GetLang("保持宽度"),
-            GetLang("平均"), GetLang("最小值"), GetLang("复制"), GetLang("共享复制"), GetLang("扩至完整"),
-            GetLang("完整项"), GetLang("剪切"), GetLang("粘贴选项"), GetLang("叠加"), GetLang("插入"),
-            GetLang("替换"), GetLang("连续粘贴"), GetLang("适应选区"), GetLang("选区")]
-            packet .= "|" this._TimelineField(label)
+        ; 第 157 字段传送本次编辑中调过时长的连点比例。模板行仍复用原始指令。
+        packet .= "|"
+        if !partial {
+            if job.HasOwnProp("hooks") {
+                for path in ["pre","post"]
+                    packet .= this._TLRatioPacket(this._tlScopes[path])
+            } else
+                packet .= this._TLRatioPacket(job)
+        }
+        ; 预览按真实松开位置区分同一毫秒的内部事件和后续指令。
+        packet .= "|"
+        if !partial && !job.HasOwnProp("hooks") && job.blocks.Length<=2048 {
+            for b in job.blocks {
+                if !b.pair || !job.order.Has(b.pair)
+                    continue
+                stop := job.order[b.pair], lo := A_Index+1, hi := job.blocks.Length+1
+                while lo<hi {
+                    mid := (lo+hi)//2
+                    if job.order.Get(job.blocks[mid].id,stop+1)<stop
+                        lo := mid+1
+                    else
+                        hi := mid
+                }
+                packet .= b.id ":" lo ";"
+            }
+        }
+        loop 42
+            packet .= "|"
         ; 保留现有时间轴消息的字段位置。
         signalWords := Map(34,"缩放",43,"显示时长",49,"滚轮")
         loop 58 {
@@ -588,16 +586,15 @@
                 continue
             }
             localJob := job.HasOwnProp("hooks") ? job.hooks.Get(b.id,"") : job
-            editable := IsObject(localJob) && !job.readOnly && !b.HasOwnProp("dead") && this._TLCan(localJob,b)
+            editable := IsObject(localJob) && !job.readOnly && !b.HasOwnProp("dead")
+                && (this._TLCan(localJob,b) || (!partial && this._TLStandaloneKey(localJob,b)))
             serial := b.mark=="main" ? "" : this._TLSerial(b.raw)
             flags := (editable ? 1 : 0) + (serial!="" ? 2 : 0) + (InStr(b.key,"⎖") ? 4 : 0)
             flags += (b.HasOwnProp("boundary") ? 8 : 0) + (b.HasOwnProp("dead") ? 16 : 0)
             flags += (b.HasOwnProp("lowVar") && b.lowVar ? 128 : 0) + (b.HasOwnProp("highVar") && b.highVar ? 256 : 0)
             if partial
                 flags := b.HasOwnProp("edges") && editable ? b.edges+1 : 0
-            isDiamond := b.start==b.finish && !b.HasOwnProp("display") && b.mark!="axis" && b.mark!="main"
-                && !b.HasOwnProp("paths") && !b.HasOwnProp("boundary")
-                && (b.kind=="point" || b.kind=="motion" || b.kind=="wheel" || b.kind=="key" || b.kind=="mouse" || b.kind=="joy" || b.kind=="wait")
+            isDiamond := this._TLIsDiamond(b)
             displayLabel := isDiamond ? StrSplit(b.raw,"|EH:",,2)[1] : (serial!="" ? this._TLFace(b,serial) : b.label)
             labelFields := this._TimelineField(displayLabel) "|" flags "|" b.count "|"
             keyFields := "|" b.pause "|" this._TimelineField(b.key) "|" this._TimelineField(b.target) "|"
@@ -683,10 +680,6 @@
             return
         if state.Has("TimelinePick") {
             parts := StrSplit(state["TimelinePick"], ",", , 10)
-            if parts[1]=="I" {
-                SetTimer(ObjBindMethod(this,"_TLPromptInput",parts),-1)
-                return
-            }
             if parts[1]=="L" {
                 if parts.Length==4 && parts[2]==this._tlRevision && parts[3]==this._tlPath
                     && RegExMatch(parts[4],"^[0-9:;]*$")
@@ -704,26 +697,6 @@
             }
             SetTimer(ObjBindMethod(this, parts[1]=="E" ? "_TLEdit" : "_ApplyTimelinePick", parts), -1)
         }
-    }
-
-    _TLPromptInput(parts) {
-        if parts.Length!=5 || !this._TLCurrent(parts[2])
-            return
-        accepted := false, text := ""
-        try {
-            answer := RmtDialog.Input(this._TLDecodeInput(parts[4]),GetLang("时间轴"),this._TLDecodeInput(parts[5]),this.Hwnd())
-            if answer.Result=="OK"
-                accepted := true, text := answer.Value
-        } finally {
-            if this._TLCurrent(parts[2])
-                this.ui.Update("MacroTimeline","TL_INPUT",parts[2] "|" parts[3] "|" (accepted?1:0) "|" this._TimelineField(text))
-        }
-    }
-
-    _TLDecodeInput(value) {
-        for pair in [["%0A",Chr(10)],["%0D",Chr(13)],["%7C","|"],["%2C",","],["%26","&"],["%25","%"]]
-            value := StrReplace(value,pair[1],pair[2])
-        return value
     }
 
     _TLReadPageRequest() {

@@ -816,7 +816,7 @@ CollectTableCmdSerialsFromTableItem(tableItem) {
 
 ; 把单表三级段组装进 root（不写文件）：供单表保存与批量保存共用
 ; 只重建本表全部段（先剔除旧段再写入），其他表段与 [[table]] 数组原样保留
-SaveTableItemInfoTomlCore(root, tableItem) {
+SaveTableItemInfoTomlCore(root, tableItem, includeEditorState := true) {
     SaveMacroGroupsToRoot(root)
     tableID := tableItem.ID
 
@@ -874,7 +874,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
         fseg["Remark"] := fold.Remark
         fseg["FrontInfo"] := fold.FrontInfo
         fseg["ForbidState"] := fold.ForbidState ? 1 : 0
-        fseg["FoldState"] := fold.FoldState ? 1 : 0
+        if includeEditorState
+            fseg["FoldState"] := fold.FoldState ? 1 : 0
         fseg["ForbidHotkey"] := fold.ForbidHotkey
         fseg["TKType"] := String(fold.TKType)
         fseg["TK"] := fold.TK
@@ -936,7 +937,8 @@ SaveTableItemInfoTomlCore(root, tableItem) {
             mseg["StopMacro"] := GetLangMacro(item.StopMacro, 2)
             mseg["TipSoundRules"] := item.TipSoundRules
             ; 断点集合：与 Macro 同段的条目级字段，值形如 ",sig1,sig2,"（缺省 ""）
-            mseg["Breakpoints"] := item.Breakpoints
+            if includeEditorState
+                mseg["Breakpoints"] := item.Breakpoints
             root[macroSeg] := mseg
         }
         fseg["MacroOrder"] := macroOrder

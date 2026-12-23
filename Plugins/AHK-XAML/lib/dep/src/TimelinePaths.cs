@@ -62,7 +62,7 @@ internal sealed partial class TimelineHost {
             Life=life;
             if(!states.TryGetValue(Life?"life":scope,out autoRows)){autoRows=new List<TimelineRow>();rowsInitialized=false;}
             else rowsInitialized=true;
-            Scroll(0,0);
+            ScrollVertical(0);
         }
         caption=Decode(h[123]);
         ReadOnly=h[128]=="1";
@@ -288,17 +288,12 @@ internal sealed partial class TimelineSurface {
     }
     bool RangeMove(Gesture g,double dx){
         var b=g.Block;
-        long delta=(long)Math.Round(host.Inverse(g.Down+dx-Offset))-g.Origin;
+        long delta=(long)Math.Round((dx+host.Left-g.DownScroll)/host.Zoom);
         if(g.Op=="move")return false;
         if(b.Mark=="random" || b.Mark=="randvar"){
             if((g.Op=="lower" && b.LowVar) || (g.Op=="upper" && b.HighVar) || (g.Op!="lower" && g.Op!="upper"))return false;
             double line;
             long edge=b.Start+(g.Op=="lower"?b.Low:b.High);
-            // Ignore the visual pitch of any adjacent instantaneous commands.
-            double movement=dx+host.Left-g.DownScroll;
-            double edgeX=host.Project(edge,false);
-            double beyond=host.Project(edge,true);
-            delta=host.Time((movement>0?beyond:edgeX)+movement,out g.Seg)-edge;
             long snapped=SnapGapTime(Math.Max(0,edge+delta),b.Segment,out line);
             g.Snap=line;
             long value=Math.Max(0,snapped-b.Start);
@@ -312,8 +307,9 @@ internal sealed partial class TimelineSurface {
         else if(g.Op=="times")g.Z=Math.Max(0,b.Cycles+(long)Math.Round(delta/(double)Math.Max(1,b.Paths[0].Duration)));
         else return false;
         if(g.Op!="downEdge")g.A=b.Start;
-        host.Edit(b,g.Op,g.A,g.Z,true);
-        if(b.Kind=="gap")Refresh();
+        ProjectResize(g);
+        if(!host.LocalResize)host.Edit(b,g.Op,g.A,g.Z,true);
+        if(b.Kind=="gap" && !host.LocalResize)Refresh();
         else CursorLayer();
         return true;
     }
@@ -334,7 +330,7 @@ internal sealed partial class TimelineHost {
         if(p.X<Labels || row!=null && row.ReadOnly){Message(EditWord(3),2);return;}
         int segment;
         long time=surface.DropTime(p,row,out segment);
-        string input="tree~0~"+(row==null?"":row.Path);
+        string input="tree~"+(row==null?"":row.Path);
         TimelineItem source;
         surface.MarkDrop(commit?null:row,time,byId.TryGetValue(id,out source)?source.End-source.Start:0);
         Transfer(id,time,segment,input,!commit);
@@ -422,21 +418,21 @@ internal sealed partial class TimelineSurface {
         var path=PathAt(p);
         if(parentOpen && p.Y>=0 && p.Y<host.Ancestors.Count*Row){
             var parent=host.Ancestors[(int)(p.Y/Row)];
-            g.Drop="path~0~"+parent.Item1;
+            g.Drop="path~"+parent.Item1;
             g.At=(long)Math.Round(parent.Item2*Math.Max(0,Math.Min(1,(p.X-Label)/Math.Max(1,ActualWidth-Label))));
             g.Seg=0;
         }else if(p.Y<0){
             if(host.ParentPath!="" && p.X<180 && p.Y>=-30){
-                g.Drop="path~0~"+host.ParentPath;
+                g.Drop="path~"+host.ParentPath;
                 g.At=0;g.Seg=0;
             }else{
                 string hit=host.TreeAt==null?"":host.TreeAt(p);
                 if(string.IsNullOrEmpty(hit)){g.Invalid=true;return true;}
-                g.Drop="node~0~"+hit;g.At=0;g.Seg=0;
+                g.Drop="node~"+hit;g.At=0;g.Seg=0;
             }
         }else if(path!=null){
             if(path.ReadOnly||p.X<Label){g.Invalid=true;host.Message(host.EditWord(3),2);return true;}
-            g.Drop="path~0~"+path.Path;
+            g.Drop="path~"+path.Path;
             g.At=DropTime(p,path,out g.Seg);
             MarkDrop(path,g.At,g.End-g.Start);
         }else return false;

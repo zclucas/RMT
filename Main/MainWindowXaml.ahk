@@ -879,6 +879,8 @@ class MainWin {
         cur := MainSoftData.TableIndex
         this._EnsureTabBuilt(cur)
         this._RenderTabOnce(cur)
+        if (cur == GetTableIndexByID("Setting"))
+            this._QueueSettingOptions(this._settingPageId, true)
         ; 启动不默认选中第一条宏，等用户点选
         ; AI 预置对话改为首次打开侧栏/切到 AI 时惰性注入，避免启动与首展卡顿
     }
@@ -1141,6 +1143,8 @@ class MainWin {
         OnTabValueChanged()
         firstRender := !this._renderedTabs.Has(idx)
         this._RenderTabOnce(idx)
+        if (idx == GetTableIndexByID("Setting"))
+            this._QueueSettingOptions(this._settingPageId, true)
         if (MySoftData.TableInfo[idx].Symbol == "Thank")
             this.ApplyThankSponsors()
         this._QueueTabPreload(150)

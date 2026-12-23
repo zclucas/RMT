@@ -163,6 +163,10 @@ ExtractSerialFromCmd(cmdStr) {
     if (RegExMatch(cleanCmd, "i)^(宏操作\d+|Ctrl\d+)(?=$|[_| \t])", &m))
         return MacroOperationSerial(m[1])
 
+    ; 类型后直接接下划线的是内联参数，不能把同名的默认配置当成指令依赖。
+    if RegExMatch(cleanCmd, "^[^_\d|]+_")
+        return ""
+
     ; 策略1: 尝试匹配已知的类型前缀（格式: [类型][数字]_备注）
     for cmdType, DataFile in MySoftData.DataFileMap {
         if (SubStr(cleanCmd, 1, StrLen(cmdType)) == cmdType) {

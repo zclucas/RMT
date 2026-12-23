@@ -142,7 +142,8 @@ class ShareExportUtil {
             table := tables[tableID]
             table.RebuildIndex()
             tableList.Push(Map("id", tableID, "symbol", table.Symbol, "name", table.Name, "order", index))
-            SaveTableItemInfoTomlCore(root, table)
+            ; 分享宏只保留运行配置，模块折叠和逻辑树断点留在本地。
+            SaveTableItemInfoTomlCore(root, table, false)
         }
         ; 表序列化默认写当前配置分组，导出外部勾选项时改用实际来源及顺序。
         if checkedItems.Length && checkedItems[1].HasOwnProp("GroupData") {

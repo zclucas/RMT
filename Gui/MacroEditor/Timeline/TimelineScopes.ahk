@@ -1,4 +1,5 @@
     _TLResetPaths() {
+        this._tlRatios := Map()
         this._tlFirst := true
         this._tlLayouts := Map()
         if this.HasOwnProp("_tlRestoreRows")
@@ -626,6 +627,8 @@
 
     _TLHookCommit(p,cursor) {
         draft := this._tlHooks.Clone(), field := p.job.hookField
+        draft.ratios := draft.HasOwnProp("ratios") ? draft.ratios.Clone() : Map()
+        this._TLUpdateRatioTable(draft.ratios,p,"")
         draft.%field% := GetLangMacro(this._TLJoin(p.out),2)
         draft.writes := draft.writes.Clone()
         for key,data in p.writes

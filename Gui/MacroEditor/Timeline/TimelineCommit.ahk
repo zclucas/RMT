@@ -19,10 +19,12 @@
             if (this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value || this._undoBatch)
                 this._TLFail()
             if (op=="picker")
-                return this._TLChooseKeys(rev,parts[5])
+                return this._TLChooseKey(rev)
             job := this._tlModel
             ids := parts[4]=="" ? [""] : StrSplit(parts[4],":",,2)
             parts[4] := ids[1]
+            if InStr(parts[4],"+") && RegExMatch(op,"^(delete|left|right|resize|disable)$")
+                this._TLFail()
             hook := job.HasOwnProp("hooks")
             if hook && (op=="undo" || op=="redo") {
                 src := op=="undo" ? this._tlHookUndo : this._tlHookRedo
@@ -36,13 +38,13 @@
             }
             if (op=="undo" || op=="redo") {
                 if (op=="undo")
-                    this.Undo()
+                    this.Undo(Integer(parts[9]))
                 else
-                    this.Redo()
+                    this.Redo(Integer(parts[9]))
                 return
             }
             if hook && op!="life" {
-                if !RegExMatch(op,"^(editWait|waitCommand|blockCommand|swapBlocks|atomMove|split|separate|merge|move|left|right|gap|lead|pause|count|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display|scale)$")
+                if !RegExMatch(op,"^(copy|cut|editWait|waitCommand|blockCommand|swapBlocks|atomMove|move|left|right|gap|lead|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
                     this._TLFail()
                 part := ""
                 for id in StrSplit(parts[4],"+") {
@@ -53,9 +55,9 @@
                 job := part
                 if ids.Length==2 && ids[2]!=""
                     this._TLFail("轨道已锁定")
-                if op!="swapBlocks" && op!="blockCommand" && op!="editWait" && op!="waitCommand"
+                if !RegExMatch(op,"^(copy|cut|swapBlocks|blockCommand|editWait|waitCommand)$")
                     parts[5] := Integer(parts[5])-part.offset
-                if RegExMatch(op,"^(atomMove|split|separate|merge|move|left|right|gap|lead|downEdge|upEdge|scale)$")
+                if RegExMatch(op,"^(atomMove|move|left|right|gap|lead|downEdge|upEdge)$")
                     parts[6] := Integer(parts[6])-part.offset
                 if parts[5]<0 || parts[6]<0
                     this._TLFail()
@@ -66,16 +68,20 @@
                 this._TLFail()
             a := Integer(parts[5]), z := Integer(parts[6])
             input := parts.Length>=10 ? parts[10] : ""
-            ; 粘贴方式已由用户选定，计划中的时长和影响摘要无需再确认。
-            pasteMode := op=="paste" || (op=="range" && RegExMatch(input,"^(overlay|insert|repeat|replace|fit)(~|$)"))
-            if (op=="copy" || op=="cut" || op=="paste" || op=="range") {
-                input := op=="paste" ? "overlay" : input!="" ? input : op=="copy" ? "clip" : "cut"
-                if ids.Length==2 && ids[2]!="" && !RegExMatch(input,"^(clip|shared|whole|expand)(~|$)")
+            pasteMode := op=="paste"
+            if (op=="copy" || op=="cut" || pasteMode || op=="range") {
+                if ids.Length==2 && ids[2]!="" && (pasteMode || !RegExMatch(input,"^clip(~|$)"))
                     this._TLFail("轨道已锁定")
-                p := this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,Integer(parts[9]),&clip)
+                p := pasteMode ? this._TLPaste(job,A_Clipboard,a)
+                    : this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,&clip)
                 if !IsObject(p)
                     return
                 op := "range"
+            }
+            if (op=="addKey") {
+                if !this._TLValidClickKey(input)
+                    this._TLFail()
+                input := GetLang("按键") "_" input "_" GetLang("点击") "_100", op := "add"
             }
             if (op=="comment")
                 input := GetLang("注释") "_" input, op := "add"
@@ -83,10 +89,7 @@
                 input := GetLang("间隔") "_" Integer(input), op := "add"
             if (op=="add" && (input=="" || StrLen(input)>2048 || RegExMatch(input,"[，,\r\n⫶]")))
                 this._TLFail()
-            if (op=="range") {
-                if p.HasOwnProp("extract")
-                    extract := p.extract
-            } else if hook && op=="move" && job.index.Has(parts[4]) && !this._TLCan(job,job.index[parts[4]])
+            if hook && op=="move" && job.index.Has(parts[4]) && !this._TLCan(job,job.index[parts[4]])
                 p := this._TLHookShift(job,parts[4],a,Integer(parts[7]))
             else if op=="display"
                 p := this._TLDisplayDuration(job,parts[4],z)
@@ -99,13 +102,13 @@
             else if op=="swapBlocks"
                 p := this._TLSwapBlocks(job,parts[4])
             else if op=="atomMove"
-                p := this._TLAtomMove(job,parts[4],a,input)
+                p := this._TLAtomMove(job,parts[4],a,input,token,ids.Length==2 ? ids[2] : "")
             else if op=="blockCommand" {
                 p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
                 if !IsObject(p)
                     return
             }
-            else
+            else if op!="range"
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
             if (op!="range" && ids.Length==2 && ids[2]!="") {
                 if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
@@ -117,13 +120,13 @@
             if token {
                 level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
                 preview := ""
-                if !hook && RegExMatch(op,"^(left|right|gap|pause|lower|upper)$")
+                if !hook && RegExMatch(op,"^(gap|lower|upper)$")
                     try preview := this._TLDragProjection(p,ids.Length==2 ? ids[2] : "")
                 this._TLFeedback(rev,token,level,"",preview)
                 return
             }
-            if RegExMatch(op,"^(waitCommand|split|separate|merge|left|right|move|atomMove|gap|lead|pause|count|scale|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
-                || (op=="range" && (p.op=="batch" || p.op=="gaps"))
+            if RegExMatch(op,"^(waitCommand|left|right|move|atomMove|gap|lead|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
+                || (op=="drop" && p.HasOwnProp("op") && p.op=="atomMove")
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,ids.Length==2 ? ids[2] : "")
             message := p.HasOwnProp("note") ? p.note : ""
@@ -149,8 +152,6 @@
                 return
             if IsSet(clip)
                 this._TLWriteClip(clip)
-            if IsSet(extract)
-                p.extract := extract
             this._TLCommit(p,Integer(parts[9]))
         } catch as err {
             if !(err is ValueError)
@@ -194,7 +195,7 @@
             if !(err is ValueError)
                 try RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
             if this._TLSpanCurrent(job)
-                this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|2|" this._TimelineField(GetLang("无法安全转换")))
+                this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|2|" this._TimelineField(err is ValueError ? err.Message : GetLang("无法安全转换")))
         } finally {
             this._tlBusy := false
             if !token && this._TLSpanCurrent(job)
@@ -219,7 +220,7 @@
                 picks.Push(i)
         }
         return {root:text,data:Map(),captureData:false,bp:"",view:Map(),
-            timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}}
+            timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r"),ratios:this._tlRatios}}
     }
 
     _TLSpanCurrent(job) {
@@ -303,7 +304,7 @@
         tree := this.MacroTreeViewCon
         if !snap.HasOwnProp("bp")
             snap.bp := this.GetTreeBreakpoints()
-        snap.timeline := {picks:[],auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}
+        snap.timeline := {picks:[],auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r"),ratios:this._tlRatios}
         for i,node in tree.roots
             if this.MultiSelectItems.Has(node.id)
                 snap.timeline.picks.Push(i)
@@ -311,6 +312,8 @@
     }
 
     _TLRestore(state) {
+        if state.HasOwnProp("ratios")
+            this._tlRatios := state.ratios
         if state.HasOwnProp("layout") {
             this._tlRestoreRows := state.layout
             this._tlRemap := Map()
@@ -384,7 +387,9 @@
         }
     }
 
-    ; 不改变相邻两条指令的外边界。仅处理普通点击和固定间隔，其余仍走事件编译。
+    _TLPlainKey(raw) => RegExMatch(raw,"^[^_0-9▶⭐🚫]+_[a-zA-Z0-9]+_[^_]+_[0-9]+$")
+
+    ; 分页独立点击调右端只改一行；左端调整相邻固定等待，维持结束位置。
     _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
         if keep && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
             && !job.segment && !job.configs.Count && !job.axisExit.Count
@@ -392,13 +397,20 @@
             b := job.index[id], right := op=="right"
             i := job.order[id], k := i+(right ? 1 : -1)
             g := k>=1 && k<=job.raw.Length ? job.source.Get(k,"") : ""
+            if right && job.HasOwnProp("partial") && b.kind=="key" && !b.pair && b.count==1 && a==b.start
+                && b.hold>0 && z-a<=2147483647 && this._TLCan(job,b) && this._TLPlainKey(b.raw) {
+                focus := b.Clone(), focus.finish := z, focus.hold := z-a
+                return {job:job,op:op,focus:focus,keep:true,affected:0,impacts:"",writes:Map(),
+                    localSpan:true,i:i,k:0,keyRaw:this._TLKey({job:job},focus,"点击")}
+            }
             nearWait := IsObject(g) && (job.HasOwnProp("partial") ? false
                 : (k>1 && k-1!=i && this._TLCompactBounds(job,job.raw[k-1],&lo,&hi,&serial))
                     || (k<job.raw.Length && k+1!=i && this._TLCompactBounds(job,job.raw[k+1],&lo,&hi,&serial)))
             if IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw) && !nearWait
+                && !right
                 && b.kind=="key" && !b.pair && b.count==1 && b.hold>0 && this._TLCan(job,b)
-                && RegExMatch(b.raw,"^[^_0-9▶⭐🚫]+_[a-zA-Z0-9]+_[^_]+_[0-9]+$")
-                && (right ? k<job.raw.Length && a==b.start && z<g.finish && g.start==b.finish : z==b.finish && a>g.start && g.finish==b.start)
+                && this._TLPlainKey(b.raw)
+                && z==b.finish && (a>g.start || (job.HasOwnProp("partial") && a==g.start)) && g.finish==b.start
                 && !this._bpStr && !this.MacroTreeViewCon.IsBreakPoint(id) && !this.MacroTreeViewCon.IsBreakPoint(g.id) {
                 for other in job.blocks
                     if other!=b && other.identity==b.identity && other.start<z && other.finish>a {
@@ -407,7 +419,7 @@
                         return this._TLPlan(job,op,id,a,z,keep,input)
                     }
                 focus := b.Clone(), focus.start := a, focus.finish := z, focus.hold := z-a
-                wait := right ? g.finish-z : a-g.start
+                wait := a-g.start
                 keyRaw := this._TLKey({job:job},focus,"点击"), gapRaw := this._TLDuration({},g,wait)
                 check := {blocks:[],time:0,segment:0,held:Map(),configs:Map()}
                 this._TimelineParse(check,{id:id,text:keyRaw})
@@ -453,7 +465,7 @@
         snap := MacroEditGui.SpanSnapshot()
         snap.chunks := job.chunks
         snap.data := Map(), snap.captureData := false, snap.bp := "", snap.view := Map()
-        snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}
+        snap.timeline := {picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r"),ratios:this._tlRatios}
         triples := this._TLCaptureClickTriples()
         if triples.Length
             snap.clickTriples := triples
@@ -477,33 +489,34 @@
         return picks
     }
 
-    _TLSpanInverse(snap) {
+    _TLSpanInverse(snap,cursor:=-1) {
         job := this._tlModel
         if !(snap is MacroEditGui.SpanSnapshot) || !IsObject(job) || !job.HasOwnProp("chunks")
-            || job.chunks!=snap.expected || !this._TLSpanCurrent(job) || this._bpStr!=""
+            || snap.timeline.layout!=this._TLLayout("r") || job.chunks!=snap.expected || !this._TLSpanCurrent(job) || this._bpStr!=""
             || this.DebugItemID || this.CurrentItemID
             return false
         picks := this._TLSpanSelection(job)
         if !IsObject(picks) || !this._TLSpanCurrent(job)
             return false
-        inverse := this._TLSpanSnapshot(job,snap.span.i,snap.span.k,picks,snap.timeline.cursor)
+        inverse := this._TLSpanSnapshot(job,snap.span.i,snap.span.k,picks,cursor>=0 ? cursor : snap.timeline.cursor)
         inverse.expected := snap.chunks
         return inverse
     }
 
     _TLCommitSpan(p,cursor,original,replay:="") {
-        tree := this.MacroTreeViewCon, job := p.job, b := job.source[p.i], g := job.source[p.k]
+        tree := this.MacroTreeViewCon, job := p.job, b := job.source[p.i], g := p.k ? job.source[p.k] : ""
         if original.bp!="" || !this._TLSpanCurrent(job)
             this._TLFail()
-        if p.keyRaw==b.raw && p.gapRaw==g.raw
+        if p.keyRaw==b.raw && (!p.k || p.gapRaw==g.raw)
             return
         oldCritical := A_IsCritical
         Critical("On")
         try {
             tree.Modify(b.id,"",p.keyRaw)
-            tree.Modify(g.id,"",p.gapRaw)
+            if p.k
+                tree.Modify(g.id,"",p.gapRaw)
             this._TLRefreshClickTriple(b.id)
-            if tree.GetText(b.id)!=p.keyRaw || tree.GetText(g.id)!=p.gapRaw
+            if tree.GetText(b.id)!=p.keyRaw || (p.k && tree.GetText(g.id)!=p.gapRaw)
                 this._TLFail()
         } catch as err {
             this.InitTreeView(original.root,false,original.view)
@@ -514,13 +527,15 @@
         } finally Critical(oldCritical)
         ; 旧计划持有旧修订号，重复提交必须失效。
         next := job.Clone(), next.rev := ++this._tlRevision
-        b.raw := next.raw[p.i] := p.keyRaw, g.raw := next.raw[p.k] := p.gapRaw
+        b.raw := next.raw[p.i] := p.keyRaw
         b.start := p.focus.start, b.finish := p.focus.finish, b.hold := p.focus.hold
-        if p.i<p.k
-            g.start := b.finish
-        else
+        if p.k {
+            g.raw := next.raw[p.k] := p.gapRaw
             g.finish := b.start
-        g.hold := p.wait, g.label := p.wait " ms"
+            g.hold := p.wait, g.label := p.wait " ms"
+        }
+        spanPacket := job.rev "|" next.rev "|" b.id "|" (p.k ? g.id : "") "|" b.start "|" b.finish
+            . (p.k ? "|" g.start "|" g.finish : "|0|0") "|" cursor
         partial := job.HasOwnProp("partial")
         if partial
             this._tlEarly := next
@@ -551,7 +566,7 @@
                 if this.HasOwnProp("_tlRestoreRows")
                     this.DeleteProp("_tlRestoreRows")
                 this._tlSeek := -1
-                this.ui.Update("MacroTimeline","TL_SPAN",job.rev "|" next.rev "|" b.id "|" g.id "|" b.start "|" b.finish "|" g.start "|" g.finish "|" cursor)
+                this.ui.Update("MacroTimeline","TL_SPAN",spanPacket)
                 this.ui.Update("MacroTimeline","TL_SELECT",next.rev "|+" this._tlPicks)
                 this._tlPicks := ""
                 this._ScheduleMinimapRefresh(false)
@@ -563,7 +578,7 @@
             this.CurItemID := b.id
             this.SetSingleMultiSelection(b.id)
             tree.Modify(b.id,"Select")
-            this.ui.Update("MacroTimeline","TL_SPAN",job.rev "|" next.rev "|" b.id "|" g.id "|" b.start "|" b.finish "|" g.start "|" g.finish "|" cursor)
+            this.ui.Update("MacroTimeline","TL_SPAN",spanPacket)
             this._ScheduleMinimapRefresh(false)
             if partial {
                 this._tlFirst := !job.HasOwnProp("offset")
@@ -629,6 +644,37 @@
         return true
     }
 
+    ; 只保留本次编辑中的原始比例，按源位置迁移。快照持有旧表，不原地改写。
+    _TLRemapRatios(p,merged) {
+        tables := this._tlRatios.Clone()
+        this._TLUpdateRatioTable(tables,p,merged)
+        if p.HasOwnProp("subPlans") {
+            for path,part in p.subPlans
+                this._TLUpdateRatioTable(tables,part,"")
+        }
+        this._tlRatios := tables
+    }
+
+    _TLUpdateRatioTable(tables,p,merged) {
+        path := p.job.path
+        if !tables.Has(path) && !p.HasOwnProp("ratio")
+            return
+        next := Map()
+        for i,basis in tables.Get(path,Map()) {
+            if !p.mapped.Has(i) || p.job.raw[i]!=basis.raw
+                continue
+            k := p.mapped[i]
+            if p.out[k]==basis.raw && (!IsObject(merged) || merged.Has(k))
+                next[IsObject(merged) ? merged[k] : k] := basis
+        }
+        if p.HasOwnProp("ratio") && p.mapped.Has(p.ratio.pos) {
+            k := p.mapped[p.ratio.pos]
+            if !IsObject(merged) || merged.Has(k)
+                next[IsObject(merged) ? merged[k] : k] := {raw:p.out[k],hold:p.ratio.hold,pause:p.ratio.pause}
+        }
+        tables[path] := next
+    }
+
     _TLCommit(p,cursor) {
         if !this._TLCurrent(p.job.rev)
             return
@@ -651,7 +697,7 @@
             }
             if plain {
                 original := {root:this._TLJoin(p.job.raw),data:Map(),captureData:false,bp:"",view:Map(),
-                    timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r")}}
+                    timeline:{picks:picks,auto:this._tlAuto.Clone(),cursor:cursor,layout:this._TLLayout("r"),ratios:this._tlRatios}}
                 triples := this._TLCaptureClickTriples()
                 if triples.Length
                     original.clickTriples := triples
@@ -707,16 +753,6 @@
         saved := [], oldCritical := A_IsCritical
         Critical("On")
         try {
-            if p.HasOwnProp("extract") {
-                ex := p.extract
-                if ex.index!=ex.table.Items.Length+1 || ex.item.ID!=NewMacroPath(ex.table,ex.item.FoldID,false)
-                    this._TLFail()
-                ex.item.TimingSerial := AllocateCommandSerial("Timing")
-                ex.table.RememberPath(ex.item.ID)
-                ex.table.Items.Push(ex.item)
-                added := true
-                ex.table.RebuildIndex(), RebuildTableLocator()
-            }
             this._TLStoreConfigs(p,saved)
             this._bpStr := bp
             this._tlRemap := Map()
@@ -737,9 +773,6 @@
             if (tree.roots.Length!=p.out.Length || !(this.GetTreeMacroStr(0)==root))
                 this._TLFail()
             this._TLApplyClickTriples(clickTags,p)
-            if p.op=="split"
-                for pos in p.picks
-                    tree.roots[pos].tlExplicit := true
             ; 普通编辑在历史入栈前确认每个涉及的配置文件已落盘。外层批处理仍由调用者统一提交。
             if !Cfg_BatchDepth {
                 for file,state in saved.files
@@ -748,10 +781,6 @@
             for entry in saved
                 RegisterCommandSerial(entry.key)
         } catch as err {
-            if IsSet(added) {
-                ex.table.Items.RemoveAt(ex.index)
-                ex.table.RebuildIndex(), RebuildTableLocator()
-            }
             try this._TLUndoConfigs(saved)
             catch as rollbackError
                 try RMTLogUi("时间轴",rollbackError.Message,RMT_LV_ERROR)
@@ -769,10 +798,6 @@
             this._undoStack.RemoveAt(1)
         this._redoStack := []
         try {
-            if IsSet(added) {
-                MyMainWin.RenderTab(ex.table)
-                HotReloadPublish(ex.table.Index,0)
-            }
             this._SetDirty(true)
             this._SyncUndoBtns()
             merged := this._TLMergePressTriples()
@@ -793,7 +818,7 @@
                     }
                     p.lanes := lanes
                 }
-                ; 三条合并为点击后，沿用按下节点的轨道，并同步后续指令的新位置。
+                ; 按下、间隔、松开自动合并后，沿用按下节点的轨道，并同步后续指令的新位置。
                 remap := Map()
                 for pos,previousId in this._tlRemap {
                     if merged.Has(pos) && !remap.Has(merged[pos])
@@ -801,6 +826,7 @@
                 }
                 this._tlRemap := remap
             }
+            this._TLRemapRatios(p,merged)
             this._TLRestore({picks:p.picks,auto:p.auto,cursor:cursor})
             if p.HasOwnProp("lanes") {
                 this._tlLanes := Map()

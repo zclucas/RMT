@@ -24,23 +24,32 @@
             this.ui.BatchUpdate(updates)
         }
 
+        this._QueueSettingOptions(pageId)
+    }
+
+    _QueueSettingOptions(pageId, yoloOnly := false) {
+        if (yoloOnly && (pageId != "behavior" || this._settingSearchActive))
+            return
         ; 先显示已有选项，连续切页时只刷新最后停留的页面。
         if (this.HasOwnProp("_settingRefresh"))
             SetTimer(this.DeleteProp("_settingRefresh"), 0)
         if (pageId == "behavior" || pageId == "extensions" || pageId == "pet") {
-            this._settingRefresh := ObjBindMethod(this, "_RefreshSettingOptions", this.ui, pageId)
+            this._settingRefresh := ObjBindMethod(this, "_RefreshSettingOptions", this.ui, pageId, yoloOnly)
             SetTimer(this._settingRefresh, -60)
         }
     }
 
-    _RefreshSettingOptions(ui, pageId) {
+    _RefreshSettingOptions(ui, pageId, yoloOnly) {
         this.DeleteProp("_settingRefresh")
         if (this.closed || this.ui != ui || this._settingPageId != pageId)
             return
-        if (pageId == "behavior")
-            this._RefreshJoyOutputOptions()
+        if (pageId == "behavior") {
+            if (!yoloOnly)
+                this._RefreshJoyOutputOptions()
+            if (MainSoftData.TableIndex == GetTableIndexByID("Setting") && !this._settingSearchActive)
+                this._RefreshYoloSettings()
+        }
         else if (pageId == "extensions") {
-            this._RefreshYoloSettings()
             if (MainSoftData.AiProvider == "local")
                 this._RefreshLocalModelList()
         }
@@ -95,7 +104,7 @@
         if (q != "")
             for pid in pageHit
                 this._EnsureSettingPage(pid)
-        showYolo := q == "" && current == "extensions"
+        showYolo := q == "" && current == "behavior"
         for card, _ in cardSeen {
             if (q != "" && cardHit.Has(card) && this._setCardMods.Get(card, "") == "yolo")
                 showYolo := true
@@ -108,7 +117,7 @@
         u.Push({ControlName: "SetSearchEmpty", PropertyName: "Visibility", Value: (q != "" && hits == 0) ? "Visible" : "Collapsed"})
         try this.ui.BatchUpdate(u)
         this._QueueTabPreload()
-        ; 只在显示 YOLO 卡片时枚举设备，搜索其他扩展不加载推理库。
+        ; 只在显示 YOLO 卡片时枚举设备，搜索其他设置不加载推理库。
         if (showYolo)
             this._RefreshYoloSettings()
     }
@@ -121,7 +130,7 @@
 
     MarkSettingDirty(ctrl := "") {
         pageId := ctrl == "宏指令编辑器" ? "macro" : ""
-        if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend|Yolo)"))
+        if (RegExMatch(ctrl, "i)^(Translate|BtnTranslate|EditTranslate|CmbExcelBackend)"))
             pageId := "extensions"
         else if (RegExMatch(ctrl, "i)^(Edit(Hold|PreInterval|Interval|Coord)|CmbKeyDown|CmbMacroStop|CmbTimingTimezone|ChkNoVariable|ChkForeground|ChkContinuous|ChkAutoLoosen|StartTipAudio|EndTipAudio|StopTipAudio|KbdSlot|BtnAddKbdSlot)"))
             pageId := "macro"
@@ -137,7 +146,7 @@
             pageId := "appearance"
         else if (RegExMatch(ctrl, "i)^(ChkL2d|EditL2d|CmbL2d)"))
             pageId := "pet"
-        else if (RegExMatch(ctrl, "i)^(CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
+        else if (RegExMatch(ctrl, "i)^(Yolo|CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
         else if (ctrl == "EditNetPort")
             pageId := "behavior"

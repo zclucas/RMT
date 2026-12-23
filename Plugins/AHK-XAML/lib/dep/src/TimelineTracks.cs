@@ -12,7 +12,10 @@ using System.Windows.Media;
 internal struct TimelineDock {
     internal long Anchor;
     internal int Columns;
-    internal TimelineDock(long anchor,int columns){Anchor=anchor;Columns=columns;}
+    // 0 为普通列，1/2/3 表示左尖、中心、右尖对准吸附线。
+    internal int Alignment;
+    internal double Inset {get{return (Math.Max(1,Alignment)-1)*TimelineHost.MinBlockWidth/2;}}
+    internal TimelineDock(long anchor,int columns,int alignment=0){Anchor=anchor;Columns=columns;Alignment=alignment;}
 }
 // Manual placement is view state. Persist logical rows, never expanded path indices.
 internal sealed class TimelineRow
@@ -61,7 +64,7 @@ internal sealed partial class TimelineHost
     void RestoreLayout(string data){
         foreach(string pair in data.Split(';')){
             var f=pair.Split(':');int pos,lane;uint tag;
-            if((f.Length!=3 && f.Length!=4 && f.Length!=6) || !int.TryParse(f[0],out pos) || pos<0 || pos>=items.Count ||
+            if((f.Length!=3 && f.Length!=4 && f.Length!=6 && f.Length!=7) || !int.TryParse(f[0],out pos) || pos<0 || pos>=items.Count ||
                !int.TryParse(f[1],out lane) || lane<0 || lane>4096 || !uint.TryParse(f[2],out tag))continue;
             var b=items[pos];
             if(LayoutTag(b)!=tag || b.Kind=="gap" || b.Kind=="comment")continue;
@@ -71,9 +74,12 @@ internal sealed partial class TimelineHost
             if(f.Length>=4 && (b.Diamond || b.TimedKey) && int.TryParse(f[3],out column) && column>0 && column<=items.Count)
                 b.AtomColumn=column;
             long anchor;int steps;
-            if(f.Length==6 && (b.Diamond || b.TimedKey) && long.TryParse(f[4],out anchor) && anchor>=0 &&
-               int.TryParse(f[5],out steps) && steps>=0 && steps<=items.Count*2)
-                b.Dock=new TimelineDock(anchor,(steps%2==0?1:-1)*(steps/2));
+            if(f.Length>=6 && (b.Diamond || b.TimedKey) && long.TryParse(f[4],out anchor) && anchor>=0 &&
+               int.TryParse(f[5],out steps) && steps>=0 && steps<=items.Count*2){
+                int edge=0;
+                if(f.Length==7 && (!int.TryParse(f[6],out edge) || edge<1 || edge>3))continue;
+                b.Dock=new TimelineDock(anchor,(steps%2==0?1:-1)*(steps/2),edge);
+            }
         }
     }
     void SaveLayout(string previous=null){
@@ -91,9 +97,10 @@ internal sealed partial class TimelineHost
             if(!indices.TryGetValue(b.AutoRow,out lane))continue;
             string entry=i+":"+lane+":"+LayoutTag(b);
             int steps=b.Dock.Columns;
-            if(b.AtomColumn>0 || steps!=0)entry+=":"+b.AtomColumn;
+            if(b.AtomColumn>0 || steps!=0 || b.Dock.Alignment!=0)entry+=":"+b.AtomColumn;
             // 轨道配置只允许数字和分隔符，最低位记录左右方向。
-            if(steps!=0)entry+=":"+b.Dock.Anchor+":"+(Math.Abs(steps)*2+(steps<0?1:0));
+            if(steps!=0 || b.Dock.Alignment!=0)entry+=":"+b.Dock.Anchor+":"+(Math.Abs(steps)*2+(steps<0?1:0));
+            if(b.Dock.Alignment!=0)entry+=":"+b.Dock.Alignment;
             saved.Add(entry);
         }
         string data=string.Join(";",saved);
@@ -111,8 +118,14 @@ internal sealed partial class TimelineHost
             autoRows.RemoveAll(r=>!r.Locked&&!r.Hidden);
         }
         foreach(var row in autoRows)row.Blocks.Clear();
+        List<TimelineItem> pasted=null;
         foreach(var b in ordered){
             if(b.Kind=="gap" || b.Kind=="comment")continue;
+            if(b.PasteLane>=0){
+                if(pasted==null)pasted=new List<TimelineItem>();
+                pasted.Add(b);
+                continue;
+            }
             var preferred=b.AutoRow;
             if(preferred==null || !autoRows.Contains(preferred) || !preferred.Fits(b)){
                 int index=Math.Max(0,b.Track);
@@ -122,6 +135,21 @@ internal sealed partial class TimelineHost
             b.AutoRow=preferred;
             if(!Filter(b))preferred.Blocks.Add(b);
             b.Track=-1;
+        }
+        // 先固定原指令，再尝试来源轨道。没有来源或位置冲突时从第一轨顺延。
+        if(pasted!=null)foreach(var b in pasted){
+            int lane=b.PasteLane;
+            b.PasteLane=-1;
+            // 零时长原子以中心对齐；有时长的指令即使缩成菱形也从光标开始。
+            if(b.Diamond)b.Dock=new TimelineDock(b.Start,0,2);
+            while(autoRows.Count<=lane)autoRows.Add(new TimelineRow());
+            if(!PlacePaste(b,autoRows[lane])){
+                for(int i=0;;i++){
+                    if(i==lane)continue;
+                    if(i==autoRows.Count)autoRows.Add(new TimelineRow());
+                    if(PlacePaste(b,autoRows[i]))break;
+                }
+            }
         }
         if(!rowsInitialized){
             while(Rows.Count<5)Rows.Add(new TimelineRow());
@@ -138,6 +166,32 @@ internal sealed partial class TimelineHost
         if(Selected!=null && Selected.Kind!="gap" && Selected.Kind!="comment" && !Visible(Selected))Selected=null;
         groupSelection.RemoveWhere(id=>!byId.ContainsKey(id)||!Visible(byId[id]));
         ClearDropTarget();
+    }
+    // 为居中原子预留两侧半个图标，避免同轨顺排把粘贴位置推离光标。
+    bool PasteFits(TimelineItem left,TimelineItem right){
+        double extent=(left.End-left.Start)*scale;
+        if(left.Diamond)extent=MinBlockWidth-left.Dock.Inset;
+        else if(left.TimedKey)extent=Math.Max(extent,MinBlockWidth);
+        double inset=right.Diamond?right.Dock.Inset:0;
+        return left.Start<right.Start && (right.Start-left.Start)*scale>=extent+inset;
+    }
+    bool PlacePaste(TimelineItem b,TimelineRow row){
+        if(row.Locked || row.Hidden)return false;
+        var list=row.Blocks;
+        int lo=0,hi=list.Count;
+        while(lo<hi){
+            int mid=(lo+hi)/2;
+            if(list[mid].Start<b.Start)lo=mid+1;else hi=mid;
+        }
+        if(lo>0){
+            var prev=list[lo-1];
+            if(prev.Last>b.Segment || prev.End>b.Start || (prev.End==b.Start && prev.Dynamic))return false;
+            if(!PasteFits(prev,b))return false;
+        }
+        if(lo<list.Count && !PasteFits(b,list[lo]))return false;
+        b.AutoRow=row;b.Track=-1;
+        if(!Filter(b))list.Insert(lo,b);
+        return true;
     }
     TimelineRow Vacant(TimelineItem b,int index){
         for(int d=0;d<autoRows.Count;d++){
@@ -164,7 +218,7 @@ internal sealed partial class TimelineHost
             if(!IsLifecycleMain(other) && !source.Blocks.Any(x=>OverlapsInRow(other,x) && x!=b)){
                 b.AutoRow=target;other.AutoRow=source;
                 b.Pinned=other.Pinned=true;
-                Rebuild(false);SaveLayout();Reveal(b.X,b.Track);
+                Rebuild(false);SaveLayout();RevealLane(b.Track);
                 return;
             }
         }
@@ -172,7 +226,7 @@ internal sealed partial class TimelineHost
             .OrderBy(r=>Math.Abs(autoRows.IndexOf(r)-i)).FirstOrDefault();
         if(row==null){row=new TimelineRow();autoRows.Add(row);}
         b.AutoRow=row;b.Pinned=true;b.AtomColumn=column;b.Dock=dock;
-        Rebuild(false);SaveLayout();Reveal(b.X,b.Track);
+        Rebuild(false);SaveLayout();RevealLane(b.Track);
     }
     static bool OverlapsInRow(TimelineItem a,TimelineItem b){
         return a!=b && a.Start<b.End && b.Start<a.End;
@@ -190,19 +244,16 @@ internal sealed partial class TimelineHost
         return (r.Locked?"▣ ":"")+(r.Target!=""?"↗ ":"")+name;
     }
     Action<string> pendingKey;
-    internal void KeysPicked(string payload){
-        var f=payload.Split('|');
+    internal void KeyPicked(string key){
         var done=pendingKey;pendingKey=null;
-        if(f.Length!=2 || f[0]!="2" || done==null)return;
-        string key=f[1].Split(',').FirstOrDefault(k=>!string.IsNullOrWhiteSpace(k));
-        if(key!=null)done(key);
+        if(done!=null && !string.IsNullOrWhiteSpace(key))done(key);
     }
     internal void PickKey(TimelineRow row,long time,int segment){
         pendingKey=key=>{
             dropRow=row;
-            Request("paint","",time,time+100,0,key+"~100~50~0~"+segment+"~0~");
+            Request("addKey","",time,segment,0,key);
         };
-        Request("picker","",2,0,0,"");
+        Request("picker","",0,0,0,"");
     }
     internal void Entry(ItemsControl list,string label,Action run,bool enabled=true,bool check=false){
         var option=new MenuItem{Header=label,IsEnabled=enabled,IsChecked=check};
@@ -212,9 +263,6 @@ internal sealed partial class TimelineHost
             Dispatcher.BeginInvoke(new Action(delegate{if(rev==Revision&&IsVisible)run();}));
         };
         list.Items.Add(option);
-    }
-    MenuItem Sub(ItemsControl menu,string word){
-        var sub=new MenuItem{Header=word};menu.Items.Add(sub);return sub;
     }
     internal ContextMenu ThemedMenu(FrameworkElement target=null,PlacementMode placement=PlacementMode.MousePoint){
         var bg=TryFindResource("DropdownBg") as Brush??TryFindResource("BgColor") as Brush??Brushes.White;
@@ -259,7 +307,7 @@ internal sealed partial class TimelineHost
         if(ReadOnly || Partial || Life || Waiting)return;
         Rows.Add(new TimelineRow());
         RowsChanged();
-        Scroll(Left,vertical.Maximum);
+        ScrollVertical(vertical.Maximum);
     }
     internal void RowMenu(TimelineRow r){
         if(r==null || r.Path!=null || ReadOnly || Partial || Life)return;

@@ -73,38 +73,38 @@
         return snap
     }
 
-    _TLInverse(snap) {
+    _TLInverse(snap,cursor:=-1) {
         current := this._CaptureUndoSnapshot(snap.captureData,snap.HasOwnProp("bp"))
         if (snap.HasOwnProp("timeline") && this.EditModeCon.Value==1)
-            this._TLHistory(current,snap.timeline.cursor)
+            this._TLHistory(current,cursor>=0 ? cursor : snap.timeline.cursor)
         return current
     }
 
-    Undo() {
+    Undo(cursor:=-1) {
         if (this._undoStack.Length == 0)
             return
         FeedbackDiagnostics.Edit("撤销指令编辑")
-        return this._ApplyHistory(this._undoStack, this._redoStack)
+        return this._ApplyHistory(this._undoStack, this._redoStack,cursor)
     }
 
-    Redo() {
+    Redo(cursor:=-1) {
         if (this._redoStack.Length == 0)
             return
         FeedbackDiagnostics.Edit("重做指令编辑")
-        return this._ApplyHistory(this._redoStack, this._undoStack)
+        return this._ApplyHistory(this._redoStack, this._undoStack,cursor)
     }
 
     ; 确认恢复成功后才移动历史。树重建中途失败时用操作前的快照恢复。
-    _ApplyHistory(source, target) {
+    _ApplyHistory(source, target,cursor:=-1) {
         if this.HasOwnProp("_restoringHistory") && this._restoringHistory
             return false
         this._restoringHistory := true
         try {
             snap := source[-1]
-            inverse := this._TLSpanInverse(snap)
+            inverse := this._TLSpanInverse(snap,cursor)
             localSpan := IsObject(inverse)
             if !localSpan
-                inverse := this._TLInverse(snap)
+                inverse := this._TLInverse(snap,cursor)
             try {
                 if localSpan {
                     plan := snap.span.Clone()

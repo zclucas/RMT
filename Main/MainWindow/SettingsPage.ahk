@@ -606,8 +606,25 @@
             . cmb("PP-OCRv6", "CmbOCRModel", OcrLanguages.RapidLabels(), OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel))
             . cmb(GetLang("取字方式"), "CmbOcrLayout", GetLangArr(RuntimeChoice.Definitions["OcrLayout"].names), MainSoftData.OcrLayout, false, ""
                 , ["每识别出一块文字，就换一行。", "同一行的文字放在一起，原来换行的地方仍然换行。", "把上下连续的文字拼在一起，间隔较大的文字仍然分开。"]), "0,10,0,0", "", "searchModules")
+        yoloButtons := '<StackPanel Orientation="Horizontal">'
+        trainIcon := '<TextBlock FontFamily="' iconFont '" FontSize="15" Text="&#xF7DB;" VerticalAlignment="Center"/>'
+        for spec in [["BtnYoloTrain", "模型训练", trainIcon], ["BtnYoloExport", "导出", RmtTransferIcons.ExportXaml(15)],
+            ["BtnYoloImport", "导入", RmtTransferIcons.ImportXaml(15)]] {
+            yoloButtons .= '<Button Name="' spec[1] '" Height="32" Margin="0,0,8,0" Padding="10,0"><StackPanel Orientation="Horizontal">'
+                . '<Grid Margin="0,0,6,0">' spec[3] '</Grid>'
+                . '<TextBlock Text="' this._XmlEsc(GetLang(spec[2])) '" VerticalAlignment="Center"/></StackPanel></Button>'
+        }
+        ; 预加载时保留已选设备，进入系统页后再枚举显卡。
+        this._yoloChoices := ["自动", "CPU"]
+        if (MainSoftData.YoloDevice != "自动" && MainSoftData.YoloDevice != "CPU")
+            this._yoloChoices.InsertAt(2, MainSoftData.YoloDevice)
+        yoloCard := card(GetLang("YOLO"), "&#xE722;",
+            row(GetLang("模型"), yoloButtons '</StackPanel>')
+            . cmb(GetLang("设备"), "YoloDeviceCon", GetLangArr(this._yoloChoices), CurrentCommandChoiceIndex(MainSoftData.YoloDevice, this._yoloChoices), true)
+            . sld(GetLang("最多目标数"), "YoloMaxDetCon", "YoloMaxDetVal", MainSoftData.YoloMaxDet, 1, 100, 1,
+                GetLang("每次检测最多保留的目标数，范围 1~100，默认 10。")), "0,10,0,0", "", "yolo")
         ; 系统页卡片也走 AdaptiveColumns：宽屏瀑布流分栏，窄屏自动单列。
-        behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . systemJoy), true)
+        behaviorPage := page("behavior", twoCol(systemSoftware . systemGeneral . systemSearch . yoloCard . systemJoy), true)
 
         ; ---------- 页：桌宠 ----------
         ; 参数全部落在 MainSoftData，改动即时生效：开关类当场生效，数值类下一次用就生效。
@@ -961,26 +978,9 @@
             . cmb(GetLang("声音来源"), "CmbLiveSubtitleAudioSource", GetLangArr(["电脑声音", "麦克风", "全部接收"]), tcAudioIdx)
             . cmb(GetLang("识别语言"), "CmbLiveSubtitleLanguage", tcLanguages, tcLanguageIdx)
             . num(GetLang("字幕字号"), "EditLiveSubtitleFontSize", _tcFontSize, GetLang("实时字幕悬浮窗字体大小 (10-36)。")), "0,10,0,0", "", "live_subtitle")
-        yoloButtons := '<StackPanel Orientation="Horizontal">'
-        trainIcon := '<TextBlock FontFamily="' iconFont '" FontSize="15" Text="&#xF7DB;" VerticalAlignment="Center"/>'
-        for spec in [["BtnYoloTrain", "模型训练", trainIcon], ["BtnYoloExport", "导出", RmtTransferIcons.ExportXaml(15)],
-            ["BtnYoloImport", "导入", RmtTransferIcons.ImportXaml(15)]] {
-            yoloButtons .= '<Button Name="' spec[1] '" Height="32" Margin="0,0,8,0" Padding="10,0"><StackPanel Orientation="Horizontal">'
-                . '<Grid Margin="0,0,6,0">' spec[3] '</Grid>'
-                . '<TextBlock Text="' this._XmlEsc(GetLang(spec[2])) '" VerticalAlignment="Center"/></StackPanel></Button>'
-        }
-        ; 扩展页尚未显示，先保留已选设备，避免首次打开设置就加载推理库、枚举显卡。
-        this._yoloChoices := ["自动", "CPU"]
-        if (MainSoftData.YoloDevice != "自动" && MainSoftData.YoloDevice != "CPU")
-            this._yoloChoices.InsertAt(2, MainSoftData.YoloDevice)
-        yoloCard := card(GetLang("YOLO"), "&#xE722;",
-            row(GetLang("模型"), yoloButtons '</StackPanel>')
-            . cmb(GetLang("设备"), "YoloDeviceCon", GetLangArr(this._yoloChoices), CurrentCommandChoiceIndex(MainSoftData.YoloDevice, this._yoloChoices), true)
-            . sld(GetLang("最多目标数"), "YoloMaxDetCon", "YoloMaxDetVal", MainSoftData.YoloMaxDet, 1, 100, 1,
-                GetLang("每次检测最多保留的目标数，范围 1~100，默认 10。")), "0,10,0,0", "", "yolo")
         moduleCard := card(GetLang("模块设置"), "&#xEA86;", cmb(GetLang("Excel打开方式"), "CmbExcelBackend", GetLangArr(["C# DLL", "AHK（兼容）"]), MainSoftData.ExcelBackend, false, ""
                         , ["默认方式，优先连接已打开的工作簿。", "使用原有 AHK 读写方式。"], 132), "0,10,0,0", "", "modules")
-        extensionPage := page("extensions", twoCol(aiCard, translateCard . yoloCard . liveSubtitleCard . moduleCard))
+        extensionPage := page("extensions", twoCol(aiCard, translateCard . liveSubtitleCard . moduleCard))
 
         ; 设置页的唯一清单见 _SettingPageDefs：导航、页签切换、搜索、绑定都从那里取，
         ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。

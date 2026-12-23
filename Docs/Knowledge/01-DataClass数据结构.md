@@ -1,6 +1,6 @@
 # DataClass 数据结构（当前对象与配置对照）
 
-按 RMT_VERSION=1.3F7 当前实现核对（2026-12-16）。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
+按 RMT_VERSION=1.3F8 当前实现核对。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
 
 源码入口为 `Main/DataClass.Ahk`、`Main/Shared/RuntimeStartup.ahk`、`MacroTableStorage.ahk`、`CommandData.ahk`、`CommandDataDefaults.ahk`；部分指令类位于 `Main/Util/`，不能只扫描 DataClass 一个文件就判定字段不存在。
 
@@ -32,7 +32,7 @@
 | `LoopCount` | 宏外层循环次数，与内部循环指令的次数不同 |
 | `Mode` | 1 AHK Send、4 AHI、5 VIIPER；旧2/3迁移至AHI |
 | `Macro` | 主指令串；也可能引用图形开始节点 |
-| `PreMacro` / `PostMacro` / `StopMacro` | 执行前、正常结束后、终止时的宏串，分析时都要查看 |
+| `PreMacro` / `PostMacro` / `StopMacro` | 开始前、正常结束后、被终止时的宏串，分析时都要查看 |
 | `TimingSerial` / `VoiceKeywords` | 定时资源引用与语音关键词 |
 | `BindWindow` | 宏窗口绑定；新宏默认 `{模块窗口绑定}`，指令可用 `{宏设置窗口绑定}` 继承 |
 | `TipSoundRules` | 按执行时机保存的音效规则；空串兼容旧提示音字段 |
@@ -75,7 +75,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 | 鼠标 / 移动Pro / 鼠标移动Pro | `MMProData` | `MMProFile.toml` |
 | 输出 | `OutputData` | `OutputFile.toml` |
 | 提示 | `PromptData` | `PromptFile.toml` |
-| 运行 / 运行Pro | `RunData` | `RunFile.toml` |
+| 运行（兼容旧运行Pro） | `RunData` | `RunFile.toml` |
 | 循环 | `LoopData` | `LoopFile.toml` |
 | 宏操作 | `SubMacroData` | `SubMacroFile.toml` |
 | 变量 | `VariableData` | `VariableFile.toml` |

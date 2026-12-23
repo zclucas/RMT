@@ -160,7 +160,10 @@
             else
                 d.%field% := body
         }
-        return plans["r"]
+        root := plans["r"]
+        root.subPlans := plans.Clone()
+        root.subPlans.Delete("r")
+        return root
     }
 
     _TLContainsPath(b,path) {
@@ -186,7 +189,7 @@
         return false
     }
 
-    _TLTransfer(from,ids,to,a,copy,keep,seg:=0) {
+    _TLTransfer(from,ids,to,a,keep,seg:=0) {
         if (from.readOnly || to.readOnly || from.path==to.path || a<0 || !ids)
             this._TLFail()
         clip := this._TLClip(from,ids), latest := 0
@@ -203,8 +206,7 @@
             }
         }
         plans := Map()
-        if !copy
-            plans[from.path] := this._TLPlan(from,"delete",ids,0,0,true,"lift")
+        plans[from.path] := this._TLPlan(from,"delete",ids,0,0,true,"lift")
         dest := this._TLPlan(to,"stamp","",a,seg,true,clip)
         plans[to.path] := dest
         delta := Max(0,a+latest-to.time)
@@ -261,7 +263,9 @@
     }
 
     _TLDrop(j,ids,a,z,keep,input,preview:=0) {
-        fields := StrSplit(input,"~"), way := fields[1], copy := Integer(fields[2])
+        fields := StrSplit(input,"~"), way := fields[1]
+        if (way=="node" ? fields.Length!=3 : (way!="tree" && way!="path") || fields.Length!=2)
+            this._TLFail()
         from := j, to := j
         if (way=="tree") {
             if !this._TLFindNode(ids,&from,&item) || !IsObject(item)
@@ -273,37 +277,38 @@
                         ids .= "+" b.id
             }
         } else if (way=="node") {
-            if !this._TLFindNode(fields[3],&to,&item)
+            if !this._TLFindNode(fields[2],&to,&item)
                 this._TLFail()
             if IsObject(item) {
-                a := fields[4]=="top" ? item.start : item.finish
-                z := item.segment+(item.HasOwnProp("boundary") && fields[4]!="top" ? 1 : 0)
+                a := fields[3]=="top" ? item.start : item.finish
+                z := item.segment+(item.HasOwnProp("boundary") && fields[3]!="top" ? 1 : 0)
             } else
                 a := to.time,z := to.segment
         }
-        if (way!="node" && fields.Length>=3 && fields[3]!="")
-            to := this._tlScopes[fields[3]]
-        if (from.index.Has(ids) && from.index[ids].HasOwnProp("paths")) {
-            if copy
-                this._TLFail()
+        if (way!="node" && fields[2]!="")
+            to := this._tlScopes[fields[2]]
+        if (from.index.Has(ids) && from.index[ids].HasOwnProp("paths"))
             return this._TLMoveScope(from,from.index[ids],to,a,z,keep)
+        if (to.path==from.path) {
+            atom := from.index.Get(ids,"")
+            if this._TLIsAtom(from,atom) && atom.segment==z
+                return this._TLAtomMove(from,ids,a,"",preview)
+            return this._TLPlan(from,"move",ids,a,z,keep)
         }
-        if (to.path==from.path)
-            return this._TLPlan(from,copy ? "duplicate" : "move",ids,a,z,keep)
         if (!keep || preview || to.parent=="")
-            return this._TLTransfer(from,ids,to,a,copy,keep,z)
-        try return this._TLTransfer(from,ids,to,a,copy,true,z)
+            return this._TLTransfer(from,ids,to,a,keep,z)
+        try return this._TLTransfer(from,ids,to,a,true,z)
         catch ValueError as e {
             clip := this._TLClip(from,ids), length := 0
             for x in clip.parts
                 length := Max(length,x.finish)
             if (a+length<=to.time)
                 throw e
-            extended := this._TLTransfer(from,ids,to,a,copy,false,z)
+            extended := this._TLTransfer(from,ids,to,a,false,z)
             buttons := [GetLang("允许延长"),GetLang("取消")]
             if (to.time>=length) {
                 try {
-                    nearest := this._TLTransfer(from,ids,to,to.time-length,copy,true,z)
+                    nearest := this._TLTransfer(from,ids,to,to.time-length,true,z)
                     buttons.InsertAt(1,GetLang("保持时间") " " (to.time-length) " ms")
                 }
             }

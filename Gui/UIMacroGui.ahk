@@ -271,13 +271,6 @@ class UIMacroGui {
         } finally {
             this.IsCreating := false
         }
-
-        ; 确保面板在目标窗口之上（不抢焦点）
-        if (IsObject(panelInfo) && panelInfo.wpfHwnd) {
-            DllCall("user32\SetWindowPos", "Ptr", panelInfo.wpfHwnd, "Ptr", 0  ; HWND_TOP
-                , "Int", 0, "Int", 0, "Int", 0, "Int", 0
-                , "UInt", 0x0001 | 0x0002 | 0x0010)  ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
-        }
     }
 
     ; 显示自动面板（不抢焦点，不激活）
@@ -315,11 +308,9 @@ class UIMacroGui {
             ; 重新显示 → 允许跟随定时器再置顶一次（配合 _topmostDone 的「只设一次」）
             panelInfo._topmostDone := false
             ; 不调用 ApplyPanelPosition——保持用户拖拽后的位置，跟随定时器会处理定位
-            ; 提升到目标窗口之上（不抢焦点）
-            DllCall("user32\SetWindowPos", "Ptr", panelInfo.wpfHwnd, "Ptr", 0  ; HWND_TOP
-                , "Int", 0, "Int", 0, "Int", 0, "Int", 0
-                , "UInt", 0x0001 | 0x0002 | 0x0010)  ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
             panelInfo.visible := true
+            if (!panelInfo.isScreenMode)
+                this._FollowTargetZOrder(panelInfo)
         }
     }
 
@@ -1855,14 +1846,7 @@ class UIMacroGui {
         return home
     }
 
-    ; 球的窗口样式：不进任务栏 / Alt+Tab、点击不激活。z 序交给属主（与面板同款）。
-    ;
-    ; 以前球是不带属主的独立 Topmost 窗口，为的是「始终浮在目标窗口上」。代价是它同时
-    ; 浮在了所有窗口之上：目标窗口被遮挡它还在，最小化后它还留在桌面上。现在改成
-    ; 属主 = 目标窗口（见 _WaitPanelHwnd），z 序由系统按「紧贴在属主之上」维护，
-    ; 显隐也跟着属主走 —— 面板怎么表现，球就怎么表现。
-    ; 只有屏幕模式（没有目标窗口、也就没有属主）的球才需要自己 Topmost。
-    ;
+    ; 只有屏幕模式的球需要独立置顶。
     ; 不抢焦点这件事的主战场在引擎侧：XAML 根上带 Tag="BallNoActivate"，FirstFrame 在
     ; EnsureHandle 之后、Show 之前就打上 WS_EX_NOACTIVATE（那时系统刚注册完窗口样式，
     ; 中间没有任何「可激活」的空档）。这里只做兜底 —— 句柄万一被重建、或引擎侧那段
@@ -1875,8 +1859,7 @@ class UIMacroGui {
         want := ex | 0x80 | 0x08000000        ; WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
         if (want != ex)
             try DllCall("user32\SetWindowLongW", "Ptr", hwnd, "Int", -20, "Int", want)
-        owned := (!info.isScreenMode && info.targetHwnd)
-        if (!owned)
+        if (info.isScreenMode)
             try WinSetAlwaysOnTop(1, "ahk_id " hwnd)
         info._topmostDone := true
         ; 样式是否真的落上了：引擎是旧 dll（Tag 那段没重编）时这里会是 noact=0
@@ -2336,7 +2319,7 @@ class UIMacroGui {
             ; 函数对象 = 一个新的定时器，旧的不会自己消失。这里以前是每 20ms 顺手再起一个，
             ; 句柄回传后那批定时器仍按 20ms 一直跑到进程结束。
             ; 面板那条分支靠「panelReady 就返回」挡住了，球那条分支没有这道闸 ——
-            ; 于是每个残留回调都会把球搬回建窗时的坐标、重设一次属主与扩展样式，
+            ; 于是每个残留回调都会把球搬回建窗时的坐标、重设一次扩展样式，
             ; 画面就在「旧位置 / 新位置」之间来回闪，而且定时器越攒越多、越闪越快。
             this._RestartWaitTimer(panelKey, gen)
             return
@@ -2346,28 +2329,17 @@ class UIMacroGui {
         panelInfo.wpfHwnd := hwnd
         panelInfo._creating := false
         ; 就绪只做一次：与面板分支同口径。球的初始化里有 SetWindowPos(_ballPos) 与
-        ; 属主/样式设置，重复执行就是把球拽回建窗位置。
+        ; 样式设置，重复执行就是把球拽回建窗位置。
         if (panelInfo.HasProp("panelReady") && panelInfo.panelReady) {
             this._FinishPanelSwitch(panelKey)
             return
         }
         ; 悬浮球：位置在建窗前已写进 XAML，这里先补一次物理像素精确对齐，再走跟随。
         if (panelInfo.HasProp("_isBall") && panelInfo._isBall) {
-            ; 属主 = 目标窗口：和面板完全同一套「压在目标窗口上」的机制。
-            ; 不只是 z 序 —— 目标窗口最小化 / 被隐藏时系统会把属主窗口一起收起来，
-            ; 被别的窗口盖住时也随目标窗口一起被盖住。球以前用独立 Topmost 顶在所有人上面，
-            ; 于是最小化后还留在桌面上、被遮挡时也还露着。
-            if (!panelInfo.isScreenMode && panelInfo.targetHwnd)
-                try panelInfo.ui.Update("Window", "NativeOwner", String(panelInfo.targetHwnd))
             if (IsObject(panelInfo._ballPos))
                 try UIMacroScreen.Move(hwnd, panelInfo._ballPos.x, panelInfo._ballPos.y)   ; + SWP_NOACTIVATE：定位不抢焦点
             ; 球不占任务栏 / 不进 Alt+Tab、点击不激活
             this._ApplyBallWindowStyle(panelInfo)
-            if (!panelInfo.isScreenMode && panelInfo.targetHwnd)
-                ; 属主刚设上，抬到属主窗口正上方（不移动、不改大小、不抢焦点）
-                try DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", 0
-                    , "Int", 0, "Int", 0, "Int", 0, "Int", 0
-                    , "UInt", 0x0001 | 0x0002 | 0x0010)
             panelInfo.panelReady := true
             this._BallTrace("ball-ready", panelKey, panelInfo)
             ; 和面板一样跟随目标窗口：同一条 50ms 跟随定时器，只是尺寸换成球径
@@ -2428,11 +2400,6 @@ class UIMacroGui {
         panelInfo := this.PanelMap.Has(panelKey) ? this.PanelMap[panelKey] : ""
         if (!panelInfo)
             return
-
-        ; L364-L366: 设置 NativeOwner
-        if (!panelInfo.isScreenMode && panelInfo.targetHwnd) {
-            try panelInfo.ui.Update("Window", "NativeOwner", String(panelInfo.targetHwnd))
-        }
 
         ; L373-L375: 设置窗口扩展样式 + 精简系统菜单（保留关闭，供标题栏右键）
         hwnd := panelInfo.wpfHwnd
@@ -2508,6 +2475,43 @@ class UIMacroGui {
         }
     }
 
+    ; 跨进程 NativeOwner 会合并输入队列，游戏隐藏系统指针时整个 XAML 线程也会受影响。
+    ; 仅调整浮窗的 Z 序，目标的显隐和销毁由 CheckAllPanels 跟随。
+    _FollowTargetZOrder(info) {
+        hwnd := info.wpfHwnd
+        target := info.targetHwnd
+        if (!info.visible || !target || !DllCall("IsWindowVisible", "Ptr", target)
+            || DllCall("IsIconic", "Ptr", target))
+            return
+        if (info.HasProp("_suspendTopmost") && info._suspendTopmost && A_TickCount - info._suspendAt < 3000)
+            return
+
+        ; 同一目标可以有多个模块，跳过已紧贴目标的浮窗，避免它们轮流抢位。
+        static tag := "RMT.UIMacro.Target"
+        if (!info.HasProp("_taggedHwnd") || info._taggedHwnd != hwnd) {
+            if (DllCall("SetPropW", "Ptr", hwnd, "Str", tag, "Ptr", target))
+                info._taggedHwnd := hwnd
+        }
+        isTop := (DllCall("GetWindowLongW", "Ptr", target, "Int", -20) & 8)
+        panelTop := (DllCall("GetWindowLongW", "Ptr", hwnd, "Int", -20) & 8)
+        flags := 0x13  ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        if (panelTop != isTop)
+            DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", isTop ? -1 : -2
+                , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", flags)
+
+        above := target
+        loop 128 {
+            above := DllCall("GetWindow", "Ptr", above, "UInt", 3, "Ptr") ; GW_HWNDPREV
+            if (above == hwnd)
+                return
+            if (!above || DllCall("GetPropW", "Ptr", above, "Str", tag, "Ptr") != target)
+                break
+        }
+        ; 按实际相邻窗口插入。直接用 HWND_TOP 时，后台线程的浮窗可能仍在目标下方。
+        DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", above
+            , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "UInt", flags)
+    }
+
     ; 跟随逻辑（严格逐行对齐 floating_panel FollowTarget L391-440 + MovePanel L171-179）
     FollowSinglePanel(panelKey) {
         if (!this.PanelMap.Has(panelKey))
@@ -2554,6 +2558,9 @@ class UIMacroGui {
         hwnd := panelInfo.wpfHwnd
         if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd))
             return
+
+        if (!panelInfo.isScreenMode)
+            this._FollowTargetZOrder(panelInfo)
 
         ; 绝对位置只由显式定位/标题拖动修改。点击或 DPI 变化引起的外部位置
         ; 偏差不能被当作一次新拖动，必须恢复最近的落点。
@@ -2624,7 +2631,7 @@ class UIMacroGui {
         newX := rect["left"] + anchorX + panelInfo.offsetX
         newY := rect["top"] + anchorY + panelInfo.offsetY
         ; 同步落位：异步移动可能在标题拖动松手后才执行，把新落点覆盖成旧坐标。
-        ; 坐标未变时不跨进程调用；z 序由属主维护。
+        ; 坐标未变时不重复移动窗口。
         if (newX != panelRect["left"] || newY != panelRect["top"])
             UIMacroScreen.Move(hwnd, newX, newY)
         ; 记录本次设置的目标位置，供下次回调对比
@@ -2864,7 +2871,6 @@ class UIMacroGui {
             ; 處理目標視窗隱藏/退到後台時，浮窗隱藏；重新顯現時浮窗也重新顯現。
             ; 球和面板是同一浮窗的两种状态，这里一视同仁：目标窗口最小化时球跟着收起，
             ; 恢复时再出来 —— 这正是「跟随窗口」的一半（另一半是位置跟随）。
-            isBallNow := (panelInfo.HasProp("_isBall") && panelInfo._isBall)
             if (!panelInfo.isScreenMode && panelInfo.targetHwnd) {
                 ; 檢查目標視窗是否最小化 (WinGetMinMax 傳回 -1 代表最小化) 或不可見
                 try {
@@ -2885,15 +2891,6 @@ class UIMacroGui {
                     DllCall("user32\ShowWindow", "Ptr", panelInfo.wpfHwnd, "Int", 8) ; SW_SHOWNA
                     this.ApplyPanelPosition(panelInfo)
                 }
-            }
-
-            ; 球的 z 序交给属主维护（系统保证紧贴在目标窗口之上），这里不再重复置顶 ——
-            ; 再 Topmost 一次就等于把「被遮挡时跟着一起被挡住」这个行为又破坏掉。
-            ; 只有屏幕模式的球没有属主，才需要常驻最上层，被别的置顶窗挤下去后由这里补回来。
-            if (isBallNow) {
-                if (panelInfo.visible && panelInfo.isScreenMode)
-                    this._EnsureTopmost(panelInfo, panelInfo.wpfHwnd)
-                continue
             }
 
             if (!panelInfo.isScreenMode)

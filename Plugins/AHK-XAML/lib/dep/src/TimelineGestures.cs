@@ -11,17 +11,6 @@ using System.Diagnostics;
 internal sealed partial class TimelineHost
 {
     internal IEnumerable<TimelineItem> Keys {get{return items.Where(x=>Visible(x)&&x.Editable&&x.Kind!="gap");}}
-    internal IEnumerable<TimelineItem> ChosenKeys {
-        get {
-            // 单选拖动每帧都需要选区信息，直接取当前块，避免扫描十万行。
-            if(groupSelection.Count==0){
-                var b=Selected;
-                if(b!=null && Visible(b) && b.Editable && b.Kind!="gap")yield return b;
-                yield break;
-            }
-            foreach(var item in Keys)if(Chosen(item))yield return item;
-        }
-    }
     internal void Choose(IEnumerable<TimelineItem> blocks){
         surface.ClearRange();
         groupSelection.Clear();
@@ -34,66 +23,125 @@ internal sealed partial class TimelineHost
         if(Selected==null){send(Revision+",,,1");return;}
         send(Revision+","+Selected.Id+","+Selected.Pair+",1+"+string.Join("+",groupSelection));
     }
-    internal void ScaleSelection(long a,long z,bool preview){
-        var ids=string.Join("+",Group(Selected).Select(k=>k.Id));
-        Request("scale",ids,a,z,preview?++ticket:0,"");
-    }
+
 }
 
 internal sealed partial class TimelineSurface
 {
-    enum StrokeMode {Box,Sort,ScaleLeft,ScaleRight,RangeLeft,RangeRight}
+    enum StrokeMode {Box,Sort,RangeLeft,RangeRight}
     sealed class Stroke {
         internal StrokeMode Mode;
         internal Point Start,Last;
-        internal double Left,Top,Line=double.NaN;
-        internal long Anchor,A,Z;
-        internal int Segment,Level;
+        internal double Left,Top;
+        internal long Anchor;
+        internal int Segment;
         internal TimelineRow Row;
     }
     Stroke stroke;
     readonly Stopwatch clock=Stopwatch.StartNew();
-    long lastStroke;
     int RowIndex(Point p){return (int)Math.Floor((p.Y-host.Header+host.TopOffset)/Row);}
     TimelineRow RowAt(Point p){
         int i=RowIndex(p);
         return p.Y<host.Header || i<0 || i>=host.VisibleRows.Count?null:host.VisibleRows[i];
     }
-    long SnapTime(long t,int s,int lane,out double line){
-        line=double.NaN;
-        if(!host.Snapping)return t;
-        double best=6.00001;
-        long result=t;
-        Action<long> test=delegate(long n){
-            if(n<0)return;
-            double distance=Math.Abs(host.At(t,s)-host.At(n,s));
-            if(distance<best){best=distance;result=n;}
-        };
-        for(int pass=0;pass<2;pass++){
-            for(int i=0;i<host.Lanes.Count;i++){
-                if((i==lane)!=(pass==0))continue;
-                var list=host.Lanes[i];
-                for(int k=First(list,host.At(t,s)-6);k<list.Count;k++){
-                    var b=list[k];
-                    if(b.X>host.At(t,s)+6)break;
-                    if(b.Segment!=s || (drag!=null && host.Chosen(b)))continue;
-                    test(b.Start);test(b.End);
+    // 整块移动测试左、中、右三个抓取点；调整边缘时只移动当前边缘。
+    struct SnapMatch {
+        internal double Line,Distance;
+        internal long Time;
+        internal int Source,Target;
+        internal TimelineItem Block;
+        internal bool Junction;
+        internal void Consider(double x,int source,double line,long time,double radius,
+                               TimelineItem block=null,int target=0,bool junction=false){
+            double d=Math.Abs(x-line);
+            if(time<0 || d>radius)return;
+            // 两个相邻按键的共用边界优先于附近的块中心，避免低倍率下被抢走。
+            if(Junction && target==1)return;
+            if(!(junction && Target==1) && (d>Distance || (d==Distance && (!junction || Junction))))return;
+            Line=line;Time=time;Distance=d;Source=source;Target=target;Block=block;Junction=junction;
+        }
+    }
+    // 间隔只在时间尺上，轨道列表中找不到。相邻间隔折叠时边界仍可吸附。
+    SnapMatch FindGapBoundary(double left,double width,int s){
+        var best=new SnapMatch{Line=double.NaN,Distance=double.MaxValue};
+        if(!host.Snapping)return best;
+        double radius=host.Zoom<1?AtomAlignRadius:6;
+        for(int i=host.FirstRulerGap(left-radius);i<host.Gaps.Count;i++){
+            var gap=host.Gaps[i];
+            if(gap.X>left+width+radius)break;
+            if(gap.Segment!=s || (gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random"))continue;
+            double start=host.At(gap.BlockedStart,s),end=host.Project(gap.BlockedEnd,false);
+            for(int point=0;point<3;point++){
+                double offset=point*width/2,x=left+offset;
+                if(start>=offset)best.Consider(x,point,start,gap.BlockedStart,radius);
+                if(end>=offset)best.Consider(x,point,end,gap.BlockedEnd,radius);
+            }
+        }
+        return best;
+    }
+    SnapMatch FindSnap(double left,double width,int s,int lane,bool ticks,bool diamond=false){
+        var best=new SnapMatch{Line=double.NaN,Distance=double.MaxValue};
+        if(!host.Snapping)return best;
+        int count=width>0?3:1;
+        double radius=host.Zoom<1?AtomAlignRadius:6;
+        long step=TickInterval(host.Zoom);
+        for(int point=0;point<count;point++){
+            double offset=point*width/2,x=left+offset;
+            if(segment==s && host.At(cursor,s)>=offset)best.Consider(x,point,host.At(cursor,s),cursor,6);
+            if(origin==s && host.At(anchor,s)>=offset)best.Consider(x,point,host.At(anchor,s),anchor,6);
+            // 每个抓取点独立二分，拖动长块时不扫描中间所有指令。
+            for(int pass=0;pass<2;pass++){
+                for(int i=0;i<host.Lanes.Count;i++){
+                    if((i==lane)!=(pass==0))continue;
+                    var list=host.Lanes[i];
+                    for(int k=First(list,x-radius);k<list.Count;k++){
+                        var b=list[k];
+                        if(b.X>x+radius)break;
+                        if(b.Segment!=s || (drag!=null && (b==drag.Block || host.Chosen(b))) ||
+                           (stroke!=null && host.Chosen(b)))continue;
+                        if(b.X>=offset)best.Consider(x,point,b.X,b.Start,radius,b,0,SharedKeyEdge(list,k-1));
+                        if(b.Last!=s)continue;
+                        if(b.Right>=offset)best.Consider(x,point,b.Right,b.End,radius,b,2,SharedKeyEdge(list,k));
+                        double mid=(b.X+b.Right)/2;
+                        if(mid>=offset && Math.Abs(mid-x)<=radius){
+                            int unused;
+                            long time=b.DrawAsAtom?b.Start:host.Time(mid,out unused);
+                            best.Consider(x,point,mid,time,radius,b,1);
+                        }
+                    }
                 }
             }
         }
-        if(origin==s)test(anchor);
-        if(segment==s)test(cursor);
-        long step=TickInterval(host.Zoom);
-        test((long)Math.Round(t/(double)step)*step);
-        if(best<=6)line=host.At(result,s);
-        return result;
+        // 刻度仅在没有命中指令、光标或选区边界时补位。
+        if(ticks && double.IsNaN(best.Line)){
+            for(int point=0;point<count;point++){
+                double offset=point*width/2,x=left+offset;
+                long time=(long)Math.Round(host.Inverse(x)/step)*step;
+                double line=host.At(time,s);
+                if(line>=offset && host.SegmentAt(time)==s)best.Consider(x,point,line,time,radius);
+            }
+        }
+        if(diamond && drag!=null && !drag.ShortMove && !double.IsNaN(best.Line) && host.InBlockedGap(best.Time,s))best.Line=double.NaN;
+        // 普通块和手柄按可见位置定位，菱形另存显示偏移并保留目标的真实时刻。
+        if(!diamond && best.Block!=null && best.Block.DrawAsAtom){
+            int actualSegment;
+            best.Time=host.Time(best.Line,out actualSegment);
+            if(actualSegment!=s)best.Line=double.NaN;
+        }
+        return best;
+    }
+    long SnapTime(long t,int s,int lane,out double line){
+        var match=FindSnap(host.At(t,s),0,s,lane,true);
+        line=match.Line;
+        return double.IsNaN(line)?t:match.Time;
     }
     long SnapGapTime(long t,int s,out double line){
-        line=double.NaN;
+        var match=FindSnap(host.At(t,s),0,s,-1,false);
+        line=match.Line;
         if(!host.Snapping)return t;
+        if(!double.IsNaN(line))return match.Time;
         long step=host.Zoom>=1?1:10;
-        long result=(long)Math.Round(t/(double)step)*step;
-        if(result<0)result=0;
+        long result=Math.Max(0,(long)Math.Round(t/(double)step)*step);
         line=host.At(result,s);
         return result;
     }
@@ -109,7 +157,7 @@ internal sealed partial class TimelineSurface
         if(host.ReadOnly && p.Y>=host.Header)return true;
         int s;
         long t=host.Time(p.X-Offset,out s);
-        var st=new Stroke{Start=p,Last=p,Row=row,Left=host.Left,Top=host.TopOffset,Segment=s,Anchor=t,A=t,Z=t};
+        var st=new Stroke{Start=p,Last=p,Row=row,Left=host.Left,Top=host.TopOffset,Segment=s,Anchor=t};
         if(p.X<Label){
             if(row==null)return true;
             st.Mode=StrokeMode.Sort;
@@ -123,13 +171,7 @@ internal sealed partial class TimelineSurface
             st.Mode=StrokeMode.Box;
         }else {
             var target=AtPoint(p).FirstOrDefault();
-            var group=p.Y<host.Header+9?host.ChosenKeys.ToList():null;
-            if(group!=null && group.Count>1 &&
-               (Math.Abs(p.X-Offset-group.Min(b=>b.X))<=6 || Math.Abs(p.X-Offset-group.Max(b=>b.Right))<=6)){
-                st.A=group.Min(b=>b.Start);st.Z=group.Max(b=>b.End);
-                if(clicks==2){host.PreciseScale(Math.Abs(p.X-Offset-group.Min(b=>b.X))<=6);return true;}
-                st.Mode=Math.Abs(p.X-Offset-group.Min(b=>b.X))<=6?StrokeMode.ScaleLeft:StrokeMode.ScaleRight;
-            }else if(target!=null){
+            if(target!=null){
                 if(host.Locked(target)){host.Pick(target,1);host.Message(host.T(44),2);return true;}
                 return false;
             }else if(clicks==2){
@@ -156,16 +198,8 @@ internal sealed partial class TimelineSurface
     void MoveStroke(Point p){
         var st=stroke;if(st==null)return;
         int s;long t=host.Time(p.X-Offset,out s);
-        bool preview=clock.ElapsedMilliseconds-lastStroke>=65;
         if(st.Mode==StrokeMode.RangeLeft){anchor=t;origin=s;}
         else if(st.Mode==StrokeMode.RangeRight){cursor=t;segment=s;}
-        else if(st.Mode==StrokeMode.ScaleLeft||st.Mode==StrokeMode.ScaleRight){
-            t=SnapTime(t,s,RowIndex(p),out st.Line);
-            if(st.Mode==StrokeMode.ScaleLeft)st.A=Math.Min(st.Z-1,t);else st.Z=Math.Max(st.A+1,t);
-            if(preview){
-                lastStroke=clock.ElapsedMilliseconds;host.ScaleSelection(st.A,st.Z,true);
-            }
-        }
         st.Last=p;last=p;CursorLayer();
     }
     void FinishStroke(Point p){
@@ -185,9 +219,6 @@ internal sealed partial class TimelineSurface
                     anchor=cursor=st.Anchor;origin=segment=st.Segment;CursorLayer();
                 }else host.Choose(BoxItems(st,p));
                 break;
-            case StrokeMode.ScaleLeft:case StrokeMode.ScaleRight:
-                host.ScaleSelection(st.A,st.Z,false);
-                break;
         }
     }
     void Shade(DrawingContext dc,Rect rect,Brush color){
@@ -196,27 +227,12 @@ internal sealed partial class TimelineSurface
     void StrokeLayer(DrawingContext dc){
         var st=stroke;
         if(st!=null){
-            if(!double.IsNaN(st.Line))dc.DrawLine(new Pen(accent,1),new Point(st.Line+Offset,0),new Point(st.Line+Offset,ActualHeight));
             if(st.Mode==StrokeMode.Box)Shade(dc,Box(st,st.Last),accent);
             if(st.Mode==StrokeMode.Sort)dc.DrawLine(new Pen(accent,2),new Point(Label,st.Last.Y),new Point(ActualWidth,st.Last.Y));
-            if(st.Mode==StrokeMode.ScaleLeft||st.Mode==StrokeMode.ScaleRight){
-                double x=host.At(st.A,st.Segment)+Offset,w=Math.Max(1,host.At(st.Z,st.Segment)+Offset-x);
-                double y=host.Header;
-                Brush color=st.Level==2?Brushes.Firebrick:st.Level==1?Brushes.DarkOrange:accent;
-                Shade(dc,new Rect(x,y,w,Math.Max(0,ActualHeight-y)),color);
-                Text(dc,(st.Z-st.A)+" ms",x+3,y+15,w-4,ink);
-            }
         }
         if(anchor!=cursor){
             foreach(double x in new[]{host.At(anchor,origin)+Offset,host.At(cursor,segment)+Offset})
                 dc.DrawRectangle(accent,null,new Rect(x-3,1,6,10));
-        }
-        if(host.Selected==null)return;
-        var group=host.ChosenKeys.ToList();
-        if(group.Count>1){
-            double l=group.Min(b=>b.X)+Offset,r=group.Max(b=>b.Right)+Offset;
-            dc.DrawLine(new Pen(accent,2),new Point(l,host.Header+2),new Point(r,host.Header+2));
-            foreach(double x in new[]{l,r})dc.DrawRectangle(accent,null,new Rect(x-4,host.Header,8,8));
         }
     }
 }

@@ -111,13 +111,20 @@
     _TriggerEntries(field, virtual, id, text := "") {
         field := RegExReplace(field, '<TextBlock Text="&#xE92E;"[^>]*/>', "")
         visibility := virtual ? (id == "TKBtn" ? "{Binding LegacyEntriesVis}" : "{Binding TKGlyphVis}") : (text == "" ? "Visible" : "Collapsed")
-        result := '<Grid HorizontalAlignment="Stretch">' field '<StackPanel ' (virtual ? '' : 'Name="' id '_Entries" ') 'Orientation="Horizontal" Visibility="' visibility '">'
+        ; 空键位只显示两个入口，隐藏整宽按钮，间隙也不会响应点击。
+        if (virtual)
+            field := '<Grid><Grid.Style><Style TargetType="Grid"><Style.Triggers>'
+                . '<DataTrigger Binding="' visibility '" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
+                . '</Style.Triggers></Style></Grid.Style>' field '</Grid>'
+        else
+            field := '<Grid Name="' id '_Field" Visibility="' (text == "" ? "Collapsed" : "Visible") '">' field '</Grid>'
+        result := '<Grid HorizontalAlignment="Stretch">' field '<UniformGrid ' (virtual ? '' : 'Name="' id '_Entries" ') 'Rows="1" Columns="2" Width="206" Visibility="' visibility '">'
         for entry in [["Keyboard", "&#xE92E;", "按键触发键"], ["Joy", "&#xE7FC;", "手柄触发键"]] {
             attr := virtual ? 'Tag="' id entry[1] '"' : 'Name="' id '_' entry[1] '"'
-            result .= '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="58" Margin="0,0,4,0" ToolTip="' GetLang(entry[3]) '">'
+            result .= '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" Margin="0,0,4,0" ToolTip="' GetLang(entry[3]) '">'
                 . '<TextBlock Text="' entry[2] '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Button>'
         }
-        return result '</StackPanel></Grid>'
+        return result '</UniformGrid></Grid>'
     }
 
     _GestureEntries(virtual, id := "", value := "", isFold := false) {
@@ -669,7 +676,8 @@
             this.ui.Update("TKBtn_" t "_" i, "Content", tkStr)
         }
         if (hasTriggerEntries) {
-            this.ui.Update("TKBtn_" t "_" i "_Entries", "Visibility", item.TK == "" ? "Visible" : "Collapsed")
+            this.ui.Update("TKBtn_" t "_" i "_Entries", "Visibility", tkStr == "" ? "Visible" : "Collapsed")
+            this.ui.Update("TKBtn_" t "_" i "_Field", "Visibility", tkStr == "" ? "Collapsed" : "Visible")
             this.ui.Update("TKBtn_" t "_" i, "FontFamily", MainSoftData.FontType)
         }
         this.ui.Update("TKType_" t "_" i, "SelectedIndex", String(tkTypeIdx))

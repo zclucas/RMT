@@ -204,11 +204,12 @@
             return b
         }
         if (action == "按下") {
-            if (job.held.Has(identity))
-                return this._TimelineAdd(job, node, kind, key, 0, "repeat")
-            b := this._TimelineAdd(job, node, kind, key)
+            ; 再次按下仍是独立原子，保留键名和目标供复制、选轨使用。松开仍与首次按下配对。
+            repeated := job.held.Has(identity)
+            b := this._TimelineAdd(job, node, kind, key, 0, repeated ? "repeat" : "")
             b.identity := identity, b.key := key, b.target := target
-            job.held[identity] := b
+            if !repeated
+                job.held[identity] := b
         } else if (action == "松开") {
             if (!job.held.Has(identity)) {
                 b := this._TimelineAdd(job,node,kind,key,0,"up")
