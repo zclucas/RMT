@@ -25,7 +25,7 @@
         }
         ; 窗口热键会拦截编辑键，输入框聚焦时将按键交还给 WPF。
         if (this._tlVisible && !this._sideMode && IsObject(this.ui)
-            && (key=="Delete" || key=="^c" || key=="^v" || key=="^z" || key=="^y")
+            && (key=="Delete" || key=="^c" || key=="^v" || key=="^z" || key=="^+z")
             && this.ui.Query("Window>FocusTimeline")=="1") {
             this.ui.Update("MacroTimeline","TL_KEY",key)
             return
@@ -74,6 +74,12 @@
                 ; 空树/无选中时也允许粘贴到根层
                 this.ContentMenuHandler(GetLang("粘贴"))
         }
+        else if (key == "^+z") {
+            if (!this.MacroTreeViewCon.Visible)
+                Send("^+z")
+            else
+                this.Redo()
+        }
         else if (key == "^z") {
             ; 文本模式：交还编辑框原生撤销；逻辑树模式：走快照撤销栈
             if (!this.MacroTreeViewCon.Visible)
@@ -81,16 +87,10 @@
             else
                 this.Undo()
         }
-        else if (key == "^y") {
-            if (!this.MacroTreeViewCon.Visible)
-                Send("^y")
-            else
-                this.Redo()
-        }
     }
 
     _PassEditKeyToTextInput(key) {
-        if (key != "^c" && key != "^v" && key != "^z" && key != "^y" && key != "Delete")
+        if (key != "^c" && key != "^v" && key != "^z" && key != "^+z" && key != "Delete")
             return false
         return IsObject(this.ui) && this.ui.Query("Window>FocusEditable") == "1"
     }
@@ -512,16 +512,17 @@
         if (IsObject(state) && state.Has("KeyModifiers"))
             mods := state["KeyModifiers"]
         hasCtrl := InStr(mods, "Ctrl")
+        hasShift := InStr(mods, "Shift")
         if (key == "Delete" && !hasCtrl)
             this.OnDeleteCmd()
         else if (hasCtrl && (key == "C" || key == "c"))
             this.ContentMenuHandler(GetLang("复制"))
         else if (hasCtrl && (key == "V" || key == "v"))
             this.ContentMenuHandler(GetLang("粘贴"))
+        else if (hasCtrl && hasShift && (key == "Z" || key == "z"))
+            this.Redo()
         else if (hasCtrl && (key == "Z" || key == "z"))
             this.Undo()
-        else if (hasCtrl && (key == "Y" || key == "y"))
-            this.Redo()
     }
 
     ; WPF 树右键按下：记录命中坐标，延迟弹右键菜单（命中不到节点不弹，不误改多选）

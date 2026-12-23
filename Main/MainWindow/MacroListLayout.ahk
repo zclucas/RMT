@@ -185,13 +185,13 @@
         iconStyle := ' Style="{StaticResource RmtIconBtn}"'
         if (vlMode) {
             return '<Button Tag="FoldBtn" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14">'
-                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtIconBtn}"><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
+                . '<Button.Style><Style TargetType="Button" BasedOn="{StaticResource RmtIconBtn}"><Setter Property="BorderThickness" Value="0"/>'
                 . '<Setter Property="Content" Value="&#xE70D;"/>'
                 . '<Style.Triggers><DataTrigger Binding="{Binding Folded}" Value="True"><Setter Property="Content" Value="&#xE76C;"/></DataTrigger></Style.Triggers>'
                 . '</Style></Button.Style></Button>'
         }
         foldGlyph := folded ? "&#xE76C;" : "&#xE70D;"
-        return '<Button Name="FoldBtn_' t '_' f '" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0"' iconStyle '>'
+        return '<Button Name="FoldBtn_' t '_' f '" Width="' this._CtrlH() '" MinHeight="' this._CtrlH() '" Margin="0,0,6,0"' iconStyle ' BorderThickness="0">'
             . '<TextBlock Name="FoldGlyph_' t '_' f '" Text="' foldGlyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>'
             . '</Button>'
     }
@@ -301,7 +301,7 @@
         primaryBtn := StrReplace(primaryBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
         editBtn := StrReplace(editBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource MainEditButtonBg}"/>')
-        editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="150"')
+        editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="116"')
         editBtn := StrReplace(editBtn, '<ContentPresenter HorizontalAlignment="Center"', '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"')
         editBtn := StrReplace(editBtn, '<Setter Property="Padding" Value="0"/>', '<Setter Property="Padding" Value="10,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>')
         editBtn := StrReplace(editBtn, 'CornerRadius="4" Margin=', 'Padding="{TemplateBinding Padding}" CornerRadius="4" Margin=')
@@ -416,6 +416,33 @@
             . '<ControlTemplate.Triggers>'
             . '<Trigger Property="IsEditable" Value="True"><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/><Setter TargetName="ContentSite" Property="Visibility" Value="Hidden"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
+        kmIcon := '<Viewbox Width="18" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="24" Height="20">'
+            . '<Path Data="M 1,4 L 15,4 Q 16,4 16,5 L 16,15 Q 16,16 15,16 L 1,16 Q 0,16 0,15 L 0,5 Q 0,4 1,4 Z M 3,7 L 5,7 L 5,9 L 3,9 Z M 7,7 L 9,7 L 9,9 L 7,9 Z M 11,7 L 13,7 L 13,9 L 11,9 Z M 4,11 L 12,11 L 12,13 L 4,13 Z" Fill="{DynamicResource TextMain}"/>'
+            . '<Path Data="M 20,2 C 17.8,2 16,3.8 16,6 L 16,14 C 16,16.2 17.8,18 20,18 C 22.2,18 24,16.2 24,14 L 24,6 C 24,3.8 22.2,2 20,2 Z M 20,4 L 20,8" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" Fill="{DynamicResource ControlBg}"/>'
+            . '</Canvas></Viewbox>'
+        sourceCombo := '<Style x:Key="RmtItemSourceCombo" TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}">'
+            . '<Setter Property="Padding" Value="4,0,18,0"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">'
+            . '<Grid UseLayoutRounding="False" ClipToBounds="False">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1"' this._BorderSnap() '/>'
+            . '<ToggleButton Background="Transparent" BorderThickness="0" Focusable="False" ClickMode="Press" IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">'
+            . '<ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent">'
+            . '<Path Fill="{DynamicResource TextMain}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Data="M 0 0 L 4 4 L 8 0 Z"/>'
+            . '</Border></ControlTemplate></ToggleButton.Template></ToggleButton>'
+            . '<Grid x:Name="ContentSite" IsHitTestVisible="False" Margin="4,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Center">'
+            . '<TextBlock x:Name="GlyphSite" Text="{Binding SelectedItem.Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" HorizontalAlignment="Center"/>'
+            . '<ContentControl x:Name="KmSite" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">' kmIcon '</ContentControl>'
+            . '</Grid>'
+            . '<Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">'
+            . '<Border x:Name="DropDownBorder" Background="{DynamicResource DropdownBg}" BorderThickness="1" BorderBrush="{DynamicResource ControlBorder}" CornerRadius="4" Margin="0,4,0,0" MinWidth="128" HorizontalAlignment="Left" MaxHeight="350">'
+            . '<ScrollViewer Margin="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" SnapsToDevicePixels="True" Tag="ContainScroll"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>'
+            . '</Border></Popup></Grid>'
+            . '<ControlTemplate.Triggers>'
+            . '<DataTrigger Binding="{Binding SelectedItem.Tag, RelativeSource={RelativeSource Self}}" Value="KM">'
+            . '<Setter TargetName="GlyphSite" Property="Visibility" Value="Collapsed"/>'
+            . '<Setter TargetName="KmSite" Property="Visibility" Value="Visible"/>'
+            . '</DataTrigger>'
+            . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
         ; 右缘弹出拉手：圆角卡片舌片（贴窗边一侧直角），轻 ControlBorder；不用粗 OutlineStroke 梯形。
         railHoverW := this._AiRailHoverW()
         railH := 120
@@ -508,7 +535,7 @@
             . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainButtonHoverBg}"/></Trigger>'
             . '<Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabSelBg}"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        return fieldBox . chatBox . aiIconBtn . aiMsgBox . toolBtn . primaryBtn . editBtn . dangerBtn . forbidBtn . itemForbid . itemFieldBtn . itemCombo . aiRail . groupRail . sideModeTab . sideTreeItem
+        return fieldBox . chatBox . aiIconBtn . aiMsgBox . toolBtn . primaryBtn . editBtn . dangerBtn . forbidBtn . itemForbid . itemFieldBtn . itemCombo . sourceCombo . aiRail . groupRail . sideModeTab . sideTreeItem
     }
 
     ; 模块头输入框：RmtFoldFieldBox 覆盖全局 TextBox Padding=12，保证与占位符左对齐
@@ -518,12 +545,14 @@
 
     _BuildDragHandleXaml() {
         dots := ""
-        for y in [0, 5.5, 11]
-            for x in [0, 7]
-                dots .= '<Ellipse Canvas.Left="' x '" Canvas.Top="' y '" Width="3" Height="3" Fill="{DynamicResource TextSub}" Opacity="0.7"/>'
-        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" BorderThickness="0" Padding="0" Width="10" MinWidth="10" MinHeight="' this._CtrlH() '" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Left" Cursor="Arrow">'
-            . '<Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>'
-            . '<Canvas Width="10" Height="14" IsHitTestVisible="False">' dots '</Canvas></Button>'
+        for y in [1, 5, 9]
+            for x in [1, 5]
+                dots .= '<Ellipse Canvas.Left="' x '" Canvas.Top="' y '" Width="2" Height="2" Fill="{DynamicResource TextSub}"/>'
+        return '<Button Tag="DragHandle" Style="{StaticResource RmtIconBtn}" BorderThickness="0" Padding="0" Width="10" MinWidth="10" MinHeight="' this._CtrlH() '" ToolTip="' GetLang("拖拽调整顺序") '" VerticalAlignment="Center" HorizontalAlignment="Left" Cursor="Arrow" Opacity="0.28">'
+            . '<Button.Template><ControlTemplate TargetType="Button"><Border x:Name="Bd" Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border>'
+            . '<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.7"/></Trigger></ControlTemplate.Triggers>'
+            . '</ControlTemplate></Button.Template>'
+            . '<Canvas Width="8" Height="12" IsHitTestVisible="False">' dots '</Canvas></Button>'
     }
 
     _ItemDragColW() {
@@ -556,9 +585,9 @@
         colorW := 0
         seqW := Ceil(XAMLHost.ScaleFontSize(13) * 3) + 4
         remarkW := (8 + this._CtrlH() + 6 + this._foldKindW + 4 + this._foldFieldW) - inner0 - colorW - seqW
-        tkW := 262  ; 来源下拉框 130 + 间距 4 + 触发键 124 + 间距 4
+        tkW := 262  ; 来源下拉框 52 + 间距 4 + 触发键 202 + 间距 4
         typeW := 82
-        editCol := 154
+        editCol := 120
         loopCol := 86
         settingCol := 48
         tkLeft := tabW * 4 - toTab - inner0

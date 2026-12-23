@@ -123,7 +123,7 @@
     _GestureEntries(virtual, id := "", value := "", isFold := false) {
         if (!virtual && !isFold)
             display := GestureCardDisplay(value)
-        xaml := '<UniformGrid Rows="1" Width="124">'
+        xaml := '<UniformGrid Rows="1" Width="202">'
         for entry in [["Mouse", "鼠标手势", "E962", 18], ["Touch", "触控板手势", "EFA5", 22]] {
             source := entry[1]
             mouse := source == "Mouse"
@@ -375,7 +375,7 @@
             tkStr := ""
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         rowSel := this._sideTreeSel.Has(t) && this._sideTreeSel[t] == item.ID
-        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="124" MinWidth="124" Margin="0,0,4,0" ToolTip="' GetLang(isImageConfig ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isMacroLib ? "False" : "True") '">' (isImageConfig ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item, kind)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false, "TKStr", isMacroLib ? '&#xE768;' : ""))) '</Button>'
+        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="202" MinWidth="202" Margin="0,0,4,0" ToolTip="' GetLang(isImageConfig ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isMacroLib ? "False" : "True") '">' (isImageConfig ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item, kind)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false, "TKStr", isMacroLib ? '&#xE768;' : ""))) '</Button>'
         if (isGesture)
             triggerField := this._GestureEntries(false, "Gesture_" t "_" i "_", item.TK)
         xaml := this._BuildItemCardOpen(ns, t, i, item.Forbid || GetItemFoldForbidState(tableItem, i), rowSel, colorHex)
@@ -383,7 +383,7 @@
             . this._BuildSeqNoXaml(false, t, i, rowSel)
             . this._BuildItemRemarkFieldXaml(t, i, item.Remark, false)
             . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="0">'
-            . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : '<Border DockPanel.Dock="Left" Width="134"/>')
+            . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : '<Border DockPanel.Dock="Left" Width="56"/>')
             . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
@@ -709,13 +709,23 @@
     _BuildTriggerSourceCombo(virtual, t := 0, i := 0, isFold := false) {
         index := virtual ? (isFold ? "{Binding FoldSource}" : "{Binding Source}") : (isFold ? FoldTriggerSourceIndex(MySoftData.TableInfo[t].Folds[i]) : MacroTriggerSourceIndex(MySoftData.TableInfo[t], MySoftData.TableInfo[t].Items[i]))
         attr := virtual ? (isFold ? 'Tag="FoldSource"' : 'Tag="Source" Visibility="{Binding SourceVis}"') : 'Name="' (isFold ? "FoldSource_" : "Source_") t '_' i '"'
-        xaml := '<ComboBox DockPanel.Dock="Left" ' attr ' SelectedIndex="' index '" Style="{StaticResource RmtItemCombo}" Width="130" Margin="0,0,4,0" ToolTip="' GetLang("触发来源") '">'
+        xaml := '<ComboBox DockPanel.Dock="Left" ' attr ' SelectedIndex="' index '" Style="{StaticResource RmtItemSourceCombo}" Width="52" Margin="0,0,4,0" ToolTip="' GetLang("触发来源") '">'
         glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E787", "E774", "E768"]
         for n, label in MacroTriggerLabels() {
             if (isFold && n > FoldTriggerSources().Length)
                 break
             text := this._XmlEsc(GetLang(label))
-            xaml .= '<ComboBoxItem Content="' text '" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+            if (n == 1) {
+                kmIcon := '<Viewbox Width="18" Height="16" Margin="0,0,2,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="24" Height="20">'
+                    . '<Path Data="M 1,4 L 15,4 Q 16,4 16,5 L 16,15 Q 16,16 15,16 L 1,16 Q 0,16 0,15 L 0,5 Q 0,4 1,4 Z M 3,7 L 5,7 L 5,9 L 3,9 Z M 7,7 L 9,7 L 9,9 L 7,9 Z M 11,7 L 13,7 L 13,9 L 11,9 Z M 4,11 L 12,11 L 12,13 L 4,13 Z" Fill="{DynamicResource TextMain}"/>'
+                    . '<Path Data="M 20,2 C 17.8,2 16,3.8 16,6 L 16,14 C 16,16.2 17.8,18 20,18 C 22.2,18 24,16.2 24,14 L 24,6 C 24,3.8 22.2,2 20,2 Z M 20,4 L 20,8" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" Fill="{DynamicResource ControlBg}"/>'
+                    . '</Canvas></Viewbox>'
+                xaml .= '<ComboBoxItem Content="' text '" Tag="KM" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                    . kmIcon
+                    . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
+                continue
+            }
+            xaml .= '<ComboBoxItem Content="' text '" Tag="&#x' glyphs[n] ';" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
                 . '<TextBlock Text="&#x' glyphs[n] ';" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Width="20" Margin="0,0,2,0" TextAlignment="Center" VerticalAlignment="Center"/>'
                 . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
         }
@@ -729,7 +739,7 @@
         glyph := virtual ? "{Binding FoldTriggerGlyph}" : "&#x" glyphs[FoldTriggerSourceIndex(fold) + 1] ";"
         attr := virtual ? 'Tag="FoldTriggerEdit"' : 'Name="FoldTriggerEdit_' t '_' f '"'
         xaml := this._BuildTriggerSourceCombo(virtual, t, f, true)
-            . '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="124" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '"><Grid>'
+            . '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="202" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '"><Grid>'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Margin="2,0,4,0" VerticalAlignment="Center"/>'
             . '<TextBlock Grid.Column="1" Text="' text '" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>'
