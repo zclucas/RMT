@@ -27,12 +27,13 @@ class RmtDriverCatalog {
                 continue
             if (refresh) {
                 entry.installed := this.IsInstalled(entry.id)
-                entry.needsReboot := entry.installed && this.NeedsReboot(entry.id)
+                entry.needsReboot := entry.installed && RmtDriverReboot.Pending(entry.id)
+                entry.serviceWarning := entry.installed && !entry.needsReboot ? this.ServiceWarning(entry.id) : ""
             }
             entry.busy := this.running.Has(entry.id)
             if (entry.id == "viiper") {
                 entry.available := RmtViiperSetup.Available()
-                entry.needsSetup := entry.installed && !RmtViiperSetup.UsbipReady()
+                entry.needsSetup := entry.installed && !entry.needsReboot && !RmtViiperSetup.UsbipReady()
                 for download in RmtExtensionCatalog.Snapshot()
                     if (download.id == "viiper") {
                         entry.download := download
@@ -46,40 +47,13 @@ class RmtDriverCatalog {
         return visible
     }
 
-    ; 同一启动会话内保留安装器的重启要求，重开软件后仍可提示。
-    static BootSession() {
-        static session := ""
-        if (session != "")
-            return session
-        info := Buffer(32, 0)
-        if (DllCall("ntdll\NtQuerySystemInformation", "Int", 90, "Ptr", info, "UInt", info.Size, "Ptr", 0, "Int") == 0)
-            loop 16
-                session .= Format("{:02X}", NumGet(info, A_Index - 1, "UChar"))
-        return session
-    }
-
-    static MarkNeedsReboot(id) {
-        session := this.BootSession()
-        if (session == "")
-            return
-        try {
-            DirCreate(RmtPaths.Cache())
-            IniWrite(session, RmtPaths.Cache("DriverState.ini"), "PendingReboot", id)
-        } catch as error
-            RMTLogDiag("DriverCatalog", "保存驱动重启状态失败: " error.Message, RMT_LV_WARN)
-    }
-
-    static NeedsReboot(id) {
-        session := this.BootSession()
-        if (session != "" && IniRead(RmtPaths.Cache("DriverState.ini"), "PendingReboot", id, "") == session)
-            return true
-        ; 也识别软件外安装但尚未加载的驱动，不依赖本次安装记录。
-        switch id {
-            case "ahi": return !this.ServiceRunning("keyboard") || !this.ServiceRunning("mouse")
-            case "vigem": return !this.ServiceRunning("ViGEmBus")
-            case "viiper": return false
-        }
-        return false
+    ; 服务未运行或无法查询时提示检查驱动，不据此推断需要重启。
+    static ServiceWarning(id) {
+        if (id == "ahi" && (!this.ServiceRunning("keyboard") || !this.ServiceRunning("mouse")))
+            return GetLang("请检查键鼠驱动状态")
+        if (id == "vigem" && !this.ServiceRunning("ViGEmBus"))
+            return GetLang("请检查 ViGEmBus 驱动状态")
+        return ""
     }
 
     static ServiceRunning(name) {
@@ -176,8 +150,6 @@ class RmtDriverCatalog {
                 throw Error(GetLang("VIIPER 完整卸载失败：") (FileExist(plan.errorPath) ? FileRead(plan.errorPath, "UTF-8") : code))
             if (code != 0 && code != 3010 && code != 1641)
                 throw Error(GetLang("驱动操作失败，退出码：") code)
-            if (action != "uninstall" && this.IsInstalled(id) && (action == "install" || code == 3010 || code == 1641))
-                this.MarkNeedsReboot(id)
             if (id == "viiper") {
                 result := RmtViiperSetup.AfterOperation(action, code, plan)
                 return action != "uninstall" || result
@@ -186,13 +158,16 @@ class RmtDriverCatalog {
                 if (id == "vigem" && this.ViGEmProductCode() != "")
                     throw Error(GetLang("驱动操作失败，退出码：") "ViGEm registration remains")
                 RmtExtensionCleanup.Driver(id)
-                if (id == "ahi" || code == 3010 || code == 1641)
-                    this.MarkNeedsReboot(id)
             }
-            if (action == "install" || id == "ahi" || code == 3010 || code == 1641) {
+            ; AHI 的过滤驱动需重启生效，ViGEm 以安装器的返回码为准。
+            if (id == "ahi" || code == 3010 || code == 1641) {
+                RmtDriverReboot.Mark(id)
                 message := GetLang(action == "install" ? "驱动已安装，重启电脑后生效" : "驱动操作已完成，需要重启电脑后才能生效。")
                 RmtNotifications.Add(id "：" message, "success")
                 RmtDialog.Info(message, GetLang("驱动"))
+            } else if (action == "install" && (warning := this.ServiceWarning(id)) != "") {
+                RmtNotifications.Add(warning, "warning")
+                RmtDialog.Info(warning, GetLang("驱动"))
             } else
                 Toast.Info(GetLang("驱动操作已完成。"))
             return true

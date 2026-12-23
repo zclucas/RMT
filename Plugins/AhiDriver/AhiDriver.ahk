@@ -126,6 +126,7 @@ ShowInterceptionInstallTip() {
     cmd := Format('"{1}" -NoProfile -ExecutionPolicy Bypass -File "{2}" -Action install -NoPause', ps, installPs1)
     exitCode := RunWait(cmd, ahiDir)
     if (exitCode = 0) {
+        RmtDriverReboot.Mark("ahi")
         if (RmtDialog.Confirm(GetLang("Interception 安装完成，需重启电脑后才能生效。是否立即重启？"), GetLang("提示")))
             return "reboot"
     } else {
@@ -156,12 +157,12 @@ InitAHI() {
         driver.SetState(false)
         AhiSelectDevices(driver.GetDeviceList())
         if (!AHI_KeyboardId && !AHI_MouseId)
-            throw Error("未检测到可用的 Interception 键盘或鼠标设备，请确认驱动已安装并重启电脑。")
+            throw Error("未检测到可用的 Interception 键盘或鼠标设备。")
         global AHI_Driver := driver
         return true
     } catch as err {
         throw Error("AHI 驱动加载失败：" err.Message
-            . "`n请检查 Interception 驱动、插件文件及设备连接；安装驱动后需要重启电脑。")
+            . "`n" (RmtDriverReboot.Pending("ahi") ? GetLang("驱动已安装，重启电脑后生效") : "请检查 Interception 驱动、插件文件及设备连接。"))
     }
 }
 

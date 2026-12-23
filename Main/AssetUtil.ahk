@@ -60,6 +60,36 @@ RmtAssetsBaseUrl(tag) {
 
 ; 旧配置目录的整目录迁移（Compat_UpgradeDir）不在这里：它只在主进程需要，
 ; 由 InitFilePath 在加载配置之前统一处理；Worker 只读配置，不参与迁移。
+; 主进程和 Worker 都可能从宏触发 AHI 安装，共用同一份重启记录。
+class RmtDriverReboot {
+    ; 同一启动会话内保留安装器的重启要求，重开软件后仍可提示。
+    static BootSession() {
+        static session := ""
+        if (session != "")
+            return session
+        info := Buffer(32, 0)
+        if (DllCall("ntdll\NtQuerySystemInformation", "Int", 90, "Ptr", info, "UInt", info.Size, "Ptr", 0, "Int") == 0)
+            loop 16
+                session .= Format("{:02X}", NumGet(info, A_Index - 1, "UChar"))
+        return session
+    }
+
+    static Mark(id) {
+        session := this.BootSession()
+        if (session == "")
+            return
+        try {
+            DirCreate(RmtPaths.Cache())
+            IniWrite(session, RmtPaths.Cache("DriverState.ini"), "PendingReboot", id)
+        } catch as error
+            RMTLogDiag("DriverCatalog", "保存驱动重启状态失败: " error.Message, RMT_LV_WARN)
+    }
+
+    static Pending(id) {
+        session := this.BootSession()
+        return session != "" && IniRead(RmtPaths.Cache("DriverState.ini"), "PendingReboot", id, "") == session
+    }
+}
 #Include "..\Plugins\AhiDriver\AhiDriver.ahk"
 #Include "..\Plugins\VIIPER\VIIPER.ahk"
 #Include Util\MouseMoveUtil.ahk

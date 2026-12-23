@@ -94,7 +94,7 @@ class RmtReleaseScan {
         return FileExist(path) ? path : ""
     }
 
-    static RequestCurl(url, deadline) {
+    static RequestCurl(url, deadline, &headers := "") {
         if (A_TickCount >= deadline)
             throw Error("请求超时 · " url)
         if (!RegExMatch(url, '^https://[^"\r\n]+$'))
@@ -106,10 +106,10 @@ class RmtReleaseScan {
                 . ' --max-time ' Format("{:.3f}", seconds) ' --user-agent "RMT-Updater"'
                 . ' --output "' path '" --dump-header "' path '.headers" "' url '"'
             result := RunWait(command, , "Hide")
+            headers := FileExist(path ".headers") ? FileRead(path ".headers", "UTF-8") : ""
             if (result) {
                 detail := result == 28 ? "请求超时" : "连接失败 (curl " result ")"
-                if (result == 22 && FileExist(path ".headers")) {
-                    headers := FileRead(path ".headers", "UTF-8")
+                if (result == 22 && headers != "") {
                     pos := 1
                     while (pos := RegExMatch(headers, "m)^HTTP/\S+ (\d{3})", &status, pos)) {
                         detail := "HTTP " status[1]

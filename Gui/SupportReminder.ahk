@@ -200,7 +200,7 @@ class SupportReminder {
     ; EditorDisplay 已扣除任务栏并转换为 DIP，Win7/8 使用系统 DPI。
     static WindowSize(display) {
         return {w: Max(1, Min(640, Floor(display.WorkWidth - 16))),
-            h: Max(1, Min(620, Floor(display.WorkHeight - 16)))}
+            maxH: Max(1, Floor(display.WorkHeight - 16))}
     }
 
     Show(days, since, today, history) {
@@ -213,7 +213,7 @@ class SupportReminder {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(fs)
         main.Rows("30", "*", "Auto")
         XAMLHost.AddTitleBar(main, title, "30", "BtnClosePanel", "", RmtPaths.Image("Soft\rabit.ico"))
-        body := main.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto")
+        body := main.Add("ScrollViewer").Name("LetterScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto")
             .HorizontalScrollBarVisibility("Disabled").Padding(inset ",12," inset ",0").Add("StackPanel")
         stats := body.Add("Grid").Margin("0,0,0,4")
         if (compact)
@@ -250,19 +250,18 @@ class SupportReminder {
             .TextWrapping("Wrap").Margin("0,10,0,0").Foreground("{DynamicResource TextMain}")
         showHistory := MainSoftData.IsDataReport && history.Get("count", -1) != 0
         rows := showHistory ? this.VisibleCommits(history.Get("rows", [])) : []
-        if (showHistory)
-            this.AddHistoryCard(body, history, compact, rows)
+        if (showHistory) {
+            preview := this.Preview(rows)
+            this.AddHistoryCard(body, history, compact, rows, preview)
+        }
         ; 底部按钮独立居中，极窄时等比缩小。
         fit := main.Add("Viewbox").Grid_Row(2).Stretch("Uniform").StretchDirection("DownOnly").Margin("8,10")
             .HorizontalAlignment("Center").VerticalAlignment("Center")
-        footer := fit.Add("StackPanel").Orientation("Horizontal")
-        footer.Add("Button").Name("Support").Content(GetLang("支持我们")).MinWidth(100).Height(32).Margin("0,0,12,0")
-            .Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}")
-        btn := footer.Add("Button").Name("Confirm").Content(GetLang("我知道了")).MinWidth(100).Height(32)
+        btn := fit.Add("Button").Name("Support").Content(GetLang("支持我们")).MinWidth(100).Height(32)
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
         btn.InjectResources(XamlFluentPrimaryButtonStyle())
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
-        tmp := StrReplace(tmp, 'Width="%Width%" Height="%Height%"', 'Title="' EscapeXamlXml(title) '" Width="' size.w '" Height="' size.h '"')
+        tmp := StrReplace(tmp, 'Width="%Width%" Height="%Height%"', 'Title="' EscapeXamlXml(title) '" Width="' size.w '" SizeToContent="Height" MaxHeight="' size.maxH '"')
         tmp := StrReplace(tmp, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="CenterOwner"')
         tmp := StrReplace(tmp, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' EscapeXamlXml(MainSoftData.FontType) '"')
         xaml := StrReplace(StrReplace(tmp, "%resources%", ""), "%app%", main.ToString())
@@ -273,23 +272,43 @@ class SupportReminder {
         }
         ui := XAMLHost(xaml, "", 0)
         ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(ui))
-        ui.OnEvent("Window", "Activated", (*) => ui.Update("Confirm", "Focus", "True"))
         ui.OnEvent("BtnClosePanel", "Click", (*) => ui.Update("Window", "Close", ""))
         if (showHistory)
             ui.OnEvent("ViewCommits", "Click", (*) => Run(this.HistoryLink(history)))
         if (rows.Length)
             ui.OnEvent("MoreCommits", "Expanded", (*) => this.ShowCommits(ui, rows))
         ui.OnEvent("Window", "PreviewKeyDown:Escape", (*) => ui.Update("Window", "Close", ""))
-        ui.OnEvent("Confirm", "Click", (*) => ui.Update("Window", "Close", ""))
         ui.OnEvent("Support", "Click", (*) => this.OpenSupport(ui))
         if (!XamlWin.Open(ui, "", owner, 15000)) {
             try ui.Update("Window", "Close", "")
             throw Error("支持提醒窗口未就绪")
         }
+        ; 按收起状态确定初始高度，展开长列表时只滚动正文，底部按钮保持可见。
+        if (rows.Length) {
+            if (preview.Length)
+                try this.FitPreview(ui, preview.Length)
+            ui.Update("Window", "SizeToContent", "Manual")
+        }
         if (!this.testRun)
             this.RecordShown(history, days, today, since)
         try XamlWin.NudgeIfOff(ui, owner, 2)
-        try ui.Update("Confirm", "Focus", "True")
+    }
+
+    ; 小屏或长标题换行时，从末尾收起预览，为展开入口留出空间。完整列表不受影响。
+    FitPreview(ui, count) {
+        fields := ["LetterScroll>ScrollableHeight"]
+        loop count
+            fields.Push("PreviewRow" A_Index ">ActualHeight")
+        sizes := ui.Query(fields*)
+        overflow := Float(sizes[fields[1]])
+        changes := []
+        while (overflow > 0 && count > 0) {
+            overflow -= Float(sizes[fields[count + 1]])
+            changes.Push({ControlName: "PreviewRow" count, PropertyName: "Visibility", Value: "Collapsed"})
+            count--
+        }
+        if (changes.Length)
+            ui.BatchUpdate(changes)
     }
 
     RecordShown(history, days, today, since) {
@@ -361,7 +380,7 @@ class SupportReminder {
         return root (history.Has("base") ? "/compare/" history["base"] "..." history["head"] : "/commits/Dev/")
     }
 
-    AddHistoryCard(body, history, compact, rows) {
+    AddHistoryCard(body, history, compact, rows, preview) {
         source := history.Get("source", "GitHub")
         card := body
         if history.Has("until") {
@@ -382,8 +401,8 @@ class SupportReminder {
                 heading.Add("TextBlock").Grid_Row(compact ? 1 : 0).Grid_Column(compact ? 0 : 1)
                     .Text(Format(GetLang("{1} 位开发者参与"), history["contributors"]))
                     .VerticalAlignment("Center").Margin(compact ? "0,4,0,0" : "12,0,0,0").TextWrapping("Wrap").MaxWidth(170).HorizontalAlignment("Left").Foreground("{DynamicResource TextMain}")
-            for item in this.Preview(rows) {
-                entry := card.Add("Grid").Margin("0,8,0,0")
+            for index, item in preview {
+                entry := card.Add("Border").Name("PreviewRow" index).Padding("0,8,0,0").Add("Grid")
                 entry.Cols("Auto", "*")
                 entry.Add("TextBlock").Text(item.kind).FontWeight("Bold").Foreground("{DynamicResource TextLink}")
                 entry.Add("TextBlock").Grid_Column(1).Margin("10,0,0,0").Text(item.title)

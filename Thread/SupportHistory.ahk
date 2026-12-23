@@ -203,6 +203,42 @@ class SupportHistory {
         remaining := deadline - DllCall("GetTickCount64", "UInt64")
         if (remaining <= 0)
             throw Error(this.source " 请求超时")
+        headers := ""
+        try {
+            try text := this.RequestWinHttp(url, remaining, &headers)
+            catch as err {
+                ; 部分环境中 WinHTTP 无法初始化安全通道，沿用更新器的系统 curl 和证书校验。
+                if (!InStr(err.Message, "0x80072F7D") || RmtReleaseScan.CurlPath() == "")
+                    throw err
+                remaining := deadline - DllCall("GetTickCount64", "UInt64")
+                text := RmtReleaseScan.RequestCurl(url, A_TickCount + remaining, &headers)
+            }
+        } catch as err {
+            if RegExMatch(err.Message, "\bHTTP (403|429)\b") {
+                this.retry := DateAdd(A_NowUTC, 5, "Minutes")
+                if (RegExMatch(headers, "im)^X-RateLimit-Remaining: *0\s*$")
+                    && RegExMatch(headers, "im)^X-RateLimit-Reset: *(\d+)", &reset))
+                    this.retry := DateAdd("19700101", Integer(reset[1]) + 1, "Seconds")
+                else if RegExMatch(headers, "im)^Retry-After: *(\d+)", &after)
+                    this.retry := DateAdd(A_NowUTC, Integer(after[1]), "Seconds")
+            }
+            throw err
+        }
+        data := JSON.parse(text)
+        more := InStr(headers, 'rel="next"')
+        if (this.gitCode && data is Array && RegExMatch(url, "[?&]page=(\d+)", &current)) {
+            ; GitCode 的分页信息在 total_page 中，缺失时继续读到不足一页。
+            more := data.Length == 100
+            if RegExMatch(headers, "im)^total_page: *(\d+)", &pages)
+                more := Integer(current[1]) < Integer(pages[1])
+        }
+        if (DllCall("GetTickCount64", "UInt64") >= deadline)
+            throw Error(this.source " 请求超时")
+        return data
+    }
+
+    RequestWinHttp(url, remaining, &headers) {
+        deadline := this.deadline
         req := ComObject("WinHttp.WinHttpRequest.5.1")
         req.SetTimeouts(remaining, remaining, remaining, remaining)
         req.Open("GET", url, true)
@@ -218,19 +254,9 @@ class SupportHistory {
             }
             Sleep(Min(25, remaining))
         }
-        if (req.Status == 403 || req.Status == 429) {
-            retry := DateAdd(A_NowUTC, 5, "Minutes")
-            try {
-                if (req.GetResponseHeader("X-RateLimit-Remaining") == "0")
-                    retry := DateAdd("19700101", Integer(req.GetResponseHeader("X-RateLimit-Reset")) + 1, "Seconds")
-                else
-                    retry := DateAdd(A_NowUTC, Integer(req.GetResponseHeader("Retry-After")), "Seconds")
-            }
-            this.retry := retry
-        }
+        headers := req.GetAllResponseHeaders()
         if (req.Status != 200)
             throw Error(this.source " HTTP " req.Status)
-        more := InStr(req.GetAllResponseHeaders(), 'rel="next"')
         ; GitCode 响应可能缺少 charset，WinHTTP 的 ResponseText 会把中文按单字节解码。
         stream := ComObject("ADODB.Stream")
         stream.Type := 1
@@ -240,18 +266,10 @@ class SupportHistory {
             stream.Position := 0
             stream.Type := 2
             stream.Charset := "utf-8"
-            data := JSON.parse(stream.ReadText())
+            return stream.ReadText()
         } finally {
             stream.Close()
         }
-        if (this.gitCode && data is Array && RegExMatch(url, "[?&]page=(\d+)", &current)) {
-            ; GitCode 的分页信息在 total_page 中，缺失时继续读到不足一页。
-            more := data.Length == 100
-            try more := Integer(current[1]) < Integer(req.GetResponseHeader("total_page"))
-        }
-        if (DllCall("GetTickCount64", "UInt64") >= deadline)
-            throw Error(this.source " 请求超时")
-        return data
     }
 
     ; GitHub 使用 Z，GitCode 也可能返回带小数秒和时区偏移的时间。

@@ -420,7 +420,7 @@ class DownloadManagerGui {
         entries := RmtDriverCatalog.Snapshot()
         signature := "drivers"
         for entry in entries
-            signature .= "|" entry.id "|" entry.installed "|" entry.needsReboot "|" entry.busy "|" (entry.HasOwnProp("available") && entry.available) "|" (entry.HasOwnProp("needsSetup") && entry.needsSetup)
+            signature .= "|" entry.id "|" entry.installed "|" entry.needsReboot "|" entry.serviceWarning "|" entry.busy "|" (entry.HasOwnProp("available") && entry.available) "|" (entry.HasOwnProp("needsSetup") && entry.needsSetup)
         if (signature == this._statusPopSig)
             return
         this._statusPopSig := signature
@@ -454,12 +454,13 @@ class DownloadManagerGui {
         if (entry.id == "viiper" && !entry.available)
             return this._StatusExtensionRowXaml("DriverViiper_" index, entry.download, category)
         needsSetup := entry.HasOwnProp("needsSetup") && entry.needsSetup
+        warning := entry.needsReboot ? GetLang("重启电脑后生效") : entry.serviceWarning
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . this._StatusEntryIconXaml(entry)
             . '<StackPanel Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">'
             . '<WrapPanel VerticalAlignment="Center"><Border Background="' this._StatusCategoryColor(category) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left"><TextBlock Text="' this._XmlEsc(entry.name) '" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}"/></Border>'
-            . (entry.needsReboot ? '<TextBlock Text="' this._XmlEsc(GetLang("重启电脑后生效")) '" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource ErrorColor}"/>' : '') '</WrapPanel>'
+            . (warning != "" ? '<TextBlock Text="' this._XmlEsc(warning) '" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource ErrorColor}"/>' : '') '</WrapPanel>'
             . '<TextBlock Text="' this._XmlEsc(this._StatusEntryDescription(entry)) '" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(GetLang(needsSetup ? "USBIP 未就绪" : entry.installed ? "已安装" : "未安装")) '" FontSize="12" HorizontalAlignment="Right" Margin="0,0,0,5" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal">'

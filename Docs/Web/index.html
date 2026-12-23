@@ -4855,7 +4855,7 @@ if ($code -ne 0) {
 </ul>
 </div></div>
     <div class="page hidden" id="page77" data-route="常见问题/为什么会看到「给-RMT-用户的一封信」？" data-group="常见问题"><div class="content"><h1>为什么会看到「给 RMT 用户的一封信」？</h1>
-<p>这封信介绍最近的开发进展。使用天数按实际打开 RMT 的本地日期累计，同一天多次启动只计一天。预览版每 7 天最多提醒一次，正式版每 14 天最多一次。点击「我知道了」、关闭窗口或按 Esc 都能直接关闭。支持完全自愿，不影响功能使用。</p>
+<p>这封信介绍最近的开发进展。使用天数按实际打开 RMT 的本地日期累计，同一天多次启动只计一天。预览版每 7 天最多提醒一次，正式版每 14 天最多一次。点击右上角的关闭按钮或按 Esc 即可关闭信件。点击「支持我们」可打开支持页面。支持完全自愿，不影响功能使用。</p>
 </div></div>
     <div class="page hidden" id="page78" data-route="常见报错/运行报错1" data-group="常见报错"><div class="content"><h1>运行报错1</h1>
 <p>下载软件压缩包，未解压运行</p>
@@ -5306,6 +5306,10 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>优化</h3>
 <ul>
+<li><strong>主界面</strong>：触发来源收合仅显示图标，键鼠改用组合图标。</li>
+<li><strong>主界面</strong>：加宽触发键和手势格，缩小编辑宏按钮。</li>
+<li><strong>主界面</strong>：移除模块折叠按钮外框，淡化拖拽六点。</li>
+<li><strong>用户来信</strong>：窗口随内容调整高度，居中显示「支持我们」主按钮。</li>
 <li><strong>YOLO</strong>：内置推理组件和 YOLO26n 模型，无需下载。</li>
 <li><strong>YOLO</strong>：训练目标列表显示各目标的素材数量。</li>
 <li><strong>YOLO</strong>：训练图片预览改为 6×6，标注区改用黑灰棋盘格背景。</li>
@@ -5328,6 +5332,8 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>搜索Combo</strong>：高亮标题栏工具当前操作的搜索目标。</li>
 <li><strong>指令编辑</strong>：读取变量的下拉项统一加花括号，保存名不变。</li>
 <li><strong>搜索与搜索Combo</strong>：图片编辑移除缩放和颜色替换。</li>
+<li><strong>运行编辑器</strong>：重排双列布局，模式简化为普通模式与流重定向。</li>
+<li><strong>文本构造</strong>：加大窗口并支持拉伸，变量下拉按需筛选且禁用补全。</li>
 <li><strong>RapidOCR</strong>：设置可切换模型，扩展页简化模型名称。</li>
 <li><strong>指令搜尋框</strong>：清除筛选按钮，初始隐藏并根据输入动态显示</li>
 <li><strong>维护动态</strong>：从 GitHub 和 GitCode 择优展示提交记录。</li>
@@ -5357,6 +5363,10 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>修复</h3>
 <ul>
+<li><strong>用户来信</strong>：修复部分环境下无法加载提交记录的问题。</li>
+<li><strong>AHI、ViGEm</strong>：修复重启后仍提示重启电脑的问题。</li>
+<li><strong>VIIPER</strong>：修复安装或修复后误提示重启电脑的问题。</li>
+<li><strong>时间轴</strong>：修复生命周期按键名称多余的省略号。</li>
 <li><strong>时间轴</strong>：修复拖放后指令回跳、数轴自动偏移的问题。</li>
 <li><strong>时间轴</strong>：修复删除末尾按键时误删前置间隔。</li>
 <li><strong>右键菜单</strong>：修复移动到二、三级菜单时有机会自动关闭。</li>

@@ -451,7 +451,7 @@ class RmtViiperSetup {
                 throw Error(GetLang("VIIPER 完整卸载失败：") "Incomplete cleanup")
             RmtExtensionCleanup.Driver("viiper")
             if (result.Get("restart", false)) {
-                RmtDriverCatalog.MarkNeedsReboot("viiper")
+                RmtDriverReboot.Mark("viiper")
                 message := GetLang("VIIPER 与 USBIP 已卸载，部分清理将在重启电脑后完成。")
             } else
                 message := GetLang("VIIPER、USBIP 及相关注册表、配置和缓存已清理。")
@@ -461,30 +461,24 @@ class RmtViiperSetup {
         }
         if ((action == "install" || action == "repair") && (code == 0 || code == 3010 || code == 1641))
             this.DisableInstalledAutostart()
+        ; 静默安装成功不代表需要重启，服务连接状态也不能代替安装器的退出码。
+        level := "success"
         if (code == 3010 || code == 1641) {
-              RmtNotifications.Add(GetLang("驱动已安装，重启电脑后生效"), "success")
-            RmtDialog.Info(GetLang("驱动已安装，重启电脑后生效"), "VIIPER")
-            return
-        }
-        if (!this.IsInstalled()) {
+            RmtDriverReboot.Mark("viiper")
+            message := GetLang("驱动已安装，重启电脑后生效")
+        } else if (!this.IsInstalled()) {
             Toast.Info(GetLang("VIIPER 尚未安装，可在“驱动”页继续安装。"))
             return
-        }
-        if (!this.UsbipReady()) {
-              RmtNotifications.Add(GetLang("VIIPER 已安装，但 USBIP 未就绪。请重新运行安装器并选择 Install USBIP；如提示重启，请先重启电脑。"), "warning")
-            RmtDialog.Info(GetLang("VIIPER 已安装，但 USBIP 未就绪。请重新运行安装器并选择 Install USBIP；如提示重启，请先重启电脑。"), "VIIPER")
-            return
-        }
-        try {
-            reply := ViiperInput.Request("ping")
-            if (reply.Get("server", reply.Get("Server", "")) != "VIIPER")
-                throw Error("Unexpected VIIPER ping response")
-              RmtNotifications.Add(GetLang("驱动已安装，重启电脑后生效"), "success")
-              RmtDialog.Info(GetLang("驱动已安装，重启电脑后生效"), "VIIPER")
-        } catch as e {
-              try RMTLogUi("VIIPER", "安装后校验失败: " e.Message, RMT_LV_WARN)
-              RmtNotifications.Add(GetLang("VIIPER 已安装，需要重启电脑后才能生效，并确认 VIIPER 服务已启动。"), "warning")
-              RmtDialog.Info(GetLang("VIIPER 已安装，需要重启电脑后才能生效，并确认 VIIPER 服务已启动。"), "VIIPER")
-        }
+        } else if (!this.UsbipReady()) {
+            level := "warning"
+            message := GetLang("VIIPER 已安装，但 USBIP 未就绪。请在“驱动”页点击“安装依赖”。")
+        } else if (!this.ServiceReady()) {
+            level := "warning"
+            message := GetLang("VIIPER 已安装，但无法连接服务。请检查 VIIPER 服务是否已启动。")
+            try RMTLogUi("VIIPER", "安装后服务未就绪", RMT_LV_WARN)
+        } else
+            message := "VIIPER " GetLang("已安装")
+        RmtNotifications.Add(message, level)
+        RmtDialog.Info(message, "VIIPER")
     }
 }

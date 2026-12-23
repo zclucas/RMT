@@ -735,7 +735,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     faceLeft=x+19;
                 }
                 double faceRight=b.TimedKey?DrawKeyTiming(dc,b,rect,faceLeft,right):right;
-                if(faceRight>faceLeft)CommandFace(dc,new Rect(faceLeft,rect.Top,faceRight-faceLeft,rect.Height),b.IconKey,host.Face(b));
+                // 按键块只显示键名和时长，前置/后置阶段保留在悬停说明中。
+                if(faceRight>faceLeft)CommandFace(dc,new Rect(faceLeft,rect.Top,faceRight-faceLeft,rect.Height),b.IconKey,b.TimedKey?b.Label:host.Face(b));
                 if(selected){
                     dc.DrawRoundedRectangle(null,new Pen(Brushes.White,1),rect,3,3);
                     dc.DrawRoundedRectangle(null,new Pen(accent,2),new Rect(rect.Left-1,rect.Top-1,rect.Width+2,rect.Height+2),4,4);

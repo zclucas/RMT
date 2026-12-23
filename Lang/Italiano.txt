@@ -3671,8 +3671,8 @@ VIIPER 已下载，是否立即安装？`n安装器可同时安装 USBIP 驱动�
 安装 VIIPER=Installa VIIPER
 未找到已安装的 VIIPER。=Nessuna installazione di VIIPER trovata.
 VIIPER 尚未安装，可在“驱动”页继续安装。=VIIPER non è installato. Proseguire l'installazione dalla pagina Driver.
-VIIPER 已安装，但 USBIP 未就绪。请重新运行安装器并选择 Install USBIP；如提示重启，请先重启电脑。=VIIPER è installato, ma USBIP non è pronto. Eseguire di nuovo il programma di installazione e scegliere Install USBIP. Riavviare il computer se richiesto.
-VIIPER 已安装，需要重启电脑后才能生效，并确认 VIIPER 服务已启动。=VIIPER è installato. Riavviare il computer per attivarlo e verificare che il servizio VIIPER sia in esecuzione.
+VIIPER 已安装，但 USBIP 未就绪。请在“驱动”页点击“安装依赖”。=VIIPER è installato, ma USBIP non è pronto. In «Driver», fare clic su «Installa dipendenze».
+VIIPER 已安装，但无法连接服务。请检查 VIIPER 服务是否已启动。=VIIPER è installato, ma il servizio non è raggiungibile. Verificare che il servizio VIIPER sia in esecuzione.
 请先安装 Plugins/ViGEm/installer 目录下 ViGEmBus.exe 后运行软件=Installare ViGEmBus.exe da Plugins/ViGEm/installer prima di avviare il software.
 视觉推理组件，模型需自行导入=Componente di inferenza visiva; importare i modelli manualmente
 下载大小=Dimensione download
@@ -3795,6 +3795,8 @@ GPU=GPU
 语音模型 ·=Modello vocale ·
 为指定键盘、鼠标发送驱动输入=Invia input del driver a tastiera e mouse scelti
 模拟 Xbox 360 与 DS4 虚拟手柄=Simula gamepad Xbox 360 e DS4
+请检查键鼠驱动状态=Controlla i driver di tastiera e mouse
+请检查 ViGEmBus 驱动状态=Controlla lo stato del driver ViGEmBus
 USBIP 未就绪=USBIP non pronto
 看好了哦=Guarda qui!
 头发要乱了=Mi rovinerai i capelli!
@@ -4713,7 +4715,6 @@ RMT 的持续开发和维护离不开大家的支持。如果它曾为你节省�
 我们还在修复问题、打磨功能，希望 RMT 越来越顺手。感谢你的每一份支持与陪伴。=Continuiamo a correggere gli errori e a rendere RMT più facile da usare. Grazie per il tuo sostegno e la tua presenza.
 RMT 始终免费，所有功能均可正常使用，支持完全自愿。=RMT resterà gratuito e tutte le funzionalità saranno disponibili per tutti. Il tuo sostegno è del tutto volontario.
 感谢你的每一份陪伴。=Grazie per essere con noi.
-我知道了=Ho capito
 RMT 在 {1} 上有 {2} 次提交=Commit di RMT su {1} · {2}
 {1} 位开发者参与=Collaboratori · {1}
 很高兴与你相遇！=Piacere di conoscerti!
