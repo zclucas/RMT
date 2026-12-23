@@ -73,6 +73,11 @@
             {
                 this.ToggleSkipSelected()
             }
+            case this._RestartLabel():
+            {
+                FeedbackDiagnostics.Edit("重新执行调试")
+                this.RestartDebug()
+            }
             case GetLang("终止"):
             {
                 FeedbackDiagnostics.Edit("终止调试")

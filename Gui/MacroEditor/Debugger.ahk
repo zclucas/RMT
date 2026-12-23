@@ -187,8 +187,8 @@
         catch
             return 0
         condIdx := 0
-        lastCond := 0
         condPrefix := GetLang("条件")
+        defaultCondText := GetLang("条件：以上都不是")
         while (childID) {
             t := this._CleanText(childID)
             if (kind == "If" || kind == "Search" || kind == "SearchAll" || kind == "SearchPro" || kind == "SearchCombo" || kind == "SearchMulti") {
@@ -202,11 +202,13 @@
                     return childID
             }
             else if (kind == "IfPro") {
-                if (condPrefix != "" && SubStr(t, 1, StrLen(condPrefix)) == condPrefix) {
+                if (branchField == "DefaultMacro") {
+                    if (t == defaultCondText)
+                        return childID
+                }
+                else if (condPrefix != "" && SubStr(t, 1, StrLen(condPrefix)) == condPrefix && t != defaultCondText) {
                     condIdx += 1
-                    if (branchField == "DefaultMacro")
-                        lastCond := childID
-                    else if (condIdx == hitIndex)
+                    if (condIdx == hitIndex)
                         return childID
                 }
             }
@@ -214,8 +216,6 @@
             catch
                 break
         }
-        if (kind == "IfPro" && branchField == "DefaultMacro")
-            return lastCond
         return 0
     }
 
@@ -525,13 +525,26 @@
     }
 
     ; 步入（F11）：进入容器分支（=旧 F6 语义，零算法改动）
-    StepInto() {
-        this.DoDebugStep(true)
-    }
+    StepInto() => this._DriveDebugSteps("DoDebugStep", true)
 
     ; 步进（F10）：不进入容器，整体真实执行（into=false → 不给 hook 置 active，容器整段运行）
-    StepOver() {
-        this.DoDebugStep(false)
+    StepOver() => this._DriveDebugSteps("DoDebugStep", false)
+
+    ; 重新执行：终止当前运行并重置调试状态，回到起点等待下一步
+    RestartDebug() {
+        if this._closed
+            return
+        KillSingleTableMacro(MySoftData.SpecialTableItem)
+        this.ResetDebugState()
+        MyCMDTipGui.Hide()
+        id := this.FindDebugStartItem()
+        if (!id)
+            id := this.MacroTreeViewCon.GetNext(0)
+        if (!id) {
+            Toast.Show(GetLang("无可运行指令"))
+            return
+        }
+        this._Goto(id)
     }
 
     ; 步出（Shift+F11）：跑完/离开当前帧再停（字面帧退出，Q-B）。into=false：不调试嵌套容器内部。

@@ -6,6 +6,7 @@ class MacroDebugToolbar {
         {name: "StepInto", glyph: 0xE70D, label: "_StepIntoLabel"},
         {name: "StepOut", glyph: 0xE70E, label: "_StepOutLabel"},
         {name: "RunToCursor", path: "M 1,4 L 7,8 L 1,12 Z M 9,2 L 15,9 L 12,9 L 10.5,12 Z", label: "_RunToCursorLabel"},
+        {name: "Restart", glyph: 0xE777, label: "_RestartLabel"},
         {name: "Kill", glyph: 0xE71A, label: ""}
     ]
 

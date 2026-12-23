@@ -755,7 +755,8 @@
                 {f: "DebugStepOutHotkey", l: "步出", t: true, glyph: "&#xE70E;"},
                 {f: "DebugRunToCursorHotkey", l: "运行到光标", t: true, path: "M 1,4 L 7,8 L 1,12 Z M 9,2 L 15,9 L 12,9 L 10.5,12 Z"},
                 {f: "DebugToggleSkipHotkey", l: "跳过指令", t: true, glyph: "&#xE893;"},
-                {f: "DebugRunAllHotkey", l: "运行", t: true, glyph: "&#xE768;"}]}
+                {f: "DebugRunAllHotkey", l: "运行", t: true, glyph: "&#xE768;"},
+                {f: "DebugRestartHotkey", l: "重新执行", t: true, glyph: "&#xE777;"}]}
         ]
         this._setSearchPage := "hotkey"
         hotkeyCards := []
@@ -772,6 +773,13 @@
             ; 宽屏两项一行，窄屏由 AdaptiveUniform 改单列；保留控件名与搜索索引。
             this._setHotkeyGridSeq += 1
             hb := '<UniformGrid Name="SetHotkeyGrid_' this._setHotkeyGridSeq '" Tag="SetHotkeyGroup" Columns="2">' hb '</UniformGrid>'
+            if (hi == 3) {
+                presetBar := '<StackPanel Orientation="Horizontal" Margin="0,0,0,8">'
+                    . '<Button Name="BtnDebugPresetVSCode" Content="VS Code" Height="28" MinWidth="72" Margin="0,0,8,0" Padding="10,0"/>'
+                    . '<Button Name="BtnDebugPresetJetBrains" Content="JetBrains" Height="28" MinWidth="80" Padding="10,0"/>'
+                    . '</StackPanel>'
+                hb := presetBar hb
+            }
             mg := (hi == 3) ? "0,10,0,0" : "0"
             hotkeyCards.Push(card(GetLang(hg.title), hg.glyph, hb, mg, "", "hk" hi))
         }
@@ -1142,6 +1150,8 @@
         for hg in hotkeyGroups
             for hd in hg.defs
                 this._Bind("BtnEdit_" hd.f, "Click", ObjBindMethod(this, "OnSettingEditHotkey", hd.f, hd.t))
+        this._Bind("BtnDebugPresetVSCode", "Click", ObjBindMethod(this, "OnApplyDebugHotkeyPreset", "vscode"))
+        this._Bind("BtnDebugPresetJetBrains", "Click", ObjBindMethod(this, "OnApplyDebugHotkeyPreset", "jetbrains"))
 
         ; ---- 设置中心：日志通道 ----
         for def in RMTLogChannelDefs() {

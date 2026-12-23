@@ -314,7 +314,7 @@
             {id: "recOptions", fields: [{key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}, {key: "RecordBackgroundWin", def: "{宏设置窗口绑定}", ctrl: "BackgroundWinCon", kind: "txt"}]},
             {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
             {id: "hk2", fields: toolHotkeyFields},
-            {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}]},
+            {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}, {key: "DebugRestartHotkey", def: "^+f5", ctrl: "Val_DebugRestartHotkey", kind: "hk"}]},
             {id: "cmdTip", fields: [{key: "CMDShowKeys", def: true, ctrl: "CmdTipShowKeysCon", kind: "chk"}, {key: "MonitorHideFromRemote", def: false, ctrl: "MonitorHideRemoteCon", kind: "chk"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 420, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: GetDefaultCMDTipY(), ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
             ; 日志页只有一张卡：通道级别、提示方式、目录都在这里，「还原本页」一起恢复。
             {id: "logChannels", fields: [{key: "LogChannelLevels", def: "system=warn,error;macro=info,warn,error", ctrl: "LogChannel_system", kind: "logChannels"}, {key: "LogWarnMode", def: 1, ctrl: "LogWarnMode_1", kind: "cmb0"}, {key: "LogErrorMode", def: 2, ctrl: "LogErrorMode_2", kind: "cmb0"}, {key: "LogDir", def: "", ctrl: "LogDirCon", kind: "txt"}]},
@@ -776,6 +776,39 @@
         }
         MyEditHotkeyGui.AfterSureAction := AfterSure
         OnOpenEditHotkeyGui(showCon, keyCon, onlyTrigger)
+    }
+
+    ; 一键套用 VS Code / JetBrains 风格调试快捷键预设
+    OnApplyDebugHotkeyPreset(preset, state, ctrl, event) {
+        if (preset == "jetbrains") {
+            presetMap := Map(
+                "DebugRunHotkey", "f9",
+                "DebugStepOverHotkey", "f8",
+                "DebugStepHotkey", "f7",
+                "DebugStepOutHotkey", "+f8",
+                "DebugRunToCursorHotkey", "!f9",
+                "DebugToggleSkipHotkey", "!+f8",
+                "DebugRunAllHotkey", "+f10",
+                "DebugRestartHotkey", "^f5"
+            )
+        } else {
+            presetMap := Map(
+                "DebugRunHotkey", "f5",
+                "DebugStepOverHotkey", "f10",
+                "DebugStepHotkey", "f11",
+                "DebugStepOutHotkey", "+f11",
+                "DebugRunToCursorHotkey", "^f10",
+                "DebugToggleSkipHotkey", "^/",
+                "DebugRunAllHotkey", "^f5",
+                "DebugRestartHotkey", "^+f5"
+            )
+        }
+        for fieldName, newVal in presetMap {
+            MainSoftData.%fieldName% := newVal
+            try this.ui.Update("Val_" fieldName, "Text", (newVal == "" ? GetLang("无") : FormatHotkeyDisplay(newVal)))
+            this.MarkSettingDirty("Val_" fieldName)
+        }
+        MacroDebugHotkeys.Refresh()
     }
 
     _ApplyAiLocalUi() {

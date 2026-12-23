@@ -73,7 +73,7 @@ OnSaveSetting(applyMacros := false, *) {
         CheckAndAddDirty(_k, MainSoftData.%_k%)
     for _k, _def in Map("GlobalSearchHotkey", "^f", "VoiceInputHotkey", "", "DebugRunHotkey", "f5",
         "DebugStepHotkey", "f11", "DebugStepOverHotkey", "f10", "DebugStepOutHotkey", "+f11",
-        "DebugRunToCursorHotkey", "^f10", "DebugToggleSkipHotkey", "^/", "DebugRunAllHotkey", "^f5",
+        "DebugRunToCursorHotkey", "^f10", "DebugToggleSkipHotkey", "^/", "DebugRunAllHotkey", "^f5", "DebugRestartHotkey", "^+f5",
         "IsDataReport", true, "AiApiKey", "", "AiApiBaseUrl", "https://api.openai.com/v1",
         "AiProvider", "openai", "AiModel", "", "AiModelList", "", "AiAccessMode", 2)
         CheckAndAddDirty(_k, MainSoftData.HasProp(_k) ? MainSoftData.%_k% : _def)

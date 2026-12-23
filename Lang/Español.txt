@@ -4719,3 +4719,4 @@ RMT 在 {1} 上有 {2} 次提交=Commits de RMT en {1} · {2}
 宏保存失败，请检查配置文件后重试。=No se pudo guardar la macro. Comprueba el archivo de configuración e inténtalo de nuevo.
 普通模式=Modo normal
 流重定向=Redirección de flujo
+重新执行=Reiniciar

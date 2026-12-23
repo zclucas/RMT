@@ -980,8 +980,9 @@ OnComparePro(tableItem, cmd, index) {
         for i, Name in NameArr {
             CompareType := CompareTypeArr[i]
             hasComparison := DoCompare(&currentComparison, tableItem, index, CompareType, Name, VariableArr[i])
-            if (!hasComparison)
-                return
+            if (!hasComparison) {
+                currentComparison := false
+            }
 
             if (CmdEnumLogic(LogicType) == "且") {
                 result := result && currentComparison

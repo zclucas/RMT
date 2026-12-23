@@ -30,7 +30,8 @@ class HotkeySettingGui {
         {Field: "DebugStepOutHotkey", Label: "步出", OnlyTrigger: true, Default: "+f11"},
         {Field: "DebugRunToCursorHotkey", Label: "运行到光标", OnlyTrigger: true, Default: "^f10"},
         {Field: "DebugToggleSkipHotkey", Label: "跳过指令", OnlyTrigger: true, Default: "^/"},
-        {Field: "DebugRunAllHotkey", Label: "运行", OnlyTrigger: true, Default: "^f5"}
+        {Field: "DebugRunAllHotkey", Label: "运行", OnlyTrigger: true, Default: "^f5"},
+        {Field: "DebugRestartHotkey", Label: "重新执行", OnlyTrigger: true, Default: "^+f5"}
     ]
 
     static GetHotkeyDefs() {

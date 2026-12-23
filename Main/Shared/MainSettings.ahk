@@ -77,6 +77,7 @@ LoadMainSetting() {
     MainSoftData.DebugRunToCursorHotkey := CfgRead(SettingFile, SettingSection, "DebugRunToCursorHotkey", "^f10")
     MainSoftData.DebugToggleSkipHotkey := CfgRead(SettingFile, SettingSection, "DebugToggleSkipHotkey", "^/")
     MainSoftData.DebugRunAllHotkey := CfgRead(SettingFile, SettingSection, "DebugRunAllHotkey", "^f5")
+    MainSoftData.DebugRestartHotkey := CfgRead(SettingFile, SettingSection, "DebugRestartHotkey", "^+f5")
     MainSoftData.IsToolCheck := CfgRead(SettingFile, SettingSection, "IsToolCheck", false)
     MainSoftData.ToolCheckHotKey := CfgRead(SettingFile, SettingSection, "ToolCheckHotKey", "!o")
     MainSoftData.ToolRecordMacroHotKey := CfgRead(SettingFile, SettingSection, "RecordMacroHotKey", "!r")
