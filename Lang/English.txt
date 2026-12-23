@@ -4736,3 +4736,5 @@ RMT 在 {1} 上有 {2} 次提交=RMT commits on {1} · {2}
 并排显示=Side-by-side display
 关闭后如果指令与搜索指令都不会并排显示=When disabled, If and Search commands will not be displayed side by side
 宏保存失败，请检查配置文件后重试。=Could not save the macro. Check the configuration file and try again.
+普通模式=Normal Mode
+流重定向=Stream Redirect

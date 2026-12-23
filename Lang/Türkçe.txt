@@ -4737,3 +4737,5 @@ RMT 在 {1} 上有 {2} 次提交={1} üzerindeki RMT commit sayısı · {2}
 并排显示=Yan yana görünüm
 关闭后如果指令与搜索指令都不会并排显示=Kapatıldığında Eğer ve Ara komutları yan yana gösterilmez
 宏保存失败，请检查配置文件后重试。=Makro kaydedilemedi. Yapılandırma dosyasını kontrol edip tekrar deneyin.
+普通模式=Normal mod
+流重定向=Akış yönlendirme
