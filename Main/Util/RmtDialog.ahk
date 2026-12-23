@@ -469,7 +469,7 @@ class RmtDialog {
         if (resultObj.HasProp("Options") && IsObject(resultObj.Options))
             try resultObj.Options.Checked := ui.Query("DialogSkip>IsChecked") = "True"
         ; 弹窗关闭和下载前置检查都可能耗时，在点击回调里保留物理坐标。
-        if (IsObject(resultObj.ClickPoint) && btnText != "Closed") {
+        if (resultObj.HasProp("ClickPoint") && IsObject(resultObj.ClickPoint) && btnText != "Closed") {
             try {
                 UIMacroScreen.Cursor(&x, &y)
                 resultObj.ClickPoint.x := x, resultObj.ClickPoint.y := y

@@ -4737,3 +4737,4 @@ RMT 在 {1} 上有 {2} 次提交=RMT-Commits auf {1} · {2}
 宏保存失败，请检查配置文件后重试。=Das Makro konnte nicht gespeichert werden. Prüfen Sie die Konfigurationsdatei und versuchen Sie es erneut.
 普通模式=Normalmodus
 流重定向=Stream-Umleitung
+重新执行=Neu starten

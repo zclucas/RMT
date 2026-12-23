@@ -38,6 +38,11 @@
         return v == "" ? "^f5" : v
     }
 
+    _GetRestartHotkey() {
+        v := MainSoftData.HasProp("DebugRestartHotkey") ? MainSoftData.DebugRestartHotkey : ""
+        return v == "" ? "^+f5" : v
+    }
+
     _ContinueLabel() {
         return GetLang("继续") " (" FormatHotkeyDisplay(this._GetContinueHotkey()) ")"
     }
@@ -66,6 +71,10 @@
         return GetLang("运行") " (" FormatHotkeyDisplay(this._GetRunAllHotkey()) ")"
     }
 
+    _RestartLabel() {
+        return GetLang("重新执行") " (" FormatHotkeyDisplay(this._GetRestartHotkey()) ")"
+    }
+
     ; 调试浮窗只接管调试命令，编辑、剪贴板和关闭快捷键仍由前台窗口处理。
     _DebugBindings() {
         bindings := Map(), seen := Map()
@@ -84,6 +93,7 @@
         Add(this._GetRunToCursorHotkey(), "_RunToCursorLabel")
         Add("$" LTrim(this._GetToggleSkipHotkey(), "$"), "_ToggleSkipLabel")
         Add(this._GetRunAllHotkey(), "_DebugRunLabel")
+        Add(this._GetRestartHotkey(), "_RestartLabel")
         return bindings
     }
 

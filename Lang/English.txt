@@ -4737,3 +4737,4 @@ RMT 在 {1} 上有 {2} 次提交=RMT commits on {1} · {2}
 宏保存失败，请检查配置文件后重试。=Could not save the macro. Check the configuration file and try again.
 普通模式=Normal Mode
 流重定向=Stream Redirect
+重新执行=Restart
