@@ -195,8 +195,6 @@
             this._sideTree := SideLogicTree(this)
         this._BindLive("SideToolExpand_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t, true))
         this._BindLive("SideToolCollapse_" t, "Click", ObjBindMethod(this, "OnSideToolExpand", t, false))
-        this._BindLive("SideToolUndo_" t, "Click", ObjBindMethod(this, "OnSideToolUndo", t))
-        this._BindLive("SideToolRedo_" t, "Click", ObjBindMethod(this, "OnSideToolRedo", t))
         this._BindLive("SideToolClear_" t, "Click", ObjBindMethod(this, "OnSideToolClear", t))
         this._BindLive("SideToolRecord_" t, "Click", ObjBindMethod(this, "OnSideToolRecord", t))
         this._sideDebugTools[t] := MacroDebugToolbar(this.ui, "SideToolDebug_" t, "SideToolDebugDot_" t
@@ -272,22 +270,6 @@
         else
             ed.CollapseAll()
         this._sideTree._allExpanded := expandAll
-    }
-
-    OnSideToolUndo(t, *) {
-        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
-        if (!IsObject(ed))
-            return
-        this._sideTree.Activate(t)
-        ed.Undo()
-    }
-
-    OnSideToolRedo(t, *) {
-        ed := IsObject(this._sideTree) ? this._sideTree.Ensure(t) : ""
-        if (!IsObject(ed))
-            return
-        this._sideTree.Activate(t)
-        ed.Redo()
     }
 
     OnSideToolClear(t, *) {

@@ -53,8 +53,6 @@
         this._AddSideToolSep(toolBar)
         this._AddSideToolBtn(toolBar, idx, "Expand", Chr(0xE740), GetLang("全部展开"), false)
         this._AddSideToolBtn(toolBar, idx, "Collapse", Chr(0xE73F), GetLang("全部收起"), false)
-        this._AddSideToolBtn(toolBar, idx, "Undo", Chr(0xE72B), GetLang("后退（撤销）"), false)
-        this._AddSideToolBtn(toolBar, idx, "Redo", Chr(0xE72A), GetLang("前向（重做）"), false)
         this._AddSideToolBtn(toolBar, idx, "Clear", Chr(0xE74D), GetLang("清空"), false)
 
         aiToolBar := head.Add("StackPanel").Name("SideAiToolBar_" idx).Grid_Row(1)

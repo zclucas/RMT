@@ -15,8 +15,6 @@ class SideLogicTree {
         if (!IsObject(this.mainWin) || !IsObject(this.mainWin.ui))
             return ""
         ed := MacroEditGui(true)
-        ed._undoBtnName := "SideToolUndo_" t
-        ed._redoBtnName := "SideToolRedo_" t
         names := {
             treeName: "SideTreeList_" t,
             insertLineName: "SideDragInsertLine_" t,

@@ -475,8 +475,6 @@
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnMinimap", Chr(0xE8A9), GetLang("代码预览"), true)
         this._AddEditFoldBtn(leftTools, "BtnTimeline", "", GetLang("时间轴（功能尚不完善）"), true)
-        this._AddEditFoldBtn(leftTools, "BtnUndo", Chr(0xE72B), GetLang("后退（撤销）")).IsEnabled("False")
-        this._AddEditFoldBtn(leftTools, "BtnRedo", Chr(0xE72A), GetLang("前向（重做）")).IsEnabled("False")
         this._AddEditFoldBtn(leftTools, "BtnClear", Chr(0xE74D), GetLang("清空"), false, true)
 
         view := content.Add("Grid").Grid_Column(1).Grid_Row(1)
@@ -564,8 +562,6 @@
         this.ui.OnEvent("BtnGraphNode", "Click", ObjBindMethod(this, "OnSwitchToGraphEditor"))
         this.ui.OnEvent("BtnRecord", "Click", ObjBindMethod(this, "_OnClickRecordBtn"))
         this.ui.OnEvent("BtnClear", "Click", (*) => this.ClearStr())
-        this.ui.OnEvent("BtnUndo", "Click", (*) => this.Undo())
-        this.ui.OnEvent("BtnRedo", "Click", (*) => this.Redo())
         this.ui.OnEvent("BtnExpand", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", true))
         this.ui.OnEvent("BtnCollapse", "Click", ObjBindMethod(this, "_OnSetTreeExpanded", false))
         this.ui.OnEvent("BtnTimeline", "Click", ObjBindMethod(this, "_ToggleTimeline"))

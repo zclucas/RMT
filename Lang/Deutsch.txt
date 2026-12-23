@@ -3623,8 +3623,6 @@ AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环�
 触发时长=Auslösezeit
 录制=Aufnehmen
 全部收起=Alle einklappen
-后退（撤销）=Zurück (Rückgängig)
-前向（重做）=Vorwärts (Wiederholen)
 录制中=Aufnahme läuft
 主界面已恢复，请检查未应用的设置。=Hauptfenster wiederhergestellt. Nicht übernommene Einstellungen prüfen.
 编辑宏=Makro bearbeiten

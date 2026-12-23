@@ -359,8 +359,6 @@
                 .HorizontalAlignment("Center").Margin("0,1,0,0")
         } else
             btn.Content(glyph)
-        if (key == "Undo" || key == "Redo")
-            btn.IsEnabled("False")
         if (isToggle) {
             dotHost := host.Add("Grid").Name(prefix key "Dot_" idx).Visibility("Collapsed")
             dotHost.Add("Ellipse").Width(6).Height(6)
