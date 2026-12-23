@@ -22,7 +22,7 @@
 # 注意：clean xaml 删的是 lib\dep 下 ahk-xaml*.dll 与 Cache\AhkWpf 的同名副本，
 # 会先结束本项目目录内正在运行的引擎进程（XAML 界面会随之关闭）。
 #
-# 版本号自动读 RMT.ahk 的 RMT_VERSION；图标固定用 Images\Soft\rabit.ico；
+# 版本号自动读 RMT.ahk 的 RMT_VERSION；图标固定用 Images\Soft\rabbit.ico；
 # 主程序输出到项目根目录，Worker 输出到 Thread。
 # 编译/清理前如果文件被本项目目录内正在运行的实例占用，会自动结束该实例。
 
@@ -132,7 +132,7 @@ if (($WantRmt -or $WantWork) -and -not $Version) {
 }
 
 $OutDir = $Root
-$IconPath = Join-Path $Root "Images\Soft\rabit.ico"
+$IconPath = Join-Path $Root "Images\Soft\rabbit.ico"
 if (-not (Test-Path -LiteralPath $IconPath)) {
     Write-Warn "未找到图标 $IconPath，改为不写图标"
     $IconPath = ""

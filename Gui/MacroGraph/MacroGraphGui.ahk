@@ -222,7 +222,7 @@ class MacroGraphGui {
         win.SetProp("xmlns:x", "http://schemas.microsoft.com/winfx/2006/xaml")
         ; 窗口背景交给主题资源；否则浅色主题会出现深色外框 + 浅色节点的断层。
         win.Title(GetLang("节点编辑器")).Width(1100).Height(700).WindowStartupLocation("CenterScreen").WindowState("Maximized").Background("{DynamicResource BgColor}")
-        iconPath := RmtPaths.Image("Soft\rabit.ico")
+        iconPath := RmtPaths.Image("Soft\rabbit.ico")
         if (FileExist(iconPath))
             win.Icon(RmtPaths.ImageSource(iconPath))
 

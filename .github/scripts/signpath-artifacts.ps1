@@ -297,7 +297,7 @@ foreach ($relative in $paths) {
 
     if ($packagePath -in 'RMT.exe', 'Thread/Work.exe', 'Thread/Update.exe') {
         $source = Join-Path $project ([IO.Path]::ChangeExtension($packagePath, '.ahk'))
-        $icon = Join-Path $project 'Images/Soft/rabit.ico'
+        $icon = Join-Path $project 'Images/Soft/rabbit.ico'
         $command = '"{0}" /in "{1}" /base "{2}" /icon "{3}" /out "{4}" /silent' -f $compiler, $source, $bases[$arch], $icon, $target
         $previous = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'

@@ -550,7 +550,7 @@
         ; 独立窗口不复用。按窗口编号隔离旧窗口异步送达的关闭事件。
         this.ui.disposeOnClose := true
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this,"_CloseEditorWindow",this.ui.id))
-        this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabit.ico")))
+        this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabbit.ico")))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
         ; §8 帮助/视频占位
         this.ui.OnEvent("BtnCmdHelp", "Click", ObjBindMethod(this, "OnCmdHelpClick"))

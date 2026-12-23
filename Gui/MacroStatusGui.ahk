@@ -222,7 +222,7 @@ MonitorBallXaml(title, name, label, size, left, top, icon) {
 
 ; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。
 VariableMonitorIconXaml(size := 40) {
-    return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabitVariable.ico"), size, "VariableMonitorIcon")
+    return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabbitVariable.ico"), size, "VariableMonitorIcon")
 }
 
 MacroStatusIconXaml(state, size) {
@@ -230,7 +230,7 @@ MacroStatusIconXaml(state, size) {
 }
 
 MacroMonitorIconPath(state) {
-    return state == "idle" ? RmtPaths.Image("Soft\rabitMacro.ico") : GetMacroUiIconPath(state)
+    return state == "idle" ? RmtPaths.Image("Soft\rabbitMacro.ico") : GetMacroUiIconPath(state)
 }
 
 MonitorFloatIconXaml(path, size, name) {

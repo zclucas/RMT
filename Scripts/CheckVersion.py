@@ -111,7 +111,7 @@ def audit_zip(run, out, version, arch):
                            Path("Plugins/YOLO/models/yolo26n.onnx"), Path("Plugins/YOLO/models/yolo26n-LICENSE.txt"),
                            *(Path(f"Plugins/YOLO/{arch}") / dll for dll in
                              ("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")),
-                           Path("Images/Soft/rabitYolo.ico"), Path(f"Plugins/KeyboardCore/{arch}/KeyboardCore.dll")]:
+                           Path("Images/Soft/rabbitYolo.ico"), Path(f"Plugins/KeyboardCore/{arch}/KeyboardCore.dll")]:
                 if z.read(source.as_posix()) != source.read_bytes():
                     raise ValueError(f"包内文件不一致 {source}")
             kb = Path("Docs/Knowledge")

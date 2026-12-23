@@ -263,7 +263,7 @@ class RmtTaskbarIdentity {
 
     ; WPF 在解析 Window.Icon 时立即读取文件，缺失时省略该属性。
     static IconAttribute() {
-        path := RmtPaths.Image("Soft\rabit.ico")
+        path := RmtPaths.Image("Soft\rabbit.ico")
         attrs := FileExist(path)
         if (!attrs || InStr(attrs, "D"))
             return ""
@@ -276,7 +276,7 @@ class RmtTaskbarIdentity {
 
     static Resources() {
         command := EscapeXamlXml(this.LaunchCommand())
-        icon := EscapeXamlXml(RmtPaths.Image("Soft\rabit.ico,0"))
+        icon := EscapeXamlXml(RmtPaths.Image("Soft\rabbit.ico,0"))
         return '<sys:String x:Key="RmtTaskbarRelaunchCommand">' command '</sys:String>'
             . '<sys:String x:Key="RmtTaskbarRelaunchIcon">' icon '</sys:String>'
     }
@@ -468,7 +468,7 @@ GetMacroUiState() {
 GetMacroUiIconPath(state := "") {
     if (state == "")
         state := GetMacroUiState()
-    static icons := Map("sleep", "rabitSleep.ico", "pause", "rabitPause.ico", "running", "rabitRunning.ico", "idle", "rabit.ico")
+    static icons := Map("sleep", "rabbitSleep.ico", "pause", "rabbitPause.ico", "running", "rabbitRunning.ico", "idle", "rabbit.ico")
     return RmtPaths.Image("Soft\" icons[state])
 }
 

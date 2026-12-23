@@ -5236,7 +5236,7 @@ ExecuteMacroCmdOnce → MacroCommandActions → 各指令处理函数
 </code></pre>
 <p>主程序输出到根目录 <code>RMT.exe</code>，Worker 输出到 <code>Thread/Work.exe</code>。脚本可能结束本项目中占用输出文件的运行实例，编译前先保存编辑内容。不要把 <code>clean</code> 当作普通编译参数：它会清理指定数据，不带范围时清理 <code>Log/</code> 与 <code>Setting/</code>。</p>
 <p>修改 <code>Work.ahk</code> 引用的指令执行逻辑、数据结构或通信代码后，需要重新编译 Worker。临时将多线程设为 0 可辅助排查主进程执行，但不能代替 Worker 验证。</p>
-<p>若手工使用 Ahk2Exe，源文件选择 <code>Thread/Work.ahk</code>，Base 选择所需架构的 AutoHotkey v2 基础程序，图标使用 <code>Images/Soft/rabit.ico</code>。临时编译输出放在 <code>Test/output/</code>，确认成功后再替换正式 Worker。</p>
+<p>若手工使用 Ahk2Exe，源文件选择 <code>Thread/Work.ahk</code>，Base 选择所需架构的 AutoHotkey v2 基础程序，图标使用 <code>Images/Soft/rabbit.ico</code>。临时编译输出放在 <code>Test/output/</code>，确认成功后再替换正式 Worker。</p>
 <h3>翻译与帮助文档</h3>
 <pre><code class="language-powershell"># 检查所有语言文件，不自动修复
 .\Scripts\CheckTranslations.ps1
@@ -6193,13 +6193,13 @@ node Docs/Web/JS/SingleHtml.js
 <li><code>Images/Soft/ProcessManage.png</code></li>
 <li><code>Images/Soft/Prompt.png</code></li>
 <li><code>Images/Soft/rmt.png</code>（README 与赞助默认占位共用）</li>
-<li><code>Images/Soft/rabit.ico</code></li>
-<li><code>Images/Soft/rabitMacro.ico</code></li>
-<li><code>Images/Soft/rabitPause.ico</code></li>
-<li><code>Images/Soft/rabitRunning.ico</code></li>
-<li><code>Images/Soft/rabitSleep.ico</code></li>
-<li><code>Images/Soft/rabitVariable.ico</code></li>
-<li><code>Images/Soft/rabitYolo.ico</code></li>
+<li><code>Images/Soft/rabbit.ico</code></li>
+<li><code>Images/Soft/rabbitMacro.ico</code></li>
+<li><code>Images/Soft/rabbitPause.ico</code></li>
+<li><code>Images/Soft/rabbitRunning.ico</code></li>
+<li><code>Images/Soft/rabbitSleep.ico</code></li>
+<li><code>Images/Soft/rabbitVariable.ico</code></li>
+<li><code>Images/Soft/rabbitYolo.ico</code></li>
 <li><code>Images/Soft/RmtCommand.png</code></li>
 <li><code>Images/Soft/Run.png</code></li>
 <li><code>Images/Soft/RunPro.png</code></li>
@@ -6269,7 +6269,7 @@ node Docs/Web/JS/SingleHtml.js
 <li><code>Docs/Web/Images/MacroCMD/Operation.png</code></li>
 <li><code>Docs/Web/Images/MacroCMD/Output.png</code></li>
 <li><code>Docs/Web/Images/MacroCMD/Prompt.png</code></li>
-<li><code>Docs/Web/Images/MacroCMD/rabit.png</code></li>
+<li><code>Docs/Web/Images/MacroCMD/rabbit.png</code></li>
 <li><code>Docs/Web/Images/MacroCMD/Run.png</code></li>
 <li><code>Docs/Web/Images/MacroCMD/RunPro.png</code></li>
 <li><code>Docs/Web/Images/MacroCMD/ScreenShot.png</code></li>

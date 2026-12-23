@@ -86,7 +86,7 @@ const COMMAND_ICON_FILES = {
   "如果": "Images/Soft/If.png",
   "如果Pro": "Images/Soft/IfPro.png",
   "运算": "Images/Soft/Operation.png",
-  "RMT指令": "Images/Soft/rabit.png",
+  "RMT指令": "Images/Soft/RmtCommand.png",
   "后台鼠标": "Images/Soft/Mouse.png",
   "真": "Images/Soft/True.png",
   "假": "Images/Soft/False.png",

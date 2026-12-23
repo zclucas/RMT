@@ -1,4 +1,4 @@
-<p align="center"><img src="Images/Soft/rabit.ico" alt="RMT" width="128" height="128"></p>
+<p align="center"><img src="Images/Soft/rabbit.ico" alt="RMT" width="128" height="128"></p>
 
 <h1 align="center">RMT（若梦兔）</h1>
 

@@ -210,7 +210,7 @@ class VarListenGui {
 
     OnWindowLoad(state, ctrl, event) {
         try {
-            this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabit.ico")))
+            this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabbit.ico")))
         }
         XamlWin.OnLoadTheme(this.ui)
         this._ApplyBackgroundTransparency()

@@ -458,7 +458,7 @@ function New-Release {
     }
 
     $RmtAhk = Join-Path $ProjectRoot "RMT.ahk"
-    $IconPath = Join-Path $ProjectRoot "Images\Soft\rabit.ico"
+    $IconPath = Join-Path $ProjectRoot "Images\Soft\rabbit.ico"
 
     if ($Type -eq "x64" -or $Type -eq "both") {
         Write-Step 1 "生成 ReleaseX64"
@@ -1665,7 +1665,7 @@ function Main {
 
     # 步骤 5: 编译开发环境的 Worker 和更新程序
     Write-Step 5 "编译 Work.exe 和 Update.exe"
-    $IconPath = Join-Path $ProjectRoot "Images\Soft\rabit.ico"
+    $IconPath = Join-Path $ProjectRoot "Images\Soft\rabbit.ico"
     if (-not (Compile-Updater -BaseExe $script:Base64Exe -OutputExe "$WorkDir\Update.exe" -IconPath $IconPath)) {
         throw "编译 Update.exe 失败，详见上方 Ahk2Exe 输出"
     }

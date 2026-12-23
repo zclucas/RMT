@@ -212,7 +212,7 @@ class SupportReminder {
         fs := XAMLHost.FontSize()
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(fs)
         main.Rows("30", "*", "Auto")
-        XAMLHost.AddTitleBar(main, title, "30", "BtnClosePanel", "", RmtPaths.Image("Soft\rabit.ico"))
+        XAMLHost.AddTitleBar(main, title, "30", "BtnClosePanel", "", RmtPaths.Image("Soft\rabbit.ico"))
         body := main.Add("ScrollViewer").Name("LetterScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto")
             .HorizontalScrollBarVisibility("Disabled").Padding(inset ",12," inset ",0").Add("StackPanel")
         stats := body.Add("Grid").Margin("0,0,0,4")
