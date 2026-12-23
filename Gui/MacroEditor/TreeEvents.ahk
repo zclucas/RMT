@@ -27,7 +27,9 @@
         if (this._tlVisible && !this._sideMode && IsObject(this.ui)
             && (key=="Delete" || key=="^c" || key=="^v" || key=="^z" || key=="^+z")
             && this.ui.Query("Window>FocusTimeline")=="1") {
-            this.ui.Update("MacroTimeline","TL_KEY",key)
+            ; Ctrl+Shift+Z 仅供树和文本模式使用，时间轴由控件处理 Ctrl+Y。
+            if (key!="^+z")
+                this.ui.Update("MacroTimeline","TL_KEY",key)
             return
         }
         if (this._PassEditKeyToTextInput(key)) {

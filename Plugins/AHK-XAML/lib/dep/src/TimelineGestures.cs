@@ -22,12 +22,10 @@ internal sealed partial class TimelineHost
             foreach(var item in Keys)if(Chosen(item))yield return item;
         }
     }
-    internal void Choose(IEnumerable<TimelineItem> blocks,bool toggle){
+    internal void Choose(IEnumerable<TimelineItem> blocks){
         surface.ClearRange();
-        var list=blocks.Distinct().ToList();
-        if(!toggle)groupSelection.Clear();
-        else if(Selected!=null)groupSelection.Add(Selected.Id);
-        foreach(var b in list)if(!groupSelection.Add(b.Id)&&toggle)groupSelection.Remove(b.Id);
+        groupSelection.Clear();
+        foreach(var b in blocks)groupSelection.Add(b.Id);
         Selected=groupSelection.Count>0?byId[groupSelection.First()]:null;
         PublishSelection();
     }
@@ -36,25 +34,9 @@ internal sealed partial class TimelineHost
         if(Selected==null){send(Revision+",,,1");return;}
         send(Revision+","+Selected.Id+","+Selected.Pair+",1+"+string.Join("+",groupSelection));
     }
-    internal void ChooseTo(TimelineItem b){
-        if(Selected==null){Pick(b,1);return;}
-        int a=Selected.Order,z=b.Order;
-        Choose(Keys.Where(x=>x.Order>=Math.Min(a,z)&&x.Order<=Math.Max(a,z)),false);
-    }
-    internal void Transform(string op,TimelineItem b,long a,long z,bool preview,TimelineRow row=null){
-        var ids=op=="rekey"?b.Id:string.Join("+",Group(b).Select(k=>k.Id));
-        string input=row==null?"":op=="duplicate"?"@"+autoRows.IndexOf(row):
-            row.Key+"~"+(row.Blocks.Count>0?row.Blocks[0].Id:"");
-        Request(op,ids,a,z,preview?++ticket:0,input);
-    }
-    internal void Duplicate(){
-        if(surface.HasRange || (Selected!=null && !Selected.Editable)){
-            RangeAction("clone",Selected);return;
-        }
-        var list=ChosenKeys.ToList();
-        if(list.Count==0)return;
-        var first=list.OrderBy(x=>x.Start).First();
-        Transform("duplicate",first,list.Max(x=>x.End),0,false);
+    internal void ScaleSelection(long a,long z,bool preview){
+        var ids=string.Join("+",Group(Selected).Select(k=>k.Id));
+        Request("scale",ids,a,z,preview?++ticket:0,"");
     }
 }
 
@@ -68,7 +50,6 @@ internal sealed partial class TimelineSurface
         internal long Anchor,A,Z;
         internal int Segment,Level;
         internal TimelineRow Row;
-        internal bool Ctrl;
     }
     Stroke stroke;
     readonly Stopwatch clock=Stopwatch.StartNew();
@@ -128,8 +109,7 @@ internal sealed partial class TimelineSurface
         if(host.ReadOnly && p.Y>=host.Header)return true;
         int s;
         long t=host.Time(p.X-Offset,out s);
-        var st=new Stroke{Start=p,Last=p,Row=row,Left=host.Left,Top=host.TopOffset,Segment=s,Anchor=t,A=t,Z=t,
-            Ctrl=(Keyboard.Modifiers&ModifierKeys.Control)!=0};
+        var st=new Stroke{Start=p,Last=p,Row=row,Left=host.Left,Top=host.TopOffset,Segment=s,Anchor=t,A=t,Z=t};
         if(p.X<Label){
             if(row==null)return true;
             st.Mode=StrokeMode.Sort;
@@ -138,8 +118,10 @@ internal sealed partial class TimelineSurface
             if(Math.Abs(p.X-Offset-host.At(anchor,origin))<=6)st.Mode=StrokeMode.RangeLeft;
             else if(Math.Abs(p.X-Offset-host.At(cursor,segment))<=6)st.Mode=StrokeMode.RangeRight;
             else return false;
-        } else if(row==null)return false;
-        else {
+        } else if(row==null){
+            if(p.Y<host.Header || clicks!=1)return false;
+            st.Mode=StrokeMode.Box;
+        }else {
             var target=AtPoint(p).FirstOrDefault();
             var group=p.Y<host.Header+9?host.ChosenKeys.ToList():null;
             if(group!=null && group.Count>1 &&
@@ -181,7 +163,7 @@ internal sealed partial class TimelineSurface
             t=SnapTime(t,s,RowIndex(p),out st.Line);
             if(st.Mode==StrokeMode.ScaleLeft)st.A=Math.Min(st.Z-1,t);else st.Z=Math.Max(st.A+1,t);
             if(preview){
-                lastStroke=clock.ElapsedMilliseconds;host.Transform("scale",host.Selected,st.A,st.Z,true);
+                lastStroke=clock.ElapsedMilliseconds;host.ScaleSelection(st.A,st.Z,true);
             }
         }
         st.Last=p;last=p;CursorLayer();
@@ -199,12 +181,12 @@ internal sealed partial class TimelineSurface
                 break;
             case StrokeMode.Box:
                 if((st.Start-p).Length<4){
-                    if(!st.Ctrl)host.Pick(null,1);
+                    host.Pick(null,1);
                     anchor=cursor=st.Anchor;origin=segment=st.Segment;CursorLayer();
-                }else host.Choose(BoxItems(st,p),st.Ctrl);
+                }else host.Choose(BoxItems(st,p));
                 break;
             case StrokeMode.ScaleLeft:case StrokeMode.ScaleRight:
-                host.Transform("scale",host.Selected,st.A,st.Z,false);
+                host.ScaleSelection(st.A,st.Z,false);
                 break;
         }
     }

@@ -39,6 +39,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
 
     internal TimelineSurface(TimelineHost owner){
         host=owner;Focusable=true;ClipToBounds=true;
+        durationTimer.Tick+=delegate{CommitWheelDuration();};
         visuals=new VisualCollection(this){content,hoverLayer,overlay};
         timer.Tick+=delegate {
             if(!IsMouseCaptured || pan)return;
@@ -702,7 +703,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 double hitR=b.Compact?x+width:(insetR>0?x+width:x+width+2);
                 hits.Add(new HitRegion(new Rect(hitL,y,Math.Max(hitR-hitL,TimelineHost.MinBlockWidth),blockHeight),b));
                 // Moving blocks are drawn on the cursor layer, leaving the original hit targets intact.
-                if(MovingBlock && !drag.Copy && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && host.Chosen(b))))continue;
+                if(MovingBlock && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && host.Chosen(b))))continue;
                 double left=Math.Max(Label-5,x+insetL),right=Math.Min(ActualWidth+5,x+width-insetR);
                 if(right<=left)continue;
                 Rect rect=new Rect(left,y+2,right-left,blockHeight-4);
@@ -865,7 +866,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 return;
             }
             ToolTip=row!=null && p.X<Label?(row.Locked?host.T(44)+" · ":"")+row.Key+" "+row.Target:
-                p.Y<TimelineHost.TickHeight && !host.Partial?"Ctrl + "+host.S(49)+"  ·  "+host.S(34)+"\nShift + "+host.S(49)+"  ·  ↔":null;
+                p.Y<TimelineHost.TickHeight && !host.Partial?"Ctrl + "+host.S(49)+"  ·  "+host.S(34):null;
             Cursor=Cursors.Arrow;
             return;
         }
@@ -1061,12 +1062,34 @@ internal sealed partial class TimelineSurface : FrameworkElement
             CursorLayer();
         }
     }
+    // 连续滚动合并为一次提交，避免每一格都重建时间轴和生成撤销记录。
+    readonly DispatcherTimer durationTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(90)};
+    TimelineItem wheelItem;
+    long wheelDelta;
+    bool WheelDuration(Point p,int delta){
+        var item=host.Selected;
+        if(p.Y<host.Header || p.X<Label || !host.CanWheelDuration(item) || AtPoint(p).FirstOrDefault()!=item)return false;
+        if(wheelItem!=item)wheelDelta=0;
+        wheelItem=item;
+        wheelDelta+=delta;
+        if(!durationTimer.IsEnabled)durationTimer.Start();
+        return true;
+    }
+    void CommitWheelDuration(){
+        durationTimer.Stop();
+        var item=wheelItem;
+        long steps=wheelDelta/120;
+        wheelDelta%=120;
+        if(!IsMouseCaptured && IsVisible)host.ChangeDuration(item,steps);
+        if(wheelDelta==0 || item!=host.Selected)wheelItem=null;
+    }
     protected override void OnMouseWheel(MouseWheelEventArgs e){
         if(IsMouseCaptured){e.Handled=true;return;}
         double delta=e.Delta/120.0;
         if(host.Partial && (Keyboard.Modifiers&ModifierKeys.Control)!=0){e.Handled=true;return;}
         if((Keyboard.Modifiers&ModifierKeys.Control)!=0)host.ZoomBy(Math.Pow(1.25,delta),Math.Max(0,e.GetPosition(this).X-Label));
-        else if((Keyboard.Modifiers&ModifierKeys.Shift)!=0||!host.Scrollable)host.Scroll(host.Left-delta*60,host.TopOffset);
+        else if(Keyboard.Modifiers==ModifierKeys.None && WheelDuration(e.GetPosition(this),e.Delta)){e.Handled=true;return;}
+        else if(!host.Scrollable)host.Scroll(host.Left-delta*60,host.TopOffset);
         else host.Scroll(host.Left,host.TopOffset-delta*Row);
         e.Handled=true;
     }
@@ -1077,21 +1100,19 @@ internal sealed partial class TimelineSurface : FrameworkElement
             e.Handled=true;return;
         }
         var mods=Keyboard.Modifiers;
-        if((mods&ModifierKeys.Control)!=0){
-            if(e.Key==Key.A)host.Choose(host.Keys,false);
-            else if(e.Key==Key.D)host.Duplicate();
+        if(mods==ModifierKeys.Control){
+            if(e.Key==Key.Y)host.Shortcut("^y");
             else if(e.Key==Key.X && HasRange)host.RangeAction("cut");
             else if(e.Key==Key.X && host.Selected!=null && host.Movable(host.Selected))host.Edit(host.Selected,"cut",0,0,false);
             else return;
         }
+        else if(mods!=ModifierKeys.None)return;
         else if(e.Key==Key.Delete && host.Selected!=null)host.DeleteSelection();
-        else if(e.Key==Key.Enter && host.Selected!=null && !host.ReadOnly && !host.Locked(host.Selected))host.Pick(host.Selected,2);
         else if(e.Key==Key.Home)Seek(0);
         else if(e.Key==Key.End)Seek(host.Time(host.DurationWidth,out segment));
         else if(e.Key==Key.Escape){Stop();host.Pick(null,1);Seek(cursor);}
         else if(e.Key==Key.Left||e.Key==Key.Right){
-            int step=(mods&ModifierKeys.Shift)!=0?10:1;
-            Seek(Math.Max(0,cursor+(e.Key==Key.Left?-step:step)));
+            Seek(Math.Max(0,cursor+(e.Key==Key.Left?-1:1)));
         }else return;
         e.Handled=true;
     }

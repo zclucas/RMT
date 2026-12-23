@@ -334,7 +334,7 @@ internal sealed partial class TimelineHost {
         if(p.X<Labels || row!=null && row.ReadOnly){Message(EditWord(3),2);return;}
         int segment;
         long time=surface.DropTime(p,row,out segment);
-        string input="tree~"+(((Keyboard.Modifiers&ModifierKeys.Control)!=0)?"1":"0")+"~"+(row==null?"":row.Path);
+        string input="tree~0~"+(row==null?"":row.Path);
         TimelineItem source;
         surface.MarkDrop(commit?null:row,time,byId.TryGetValue(id,out source)?source.End-source.Start:0);
         Transfer(id,time,segment,input,!commit);
@@ -420,24 +420,23 @@ internal sealed partial class TimelineSurface {
         proposed=null;
         if(g.Op!="move")return false;
         var path=PathAt(p);
-        string flag=g.Copy?"1":"0";
         if(parentOpen && p.Y>=0 && p.Y<host.Ancestors.Count*Row){
             var parent=host.Ancestors[(int)(p.Y/Row)];
-            g.Drop="path~"+flag+"~"+parent.Item1;
+            g.Drop="path~0~"+parent.Item1;
             g.At=(long)Math.Round(parent.Item2*Math.Max(0,Math.Min(1,(p.X-Label)/Math.Max(1,ActualWidth-Label))));
             g.Seg=0;
         }else if(p.Y<0){
             if(host.ParentPath!="" && p.X<180 && p.Y>=-30){
-                g.Drop="path~"+flag+"~"+host.ParentPath;
+                g.Drop="path~0~"+host.ParentPath;
                 g.At=0;g.Seg=0;
             }else{
                 string hit=host.TreeAt==null?"":host.TreeAt(p);
                 if(string.IsNullOrEmpty(hit)){g.Invalid=true;return true;}
-                g.Drop="node~"+flag+"~"+hit;g.At=0;g.Seg=0;
+                g.Drop="node~0~"+hit;g.At=0;g.Seg=0;
             }
         }else if(path!=null){
             if(path.ReadOnly||p.X<Label){g.Invalid=true;host.Message(host.EditWord(3),2);return true;}
-            g.Drop="path~"+flag+"~"+path.Path;
+            g.Drop="path~0~"+path.Path;
             g.At=DropTime(p,path,out g.Seg);
             MarkDrop(path,g.At,g.End-g.Start);
         }else return false;

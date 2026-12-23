@@ -23,7 +23,7 @@ internal sealed partial class TimelineHost
     long conflictStart, conflictEnd;
 
     internal string EditWord(int i){ return editWords[i]; }
-    internal bool Snapping {get{return snapEnabled && (Keyboard.Modifiers&ModifierKeys.Shift)==0;}}
+    internal bool Snapping {get{return snapEnabled;}}
     internal bool Chosen(TimelineItem b){return Selected==b || groupSelection.Contains(b.Id);}
     internal IEnumerable<TimelineItem> Group(TimelineItem b){
         yield return b;
@@ -50,6 +50,26 @@ internal sealed partial class TimelineHost
         });
         SetFoldState(snap,snapEnabled);
         group.Children.Add(snap);
+    }
+    internal bool CanWheelDuration(TimelineItem b){
+        if(b==null || b!=Selected || groupSelection.Count>1 || surface.HasRange ||
+           ReadOnly || Partial || Waiting || b.Track<0 || b.Kind=="gap" || Locked(b) || (b.Flags&16)!=0)return false;
+        if(b.Mark=="display")return b.Display>0;
+        return b.Editable && b.Mark=="" && b.Key!="" && (b.Kind=="key" || b.Kind=="mouse" || b.Kind=="joy");
+    }
+    internal void ChangeDuration(TimelineItem b,long steps){
+        if(!CanWheelDuration(b) || steps==0)return;
+        if(b.Mark=="display"){
+            long duration=Math.Max(1,b.Display+steps);
+            if(duration!=b.Display)Edit(b,"display",b.Start,duration,false);
+            return;
+        }
+        // 连点每次按住都改变相同毫秒数，点击次数和间隔保持不变。
+        long count=Math.Max(1,b.Count);
+        if(b.Hold>int.MaxValue && steps>0)return;
+        long change=steps<0?Math.Max(-b.Hold,steps):Math.Min(int.MaxValue-b.Hold,steps);
+        if(change==0 || (change>0 && change>(long.MaxValue-b.End)/count))return;
+        Edit(b,"right",b.Start,b.End+change*count,false);
     }
     internal void ToggleGroup(TimelineItem b){
         if(!b.Editable || b.Kind=="gap")return;
@@ -98,11 +118,7 @@ internal sealed partial class TimelineHost
         if(Waiting || (Partial && op!="left" && op!="right"))return;
         if(ReadOnly && op!="navigate" && op!="view" && op!="prefs")return;
         if(seq==0 && op!="prefs" && op!="copy" && op!="picker")Waiting=true;
-        bool preserve=true;
         if(op!="prefs" && op!="picker"){
-            if((Keyboard.Modifiers&ModifierKeys.Alt)!=0)preserve=!preserve;
-            if((op=="delete" || (op=="blockCommand" && input=="delete")) &&
-               (Keyboard.Modifiers&ModifierKeys.Shift)!=0)preserve=false;
             if(op!="copy" && op!="undo" && op!="redo"){
                 string locks=LockedIds();
                 if(locks!="")ids+=":"+locks;
@@ -113,7 +129,7 @@ internal sealed partial class TimelineHost
                 string.Join(";",items.Where(x=>x.Track>=0 && x.Key!="").Select(x=>x.Id+"="+x.Track));
         }
         pending=seq;
-        send(string.Join(",",new[]{ "E",Revision,op,ids,a.ToString(),z.ToString(),preserve?"1":"0",
+        send(string.Join(",",new[]{ "E",Revision,op,ids,a.ToString(),z.ToString(),"1",
             seq.ToString(),surface.CursorTime.ToString(),input }));
     }
     internal bool CanSwap(TimelineItem block){
@@ -230,7 +246,7 @@ internal sealed partial class TimelineHost
         if(key=="^c" && surface.HasRange)RangeAction("clip");
         else if(key=="^v")Request("paste","",surface.CursorTime,surface.CursorSegment,0,"");
         else if(key=="^z"||key=="^y")Request(key=="^z"?"undo":"redo","",0,0,0,"");
-        else if(Selected!=null && (key=="^c" || (Selected.Editable && Selected.Kind!="gap")))
+        else if(key=="^c" && Selected!=null)
             Edit(Selected,"copy",0,0,false);
     }
     internal void DeleteSelection(){
@@ -325,7 +341,7 @@ internal sealed partial class TimelineSurface
         public bool ShortMove;
         public bool DiamondMove {get{return Op=="atomMove" || ShortMove;}}
         public double Snap=double.NaN, Down;
-        public bool Moved,Copy,Invalid,Extend,Occupied;
+        public bool Moved,ToggleOnClick,Invalid,Occupied;
         public double DownY,DownScroll,GrabX,GhostX;
         public TimelineRow Target;
         public string Drop,Ids;
@@ -389,13 +405,12 @@ internal sealed partial class TimelineSurface
     }
     void BeginBlock(TimelineItem b,Point p,int clicks){
         string op=Handle(b,p.X-Offset);
-        bool copy=op!="atomMove" && (Keyboard.Modifiers&ModifierKeys.Control)!=0;
-        bool extend=op!="atomMove" && !copy && clicks==1 && op!="" && b.Kind!="gap" && (Keyboard.Modifiers&ModifierKeys.Shift)!=0;
-        if(!copy && !extend)host.Pick(b,clicks,clicks==1 && op=="move" && host.Chosen(b));
+        bool toggle=op!="atomMove" && clicks==1 && Keyboard.Modifiers==ModifierKeys.Control;
+        if(!toggle)host.Pick(b,clicks,clicks==1 && op=="move" && host.Chosen(b));
         if(clicks!=1 || op=="")return;
         int seg;
         double grabX=b.DrawAsAtom?Math.Max(-TimelineHost.MinBlockWidth/2,Math.Min(TimelineHost.MinBlockWidth/2,p.X-(b.X+Offset+TimelineHost.MinBlockWidth/2))):0;
-        drag=new Gesture{Block=b,Op=op,Origin=host.Time(p.X-Offset,out seg),Down=p.X,DownY=p.Y,DownScroll=host.Left,GrabX=grabX,GhostX=b.X+Offset+TimelineHost.MinBlockWidth/2,Copy=copy,Extend=extend,Start=b.Start,End=b.End,A=b.Start,Z=b.End};
+        drag=new Gesture{Block=b,Op=op,Origin=host.Time(p.X-Offset,out seg),Down=p.X,DownY=p.Y,DownScroll=host.Left,GrabX=grabX,GhostX=b.X+Offset+TimelineHost.MinBlockWidth/2,ToggleOnClick=toggle,Start=b.Start,End=b.End,A=b.Start,Z=b.End};
         if(CaptureMouse()){
             Cursor=b.DrawAsAtom?Cursors.Arrow:op=="row"?Cursors.SizeNS:op=="move"?Cursors.SizeAll:Cursors.SizeWE;
             timer.Start();
@@ -512,6 +527,26 @@ internal sealed partial class TimelineSurface
         }
         return false;
     }
+    // 光标固定，移动块的左边、中心、右边都可对齐。菱形宽度只参与定位，不改变时长。
+    bool SnapBlockToCursor(Gesture g,double left,double width,out long start){
+        start=0;
+        if(!host.Snapping || HasRange || segment!=g.Block.Segment)return false;
+        double line=host.At(cursor,segment);
+        double distance=line-left;
+        double offset=distance<width/4?0:distance>width*3/4?width:width/2;
+        if(Math.Abs(distance-offset)>6 || line<offset)return false;
+        int s;
+        start=host.Time(line-offset,out s);
+        // 压缩区间两端的比例可能不同，右边缘按实际结束时刻对齐。
+        if(offset==width && width>TimelineHost.MinBlockWidth){
+            if(cursor<g.End-g.Start)return false;
+            start=cursor-(g.End-g.Start);
+            s=host.SegmentAt(start);
+        }
+        if(s!=segment)return false;
+        g.Snap=line;
+        return true;
+    }
     void PreviewDiamond(Gesture g){
         g.Z=g.A+(g.End-g.Start);
         g.Occupied=false;
@@ -537,12 +572,12 @@ internal sealed partial class TimelineSurface
         if(g==null)return;
         double dx=Math.Abs(p.X-g.Down),dy=Math.Abs(p.Y-g.DownY);
         if(!g.Moved && Math.Max(dx,dy)<4)return;
-        if(!g.Moved && g.Extend)host.Pick(g.Block,1,g.Op=="move" && host.Chosen(g.Block));
+        if(!g.Moved && g.ToggleOnClick)host.Pick(g.Block,1,g.Op=="move" && host.Chosen(g.Block));
         host.ClearMessage();
         bool first=!g.Moved;
         g.Moved=true;
         // Keep gap endpoints fixed and use the same scale for hit testing and drawing.
-        if(first)g.ShortMove=g.Op=="move" && g.Block.DrawAsAtom && !g.Copy && !host.Group(g.Block).Skip(1).Any();
+        if(first)g.ShortMove=g.Op=="move" && g.Block.DrawAsAtom && !host.Group(g.Block).Skip(1).Any();
         if(first && MovingBlock){
             host.BuildScale();
             Refresh();
@@ -608,10 +643,18 @@ internal sealed partial class TimelineSurface
                 PreviewDiamond(g);
                 return;
             }
+            long snapped;
+            bool vertical=dy>dx*2 && dx<4;
+            if(!folded && !vertical && SnapBlockToCursor(g,center-half,2*half,out snapped)){
+                g.A=snapped;
+                g.GhostX=host.At(g.A,g.Block.Segment)+Offset+half;
+                PreviewDiamond(g);
+                return;
+            }
             // 菱形的左边缘是参考时刻，移走原子不会改变其他轨道的刻度。
             long t=host.Time(Math.Max(0,center-half),out s);
             g.A=folded?pointer:SnapTime(t,g.Block.Segment,targetTrack,out g.Snap);
-            if(dy>dx*2 && dx<4){g.A=g.Start;g.Snap=g.Block.X;}
+            if(vertical){g.A=g.Start;g.Snap=g.Block.X;}
             g.GhostX=folded?p.X:double.IsNaN(g.Snap)?center+Offset:g.Snap+Offset+half;
             PreviewDiamond(g);
             return;
@@ -632,6 +675,14 @@ internal sealed partial class TimelineSurface
             // Keep the grab offset for a whole key. Do not snap proportional positions to ticks.
             delta=g.Op=="move"?pointer-g.Origin:pointer-edge;
         }else if(g.Op=="move" && dy>dx*2)delta=0;
+        else if(g.Op=="move"){
+            long start=Math.Max(0,g.Start+delta),snapped;
+            double x=host.At(start,g.Block.Segment);
+            double width=g.Block.DrawAsAtom?TimelineHost.MinBlockWidth:
+                Math.Max(TimelineHost.MinBlockWidth,host.Project(start+(g.End-g.Start),false)-x);
+            delta=(SnapBlockToCursor(g,x,width,out snapped)?snapped:
+                SnapTime(start,g.Block.Segment,g.Block.Track,out g.Snap))-g.Start;
+        }
         else if(g.Op!="pause"){
             delta=(g.Op=="gap"?SnapGapTime(Math.Max(0,edge+delta),g.Block.Segment,out g.Snap):SnapTime(Math.Max(0,edge+delta),g.Block.Segment,g.Block.Track,out g.Snap))-edge;
         }
@@ -642,7 +693,7 @@ internal sealed partial class TimelineSurface
         if(g.Op=="left")g.A=Math.Min(g.A,g.Z);
         else if(g.Op!="pause")g.Z=Math.Max(g.A,g.Z);
         g.Target=null;
-        if(g.Op=="move" && !host.Partial && !g.Copy && dx>=dy && host.Group(g.Block).Count()==1 && host.CanSwap(g.Block)){
+        if(g.Op=="move" && !host.Partial && dx>=dy && host.Group(g.Block).Count()==1 && host.CanSwap(g.Block)){
             var other=AtPoint(p).FirstOrDefault(b=>b!=g.Block && b.Start!=g.Start && b.Segment==g.Block.Segment &&
                 host.CanSwap(b) && p.X-Offset>b.X+Math.Min(6,(b.Right-b.X)/3) &&
                 p.X-Offset<b.Right-Math.Min(6,(b.Right-b.X)/3));
@@ -664,9 +715,8 @@ internal sealed partial class TimelineSurface
         if(g.Block.Kind=="gap")Refresh();
         else CursorLayer();
         if(g.Invalid){host.Message(InvalidReason(g),2);return;}
-        if(g.Target!=null && g.A==g.Start && !g.Copy)return;
-        if(g.Copy)host.Transform("duplicate",g.Block,g.A,g.Z,true);
-        else if(!host.Life && g.Block.Paths.Count>0 && g.Op=="move")host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~0~",true);
+        if(g.Target!=null && g.A==g.Start)return;
+        if(!host.Life && g.Block.Paths.Count>0 && g.Op=="move")host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~0~",true);
         else host.Edit(g.Block,g.Op,g.A,g.Z,true);
     }
     void DrawGesture(DrawingContext dc){
@@ -783,7 +833,7 @@ internal sealed partial class TimelineSurface
         var g=drag;
         Stop();
         if(g==null)return;
-        if(!g.Moved){if(g.Copy)host.ToggleGroup(g.Block);else if(g.Extend)host.ChooseTo(g.Block);return;}
+        if(!g.Moved){if(g.ToggleOnClick)host.ToggleGroup(g.Block);return;}
         if(g.Invalid || g.FoldPending){host.Message(InvalidReason(g),2);return;}
         if(g.Drop!=null){host.Transfer(g.Ids,g.At,g.Seg,g.Drop,false);return;}
         if(g.Swap!=null){host.SwapBlocks(g.Block,g.Swap);return;}
@@ -797,18 +847,14 @@ internal sealed partial class TimelineSurface
             host.Edit(g.Block,g.Op,g.A,g.Z,false,g.After==null?"":g.After.Id);
             return;
         }
-        if(g.Target!=null && (g.Op=="row" || (g.A==g.Start && !g.Copy))){
+        if(g.Target!=null && (g.Op=="row" || g.A==g.Start)){
             host.Relocate(g.Block,g.Target);return;
         }
         if(!host.Life && g.Op=="move" && g.Block.Paths.Count>0){
-            if(!g.Copy)host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~0~",false);
+            host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~0~",false);
             return;
         }
         if(g.Block.Mark=="random" || g.Block.Mark=="randvar" || g.Block.Mark=="uncertain" || g.Block.Paths.Count>0){host.Edit(g.Block,g.Op,g.A,g.Z,false);return;}
-        if(g.Copy){
-            host.Transform("duplicate",g.Block,g.A,g.Z,false,g.Target);
-            return;
-        }
         if(g.Target!=null)host.DropOn(g.Target,g.Block.Id);
         if(g.A!=g.Start || g.Z!=(g.Op=="pause"?g.Block.Pause:g.End))
             host.Edit(g.Block,g.Op,g.A,g.Z,false);

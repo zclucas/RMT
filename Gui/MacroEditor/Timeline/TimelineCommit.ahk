@@ -107,9 +107,6 @@
             }
             else
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
-            ; Ctrl 跨轨复制只给新指令指定逻辑轨道，原指令继续沿用原有映射。
-            if op=="duplicate" && RegExMatch(input,"^@([0-9]{1,4})$",&lane) && Integer(lane[1])<=4096 && p.picks.Length
-                p.lanes := Map(p.picks[1],Integer(lane[1]))
             if (op!="range" && ids.Length==2 && ids[2]!="") {
                 if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
                     this._TLFail("轨道已锁定")
