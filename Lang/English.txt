@@ -3641,6 +3641,11 @@ AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环�
 录制=Record
 全部收起=Collapse all
 录制中=Recording
+停止录制=Stop recording
+录制浮窗=Recording toolbar
+录制时显示暂停、继续和停止按钮=Show pause, resume and stop controls while recording
+暂停录制=Pause recording
+继续录制=Resume recording
 主界面已恢复，请检查未应用的设置。=The main window has been restored. Check any unapplied settings.
 编辑宏=Edit macro
 获取版本更新、若小兔、扩展下载=Updates, Bunny and extension downloads

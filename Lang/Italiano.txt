@@ -3624,6 +3624,11 @@ AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环�
 录制=Registra
 全部收起=Comprimi tutto
 录制中=Registrazione
+停止录制=Interrompi registrazione
+录制浮窗=Barra di registrazione
+录制时显示暂停、继续和停止按钮=Mostra i pulsanti per mettere in pausa, riprendere e interrompere la registrazione
+暂停录制=Metti in pausa la registrazione
+继续录制=Riprendi la registrazione
 主界面已恢复，请检查未应用的设置。=Finestra principale ripristinata. Controllare le impostazioni non applicate.
 编辑宏=Modifica macro
 获取版本更新、若小兔、扩展下载=Aggiornamenti, Bunny e download di estensioni

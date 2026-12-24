@@ -810,6 +810,10 @@ class XAMLHost {
         }
     }
 
+    HasPendingAsyncUpdates() {
+        return this.HasOwnProp("_asyncQ") && (this._asyncInFlight || this._asyncQ.Length)
+    }
+
     ; 把队列里的更新全部发完并等回执落地。Query 前调用以保证「先改后读」的顺序。
     FlushAsync() {
         if (!this.HasOwnProp("_asyncQ"))
@@ -2469,6 +2473,16 @@ class XAMLHost {
             FileDelete(tempTxt)
     }
 
+    ; 按引擎所在位置解析源码，避免子目录入口漏编同级插件。
+    static EngineSources(libDir) {
+        sources := []
+        for dir in ["dep\src", "..\..\JumpArrow"] {
+            Loop Files RmtPaths.Join(libDir, dir "\*.cs")
+                sources.Push(A_LoopFileFullPath)
+        }
+        return sources
+    }
+
     static CompileEngine(libDir, sharedExe, extraResources := [], embedDeps := false) {
         global XAML_ENABLE_WEBVIEW, XAML_ENABLE_AVALONEDIT, XAML_ENABLE_DOCUMENT, XAML_ENABLE_SHADERS
         if (A_IsCompiled) {
@@ -2494,13 +2508,8 @@ class XAMLHost {
             try DirCreate(outDir)
         }
         srcArgs := ""
-        Loop Files RmtPaths.Join(srcDir, "*.cs")
-            srcArgs .= ' "' A_LoopFilePath '"'
-        jumpArrowDir := RmtPaths.Script("Plugins\JumpArrow")
-        if DirExist(jumpArrowDir) {
-            Loop Files RmtPaths.Join(jumpArrowDir, "*.cs")
-                srcArgs .= ' "' A_LoopFilePath '"'
-        }
+        for source in XAMLHost.EngineSources(libDir)
+            srcArgs .= ' "' source '"'
 
         cscPath := "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
         if !FileExist(cscPath)
@@ -2882,10 +2891,10 @@ class XAMLHost {
             targetExe := RmtPaths.Script("Plugins\AHK-XAML\lib\dep\" baseDllName)
         } else if (!A_IsCompiled && this.exePath == "") {
             srcDir := RmtPaths.Join(libDir, "dep\src")
-            ; 取 src 下最新的 .cs 修改时间作为"源码是否更新"的基准（拆分后为多文件）
+            ; 缓存判定与实际编译使用同一份源码列表。
             newestSrcTime := "00000000000000"
-            Loop Files RmtPaths.Join(srcDir, "*.cs") {
-                t := FileGetTime(A_LoopFilePath)
+            for source in XAMLHost.EngineSources(libDir) {
+                t := FileGetTime(source)
                 if (t > newestSrcTime)
                     newestSrcTime := t
             }

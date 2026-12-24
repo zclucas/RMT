@@ -127,6 +127,7 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("RecordAutoLoosen", MainSoftData.RecordAutoLoosen)
     CheckAndAddDirty("RecordJoyInterval", MainSoftData.RecordJoyInterval)
     CheckAndAddDirty("RecordShowBorder", MainSoftData.RecordShowBorder)
+    CheckAndAddDirty("RecordShowToolbar", MainSoftData.RecordShowToolbar)
     CheckAndAddDirty("RecordBackground", MainSoftData.RecordBackground)
     CheckAndAddDirty("RecordBackgroundWin", MainSoftData.RecordBackgroundWin)
     CheckAndAddDirty("OCRType", MainSoftData.OCRTypeValue)

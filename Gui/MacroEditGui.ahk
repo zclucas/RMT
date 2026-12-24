@@ -239,8 +239,7 @@ class MacroEditGui {
             }
         }
 
-        UIControls.RecordToggle := this.RecordMacroCon
-        MainSoftData.MacroEditGui := this
+        this._BindRecordToggle()
         ; 初始菜单和按钮已随首包发送。仅真实窗口被系统置顶时需要修正。
         if this.Hwnd() && (DllCall("user32\GetWindowLongW", "Ptr", this.Hwnd(), "Int", -20, "UInt") & 0x8) {
             this._topOn := true
@@ -414,8 +413,6 @@ class MacroEditGui {
                     this.ToolMenu.Check(GetLang("宏监视器"))
             }
         }
-        ; RecordTog 新建时默认未选中，无需跨进程查询。
-        this._SyncFoldToggle("BtnRecord", false)
         this._SyncFoldToggle("BtnTopMost", this._topOn)
     }
 
@@ -581,6 +578,15 @@ class MacroEditGui {
         }
         this.ui.Update("BtnDebugToolbar", "IsEnabled", this.EditModeCon.Value == 1 ? "True" : "False")
         this._SyncModeSeg(this.EditModeCon.Value)
+    }
+
+    _BindRecordToggle() {
+        UIControls.RecordToggle := this.RecordMacroCon
+        MainSoftData.MacroEditGui := this
+        ; 从托盘或快捷键启动后再打开编辑器，录制和暂停都要保持时间轴保护。
+        active := UIControls.ToolCheckRecord.Value
+        this.RecordMacroCon.Value := active
+        this._SyncFoldToggle("BtnRecord", active)
     }
 
     OnClickRecordTog(*) {

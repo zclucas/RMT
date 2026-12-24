@@ -913,8 +913,8 @@ class MainWin {
         if (this.closed || this.ui != ui)
             return
         this.DeleteProp("_tabPreload")
-        ; 同步桥接期间 AHK 仍可响应切页，避免切页重新排入的定时器嵌套建页。
-        if (this._preloadBusy) {
+        ; 切页、分组拖放等前台更新尚未落地时，延后建页，避免同步查询阻塞。
+        if (this._preloadBusy || ui.Collecting() || ui.HasPendingAsyncUpdates()) {
             this._QueueTabPreload()
             return
         }

@@ -26,17 +26,14 @@
             . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
             . '<Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/><Setter Property="Cursor" Value="Arrow"/></Trigger>'
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
-        ; 录制选中后使用操作色，悬停与按下保留深色底，避免白色图标落在浅底上。
+        ; 录制期间固定使用红底白字，悬停和按下时加深底色。
         recordBtn := StrReplace(fold, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtEditRecordBtn"')
         recordBtn := StrReplace(recordBtn, MacroDebugToolbar.ActiveTrigger()
-            , '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="RecordActive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionHoverBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
-            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>'
+            , '<Trigger Property="Tag" Value="RecordActive"><Setter TargetName="Bd" Property="Background" Value="#C42B1C"/><Setter TargetName="Bd" Property="BorderBrush" Value="#B4271A"/></Trigger>'
+            . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="RecordActive"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>'
+            . '<Setter TargetName="Bd" Property="Background" Value="#B4271A"/><Setter TargetName="Bd" Property="BorderBrush" Value="#A02016"/></MultiTrigger>'
             . '<MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="RecordActive"/><Condition Property="IsPressed" Value="True"/></MultiTrigger.Conditions>'
-            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource MainActionPressBg}"/>'
-            . '<Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>'
-            . '<Setter TargetName="BottomLine" Property="Fill" Value="{DynamicResource Accent}"/></MultiTrigger>')
+            . '<Setter TargetName="Bd" Property="Background" Value="#971E14"/><Setter TargetName="Bd" Property="BorderBrush" Value="#971E14"/></MultiTrigger>')
         modeTab := '<Style x:Key="RmtEditModeTab" TargetType="Button"><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/>'
             . '<Setter Property="MinHeight" Value="0"/>'
             . '<Setter Property="Padding" Value="12,0"/><Setter Property="Cursor" Value="Hand"/>'
@@ -200,7 +197,7 @@
     _AddEditFoldBtn(bar, name, glyph, tip, isToggle := false, danger := false) {
         host := bar.Add("Grid").Margin("0,0,7,0").ClipToBounds("False")
         btn := host.Add("Button").Name(name).Style(name == "BtnRecord" ? "{StaticResource RmtEditRecordBtn}" : "{StaticResource RmtFoldToolBtn}")
-            .Width(name == "BtnRecord" ? 96 : 31).Height(31).MinHeight(31)
+            .Width(name == "BtnRecord" ? "Auto" : 31).Height(31).MinHeight(31)
             .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(14)
             .ToolTip(tip)
             .Background("Transparent")
@@ -209,7 +206,13 @@
             ; 清空/删除这类按钮用错误色前景，与其它编辑工具区分。
             .Foreground(danger ? "{DynamicResource ErrorColor}" : "{DynamicResource TextMain}")
         if (name == "BtnRecord") {
-            content := btn.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+            ; Hidden 保留两种状态下的文字所需的宽度，切换状态时工具栏不移位。
+            labels := btn.MinWidth(96).Add("Grid").Margin("8,0,8,0")
+            stop := labels.Add("StackPanel").Name("BtnRecordStop").Orientation("Horizontal").HorizontalAlignment("Center").Visibility("Hidden")
+            stop.Add("Rectangle").Width(10).Height(10).Fill("White").VerticalAlignment("Center")
+            stop.Add("TextBlock").Text(GetLang("停止录制")).Foreground("White")
+                .FontFamily(MainSoftData.FontType).FontSize(14).Margin("6,0,0,0").VerticalAlignment("Center")
+            content := labels.Add("StackPanel").Name("BtnRecordIdle").Orientation("Horizontal").HorizontalAlignment("Center")
             content.Add("TextBlock").Text(glyph).VerticalAlignment("Center")
             content.Add("TextBlock").Name("BtnRecordText").Text(GetLang("录制"))
                 .FontFamily(MainSoftData.FontType).FontSize(14).Margin("6,0,0,0").VerticalAlignment("Center")
@@ -221,7 +224,7 @@
         if (isToggle) {
             dotHost := host.Add("Grid").Name(name "Dot").Visibility("Collapsed").IsHitTestVisible("False")
             dotHost.Add("Ellipse").Width(7).Height(7)
-                .Fill(name == "BtnRecord" ? "{DynamicResource ActionText}" : "{DynamicResource Accent}")
+                .Fill("{DynamicResource Accent}")
                 .HorizontalAlignment("Right").VerticalAlignment("Top")
                 .Margin("0,1,1,0").IsHitTestVisible("False")
         }
@@ -270,8 +273,12 @@
             return
         }
         if (btn == "BtnRecord") {
-            try this.ui.Update(btn, "Tag", on ? "RecordActive" : "")
-            try this.ui.Update("BtnRecordText", "Text", GetLang(on ? "录制中" : "录制"))
+            try this.ui.BatchUpdate([
+                {ControlName: btn, PropertyName: "Tag", Value: on ? "RecordActive" : ""},
+                {ControlName: "BtnRecordIdle", PropertyName: "Visibility", Value: on ? "Hidden" : "Visible"},
+                {ControlName: "BtnRecordStop", PropertyName: "Visibility", Value: on ? "Visible" : "Hidden"}
+            ])
+            return
         }
         if (btn == "BtnMinimap" || btn == "BtnTimeline")
             try this.ui.Update(btn, "Tag", on ? "MinimapActive" : "")
@@ -467,7 +474,7 @@
         this._AddEditModeSeg(leftTools)
         this._AddEditVSplit(leftTools)
 
-        this._AddEditFoldBtn(leftTools, "BtnRecord", Chr(0xE7C8), recTip, true)
+        this._AddEditFoldBtn(leftTools, "BtnRecord", Chr(0xE7C8), recTip)
         this._AddEditVSplit(leftTools)
         this._AddEditFoldBtn(leftTools, "BtnDebugToolbar", Chr(0xEBE8), GetLang("调试"), true)
         this._AddEditVSplit(leftTools)

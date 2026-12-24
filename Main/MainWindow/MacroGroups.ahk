@@ -211,9 +211,11 @@
 
     _RefreshMacroGroupViews() {
         for t in this._useVirtual {
-            this._RefreshMacroGroupPanel(t)
+            ; 已渲染页由 VirtualListHost.Init 同步分组面板。
             if (t == MainSoftData.TableIndex || (this.HasOwnProp("_renderedTabs") && this._renderedTabs.Has(t)))
                 this.RenderTab(MySoftData.TableInfo[t])
+            else
+                this._RefreshMacroGroupPanel(t)
         }
     }
 
@@ -335,14 +337,21 @@
         if (!tableItem.Folds.Has(index))
             return
         fold := tableItem.Folds[index]
-        this._CommitMacroGroupEdits()
-        if (!MoveMacroFoldToGroup(tableItem, fold, groupID))
+        if (t != MainSoftData.TableIndex || fold.GroupID != this._SelectedMacroGroup() || fold.GroupID == groupID)
             return
-        tableItem.RebuildIndex()
-        RebuildTableLocator()
-        this._macroGroupID := groupID
-        this._RefreshMacroGroupViews()
-        HotReloadPublish(t, 0)
+        ; 拖动开始时失焦编辑已走 VL_CHANGE。此处发整表提交会让旧行号在重排后写回。
+        this._PauseTabPreload()
+        try {
+            if (!MoveMacroFoldToGroup(tableItem, fold, groupID))
+                return
+            tableItem.RebuildIndex()
+            RebuildTableLocator()
+            this._macroGroupID := groupID
+            HotReloadPublish(t, 0)
+            this._RefreshMacroGroupViews()
+        } finally {
+            this._QueueTabPreload(150)
+        }
     }
 
     OnMacroGroupReordered(t, state, *) {

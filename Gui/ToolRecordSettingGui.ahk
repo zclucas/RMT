@@ -22,6 +22,7 @@ class ToolRecordSettingGui {
         this._joy := false
         this._joyInterval := 50
         this._showBorder := true
+        this._showToolbar := true
         this._background := false
         this._backgroundWin := "{宏设置窗口绑定}"
     }
@@ -88,6 +89,8 @@ class ToolRecordSettingGui {
             .Foreground(labelFg).FontSize(labelFs).Width(230)
         rowCommon1.Add("CheckBox").Name("HoldMutiCon").Content(GetLang("长按多次录制"))
             .Foreground(labelFg).FontSize(labelFs)
+        commonInner.Add("CheckBox").Name("ShowToolbarCon").Content(GetLang("录制浮窗"))
+            .Foreground(labelFg).FontSize(labelFs).Margin("0,10,0,0").ToolTip(GetLang("录制时显示暂停、继续和停止按钮"))
         commonInner.Add("CheckBox").Name("AutoLoosenCon").Content(GetLang("录制结束自动添加按键松开指令"))
             .Foreground(labelFg).FontSize(labelFs).Margin("0,10,0,0")
 
@@ -201,6 +204,7 @@ class ToolRecordSettingGui {
         this.ui.Track("JoyTogCon")
         this.ui.Track("JoyIntervalCon")
         this.ui.Track("ShowBorderCon")
+        this.ui.Track("ShowToolbarCon")
         this.ui.Track("BackgroundTogCon")
         this.ui.Track("BackgroundWinCon")
 
@@ -224,7 +228,9 @@ class ToolRecordSettingGui {
         this.ui.OnEvent("KeyboardTogCon", "Checked", ObjBindMethod(this, "OnKeyboardTogChanged"))
         this.ui.OnEvent("KeyboardTogCon", "Unchecked", ObjBindMethod(this, "OnKeyboardTogChanged"))
         this.ui.OnEvent("ShowBorderCon", "Checked", ObjBindMethod(this, "OnShowBorderChanged"))
+        this.ui.OnEvent("ShowToolbarCon", "Checked", ObjBindMethod(this, "OnShowToolbarChanged"))
         this.ui.OnEvent("ShowBorderCon", "Unchecked", ObjBindMethod(this, "OnShowBorderChanged"))
+        this.ui.OnEvent("ShowToolbarCon", "Unchecked", ObjBindMethod(this, "OnShowToolbarChanged"))
 
         this.LoadInitValues()
         this.ApplyValuesToUI()
@@ -242,6 +248,7 @@ class ToolRecordSettingGui {
         this._joy := !!MainSoftData.RecordJoy
         this._joyInterval := Max(1, Integer(MainSoftData.RecordJoyInterval))
         this._showBorder := !!MainSoftData.RecordShowBorder
+        this._showToolbar := !!MainSoftData.RecordShowToolbar
         this._background := !!MainSoftData.RecordBackground
         this._backgroundWin := (MainSoftData.HasProp("RecordBackgroundWin") && MainSoftData.RecordBackgroundWin != "") ? MainSoftData.RecordBackgroundWin : "{宏设置窗口绑定}"
     }
@@ -260,6 +267,7 @@ class ToolRecordSettingGui {
             this.ui.Update("JoyTogCon", "IsChecked", this._joy ? "True" : "False")
             this.ui.Update("JoyIntervalCon", "Text", String(this._joyInterval))
             this.ui.Update("ShowBorderCon", "IsChecked", this._showBorder ? "True" : "False")
+            this.ui.Update("ShowToolbarCon", "IsChecked", this._showToolbar ? "True" : "False")
             this.ui.Update("BackgroundTogCon", "IsChecked", this._background ? "True" : "False")
             this.ui.Update("BackgroundWinCon", "Text", this._backgroundWin)
             this._RefreshEnabled()
@@ -313,6 +321,11 @@ class ToolRecordSettingGui {
             return
         this._joy := (event == "Checked")
         this._RefreshEnabled()
+    }
+
+    OnShowToolbarChanged(state, ctrl, event) {
+        if !this._syncing
+            this._showToolbar := (event == "Checked")
     }
 
     OnShowBorderChanged(state, ctrl, event) {
@@ -385,6 +398,7 @@ class ToolRecordSettingGui {
         this._joy := false
         this._joyInterval := 50
         this._showBorder := true
+        this._showToolbar := true
         this._background := false
         this._backgroundWin := "{宏设置窗口绑定}"
         this.ApplyValuesToUI()
@@ -438,6 +452,7 @@ class ToolRecordSettingGui {
         MainSoftData.RecordJoy := this._joy
         MainSoftData.RecordJoyInterval := this._joyInterval
         MainSoftData.RecordShowBorder := this._showBorder
+        MainSoftData.RecordShowToolbar := this._showToolbar
         MainSoftData.RecordBackground := this._background
         MainSoftData.RecordBackgroundWin := this._backgroundWin
 
@@ -450,6 +465,7 @@ class ToolRecordSettingGui {
         CfgWrite(MainSoftData.RecordJoy, SettingFile, SettingSection, "RecordJoy")
         CfgWrite(MainSoftData.RecordJoyInterval, SettingFile, SettingSection, "RecordJoyInterval")
         CfgWrite(MainSoftData.RecordShowBorder, SettingFile, SettingSection, "RecordShowBorder")
+        CfgWrite(MainSoftData.RecordShowToolbar, SettingFile, SettingSection, "RecordShowToolbar")
         CfgWrite(MainSoftData.RecordBackground, SettingFile, SettingSection, "RecordBackground")
         CfgWrite(MainSoftData.RecordBackgroundWin, SettingFile, SettingSection, "RecordBackgroundWin")
     }
