@@ -99,6 +99,7 @@
         ; 按键按住状态同步到主进程（供强杀后松开）
         MyHoldKeyNotify := (tIdx, iIdx, key, state, source) => MsgSendHandler("HoldKey", tIdx, iIdx, key, state, source)
 
+        ViiperInput.Forward := WorkViiperInput
         OnError(WorkOnError)
         SetTimer(PumpWorkerIpc, 25)
     }
@@ -349,6 +350,9 @@
                         CountDownComplete(args[1])
                     case "IR":
                         WorkerInputReply(args*)
+                    case "VA":
+                        if (IsSet(workerViiperRequest) && workerViiperRequest && workerViiperRequest.id == Integer(args[1]))
+                            workerViiperRequest.reply := args[2]
                     case "VR":
                         WorkerDataReply(args*)
                     case "CT":
@@ -410,6 +414,33 @@ ReloadWorkerConfig() {
         GraphPoolLog("Worker配置热重载失败", Format("err={1} line={2} what={3}`nstack={4}"
             , e.Message, e.Line, e.What, e.Stack))
     } finally Critical(previousCritical)
+}
+
+; 等主进程写完报告再计按住时长。用通道唤醒事件等待，避免给每步鼠标移动增加一次定时器周期。
+WorkViiperInput(kind, args*) {
+    global workerViiperRequest
+    static sequence := 0
+    if (!workerTask || workerTask.stopped)
+        return true
+    req := {id: ++sequence, reply: ""}
+    workerViiperRequest := req
+    deadline := DllCall("GetTickCount64", "UInt64") + 20000
+    try {
+        if !SendWorkerEvent(EncodeBatch(EncodeCommand("VI", req.id, deadline, kind, args*)))
+            throw Error("VIIPER: Worker channel closed")
+        while (req.reply == "") {
+            if workerTask.stopped
+                return true
+            if (DllCall("GetTickCount64", "UInt64") >= deadline)
+                throw Error("VIIPER: Worker request timed out")
+            DllCall("WaitForSingleObject", "Ptr", hEvt, "UInt", 10)
+            PumpWorkerIpc()
+            Sleep(-1)
+        }
+        if (req.reply != "OK")
+            throw Error(req.reply)
+        return true
+    } finally workerViiperRequest := 0
 }
 
 ; Worker 的写入由主进程排序和提交。收到权威值后才继续下一条宏指令。

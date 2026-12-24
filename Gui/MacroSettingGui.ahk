@@ -529,7 +529,7 @@ class MacroSettingGui {
         str4 := GetLang("AHI：调用 Interception 驱动模拟按键（需安装 Interception 驱动，安装后需要重启）。")
         strViiper := GetLang("VIIPER：虚拟 USB 键鼠。在「扩展」页下载，在「驱动」页安装，按提示完成驱动安装与重启。")
         str5 := GetLang("Tip:AHI驱动需要安装Interception驱动并以管理员权限运行")
-        str6 := GetLang("AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环。")
+        str6 := GetLang("宏热键会过滤本软件通过 AHI 和 VIIPER 发出的键鼠输入。")
         return Format("{}`n`n{}`n`n{}`n`n{}`n`n{}", str1, str4, strViiper, str5, str6)
     }
 
@@ -567,6 +567,7 @@ class MacroSettingGui {
                     RmtDialog.Info(err.Message, "VIIPER")
                 return
             }
+            RmtViiperSetup.StartForSession()
             try ViiperInput.Request("ping")
             catch as err {
                 RmtDialog.Info(err.Message, "VIIPER")

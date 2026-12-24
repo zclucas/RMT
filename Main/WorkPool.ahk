@@ -1158,6 +1158,7 @@ class WorkPool {
             if (!wd.CancelStopDeadline())
                 return false
 
+            this.ReleaseViiperTask(wd, true)
             this.workerMap.Delete(wd.idx)
             this.RemoveWorkerFromPools(wd)
             if (wd.taskID)
@@ -1458,6 +1459,7 @@ class WorkPool {
     }
 
     HandleWorkerFinish(wd, result) {
+        this.ReleaseViiperTask(wd, wd.stopRequested || result != "0")
         tableID := wd.tableID
         itemID := wd.itemID
         tableItem := GetTableByID(tableID)
@@ -1516,6 +1518,8 @@ class WorkPool {
 
             try {
                 switch opcode {
+                    case "VI":
+                        this.ApplyViiperRequest(wd, args*)
                     case "GS":
                         this.CommitWorkerData(wd, args[1], Integer(args[2]), args[3])
                     case "RP":
@@ -1606,6 +1610,42 @@ class WorkPool {
                 try RMTLogDiag("工作池", "处理 Worker 事件失败: " e.Message)
             }
         }
+    }
+
+    ; 归属取自当前分派令牌和条目，Worker 不能指定另一个宏或操作总线。
+    ApplyViiperRequest(wd, requestID, deadline, kind, args*) {
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            if (!wd.taskID || wd.stopRequested || !this.IsInstanceAlive(wd)
+                || DllCall("GetTickCount64", "UInt64") >= Integer(deadline))
+                return
+            reply := "OK"
+            try {
+                switch kind {
+                    case "key", "click":
+                        owner := kind == "click" ? "click/" wd.taskID : ViiperInput.Owner(wd.tableID, wd.itemID)
+                        if !ViiperInput.Key(args[1], Integer(args[2]), owner)
+                            throw ValueError("Unsupported key: " args[1])
+                    case "mouse":
+                        ViiperInput.Mouse(Integer(args[1]), Integer(args[2]), Integer(args[3]), Integer(args[4]))
+                    default:
+                        throw ValueError("VIIPER: invalid operation")
+                }
+            } catch as err {
+                reply := "VIIPER: " err.Message
+            }
+            this.PushTask(wd, MsgType.EVENT, 0, EncodeBatch(EncodeCommand("VA", requestID, reply)))
+        } finally Critical(previous)
+    }
+
+    ReleaseViiperTask(wd, stopped) {
+        if !wd.taskID
+            return
+        ; 点击和拖动在任务异常退出时也要收尾。正常结束允许跨次触发保持按下。
+        try ViiperInput.ReleaseOwner("click/" wd.taskID)
+        if stopped
+            try ViiperInput.ReleaseOwner(ViiperInput.Owner(wd.tableID, wd.itemID))
     }
 
     CommitWorkerData(wd, requestID, deadline, payload) {

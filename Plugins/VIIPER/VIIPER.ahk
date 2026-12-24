@@ -1,8 +1,61 @@
 ﻿#Requires AutoHotkey v2.0
 
-; VIIPER localhost TCP API. 每个进程独占总线，绝不复用其他程序的设备。
+; VIIPER localhost TCP API. 键鼠总线由主进程独占，Worker 只提交输入请求。
 ; 协议参考：https://github.com/Alia5/VIIPER/tree/main/docs/api
+class ViiperInputSource {
+    ; 热键钩子先于 WM_INPUT 执行，保留松开后仍在途的事件。
+    static Until := Map()
+
+    static MouseCode(name) {
+        static codes := Map("lbutton",-1,"rbutton",-2,"mbutton",-4,"xbutton1",-8,"xbutton2",-16,
+            "wheelup",-32,"wheeldown",-33,"wheelleft",-34,"wheelright",-35)
+        return codes.Get(StrLower(name), 0)
+    }
+
+    static Active(id) {
+        if (id is Integer && id < 0 && id > -32 && (ViiperInput.Buttons & -id))
+            return true
+        if (ViiperInput.MouseMarker && id == ViiperInput.MouseMarker)
+            return true
+        return ViiperInput.Keys.Has(id) || (ViiperInput.DeviceMarker && id == ViiperInput.DeviceMarker)
+            || this.Until.Get(id, 0) > DllCall("GetTickCount64", "UInt64")
+    }
+
+    static Retire(id) {
+        if id
+            this.Until[id] := DllCall("GetTickCount64", "UInt64") + 35
+    }
+
+    ; 只认本次挂载新增的键鼠，避免把同型号的已有设备当成自己的输出。
+    static Devices(kind) {
+        keyboard := kind == "keyboard"
+        hardware := keyboard ? "VID_2E8A&PID_0010" : "VID_2E8A&PID_0011"
+        result := Map(), count := 0, stride := A_PtrSize * 2
+        if DllCall("GetRawInputDeviceList", "Ptr", 0, "UInt*", &count, "UInt", stride, "Int") < 0
+            return result
+        list := Buffer(stride * count)
+        n := DllCall("GetRawInputDeviceList", "Ptr", list, "UInt*", &count, "UInt", stride, "Int")
+        if (n <= 0)
+            return result
+        loop n {
+            offset := stride * (A_Index - 1)
+            if NumGet(list, offset + A_PtrSize, "UInt") != keyboard
+                continue
+            dev := NumGet(list, offset, "Ptr"), size := 1024, path := Buffer(size * 2)
+            if (DllCall("GetRawInputDeviceInfoW", "Ptr", dev, "UInt", 0x20000007,
+                "Ptr", path, "UInt*", &size, "Int") > 0 && InStr(StrGet(path), hardware))
+                result[dev] := true
+        }
+        return result
+    }
+}
+
 class ViiperInput {
+    static Forward := 0
+    static Owners := Map()
+    static DeviceMarker := 0
+    static MouseMarker := 0
+    static KeyboardFailure := ""
     static Bus := 0
     static Streams := Map()
     static Keys := Map()
@@ -122,20 +175,54 @@ class ViiperInput {
     }
 
     static Stream(kind) {
+        if this.Forward
+            throw Error("VIIPER: Worker cannot mount devices")
+        previous := A_IsCritical
+        Critical("On")
+        try return this._Stream(kind)
+        finally Critical(previous)
+    }
+
+    static _Stream(kind) {
         if this.Streams.Has(kind)
             return this.Streams[kind]
+        if (kind == "keyboard" && this.KeyboardFailure != "")
+            throw Error(this.KeyboardFailure)
         try {
             if (!this.Bus)
                 this.Bus := this.Request("bus/create")["busId"]
+            if (kind == "mouse" && IsSet(KeyboardSlotManager) && !KeyboardSlotManager.Instance().ListenMouse())
+                throw Error("VIIPER: RegisterRawInputDevices failed")
+            before := ViiperInputSource.Devices(kind)
             dev := this.Request('bus/' this.Bus '/add {"type":"' kind '"}')
             s := this.Connect()
-            this.Streams[kind] := s
             this.Text(s, "bus/" this.Bus "/" dev["devId"])
             ; 首次创建要留出 Windows 枚举虚拟 USB 设备的时间。
             Sleep(1000)
-            return s
+            loop 21 {
+                for devHandle in ViiperInputSource.Devices(kind) {
+                    if before.Has(devHandle)
+                        continue
+                    if (kind == "keyboard")
+                        this.DeviceMarker := "dev" devHandle
+                    else
+                        this.MouseMarker := "dev" devHandle
+                    this.Streams[kind] := s
+                    return s
+                }
+                if (A_Index < 21)
+                    Sleep(100)
+            }
+            if (kind == "mouse")
+                throw Error("VIIPER: mouse not ready")
+            this.KeyboardFailure := GetLang("VIIPER 键盘未就绪。若已安装 Interception 且多次挂载设备，请重启电脑后重试。")
+            throw Error(this.KeyboardFailure)
         } catch as err {
-            this.Close()
+            ; 补挂一种设备失败时不拆除另一种正在使用的设备。
+            if IsSet(s)
+                DllCall("Ws2_32\closesocket", "Ptr", s)
+            if !this.Streams.Count
+                this.Close()
             throw err
         }
     }
@@ -170,6 +257,16 @@ class ViiperInput {
             try this.Write(s, Buffer(kind == "keyboard" ? 2 : 9, 0))
             DllCall("Ws2_32\closesocket", "Ptr", s)
         }
+        this.Owners.Clear()
+        for usage in this.Keys
+            ViiperInputSource.Retire(usage)
+        ViiperInputSource.Retire(this.DeviceMarker)
+        ViiperInputSource.Retire(this.MouseMarker)
+        loop 5 {
+            if (this.Buttons & (1 << (A_Index - 1)))
+                ViiperInputSource.Retire(-(1 << (A_Index - 1)))
+        }
+        this.DeviceMarker := 0, this.MouseMarker := 0
         this.Streams.Clear(), this.Keys.Clear(), this.Buttons := 0
         bus := this.Bus, this.Bus := 0
         if (bus)
@@ -209,54 +306,109 @@ class ViiperInput {
         return letters.Has(sc) ? Ord(letters[sc]) - Ord("A") + 4 : 0
     }
 
-    static Key(key, down) {
-        static buttons := Map("LButton",1,"RButton",2,"MButton",4,"XButton1",8,"XButton2",16)
-        static wheels := Map("WheelUp",[1,0],"WheelDown",[-1,0],"WheelLeft",[0,-1],"WheelRight",[0,1])
-        if buttons.Has(key) {
-            this.Stream("mouse")
-            this.Buttons := down ? this.Buttons | buttons[key] : this.Buttons & ~buttons[key]
-            this.Mouse()
-        } else if wheels.Has(key) {
-            if (down)
-                this.Mouse(0, 0, wheels[key][1], wheels[key][2])
-        } else {
-            usage := this.Usage(key)
-            if (!usage)
-                return false
-            ; 设备枚举会等待；等它完成后再读取/修改共享按键状态。
-            this.Stream("keyboard")
-            if (down)
-                this.Keys[usage] := true
-            else if this.Keys.Has(usage)
-                this.Keys.Delete(usage)
-            mods := 0, codes := []
-            for u in this.Keys {
-                if (u >= 0xE0 && u <= 0xE7)
-                    mods |= 1 << (u - 0xE0)
-                else
-                    codes.Push(u)
-            }
-            data := Buffer(2 + codes.Length, 0)
-            NumPut("UChar", mods, "UChar", codes.Length, data)
-            for i, u in codes
-                NumPut("UChar", u, data, i + 1)
-            this.SendReport("keyboard", data)
+    static Owner(tableID, itemID) => tableID ":" RegExReplace(itemID, "_hook$")
+
+    ; 一份 HID 状态由多个宏持有。首次按下和最后一次松开才改变设备报告。
+    static Key(key, down, owner := "") {
+        code := ViiperInputSource.MouseCode(key)
+        if (code <= -32) {
+            static wheels := Map(-32,[1,0],-33,[-1,0],-34,[0,-1],-35,[0,1])
+            return !down || this.Mouse(0, 0, wheels[code][1], wheels[code][2])
         }
-        return true
+        if !code
+            code := this.Usage(key)
+        if !code
+            return false
+        if this.Forward
+            return this.Forward.Call(owner == "" ? "click" : "key", key, down)
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            if down {
+                this.Stream(code < 0 ? "mouse" : "keyboard")
+                if this.Owners.Has(code) {
+                    this.Owners[code][owner] := key
+                    return true
+                }
+                this.Owners[code] := Map(owner, key)
+            } else {
+                if !this.Owners.Has(code) || !this.Owners[code].Has(owner)
+                    return true
+                this.Owners[code].Delete(owner)
+                if this.Owners[code].Count
+                    return true
+                this.Owners.Delete(code)
+            }
+            if (code < 0) {
+                if !down
+                    ViiperInputSource.Retire(code)
+                mask := -code
+                this.Buttons := down ? this.Buttons | mask : this.Buttons & ~mask
+                return this.Mouse()
+            }
+            if down
+                this.Keys[code] := true
+            else {
+                this.Keys.Delete(code)
+                ViiperInputSource.Retire(code)
+            }
+            this.KeyboardReport()
+            return true
+        } finally Critical(previous)
+    }
+
+    static ReleaseOwner(owner := unset) {
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            for code, holders in this.Owners.Clone() {
+                if IsSet(owner) {
+                    if holders.Has(owner)
+                        this.Key(holders[owner], false, owner)
+                } else {
+                    for id, key in holders.Clone()
+                        this.Key(key, false, id)
+                }
+            }
+        } finally Critical(previous)
+    }
+
+    static KeyboardReport() {
+        mods := 0, codes := []
+        for u in this.Keys {
+            if (u >= 0xE0 && u <= 0xE7)
+                mods |= 1 << (u - 0xE0)
+            else
+                codes.Push(u)
+        }
+        data := Buffer(2 + codes.Length, 0)
+        NumPut("UChar", mods, "UChar", codes.Length, data)
+        for i, u in codes
+            NumPut("UChar", u, data, i + 1)
+        this.SendReport("keyboard", data)
     }
 
     static Mouse(x := 0, y := 0, wheel := 0, pan := 0) {
-        this.Stream("mouse")
-        data := Buffer(9, 0)
-        NumPut("UChar", this.Buttons, "Short", x, "Short", y, "Short", wheel, "Short", pan, data)
-        this.SendReport("mouse", data)
-        return true
+        if this.Forward
+            return this.Forward.Call("mouse", x, y, wheel, pan)
+        previous := A_IsCritical
+        Critical("On")
+        try {
+            this.Stream("mouse")
+            data := Buffer(9, 0)
+            NumPut("UChar", this.Buttons, "Short", x, "Short", y, "Short", wheel, "Short", pan, data)
+            if wheel
+                ViiperInputSource.Retire(wheel > 0 ? -32 : -33)
+            if pan
+                ViiperInputSource.Retire(pan > 0 ? -35 : -34)
+            this.SendReport("mouse", data)
+            return true
+        } finally Critical(previous)
     }
 
     static Move(x, y, speed := 90, item := "") {
         if (item && item.Killed)
             return false
-        this.Stream("mouse")
         ahkSpeed := UiSpeedToAhkSpeed(speed)
         minX := Max(1, Round(A_ScreenWidth / 2048))
         minY := Max(1, Round(A_ScreenHeight / 2048))
@@ -277,33 +429,16 @@ class ViiperInput {
 }
 
 SendViiperKey(key, state, tableItem, index) {
-    try {
-        if !ViiperInput.Key(key, state) {
-            SendNormalKey(key, state, tableItem, index)
-            return
-        }
-        bucket := GetHoldBucket(tableItem, index)
-        if (state)
-            TrackDown(bucket, key, "VIIPER:" ViiperInput.Bus, tableItem, index)
-        else
-            TrackUp(bucket, key, tableItem, index)
-    } catch as err {
-        ViiperInput.Close()
-        throw err
-    }
+    item := GetItemByIndex(tableItem, index)
+    owner := item ? ViiperInput.Owner(tableItem.ID, item.ID) : "local"
+    if !ViiperInput.Key(key, state, owner)
+        return SendNormalKey(key, state, tableItem, index)
+    bucket := GetHoldBucket(tableItem, index)
+    if state
+        TrackDown(bucket, key, "VIIPER", tableItem, index)
+    else
+        TrackUp(bucket, key, tableItem, index)
 }
-
-ReleaseViiperKey(key, source, tableItem, index) {
-    bus := Integer(SubStr(source, 8))
-    if (bus == ViiperInput.Bus)
-        SendViiperKey(key, 0, tableItem, index)
-    else {
-        ; 主进程不能用另一个虚拟设备释放 Worker 的键，必须移除原总线。
-        try ViiperInput.Request("bus/remove " bus)
-        TrackUp(GetHoldBucket(tableItem, index), key, tableItem, index)
-    }
-}
-
 
 ; 旧配置的 Xbox / DS4 / PS5 保留兼容，ViGEm 的 PS5 旧选项实际输出 DS4。
 RmtJoyOutputLabel(value) {
