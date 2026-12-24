@@ -602,8 +602,11 @@ class MacroEditGui {
         macroStr := this.GetMacroStr()
         macroStr := GetLangMacro(macroStr, 2)
         sureAction := this.SureBtnAction
-        if (sureAction != "" && !this._TLSaveWithHooks(sureAction,macroStr))
-            return
+        if (sureAction != "") {
+            this._ApplyTextModeCommandConfigs()
+            if (!this._TLSaveWithHooks(sureAction,macroStr))
+                return
+        }
         this.SureBtnAction := ""
         isItem := this.HasOwnProp("_itemKey")
         this.OnGuiClose()
@@ -619,6 +622,8 @@ class MacroEditGui {
         action := this.SureBtnAction
         if !IsObject(action)
             return false
+        if (this.EditModeCon.Value == 2)
+            this._ApplyTextModeCommandConfigs()
         text := this.GetMacroStr()
         if !this._TLSaveWithHooks(action, GetLangMacro(text, 2))
             return false
