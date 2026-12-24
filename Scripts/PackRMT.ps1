@@ -1112,7 +1112,7 @@ function Copy-LiveSubtitle {
 function Copy-L2dHost {
     param([string]$ReleaseDir)
 
-    $names = @("L2dHost.exe", "p2l_runtime.dll", "RuoMengTu.p2lrt", "THIRD_PARTY_NOTICES.txt")
+    $names = @("L2dHost.exe")
     $srcDir = Join-Path $ProjectRoot "Plugins\L2dHost"
     $dstDir = Join-Path $ReleaseDir "Plugins\L2dHost"
     foreach ($name in $names) {

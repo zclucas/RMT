@@ -29,7 +29,6 @@
           <directory path="L2dHost">
             <pe-file-set>
               <include path="L2dHost.exe" />
-              <include path="p2l_runtime.dll" />
               <for-each>
                 <authenticode-sign />
               </for-each>
@@ -193,7 +192,6 @@
           <directory path="L2dHost">
             <pe-file-set>
               <include path="L2dHost.exe" />
-              <include path="p2l_runtime.dll" />
               <for-each>
                 <authenticode-sign />
               </for-each>
