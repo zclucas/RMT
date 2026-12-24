@@ -858,14 +858,14 @@ class MacroGraphFormalMixin {
         encInVal  := d.HasOwnProp("encIn")  ? d.encIn  : "UTF-8"
         encOutVal := d.HasOwnProp("encOut") ? d.encOut : "UTF-8"
         encErrVal := d.HasOwnProp("encErr") ? d.encErr : "UTF-8"
-        this._AddComboRow(body, "RunEncInRow_" id,  GetLang("输入编码"), "RunEncInCmb_"  id, encArr, this._IndexInLangArr(encArr, encInVal),  showEncIn, true, lw, cw)
-        this._AddComboRow(body, "RunEncOutRow_" id, GetLang("输出编码"), "RunEncOutCmb_" id, encArr, this._IndexInLangArr(encArr, encOutVal), showEncOut, true, lw, cw)
-        this._AddComboRow(body, "RunEncErrRow_" id, GetLang("错误编码"), "RunEncErrCmb_" id, encArr, this._IndexInLangArr(encArr, encErrVal), showEncOut, true, lw, cw)
+        this._AddComboRow(body, "RunEncInRow_" id,  GetLang("stdin编码"), "RunEncInCmb_"  id, encArr, this._IndexInLangArr(encArr, encInVal),  showEncIn, true, lw, cw)
+        this._AddComboRow(body, "RunEncOutRow_" id, GetLang("stdout编码"), "RunEncOutCmb_" id, encArr, this._IndexInLangArr(encArr, encOutVal), showEncOut, true, lw, cw)
+        this._AddComboRow(body, "RunEncErrRow_" id, GetLang("stderr编码"), "RunEncErrCmb_" id, encArr, this._IndexInLangArr(encArr, encErrVal), showEncOut, true, lw, cw)
 
         stdinRow := body.Add("StackPanel").Name("RunStdInRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         if (!showStdIn)
             stdinRow.Visibility("Collapsed")
-        stdinRow.Add("Label").Content(GetLang("输入")).Width(lw).Height("22").FontSize("11").Foreground("{DynamicResource InputText}").VerticalContentAlignment("Center").Padding("0")
+        stdinRow.Add("Label").Content(GetLang("stdin")).Width(lw).Height("22").FontSize("11").Foreground("{DynamicResource InputText}").VerticalContentAlignment("Center").Padding("0")
         stdinRow.Add("TextBox").Name("RunStdIn_" id).Text(stdinVal).Width(cw).Height("22").MinHeight("0").FontSize("11").Padding("4,0").VerticalContentAlignment("Center")
 
         loop 3 {
