@@ -939,7 +939,8 @@ __declspec(dllexport) int Voice_Init(const wchar_t* encoder, const wchar_t* deco
     c.model_config.transducer.joiner  = g_joiner.c_str();
     c.model_config.tokens = g_tokens.c_str();
     c.model_config.provider = "cpu";
-    c.model_config.num_threads = 2;
+    // 唤醒模型常驻监听，单线程避免三个子模型的工作线程在解码间隔空转。
+    c.model_config.num_threads = 1;
     c.model_config.modeling_unit = "cjkchar";
     // 短唤醒词首音容易在窄束搜索中被提前淘汰。保留候选，不降低命中阈值。
     c.max_active_paths = 24;
