@@ -998,6 +998,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     POINT src_pt, dst;
     MSG msg;
     LARGE_INTEGER freq, last, now;
+    HANDLE frame_timer;
     (void)prev;
     (void)show;
     enable_dpi();
@@ -1058,6 +1059,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     size.cx = g_vw;
     size.cy = g_vh;
     src_pt.x = src_pt.y = 0;
+    // 等到下一帧的截止时间，期间仍响应窗口消息。旧系统保留原等待方式。
+    frame_timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                         TIMER_MODIFY_STATE | SYNCHRONIZE);
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&last);
 
@@ -1092,10 +1096,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
             dst.y = rc.top;
             UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src_pt, 0, &blend, ULW_ALPHA);
         } else {
-            Sleep(8);
+            LARGE_INTEGER due;
+            LONGLONG remaining = (freq.QuadPart + 29) / 30 - (now.QuadPart - last.QuadPart);
+            due.QuadPart = -((remaining * 10000000 + freq.QuadPart - 1) / freq.QuadPart);
+            if (frame_timer && SetWaitableTimer(frame_timer, &due, 0, NULL, NULL, FALSE))
+                MsgWaitForMultipleObjectsEx(1, &frame_timer, 40, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            else
+                Sleep(8);
         }
     }
 
+    if (frame_timer)
+        CloseHandle(frame_timer);
     SelectObject(mem, old);
     DeleteObject(hbmp);
     DeleteDC(mem);

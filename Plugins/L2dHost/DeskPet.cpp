@@ -113,6 +113,8 @@ static const Key keys[] = {
 };
 ULONG_PTR token;
 Bitmap *art[18], *canvas;
+BYTE *frame, *background;
+size_t frameBytes;
 float scale, top, wrist, tap, press, mx, my, mouth, aimX, aimY;
 DWORD actionAt, faceAt, aimAt, lipAt;
 char action[32], face[32];
@@ -121,6 +123,11 @@ DWORD held[256];
 int target;
 float approach(float from,float to,float dt,float time) {
     return from+(to-from)*(1.f-expf(-dt/time));
+}
+void setup(Graphics &g) {
+    g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    g.SetPixelOffsetMode(PixelOffsetModeHalf);
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
 }
 void transform(Graphics &g,float a=1,float b=0,float c=0,float d=1,float x=0,float y=0) {
     Matrix m(scale*a,scale*b,scale*c,scale*d,scale*x,top+scale*y);
@@ -144,6 +151,7 @@ bool active(int vk,DWORD now) {
 }
 
 extern "C" void desk_close() {
+    free(background);
     delete canvas;
     for(auto p:art) delete p;
     if(token) GdiplusShutdown(token);
@@ -167,6 +175,19 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int pad) {
         int h=i<16 ? layers[i].h : (i==16 ? 138 : 672);
         if(art[i]->GetWidth()!=(UINT)w || art[i]->GetHeight()!=(UINT)h) return 0;
     }
+    // 尺寸与 DPI 在宿主启动时确定。底部四层始终在兔耳后方，只合成一次。
+    frame=pixels;
+    frameBytes=(size_t)size*(size+pad)*4;
+    background=(BYTE *)malloc(frameBytes);
+    if(!background) return 0;
+    {
+        Graphics g(canvas);
+        setup(g);
+        g.Clear(Color(0,0,0,0));
+        transform(g);
+        for(int i=0;i<4;i++) layer(g,i);
+    }
+    memcpy(background,frame,frameBytes);
     return 1;
 }
 
@@ -207,11 +228,9 @@ extern "C" void desk_input(HRAWINPUT handle) {
 
 extern "C" void desk_draw(float dt) {
     DWORD now=GetTickCount();
+    memcpy(frame,background,frameBytes);
     Graphics g(canvas);
-    g.Clear(Color(0,0,0,0));
-    g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-    g.SetPixelOffsetMode(PixelOffsetModeHalf);
-    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    setup(g);
     POINT cursor={};
     GetCursorPos(&cursor);
     float tx=1-2.f*cursor.x/GetSystemMetrics(SM_CXSCREEN);
@@ -236,8 +255,6 @@ extern "C" void desk_draw(float dt) {
     float shake=!_stricmp(action,"shake") ? motion : 0;
     float nod=motion-shake;
     bool expr=faceAt && now-faceAt<1600;
-    transform(g);
-    for(int i=0;i<4;i++) layer(g,i);
     for(int i=0;i<2;i++) {
         transform(g);
         float pivot=i?750.f:580.f;
