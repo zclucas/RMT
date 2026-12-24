@@ -634,7 +634,7 @@
         this._setSearchPage := "pet"
         petCore := card(GetLang("桌宠"), "&#xE77B;"
             , tog(GetLang("显示桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot
-                , GetLang("独立窗口显示若梦兔，不影响宏运行") . "`n`n" . GetLang("关掉后唤醒词与按钮条同时停止。"))
+                , GetLang("独立窗口显示若梦兔，不影响宏运行") . "`n" . GetLang("桌宠实时显示键鼠操作，输入密码前请关闭。") . "`n`n" . GetLang("关掉后唤醒词与按钮条同时停止。"))
             . tog(GetLang("显示按钮条"), "ChkL2dButtons", MainSoftData.L2dShowButtons, GetLang("鼠标移到桌宠上时，左上角出现竖排控制按钮"))
             . tog(GetLang("宏起止说话"), "ChkL2dSayKind", MainSoftData.L2dSayKind, GetLang("宏开始与结束时让她说一句话"))
             . num(GetLang("桌宠大小"), "EditL2dScale", MainSoftData.L2dScale

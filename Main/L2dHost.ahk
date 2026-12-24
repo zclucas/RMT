@@ -80,13 +80,12 @@ class L2dHost {
             workDir := RmtPaths.Script()
         try Run(cmd, workDir, "Hide", &pid)
         catch as e {
-            ; 起不来才值得上报：把 exe / 运行库 / 工作目录的在场情况一并记下来，免得现场只能猜。
+            ; 起不来才值得上报：把 exe / 工作目录的在场情况一并记下来，免得现场只能猜。
             ; 日志留档但抑制气泡，用户侧提示统一由 _FailStart 给一次。
             global RMTLogSuppressNotify
             dir := L2dHost.Dir()
             detail := "启动桌宠失败: " . e.Message
                 . "（exe=" . (FileExist(RmtPaths.Join(dir, "L2dHost.exe")) ? "在" : "缺失")
-                . " dll=" . (FileExist(RmtPaths.Join(dir, "p2l_runtime.dll")) ? "在" : "缺失")
                 . " 目录=" . workDir . "）"
             wasSuppressed := IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify
             RMTLogSuppressNotify := true
@@ -158,6 +157,7 @@ class L2dHost {
         global MainSoftData
         if (!MainSoftData.HasProp("ShowL2dMascot") || !MainSoftData.ShowL2dMascot)
             return
+        L2dHost.Send(Map("cmd", "macro", "active", working ? 1 : 0))
         if (MainSoftData.HasProp("L2dSayKind") && !MainSoftData.L2dSayKind)
             return
         L2dHost.SayKind(working ? "start" : "end")
@@ -191,6 +191,8 @@ class L2dHost {
     }
 
     static SendTips() {
+        global MySoftData
+        L2dHost.Send(Map("cmd", "macro", "active", MySoftData.IsMacroWorking ? 1 : 0))
         L2dHost.Send(Map("cmd", "tips", "head", L2dHost.JoinLang(L2dHost.HeadLines), "body", L2dHost.JoinLang(L2dHost.BodyLines)))
     }
 
@@ -219,7 +221,14 @@ class L2dHost {
     static Send(msg, quiet := true) {
         text := JSON.stringify(msg, 0) "`n"
         try {
-            pipe := FileOpen(L2dHost.PipeName, "w", "UTF-8")
+            ; 管道一次接收一个客户端，紧邻的状态和气泡命令可能撞上上一条断开。
+            try pipe := FileOpen(L2dHost.PipeName, "w", "UTF-8-RAW")
+            catch OSError as err {
+                if (err.Number != 231 && !L2dHost.IsRunning())
+                    return false
+                DllCall("WaitNamedPipeW", "Str", L2dHost.PipeName, "UInt", 12)
+                pipe := FileOpen(L2dHost.PipeName, "w", "UTF-8-RAW")
+            }
             if (!IsObject(pipe))
                 return false
             pipe.Write(text)
@@ -244,23 +253,11 @@ class L2dHost {
         return false
     }
 
-    static _HasModel(dir) {
-        if (FileExist(RmtPaths.Join(dir, "RuoMengTu.p2lrt")))
-            return true
-        loop files RmtPaths.Join(dir, "*.p2lrt")
-            return true
-        return false
-    }
-
     static _LaunchCommand() {
-        ; p2l_runtime.dll 需要 64 位系统及 WaitOnAddress。
-        if (!A_Is64bitOS || !DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "kernel32.dll", "Ptr"),
-            "AStr", "WaitOnAddress", "Ptr"))
+        if !A_Is64bitOS
             return ""
-        dir := L2dHost.Dir()
-        exe := RmtPaths.Join(dir, "L2dHost.exe")
-        ; exe、运行库、模型要齐，缺一个就不拉起子进程，避免它弹出错误框。
-        if (!FileExist(exe) || !FileExist(RmtPaths.Join(dir, "p2l_runtime.dll")) || !L2dHost._HasModel(dir))
+        exe := RmtPaths.Join(L2dHost.Dir(), "L2dHost.exe")
+        if !FileExist(exe)
             return ""
         return '"' exe '" ' ProcessExist() ' ' L2dHost.ScalePct()
     }
