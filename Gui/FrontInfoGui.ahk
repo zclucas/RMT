@@ -140,7 +140,7 @@ class FrontInfoGui {
         body.Cols(CmdEditorForm.LabelWidth(), "*")
         body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
         CmdEditorForm.Label(body, "当前窗口").Name("CurWinLabel").Grid_Row(0).Grid_ColumnSpan(2).HorizontalAlignment("Left").VerticalAlignment("Center")
-        body.Add("TextBox").Name("CurWinInfoCon").Grid_Row(1).Grid_ColumnSpan(2).Height(97).Margin("0,2,0,4").IsReadOnly("True")
+        body.Add("TextBox").Name("CurWinInfoCon").Grid_Row(1).Grid_ColumnSpan(2).MinHeight(110).Margin("0,2,0,4").IsReadOnly("True")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1").VerticalContentAlignment("Top").Padding("4,2").FontSize(11)
             .AcceptsReturn("True").TextWrapping("NoWrap")

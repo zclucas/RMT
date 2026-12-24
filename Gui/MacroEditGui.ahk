@@ -632,19 +632,7 @@ class MacroEditGui {
             MacroStr := this._tlVisible && !this._sideMode ? this._TLExportRoots() : this.GetTreeMacroStr(0)
         }
         else if (this.MacroEditTextCon.Visible) {
-            raw := this.MacroEditTextCon.Value
-            trimmed := Trim(raw, " `t`r`n")
-            if (SubStr(trimmed, 1, 1) == "{") {
-                try {
-                    parsed := JSON.parse(trimmed, , false)
-                    if (IsObject(parsed)) {
-                        cmdList := ObjAccess(parsed, ["指令列表", "CommandList", "commandList", "MacroList"])
-                        if (cmdList != "")
-                            return cmdList
-                    }
-                }
-            }
-            MacroStr := raw
+            MacroStr := this.MacroEditTextCon.Value
         }
         return MacroStr
     }
