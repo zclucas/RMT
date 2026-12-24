@@ -2,7 +2,13 @@
     InitMacroText(MacroStr) {
         this.MacroEditTextCon.Visible := this.EditModeCon.Value == 2
 
-        content := StrReplace(StrReplace(StrReplace(MacroStr, ",", "`n"), "，", "`n"), "⫶", "`n")
+        exportData := Map()
+        exportData["版本"] := "RMTv" RMT_VERSION
+        exportData["指令列表"] := MacroStr
+        exportData["指令配置"] := BuildMacroExportConfigMap(MacroStr)
+        try content := JSON.stringify(exportData, , "  ")
+        catch
+            content := StrReplace(StrReplace(StrReplace(MacroStr, ",", "`n"), "，", "`n"), "⫶", "`n")
         ; 先更新干净基线再写值：写值会同步触发 TextChanged，顺序反了的话
         ; 回调里比对到的还是上一个宏的快照，会被误判成「有未保存修改」。
         this._cleanSnapshot := content

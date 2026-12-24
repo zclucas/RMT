@@ -502,27 +502,9 @@ OnItemCopyMacroBtnClick(tableItem, CopyIndex, *) {
     }
 }
 
-OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
-    item := tableItem.Items[CopyIndex]
-    macroText := item.Macro
-    try RmtDialog._Trace("Copy impl idx=" CopyIndex " macroLen=" StrLen(macroText))
-    if (macroText == "") {
-        RmtDialog.Info(GetLang("当前宏没有指令内容，无法复制"), GetLang("提示"))
-        return
-    }
-
-    exportData := Map()
-    exportData["版本"] := "RMTv" RMT_VERSION
-    exportData["导出时间"] := FormatTime(, "yyyy-MM-dd HH:mm:ss")
-    exportData["来源会话"] := MacroClipboardSource()
-    exportData["指令列表"] := macroText
-    exportData["执行前"] := item.PreMacro
-    exportData["执行后"] := item.PostMacro
-    exportData["终止时"] := item.StopMacro
-    exportData["提示音规则"] := item.TipSoundRules
-    
+BuildMacroExportConfigMap(macroText) {
     cmdConfigMap := Map()
-    cmdArr := SplitMacro(macroText "," item.PreMacro "," item.PostMacro "," item.StopMacro)
+    cmdArr := SplitMacro(macroText)
 
     ; 第1轮：收集直接引用的配置
     for cmdStr in cmdArr {
@@ -564,7 +546,32 @@ OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
             break
     }
 
-    exportData["指令配置"] := cmdConfigMap
+    return cmdConfigMap
+}
+
+OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
+    item := tableItem.Items[CopyIndex]
+    macroText := item.Macro
+    try RmtDialog._Trace("Copy impl idx=" CopyIndex " macroLen=" StrLen(macroText))
+    if (macroText == "") {
+        RmtDialog.Info(GetLang("当前宏没有指令内容，无法复制"), GetLang("提示"))
+        return
+    }
+
+    exportTime := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    remarkText := Trim(item.Remark)
+    exportRemark := remarkText != "" ? remarkText " " exportTime : exportTime
+
+    exportData := Map()
+    exportData["版本"] := "RMTv" RMT_VERSION
+    exportData["备注"] := exportRemark
+    exportData["来源会话"] := MacroClipboardSource()
+    exportData["指令列表"] := macroText
+    exportData["执行前"] := item.PreMacro
+    exportData["执行后"] := item.PostMacro
+    exportData["终止时"] := item.StopMacro
+    exportData["提示音规则"] := item.TipSoundRules
+    exportData["指令配置"] := BuildMacroExportConfigMap(macroText "," item.PreMacro "," item.PostMacro "," item.StopMacro)
     
     try {
         jsonString := JSON.stringify(exportData, , "  ")
@@ -572,9 +579,9 @@ OnItemCopyMacroBtnClick_Impl(tableItem, CopyIndex) {
         jsonString := Format(
             "[RMT指令集]`n"
             "版本: RMTv" RMT_VERSION "`n"
-            "导出时间: {}`n"
+            "备注: {}`n"
             "指令列表: {}",
-            FormatTime(, "yyyy-MM-dd HH:mm:ss"),
+            exportRemark,
             macroText
         )
     }
@@ -619,7 +626,7 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
     isRMTFormat := false
 
     try {
-        trimmedText := Trim(clipboardText)
+        trimmedText := Trim(clipboardText, " `t`r`n")
 
         if (SubStr(trimmedText, 1, 1) == "{") {
             importData := JSON.parse(trimmedText, , false)
@@ -772,7 +779,8 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
         item.PostMacro := newPostMacro
         item.StopMacro := newStopMacro
         item.TipSoundRules := ObjAccess(importData, ["提示音规则"])
-        item.Remark := Format("{} {}", GetLang("从剪贴板导入"), FormatTime(, "HH:mm"))
+        importedRemark := ObjAccess(importData, ["备注", "Remark", "remark"])
+        item.Remark := importedRemark != "" ? importedRemark : Format("{} {}", GetLang("从剪贴板导入"), FormatTime(, "HH:mm"))
         tableItem.Items.InsertAt(AddIndex, item)
     } else {
         item := MacroItem()
