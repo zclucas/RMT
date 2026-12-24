@@ -114,6 +114,9 @@
         ; 紧靠同轨原子时按指令顺序插入，零时长配对必须整体保留。
         afterPos := 0
         if afterId!="" {
+            before := SubStr(afterId,1,1)=="<"
+            if before
+                afterId := SubStr(afterId,2)
             prev := job.index.Get(afterId,"")
             if !IsObject(prev) || prev==atom || prev.segment!=atom.segment || prev.start!=targetMs
                 || prev.finish!=targetMs || !job.order.Has(prev.id)
@@ -122,36 +125,24 @@
             if prev.pair {
                 if job.order.Get(prev.pair,0)!=afterPos+1
                     this._TLFail()
-                afterPos++
+                if !before
+                    afterPos++
             } else if !this._TLIsAtom(job,prev)
                 this._TLFail()
+            ; 负值表示在参考指令之前插入，包含首条指令之前的位置。
+            if before
+                afterPos := -afterPos
         }
-        ; 单独按下或松开不能越过同键事件，否则会改变原有配对。
-        if atom.key!="" {
+        ; 原子允许跨过同键事件，按新顺序重新配对并显示警告。显式指定的邻居优先。
+        if !afterPos && this._TLStandaloneKey(job,atom) {
             for other in job.blocks {
-                if other==atom || other.segment!=atom.segment || other.target!=atom.target || !job.order.Has(other.id)
+                if other.segment!=atom.segment || other.last!=atom.segment || other.identity!=atom.identity
+                    || other.start>=targetMs || other.finish!=targetMs
                     continue
-                if other.finish<Min(atom.start,targetMs) || other.start>Max(atom.start,targetMs)
-                    continue
-                otherPos := job.order[other.id]
-                ; 同键结束点允许紧接着插入原子，配对块须排在实际松开指令之后。
-                if (!afterPos && targetMs==other.finish && other.start<targetMs && other.last==atom.segment
-                    && this._TLStandaloneKey(job,atom) && other.identity==atom.identity) {
-                    endPos := other.pair ? job.order.Get(other.pair,0) : otherPos
-                    if (endPos && endPos<job.order[id])
-                        afterPos := endPos
-                }
-                ; 已指定插入位置时直接比较指令顺序，同一毫秒内也不能跨过同键事件。
-                if otherPos<job.order[id]
-                    crosses := afterPos ? afterPos<job.order.Get(other.pair,otherPos) : targetMs<=other.finish
-                else
-                    crosses := afterPos ? afterPos>=otherPos : targetMs>other.start
-                if !crosses
-                    continue
-                for key in StrSplit(atom.key,"⎖")
-                    for k in StrSplit(other.key,"⎖")
-                        if key=k
-                            this._TLFail("同键时间冲突")
+                ; 吸附到按键结束时，排在实际松开指令之后。
+                endPos := job.order.Get(other.pair ? other.pair : other.id,0)
+                if endPos && endPos<job.order[id]
+                    afterPos := Max(afterPos,endPos)
             }
         }
         srcPos := job.order[id], p := this._TLBase(job,"atomMove")
@@ -294,6 +285,10 @@
             if !IsObject(b)
                 this._TLFail()
             if afterPos {
+                if i==-afterPos {
+                    this._TLEmit(p,atomRaw,srcPos,true)
+                    placed := true
+                }
                 this._TLEmit(p,raw,i,false,job.path=="r" && this._tlAuto.Has(i))
                 if i==afterPos {
                     this._TLEmit(p,atomRaw,srcPos,true)

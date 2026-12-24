@@ -198,10 +198,6 @@
         atom := clip.raw.Length==1 && (this._TLStandaloneKey(temp,first)
             || (this._TLIsAtom(temp,first) && first.mark=="" && !first.HasOwnProp("unsafe")))
         if atom && clip.duration<=0 && !j.segment && !j.parallel && !j.forward.Count && j.control=="" {
-            for b in j.blocks {
-                if first.key!="" && b.start<a && a<b.finish && b.identity!="" && this._TLShareKey(first,b)
-                    this._TLFail("同键时间冲突")
-            }
             return this._TLPasteLanes(this._TLPlaceAtom(p,first.raw,a,0),clip.tracks)
         }
         if this._TLHardUnsafe(temp) || temp.held.Count {

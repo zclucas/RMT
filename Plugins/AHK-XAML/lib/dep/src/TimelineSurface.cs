@@ -312,7 +312,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
         double pixels=Math.Max(40,3*font*.65+9);
         long minor=TickInterval(host.Zoom);
         double lastLabelEnd=Label-4;
-        var labels=host.Points.Count>0?new List<Rect>():null;
         long leftMs=(long)Math.Round(host.LeftTime);
         long origin=host.TimestampOrigin(host.SegmentAt(leftMs));
         if(leftMs>=1000 || origin>=0){
@@ -324,7 +323,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
             if(mark<Label-.01 && anchorLeft+anchorWidth<w && !HitsCut(anchorLeft,anchorWidth)
                 && !LabelCovered(anchorLeft,anchorWidth,hasCover,coverStart,coverEnd)){
                 Text(dc,anchor,anchorLeft,10,anchorWidth,ink);
-                if(labels!=null)labels.Add(new Rect(anchorLeft,0,anchorWidth,16));
                 lastLabelEnd=anchorLeft+anchorWidth-4;
             }
         }
@@ -364,7 +362,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
             if(left>=lastLabelEnd+3 && !HitsCut(left,width)
                 && !LabelCovered(left,width,hasCover,coverStart,coverEnd)){
                 Text(dc,label,left,10,width,ink);
-                if(labels!=null)labels.Add(new Rect(left,0,width,16));
                 lastLabelEnd=left+width-4;
             }
         }
@@ -374,28 +371,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     (span.Gap.Mark!="" && span.Origin>=span.Gap.BlockedStart))continue;
                 DrawGapScale(dc,span.Full,span.X+Offset,span.R+Offset,span.Origin);
             }
-        }
-        // Local offsets never add waits to the macro or change the next real timestamp.
-        lastLabelEnd=Label-4;
-        int nextLabel=0;
-        for(int i=First(host.Points,host.Left);i<host.Points.Count;i++){
-            var b=host.Points[i];
-            double x=b.X+Offset+TimelineHost.MinBlockWidth/2;
-            if(x>w)break;
-            if(!TickCovered(x,hasCover,coverStart,coverEnd)){
-                dc.PushOpacity(.4);dc.DrawLine(grid,new Point(x,16),new Point(x,TimelineHost.TickHeight));dc.Pop();
-            }
-            long n=(long)host.PointColumn(b)*TimelineHost.AtomLabelStepMs;
-            if(n==0 || x-8<lastLabelEnd)continue;
-            string local="+"+n;
-            double width=font*local.Length*.64+4;
-            if(HitsCut(x-8,width) || LabelCovered(x-8,width,hasCover,coverStart,coverEnd))continue;
-            if(labels!=null){
-                while(nextLabel<labels.Count && labels[nextLabel].Right<x-8)nextLabel++;
-                if(nextLabel<labels.Count && labels[nextLabel].Left<x-8+width)continue;
-            }
-            Text(dc,local,x-8,10,width,ink);
-            lastLabelEnd=x-8+width;
         }
         foreach(var cut in cutHits){
             var area=cut.Area;
@@ -471,7 +446,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
     }
     bool SelectedGapHandleAt(Point p,out TimelineItem gap){
         gap=null;
-        if(p.X<Label || p.Y<0 || p.Y>=TimelineHost.TickHeight)return false;
+        if(p.X<Label || p.Y<0 || p.Y>=TimelineHost.TickHeight || host.InAtomSpace(p.X-Offset))return false;
         var selected=host.Selected;
         if(selected!=null && selected.Kind=="gap" && host.CanAdjustRulerGap(selected) && Handle(selected,p.X-Offset)!=""){
             gap=selected;
@@ -480,7 +455,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         return false;
     }
     TimelineItem RulerGapAt(Point p){
-        if(p.X<Label || p.Y<0 || p.Y>=TimelineHost.TickHeight)return null;
+        if(p.X<Label || p.Y<0 || p.Y>=TimelineHost.TickHeight || host.InAtomSpace(p.X-Offset))return null;
         TimelineItem selected;
         if(SelectedGapHandleAt(p,out selected))return selected;
         // A zero wait has no time width. Hit it separately from the surrounding commands.
@@ -535,7 +510,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 var gap=host.Gaps[i];
                 double start=gap.X+Offset;
                 if(start>=width)break;
-                double end=Math.Max(start+TimelineHost.MinBlockWidth,gap.Right+Offset);
+                double end=gap.Right+Offset;
                 double projectedEnd=Math.Max(end,host.GapRight(gap)+Offset);
                 if(projectedEnd<Label)continue;
                 rulerGapHits.Add(new RulerGapHit{Block=gap,Start=start,End=end,ProjectedEnd=projectedEnd});

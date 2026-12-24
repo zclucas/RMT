@@ -288,7 +288,33 @@ internal sealed partial class TimelineHost
 internal sealed partial class TimelineSurface
 {
     sealed class Gesture {
-        public TimelineItem Block,Swap,After;
+        public TimelineItem Block,Swap,After,Before;
+        public string AtomAnchor {get{return Before!=null?"<"+Before.Id:After==null?"":After.Id;}}
+        public bool LayoutOnly {
+            get {
+                if(A!=Start)return false;
+                var neighbour=Before??After;
+                if(neighbour==null)return true;
+                int left=Before!=null?Block.Order:neighbour.Order;
+                int right=Before!=null?neighbour.Order:Block.Order;
+                if(left>=right)return false;
+                // 同一毫秒也有先后顺序。目标轨道中间还有原子时，必须同步重排逻辑树。
+                var row=Target.Blocks;
+                int lo=0,hi=row.Count;
+                while(lo<hi){
+                    int mid=(lo+hi)/2;
+                    var b=row[mid];
+                    if(b.Segment<Block.Segment || (b.Segment==Block.Segment && b.Start<Start))lo=mid+1;
+                    else hi=mid;
+                }
+                for(int i=lo;i<row.Count;i++){
+                    var b=row[i];
+                    if(b.Segment!=Block.Segment || b.Start!=Start)break;
+                    if(b.Diamond && b.Order>left && b.Order<right)return false;
+                }
+                return true;
+            }
+        }
         public string Op;
         public long Start,End,Origin,A,Z;
         public long RepeatLimit=-1;
@@ -296,7 +322,7 @@ internal sealed partial class TimelineSurface
         public long ExpandedKey=-1,ExpandedEnd;
         public int Level=1,SharedColumn;
         public TimelineDock Dock;
-        public bool ShortMove;
+        public bool ShortMove,Parallel;
         public bool DiamondMove {get{return Op=="atomMove" || ShortMove;}}
         public double Snap=double.NaN, Down;
         public bool Moved,ToggleOnClick,Invalid,Occupied;
@@ -416,6 +442,44 @@ internal sealed partial class TimelineSurface
         return true;
     }
     const double AtomAlignRadius=4;
+    // 占位格内没有可插入的毫秒。按目标轨道选择前后插入或共列，即使关闭刻度吸附也一样。
+    bool AtomCell(Gesture g,double center){
+        if(g.Target==null || g.Target.Locked)return false;
+        const double half=TimelineHost.MinBlockWidth/2;
+        for(int pass=0;pass<2;pass++){
+            foreach(var lane in host.VisibleRows){
+                if((lane==g.Target)!=(pass==0) || lane.Path!=null)continue;
+                var row=lane.Blocks;
+                int i=First(row,center);
+                if(i>=row.Count)continue;
+                var b=row[i];
+                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || center<b.X || center>b.Right)continue;
+                // 跨轨只在菱形中心附近并列，靠右时仍可从右尖衔接。
+                if(pass==1 && host.Snapping && center>b.Right-5)continue;
+                g.A=g.Z=b.Start;
+                g.FoldPending=false;
+                if(pass==1){
+                    // 共列时也要把新原子插在参考原子之后，重建时才能找到对应列。
+                    g.Parallel=true;
+                    if(g.Start!=b.Start)g.After=b;
+                    g.SharedColumn=host.PointColumn(b);
+                    g.Snap=b.X+half;
+                    g.GhostX=g.Snap+Offset;
+                }else if(center<b.X+half){
+                    g.Before=b;
+                    g.SharedColumn=host.PointColumn(b);
+                    g.Snap=b.X;
+                    g.GhostX=b.X+half+Offset;
+                }else{
+                    g.After=b;
+                    g.Snap=b.Right;
+                    g.GhostX=b.Right+half+Offset;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
     TimelineItem AdjacentAtom(Gesture g,double center){
         if(!host.Snapping || g.Target==null || g.Target.Locked)return null;
         var row=g.Target.Blocks;
@@ -423,24 +487,35 @@ internal sealed partial class TimelineSurface
         // 菱形中心移到下一列时，按前一个原子的右边缘吸附，不把图标半宽当成等待。
         for(int i=First(row,center-TimelineHost.MinBlockWidth/2-radius);i<row.Count && row[i].X<center;i++){
             var b=row[i];
-            if(b!=g.Block && b.Diamond && b.Segment==g.Block.Segment && b.Start!=g.Start &&
-                center>=b.Right && center<=b.Right+TimelineHost.MinBlockWidth/2+radius)return b;
-        }
-        // 跨轨只吸附到右侧相邻列的中心，和首列中心的吸附范围分开。
-        double edge=center-TimelineHost.MinBlockWidth/2;
-        for(int i=First(host.Points,edge-radius);i<host.Points.Count;i++){
-            var b=host.Points[i];
-            if(b.Right>edge+radius)break;
-            if(b==g.Block || b.AutoRow==g.Target || b.Track<0 || b.Segment!=g.Block.Segment)continue;
-            for(int j=First(row,b.X);j<row.Count && row[j].Start<=b.Start;j++){
-                var item=row[j];
-                if(item==g.Block || item.Segment!=b.Segment)continue;
-                if(item.Start<b.Start && b.Start<item.End)return null;
-                if(item.Diamond && item.Start==b.Start && item.X>=b.Right)return null;
+            if(b!=g.Block && b.Diamond && b.Segment==g.Block.Segment &&
+                center>=b.Right && center<=b.Right+TimelineHost.MinBlockWidth/2+radius){
+                if(i+1<row.Count && row[i+1]!=g.Block && row[i+1].Diamond && center>=row[i+1].X+TimelineHost.MinBlockWidth/2)
+                    return null;
+                return b;
             }
-            return b;
         }
-        return null;
+        // 同一时刻共列的原子可能单独对齐过，按各轨实际右尖查找，不能只查刻度代表。
+        double edge=center-TimelineHost.MinBlockWidth/2;
+        TimelineItem best=null;
+        foreach(var lane in host.VisibleRows){
+            if(lane==g.Target || lane.Path!=null)continue;
+            var blocks=lane.Blocks;
+            for(int i=First(blocks,edge-radius);i<blocks.Count;i++){
+                var b=blocks[i];
+                if(b.Right>center)break;
+                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment)continue;
+                if(best==null || Math.Abs(b.Right-edge)<Math.Abs(best.Right-edge) ||
+                    (b.Right==best.Right && b.Order>best.Order))best=b;
+            }
+        }
+        if(best==null)return null;
+        for(int j=First(row,best.X);j<row.Count && row[j].Start<=best.Start;j++){
+            var item=row[j];
+            if(item==g.Block || item.Segment!=best.Segment)continue;
+            if(item.Start<best.Start && best.Start<item.End)return null;
+            if(item.Diamond && item.Start==best.Start && item.X>=best.Right)return null;
+        }
+        return best;
     }
     TimelineDock Neighbour(TimelineItem b,int side){
         // 同轨连续短按键可能已被前一颗顺延。沿用整排的起点，避免松手后退回时间刻度。
@@ -570,12 +645,12 @@ internal sealed partial class TimelineSurface
             }
         }
         if(g.Occupied || host.InBlockedGap(g.A,g.Block.Segment))g.Invalid=true;
-        bool unchanged=g.A==g.Start && (g.After==null || g.After.Order<g.Block.Order);
+        bool unchanged=g.LayoutOnly;
         g.Level=g.Invalid?2:unchanged?0:1;
         if(g.Invalid || unchanged)host.CancelPreview();
         CursorLayer();
         if(g.Invalid){host.Message(InvalidReason(g),2);return;}
-        if(!unchanged)host.Edit(g.Block,g.Op,g.A,g.Z,true,g.After==null?"":g.After.Id);
+        if(!unchanged)host.Edit(g.Block,g.Op,g.A,g.Z,true,g.AtomAnchor);
     }
     void MoveBlock(Point p){
         // Always measure from pointer-down, even after a snap or a rejected landing.
@@ -633,8 +708,14 @@ internal sealed partial class TimelineSurface
             int targetTrack=g.Target!=null?host.VisibleRows.IndexOf(g.Target):g.Block.Track;
             if(g.Target!=null && g.Target.Locked)g.Invalid=true;
             g.SharedColumn=0;g.Dock=default(TimelineDock);
-            g.After=null;
-            if(!host.Partial && (g.ShortMove?host.CanSwap(g.Block):host.CanSwapAtom(g.Block))){
+            g.After=g.Before=null;g.Parallel=false;
+            double center=p.X-g.GrabX-Offset;
+            if(!g.ShortMove)g.After=AdjacentAtom(g,center);
+            if(!g.ShortMove && g.After==null && AtomCell(g,center)){
+                PreviewDiamond(g);
+                return;
+            }
+            if(g.After==null && !host.Partial && (g.ShortMove?host.CanSwap(g.Block):host.CanSwapAtom(g.Block))){
                 var other=AtPoint(p).FirstOrDefault(b=>b!=g.Block && b.Segment==g.Block.Segment &&
                     (g.ShortMove?b.DrawAsAtom && host.CanSwap(b):host.CanSwapAtom(b)));
                 if(other!=null){
@@ -645,8 +726,6 @@ internal sealed partial class TimelineSurface
                 }
             }
             g.Snap=double.NaN;
-            double center=p.X-g.GrabX-Offset;
-            if(!g.ShortMove)g.After=AdjacentAtom(g,center);
             if(g.After!=null){
                 g.A=g.Z=g.After.Start;
                 g.GhostX=g.After.Right+Offset+half;
@@ -678,8 +757,8 @@ internal sealed partial class TimelineSurface
                 PreviewDiamond(g);
                 return;
             }
-            // 菱形的左边缘是参考时刻，移走原子不会改变其他轨道的刻度。
-            long t=host.Time(Math.Max(0,center-half),out s);
+            // 首轨按占位起点定位，其他轨道的独立原子以中心对应实际时刻。
+            long t=host.Time(Math.Max(0,center-(g.ShortMove || targetTrack==0?half:0)),out s);
             g.A=folded?pointer:t;
             if(vertical){g.A=g.Start;g.Snap=g.Block.X;}
             g.GhostX=folded?p.X:double.IsNaN(g.Snap)?center+Offset:g.Snap+Offset+half;
@@ -956,13 +1035,13 @@ internal sealed partial class TimelineSurface
         if(g.Drop!=null){host.Transfer(g.Ids,g.At,g.Seg,g.Drop,false);return;}
         if(g.Swap!=null){host.SwapBlocks(g.Block,g.Swap);return;}
         if(g.DiamondMove){
-            int column=g.After!=null && g.After.AutoRow!=g.Target?host.PointColumn(g.After)+1:g.SharedColumn;
-            if(g.A==g.Start && (g.After==null || g.After.Order<g.Block.Order)){
+            int column=g.After!=null && !g.Parallel?host.PointColumn(g.After)+1:g.SharedColumn;
+            if(g.LayoutOnly){
                 if(g.Target!=null)host.Relocate(g.Block,g.Target,column,g.Dock);
                 return;
             }
             if(g.Target!=null)host.DropOn(g.Target,g.Block.Id,column,g.Dock);
-            host.Edit(g.Block,g.Op,g.A,g.Z,false,g.After==null?"":g.After.Id);
+            host.Edit(g.Block,g.Op,g.A,g.Z,false,g.AtomAnchor);
             return;
         }
         if(g.Target!=null && (g.Op=="row" || g.A==g.Start)){

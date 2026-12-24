@@ -119,6 +119,8 @@ internal sealed partial class TimelineHost
         }
         foreach(var row in autoRows)row.Blocks.Clear();
         List<TimelineItem> pasted=null;
+        long parallelTime=-1;
+        int parallelSegment=-1,parallelLane=0;
         foreach(var b in ordered){
             if(b.Kind=="gap" || b.Kind=="comment")continue;
             if(b.PasteLane>=0){
@@ -127,6 +129,21 @@ internal sealed partial class TimelineHost
                 continue;
             }
             var preferred=b.AutoRow;
+            // 没有本地布局时，连续原子按逻辑树顺序并列，手动拖动的轨道保持不变。
+            if(b.Diamond && preferred==null){
+                if(parallelTime!=b.Start || parallelSegment!=b.Segment){
+                    parallelTime=b.Start;parallelSegment=b.Segment;parallelLane=0;
+                }
+                while(parallelLane<autoRows.Count){
+                    var lane=autoRows[parallelLane++];
+                    if(lane.Locked || lane.Hidden || !lane.Fits(b))continue;
+                    if(lane.Blocks.Count>0 && lane.Blocks.Last().Diamond && lane.Blocks.Last().Start==b.Start)continue;
+                    preferred=lane;break;
+                }
+                if(preferred==null && autoRows.Count<=4096){
+                    preferred=new TimelineRow();autoRows.Add(preferred);parallelLane=autoRows.Count;
+                }
+            }
             if(preferred==null || !autoRows.Contains(preferred) || !preferred.Fits(b)){
                 int index=Math.Max(0,b.Track);
                 while(autoRows.Count<=index)autoRows.Add(new TimelineRow());
