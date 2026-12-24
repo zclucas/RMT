@@ -1683,8 +1683,28 @@ BindMacroItemHotkeys() {
             }
 
             rawKey := ParseTriggerKeySlot(item.TK, &kbSlot)
-            if (kbSlot > 0)
+            if (kbSlot > 0) {
+                if (SubStr(rawKey, 1, 1) != "~" && !IsComboKey(rawKey) && !RegExMatch(rawKey, "Joy") && SubStr(rawKey, 1, 1) != ":") {
+                    keyName := StrLower(LTrim(rawKey, "~"))
+                    hookKey := "$*" rawKey
+                    frontInfo := foldData.frontInfo
+                    realFrontStr := frontInfo != "" ? GetParamsWinInfoStr(frontInfo) : ""
+                    if (IsMouseWindowBinding(frontInfo))
+                        HotIf(WindowBindingMouseActive)
+                    else if (realFrontStr != "")
+                        HotIfWinActive(realFrontStr)
+                    try {
+                        Hotkey(hookKey, OnKbInterceptDown.Bind(kbSlot, keyName, item.Mode), "On")
+                        Hotkey(hookKey " up", OnKbInterceptUp.Bind(kbSlot, keyName, item.Mode), "On")
+                    }
+                    catch as e {
+                        RMTLogSys(RMT_LV_WARN, "Hotkey", "注册多键盘拦截热键失败: " item.TK " → " hookKey "｜" (e.HasProp("Message") ? e.Message : ""))
+                    }
+                    if (IsMouseWindowBinding(frontInfo) || realFrontStr != "")
+                        HotIf()
+                }
                 continue
+            }
 
             ; 使用缓存避免重复计算
             cacheKey := rawKey "|" tableIndex "|" index
@@ -1899,6 +1919,27 @@ ParseTriggerKeySlot(tk, &slot := 0) {
         return m[2]
     }
     return tk
+}
+
+OnKbInterceptDown(kbSlot, keyName, mode, *) {
+    if (KeyboardSlotManager.Instance().MatchesTriggerSlot(kbSlot))
+        return
+    SendKbPassthroughKey(keyName, 1, mode)
+}
+
+OnKbInterceptUp(kbSlot, keyName, mode, *) {
+    if (KeyboardSlotManager.Instance().MatchesTriggerSlot(kbSlot))
+        return
+    SendKbPassthroughKey(keyName, 0, mode)
+}
+
+SendKbPassthroughKey(keyName, state, mode) {
+    try {
+        sender := KeyboardSender(RuntimeChoice.Key("KeyMode", mode))
+        sender.Call(keyName, state, "", 0)
+    } catch as e {
+        RMTLogSys(RMT_LV_WARN, "Hotkey", "多键盘补发按键失败: " keyName "｜" (e.HasProp("Message") ? e.Message : ""))
+    }
 }
 
 OnTriggerKeyDown(tableID, itemID, *) {
