@@ -282,8 +282,7 @@
                     this._TLRestoreGapPreview(check,b,old)
             }
         }
-        for key,b in check.held
-            b.mark := "open"
+        this._TLMarkHeld(check)
         data := ""
         for b in check.blocks {
             old := src.Has(b.id) ? p.job.source[src[b.id]].id : ""
@@ -412,12 +411,6 @@
                 && this._TLPlainKey(b.raw)
                 && z==b.finish && (a>g.start || (job.HasOwnProp("partial") && a==g.start)) && g.finish==b.start
                 && !this._bpStr && !this.MacroTreeViewCon.IsBreakPoint(id) && !this.MacroTreeViewCon.IsBreakPoint(g.id) {
-                for other in job.blocks
-                    if other!=b && other.identity==b.identity && other.start<z && other.finish>a {
-                        if job.HasOwnProp("partial")
-                            this._TLFail("同键时间冲突")
-                        return this._TLPlan(job,op,id,a,z,keep,input)
-                    }
                 focus := b.Clone(), focus.start := a, focus.finish := z, focus.hold := z-a
                 wait := a-g.start
                 keyRaw := this._TLKey({job:job},focus,"点击"), gapRaw := this._TLDuration({},g,wait)

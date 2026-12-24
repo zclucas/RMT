@@ -195,15 +195,6 @@
         clip := this._TLClip(from,ids), latest := 0
         for part in clip.parts {
             latest := Max(latest,part.finish)
-            ; 跨层状态或外层已按住的同键不能只看目标局部。
-            ancestor := to
-            while (ancestor.parent!="") {
-                outer := this._tlScopes[ancestor.parent], owner := outer.source[ancestor.owner]
-                for old in outer.blocks
-                    if (old.identity && old.start<=owner.start && old.finish>=owner.finish && old.identity==part.identity)
-                        this._TLFail("同键时间冲突")
-                ancestor := outer
-            }
         }
         plans := Map()
         plans[from.path] := this._TLPlan(from,"delete",ids,0,0,true,"lift")

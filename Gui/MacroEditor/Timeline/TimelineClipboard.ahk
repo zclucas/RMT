@@ -188,6 +188,20 @@
         return p
     }
 
+    ; 能叠放时按光标时间写入。跨越不可拆分边界时才改用插入，保留完整指令。
+    _TLPasteCrossesBoundary(x,duration) {
+        for e in x.post {
+            if e.ms
+                continue
+            dest := x.job.source[e.src]
+            if dest.start>=x.l+duration
+                break
+            if this._TLAtomGap(dest) || dest.mark=="random"
+                return true
+        }
+        return false
+    }
+
     _TLPaste(j,text,a) {
         p := this._TLBase(j,"paste"), clip := this._TLImport(p,text)
         temp := this._TLInspect(j,clip.raw,p.writes)
@@ -251,7 +265,8 @@
             }
         }
         x := this._TLSlice(j,{l:a,r:a,chosen:Map()},true,true)
-        if (x.cross.Length || x.span.Length || (x.available<duration && x.post.Length && x.available!=j.time-a)) {
+        if (x.cross.Length || x.span.Length || (x.available<duration && x.post.Length && x.available!=j.time-a
+            && !this._TLPasteCrossesBoundary(x,duration))) {
             source := this._TLInspect(j,raw,p.writes), ids := ""
             for b in source.blocks {
                 if b.kind=="gap" && this._TLPlain(b.raw)
@@ -266,7 +281,5 @@
                 part.start += offset, part.finish += offset
             return this._TLPasteLanes(this._TLPlan(j,"stamp","",a,0,true,block),clip.tracks)
         }
-        if x.span.Length || x.cross.Length
-            this._TLFail()
         return this._TLPasteLanes(this._TLSplice(p,x,raw,duration,true),clip.tracks)
     }

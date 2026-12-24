@@ -99,6 +99,12 @@ internal sealed partial class TimelineSurface
                         if(b.X>x+radius)break;
                         if(b.Segment!=s || (drag!=null && (b==drag.Block || host.Chosen(b))) ||
                            (stroke!=null && host.Chosen(b)))continue;
+                        // 原子之间只吸附中心，整列衔接由 AdjacentAtom 和 AtomCell 处理。
+                        if(diamond && drag!=null && drag.Block.Diamond && b.Diamond){
+                            double center=(b.X+b.Right)/2;
+                            if(point==1 && center>=offset)best.Consider(x,point,center,b.Start,radius,b,1);
+                            continue;
+                        }
                         if(b.X>=offset)best.Consider(x,point,b.X,b.Start,radius,b,0,SharedKeyEdge(list,k-1));
                         if(b.Last!=s)continue;
                         if(b.Right>=offset)best.Consider(x,point,b.Right,b.End,radius,b,2,SharedKeyEdge(list,k));

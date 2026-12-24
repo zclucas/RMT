@@ -18,8 +18,6 @@ internal sealed partial class TimelineHost
     string[] editWords;
     internal bool Waiting;
     long ticket, pending, lastPreview;
-    TimelineItem conflict;
-    long conflictStart, conflictEnd;
 
     internal string EditWord(int i){ return editWords[i]; }
     internal bool Snapping {get{return snapEnabled;}}
@@ -137,12 +135,6 @@ internal sealed partial class TimelineHost
         string msg=Decode(f[3]);
         if(seq==0 && level==2){ClearDropTarget();}
         if(f.Length==5 && seq!=0 && level!=2)surface.ShowCandidate(f[4]);
-        if(seq==0 && msg==EditWord(4) && conflict!=null){
-            var b=conflict;
-            var menu=ThemedMenu();
-            Option(menu,9,delegate{Request("union",b.Id,conflictStart,conflictEnd,0,"");});
-            menu.IsOpen=true;
-        }
         surface.Feedback(level);
         Message("×   "+msg,level);
     }
@@ -193,8 +185,6 @@ internal sealed partial class TimelineHost
         if(preview)lastPreview=watch.ElapsedMilliseconds;
         string ids=b.Id;
         if(op=="move"||op=="copy"||op=="cut")ids=string.Join("+",Group(b).Select(x=>x.Id));
-        conflict=ids==b.Id && b.Count==1 && (op=="move"||op=="left"||op=="right")?b:null;
-        conflictStart=a;conflictEnd=z;
         Request(op,ids,a,z,preview?++ticket:0,input);
     }
     internal bool CanOpenRulerGap(TimelineItem gap){
@@ -454,8 +444,6 @@ internal sealed partial class TimelineSurface
                 if(i>=row.Count)continue;
                 var b=row[i];
                 if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || center<b.X || center>b.Right)continue;
-                // 跨轨只在菱形中心附近并列，靠右时仍可从右尖衔接。
-                if(pass==1 && host.Snapping && center>b.Right-5)continue;
                 g.A=g.Z=b.Start;
                 g.FoldPending=false;
                 if(pass==1){
@@ -915,10 +903,8 @@ internal sealed partial class TimelineSurface
         }
         dc.DrawRoundedRectangle(ColorFor(b),new Pen(border,2),rect,3,3);
         DrawSegments(dc,preview,rect,true);
-        double faceLeft=Math.Max(Label,x);
-        double faceRight=DrawKeyTiming(dc,preview,rect,faceLeft,rect.Right);
-        if(faceRight>faceLeft)CommandFace(dc,new Rect(faceLeft,rect.Top,faceRight-faceLeft,rect.Height),b.IconKey,b.Label);
-        dc.DrawEllipse(Brushes.White,new Pen(border,1.5),new Point(rect.Right-5,y+Row/2),3,3);
+        DrawKeyFace(dc,preview,rect,Math.Max(Label,x));
+        DrawRightHandle(dc,border,rect.Right,y+Row/2,b.TimedKey);
     }
     void DrawGesture(DrawingContext dc){
         var g=drag;
@@ -1017,7 +1003,8 @@ internal sealed partial class TimelineSurface
                     double textWidth=rect.Right-textLeft-6;
                     if(textWidth>=10)Text(dc,GapDragText(g,b),textLeft,rect.Top+rect.Height/2,textWidth,Brushes.White);
                 }
-            }else CommandFace(dc,rect,b.IconKey,b.Label);
+            }else if(b.TimedKey)DrawKeyFace(dc,b,rect,Math.Max(Label,x));
+            else CommandFace(dc,rect,b.IconKey,b.Label);
         }
     }
     string InvalidReason(Gesture g){

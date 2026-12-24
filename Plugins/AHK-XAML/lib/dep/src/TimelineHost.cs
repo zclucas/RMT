@@ -270,7 +270,7 @@ internal sealed partial class TimelineHost : Grid
         surface.Stop();
         Waiting=false;
         foreach(var r in autoRows)r.Blocks.Clear();
-        groupSelection.Clear();conflict=null;
+        groupSelection.Clear();
         spans.Clear();blockedSeams.Clear();offsets.Clear();atomSlots.Clear();expandedCuts.Clear();scaleDirty=true;
         items.Clear();extents.Clear();byId.Clear();Breaks.Clear();Notes.Clear();Gaps.Clear();gapMaxRight.Clear();Lanes.Clear();Selected=null;
         surface.ClearLayers();

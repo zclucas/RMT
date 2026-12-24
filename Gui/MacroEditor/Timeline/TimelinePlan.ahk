@@ -508,7 +508,6 @@
             gapPos:1, out:[], auto:Map(), affected:0, impacts:"", mapped:Map(), picks:[], keep:keep, inserted:adding,
             before:0, limit:job.time, bounded:false, tail:false, start:1, stop:job.raw.Length, change:0}
         ; 单独按下和松开保留为原始事件，只有调间隔时才跟随后续指令平移。
-        p.openKeys := Map()
         passKeys := keep && (stamping || op=="delete" || op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize")
         p.anchorRandom := passKeys && op!="gap"
         pos := adding ? job.raw.Length+1 : job.order[focus.id]
@@ -521,15 +520,11 @@
             b := job.source[i]
             if (b.segment == focus.segment && this._TLCan(job,b))
                 continue
-            if passKeys && b.segment==focus.segment && this._TLStandaloneKey(job,b) {
-                if b.mark=="open" && (op=="move" || !selected.Has(b.id))
-                    p.openKeys[b.identity] := i
+            if passKeys && b.segment==focus.segment && this._TLStandaloneKey(job,b)
                 continue
-            }
             left := adding ? (b.segment < focus.segment || (b.segment == focus.segment && b.finish <= a && (b.kind == "comment" || b.kind=="container" || b.kind=="wait"))) : i < pos
             if left {
                 p.start := i+1, p.before := b.finish
-                p.openKeys.Clear()
             } else {
                 p.stop := i-1, p.limit := b.start, p.bounded := true
                 break
@@ -676,7 +671,7 @@
                     item.start := input[item.id].start, item.finish := input[item.id].finish
                 } else if op=="move"
                     item.start += a-focus.start, item.finish += a-focus.start
-                else if (op=="left" || op=="right" || op=="resize" || op=="union")
+                else if (op=="left" || op=="right" || op=="resize")
                     item.start := a, item.finish := z
                 else if op!="disable"
                     this._TLFail()
@@ -760,8 +755,6 @@
                 continue
             minT := 0x7FFFFFFFFFFFFFFF, maxT := -1
             for part in p.parts {
-                if part.HasOwnProp("omit")
-                    continue
                 if (part.start>g.start && part.start<g.finish) {
                     minT := Min(minT,part.start), maxT := Max(maxT,part.start)
                 }
@@ -805,7 +798,7 @@
                 newStart := oldStart + delta, newFinish := oldFinish + delta
                 bump := -1
                 for part in p.parts {
-                    if (part.HasOwnProp("omit") || !part.chosen)
+                    if (!part.chosen)
                         continue
                     if (part.start>newStart && part.start<newFinish)
                         bump := Max(bump,part.start)
@@ -822,7 +815,7 @@
                     other.start += delta, other.finish += delta
             }
             for part in p.parts {
-                if (part.HasOwnProp("omit") || part.chosen)
+                if (part.chosen)
                     continue
                 if (part.start>=oldFinish)
                     part.start += delta, part.finish += delta
@@ -846,8 +839,6 @@
 
     _TLHasPartEventIn(p,a,z) {
         for part in p.parts {
-            if part.HasOwnProp("omit")
-                continue
             if ((part.start>a && part.start<z) || (part.finish>a && part.finish<z))
                 return true
         }
@@ -879,54 +870,13 @@
         return false
     }
 
-    _TLOverlap(x,y) {
-        return x.start<y.finish && y.start<x.finish && this._TLShareKey(x,y)
-    }
-
-    _TLShareKey(x,y) {
-        if (x.target != y.target)
-            return false
-        for key in StrSplit(x.key,"⎖")
-            for other in StrSplit(y.key,"⎖")
-                if (key=other)
-                    return true
-        return false
-    }
-
     _TLCompile(p) {
         job := p.job
-        if (p.op=="union") {
-            x := p.focus, merged := false
-            for y in p.parts {
-                if (x==y || x.identity!=y.identity || x.finish<y.start || y.finish<x.start)
-                    continue
-                if (x.count!=1 || y.count!=1 || this._TLSerial(y.raw) || InStr(y.raw,"▶"))
-                    this._TLFail()
-                x.start := Min(x.start,y.start), x.finish := Max(x.finish,y.finish)
-                y.omit := true, merged := true
-            }
-            if !merged
-                this._TLFail("同键时间冲突")
-        }
         sortKeys := ""
         hasRepeat := false
         for item in p.parts {
-            if item.HasOwnProp("omit")
-                continue
             if (item.start<p.before || item.finish<item.start || (p.bounded && item.finish>p.limit))
                 this._TLFail("可用间隔不足")
-            if item.chosen {
-                for other in p.parts {
-                    if item==other || other.HasOwnProp("omit")
-                        continue
-                    ; 零时长事件没有交叠面积，另行检查同键的指令顺序。
-                    ; 同一剪贴组内的指令沿用原顺序，均没有目标序号。
-                    crosses := (item.seq || other.seq) && (other.mark=="open" || other.mark=="up" || other.mark=="repeat")
-                        && (item.seq<other.seq ? item.finish>other.start : item.start<other.start)
-                    if this._TLOverlap(item,other) || (crosses && this._TLShareKey(item,other))
-                        this._TLFail("同键时间冲突")
-                }
-            }
             if (item.count==1)
                 item.hold := item.finish-item.start
             item.force := item.HasOwnProp("forceWait")
@@ -962,6 +912,8 @@
             src := e.up ? (b.pair ? job.order[b.pair] : 0) : b.seq
             this._TLEmit(p,raw,src,b.chosen,false,!e.up && b.HasOwnProp("expand") ? job.order.Get(b.id,0) : 0)
             e.index := p.out.Length
+            e.action := !combine ? (e.up ? "松开" : "按下")
+                : b.mark=="up" ? "松开" : (b.mark=="open" || b.mark=="repeat") ? "按下" : ""
             if combine {
                 skip := true
                 if !(b.chosen && p.op=="disable")
@@ -1476,7 +1428,7 @@
     }
 
     _TLVerify(p) {
-        check := {blocks:[],held:Map(),configs:p.job.configs.Clone(),time:0,segment:0}
+        check := {blocks:[],held:Map(),keyEvents:Map(),configs:p.job.configs.Clone(),time:0,segment:0}
         for serial,d in p.writes
             check.configs[serial] := d
         seen := Map()
@@ -1486,40 +1438,29 @@
             this._TimelineParse(check,{id:i,text:raw,children:[]})
             this._TLAdoptGapPreview(check,p,i,seen)
         }
-        openKeys := p.HasOwnProp("openKeys") ? p.openKeys : Map()
-        for identity,pos in openKeys {
-            if (!check.held.Has(identity) || check.held[identity].id!=p.mapped[pos])
-                this._TLFail()
-        }
         if (check.segment || check.time!=p.now-p.before)
             this._TLFail()
-        addedOpen := 0
+        ; 同键交叠后配对对象可以改变。逐条核对原子动作及时间，完整点击仍核对整段。
         byIndex := Map()
         for block in check.blocks
             byIndex[block.id] := block
         for e in p.events {
-            if e.up || (e.b.chosen && p.op=="disable")
+            wanted := e.b
+            if !e.HasOwnProp("index") || (wanted.chosen && p.op=="disable")
                 continue
-            if !byIndex.Has(e.index)
-                this._TLFail()
-            actual := byIndex[e.index], wanted := e.b
-            ; 剪贴板中新按下的键没有原树序号，按实际输出位置核对。
-            if wanted.mark=="open" && !wanted.seq {
-                if !check.held.Has(wanted.identity) || check.held[wanted.identity].id!=e.index
+            if e.action!="" {
+                actual := check.keyEvents.Get(e.index,0)
+                if !actual || actual.identity!=wanted.identity || actual.action!=e.action || actual.time+p.before!=e.time
                     this._TLFail()
-                addedOpen++
+                continue
             }
-            expectedMark := wanted.mark=="up" || wanted.mark=="repeat" ? wanted.mark : ""
-            ; 删除首次按下后，剩余的第一次重复按下会成为新的独立按下。
-            if (p.op=="delete" || p.op=="copy") && wanted.mark=="repeat" && check.held.Has(wanted.identity)
-                && check.held[wanted.identity].id==e.index
-                expectedMark := "", addedOpen++
+            if !byIndex.Has(e.index) || check.keyEvents.Has(e.index)
+                this._TLFail()
+            actual := byIndex[e.index]
             if (actual.identity!=wanted.identity || actual.start+p.before!=wanted.start
-                || actual.finish+p.before!=wanted.finish || actual.count!=wanted.count || actual.mark!=expectedMark)
+                || actual.finish+p.before!=wanted.finish || actual.count!=wanted.count || actual.mark!="")
                 this._TLFail()
         }
-        if check.held.Count!=openKeys.Count+addedOpen
-            this._TLFail()
     }
 
     _TLAdoptGapPreview(check,p,index,seen) {

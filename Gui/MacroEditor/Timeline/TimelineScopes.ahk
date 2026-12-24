@@ -139,11 +139,11 @@
                     j.DeleteProp("fixed")
                     return false
                 }
-                b := j.held.Delete(key)
+                b := this._TLPopDown(j,key)
                 b.finish := j.time, b.pair := node.id, b.release := raw, b.hold := j.time-b.start
                 i := ++j.pos
             } else {
-                if (action=="按下" && j.held.Has(key)) || meta.duration>0x7FFFFFFFFFFFFFFF-j.time {
+                if meta.duration>0x7FFFFFFFFFFFFFFF-j.time {
                     j.DeleteProp("fixed")
                     return false
                 }
@@ -152,7 +152,7 @@
                 b := {base:meta.proto,id:node.id,pos:i,start:j.time,finish:j.time+meta.duration}
                 j.blocks.Push(b)
                 if action=="按下"
-                    j.held[key] := b
+                    this._TLPushDown(j,b)
                 j.time := b.finish, j.high := j.low := j.time
             }
         }
@@ -242,9 +242,8 @@
     }
 
     _TLFinish(j) {
-        for key,b in j.held {
-            if (b.mark!="fork")
-                b.mark := "open"
+        if j.held.Count {
+            this._TLMarkHeld(j)
             j.unsafe := true
         }
         for fork in j.forks {
@@ -858,7 +857,7 @@
                     down.finish := Max(down.finish,b.start+b.extra+e.block.start)
                 }
                 if (list.Length==paths.Length)
-                    j.held.Delete(identity)
+                    this._TLPopDown(j,identity)
                 else
                     down.label .= " ⚠ " GetLang("未松开")
             } else

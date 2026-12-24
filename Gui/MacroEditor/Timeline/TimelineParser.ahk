@@ -191,7 +191,46 @@
         return this._TLKeyEvent(job,node,raw,kind,key,target,identity,action,count,hold,gap,label)
     }
 
+    ; held 保留最近一次按下。只有同键嵌套时才为之前的按下分配栈。
+    _TLPushDown(j,b) {
+        key := b.identity
+        if j.held.Has(key) {
+            if !j.HasOwnProp("earlierDown")
+                j.earlierDown := Map()
+            if !j.earlierDown.Has(key)
+                j.earlierDown[key] := []
+            j.earlierDown[key].Push(j.held[key])
+        }
+        j.held[key] := b
+    }
+
+    _TLPopDown(j,key) {
+        b := j.held.Delete(key)
+        if j.HasOwnProp("earlierDown") && j.earlierDown.Has(key) {
+            stack := j.earlierDown[key]
+            j.held[key] := stack.Pop()
+            if !stack.Length
+                j.earlierDown.Delete(key)
+        }
+        return b
+    }
+
+    _TLMarkHeld(j) {
+        for key,b in j.held {
+            nested := j.HasOwnProp("earlierDown") && j.earlierDown.Has(key)
+            if nested {
+                for i,down in j.earlierDown[key]
+                    if down.mark!="fork"
+                        down.mark := i==1 ? "open" : "repeat"
+            }
+            if b.mark!="fork"
+                b.mark := nested ? "repeat" : "open"
+        }
+    }
+
     _TLKeyEvent(job,node,raw,kind,key,target,identity,action,count,hold,gap,label) {
+        if job.HasOwnProp("keyEvents") && (action=="按下" || action=="松开")
+            job.keyEvents[node.id] := {identity:identity,time:job.time,action:action}
         if (action == "点击") {
             if (count == 1)
                 gap := 0
@@ -204,19 +243,16 @@
             return b
         }
         if (action == "按下") {
-            ; 再次按下仍是独立原子，保留键名和目标供复制、选轨使用。松开仍与首次按下配对。
-            repeated := job.held.Has(identity)
-            b := this._TimelineAdd(job, node, kind, key, 0, repeated ? "repeat" : "")
+            b := this._TimelineAdd(job, node, kind, key)
             b.identity := identity, b.key := key, b.target := target
-            if !repeated
-                job.held[identity] := b
+            this._TLPushDown(job,b)
         } else if (action == "松开") {
             if (!job.held.Has(identity)) {
                 b := this._TimelineAdd(job,node,kind,key,0,"up")
                 b.identity := identity,b.key := key,b.target := target
                 return b
             }
-            b := job.held.Delete(identity)
+            b := this._TLPopDown(job,identity)
             b.finish := job.time, b.last := job.segment, b.pair := node.id
             b.release := raw, b.hold := job.time - b.start
             if (b.segment != b.last && b.mark!="fork")

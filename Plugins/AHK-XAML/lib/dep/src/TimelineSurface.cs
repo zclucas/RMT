@@ -614,6 +614,18 @@ internal sealed partial class TimelineSurface : FrameworkElement
         return diamond;
     }
     void DrawDiamondIcon(DrawingContext dc,double cx,double cy,TimelineItem b){
+        // 有时长的短按键优先显示键名，零时长的原子仍显示操作图标。
+        if(b.TimedKey){
+            string key=b.Key;
+            if(key.Length>0 && key.Length<=4){
+                var label=KeyText(key,Math.Min(font,key.Length==1?14:11));
+                if(label.Width>18)label=KeyText(key,Math.Max(9,11*18/label.Width));
+                if(label.Width<=19){
+                    dc.DrawText(label,new Point(cx-label.Width/2,cy-label.Height/2));
+                    return;
+                }
+            }
+        }
         var image=host.CommandIcon(b.IconKey);
         if(image!=null){
             const double size=16;
@@ -708,9 +720,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     Text(dc,host.OpenPaths.Contains(b.Paths[0].Path)?"▼":"▶",x+3,y+height/2,16,Brushes.White);
                     faceLeft=x+19;
                 }
-                double faceRight=b.TimedKey?DrawKeyTiming(dc,b,rect,faceLeft,right):right;
-                // 按键块只显示键名和时长，前置/后置阶段保留在悬停说明中。
-                if(faceRight>faceLeft)CommandFace(dc,new Rect(faceLeft,rect.Top,faceRight-faceLeft,rect.Height),b.IconKey,b.TimedKey?b.Label:host.Face(b));
+                if(b.TimedKey)DrawKeyFace(dc,b,rect,faceLeft);
+                else if(right>faceLeft)CommandFace(dc,new Rect(faceLeft,rect.Top,right-faceLeft,rect.Height),b.IconKey,host.Face(b));
                 if(selected){
                     dc.DrawRoundedRectangle(null,new Pen(Brushes.White,1),rect,3,3);
                     dc.DrawRoundedRectangle(null,new Pen(accent,2),new Rect(rect.Left-1,rect.Top-1,rect.Width+2,rect.Height+2),4,4);
@@ -722,22 +733,48 @@ internal sealed partial class TimelineSurface : FrameworkElement
                     Text(dc,"›",right-9,center,10,Brushes.White);
                 }
                 if(selected && !host.Grouped(b) && !b.Compact && right-left>=12)
-                    dc.DrawEllipse(Brushes.White,new Pen(accent,1.5),new Point(right-5,y+height/2),3,3);
+                    DrawRightHandle(dc,accent,right,y+height/2,b.TimedKey);
             }
         }
         dc.Pop();
     }
-    double DrawKeyTiming(DrawingContext dc,TimelineItem block,Rect rect,double faceLeft,double right){
-        // Show the duration only when the true right edge and enough space for the key are visible.
-        double edge=Math.Min(right,block.Right+Offset);
-        if(edge>ActualWidth || edge-faceLeft<64)return right;
-        string duration=(block.End-block.Start).ToString(CultureInfo.InvariantCulture)+" ms";
-        var text=new FormattedText(duration,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,
-            Math.Min(font,13),Brushes.White,dpi);
-        double x=edge-10-text.Width;
-        if(x-faceLeft<24)return right;
-        dc.DrawText(text,new Point(x,rect.Top+(rect.Height-text.Height)/2));
-        return x-3;
+    void DrawRightHandle(DrawingContext dc,Brush color,double right,double cy,bool timedKey){
+        double radius=timedKey?2.5:3;
+        dc.DrawEllipse(Brushes.White,new Pen(color,1.5),new Point(right-(timedKey?2.5:5),cy),radius,radius);
+    }
+    FormattedText KeyText(string value,double size){
+        return new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,size,Brushes.White,dpi);
+    }
+    void DrawKeyFace(DrawingContext dc,TimelineItem b,Rect rect,double left){
+        // 固定预留右手柄区域，选中和拖动时不改变文字位置。键名优先于时长和图标。
+        const double padding=6;
+        double x=left+padding,right=rect.Right-padding,cy=rect.Top+rect.Height/2;
+        if(right-x<4)return;
+        string name=b.Label;
+        var label=KeyText(name,font);
+        if(rect.Right<=ActualWidth && right-x>=label.Width+4+24){
+            var duration=KeyText((b.End-b.Start).ToString(CultureInfo.InvariantCulture)+" ms",Math.Min(font,13));
+            if(label.Width+4+duration.Width<=right-x){
+                dc.DrawText(duration,new Point(right-duration.Width,cy-duration.Height/2));
+                right-=duration.Width+4;
+            }
+        }
+        double size=Math.Min(16,Math.Floor(right-x-label.Width-2));
+        if(size>=12){
+            var icon=host.CommandIcon(b.IconKey);
+            if(icon!=null){
+                dc.DrawImage(icon,new Rect(x,cy-size/2,size,size));
+                x+=size+2;
+            }
+        }
+        if(label.Width>right-x && name.Length<=4)
+            label=KeyText(name,Math.Max(9,font*(right-x)/label.Width));
+        if(label.Width>right-x){
+            label.MaxTextWidth=Math.Min(10000,right-x);
+            label.MaxLineCount=1;
+            label.Trimming=TextTrimming.CharacterEllipsis;
+        }
+        dc.DrawText(label,new Point(x,cy-label.Height/2));
     }
     void CursorLayer(){
         double x=host.At(cursor,segment)+Offset,a=host.At(anchor,origin)+Offset;
