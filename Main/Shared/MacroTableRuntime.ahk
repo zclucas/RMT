@@ -46,6 +46,8 @@ KillSingleTableMacro(tableItem) {
 ; 松开宏项仍按住的按键（不修改 Killed）
 ReleaseTableItemHoldKeys(tableItem, index) {
     item := GetItemByIndex(tableItem, index)
+    if (item && !ViiperInput.Forward)
+        try ViiperInput.ReleaseOwner(ViiperInput.Owner(tableItem.ID, item.ID))
     if (!item || !item.HoldKey || item.HoldKey.Count == 0)
         return
     HoldKeyMap := item.HoldKey.Clone()
@@ -61,11 +63,9 @@ ReleaseTableItemHoldKeys(tableItem, index) {
 
 ReleaseTrackedKey(key, source, tableItem, index) {
     static senders := Map("Normal", SendNormalKey, "AHI", SendAHIKey,
-        "Game", SendGameModeKey, "Joy", SendJoyKey)
+        "Game", SendGameModeKey, "Joy", SendJoyKey, "VIIPER", SendViiperKey)
     if (senders.Has(source))
         return senders[source](key, 0, tableItem, index)
-    if (InStr(source, "VIIPER:") == 1)
-        return ReleaseViiperKey(key, source, tableItem, index)
 
     target := StrSplit(key, ":", , 3)
     if (target.Length == 3 && source == "BGKey")

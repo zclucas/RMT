@@ -421,6 +421,13 @@ class TriggerKeyInfo {
         return false
     }
 
+    StopRunningToggle(t, item) {
+        if (!item.IsWorkIndex && !(WorkPoolEnabled() && MyWorkPool.HasItemWork(t.ID, item.ID)))
+            return false
+        MyStopMacro(t, GetItemIndexInTable(t, item.ID), false, RegExMatch(this.GetTK(), "i)Joy") ? "手柄" : "快捷键")
+        return true
+    }
+
     Action(press := 0, skipSlotCheck := false) {
         if (this.forbidTrigger || (press && press.released))
             return
@@ -433,13 +440,8 @@ class TriggerKeyInfo {
             itemIndex := GetItemIndexInTable(t, item.ID)
             if (triggerType == "开关") {
                 ; 占用标记或 usePool 中仍有该宏的 Worker，都视为运行中 → 停止（避免脏标记导致误启动）
-                isRunning := item.IsWorkIndex
-                if (!isRunning && WorkPoolEnabled() && MyWorkPool.HasItemWork(t.ID, item.ID))
-                    isRunning := true
-                if (isRunning) {
-                    MyStopMacro(t, itemIndex, false, RegExMatch(this.GetTK(), "i)Joy") ? "手柄" : "快捷键")
+                if this.StopRunningToggle(t, item)
                     return
-                }
                 OnToggleTriggerMacro(t, itemIndex, RegExMatch(this.GetTK(), "i)Joy") ? "手柄" : "快捷键")
             }
             else

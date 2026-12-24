@@ -1,8 +1,8 @@
 ; =====================================================================
 ; KeyboardRawInput - Raw Input 键盘输入监听
 ;
-; 使用独立隐藏窗口接收 WM_INPUT / WM_INPUT_DEVICE_CHANGE，
-; 避免与 RecordUtil / GestureTouchpad 的主窗口 Raw Input 注册冲突。
+; 键鼠共用隐藏窗口接收 WM_INPUT / WM_INPUT_DEVICE_CHANGE，
+; 录制器复用这份数据，避免重复注册导致热键监听失效。
 ; =====================================================================
 
 class KeyboardRawInput {
@@ -23,6 +23,9 @@ class KeyboardRawInput {
     Hwnd => this._hwnd
     _listening := false
     _onKeyEventCb := ""
+    OnMouseEvent := 0
+    OnRecord := 0
+    _mouseRegistered := false
     _onDeviceChangeCb := ""
     _inputCb := ""
     _deviceCb := ""
@@ -72,6 +75,9 @@ class KeyboardRawInput {
             OnMessage(KeyboardRawInput.WM_INPUT, this._inputCb, 0)
             OnMessage(KeyboardRawInput.WM_INPUT_DEVICE_CHANGE, this._deviceCb, 0)
             this._RegisterDevice(KeyboardRawInput.RIDEV_REMOVE, 0)
+            if this._mouseRegistered
+                this._RegisterDevice(KeyboardRawInput.RIDEV_REMOVE, 0, 2)
+            this._mouseRegistered := false
             this._listening := false
         }
         if (this._gui) {
@@ -81,9 +87,15 @@ class KeyboardRawInput {
         }
     }
 
-    _RegisterDevice(flags, hwnd) {
+    ListenMouse() {
+        if !this._mouseRegistered
+            this._mouseRegistered := this._listening && this._RegisterDevice(KeyboardRawInput.RIDEV_INPUTSINK, this._hwnd, 2)
+        return this._mouseRegistered
+    }
+
+    _RegisterDevice(flags, hwnd, usage := 6) {
         rid := Buffer(8 + A_PtrSize, 0)
-        NumPut("UShort", 0x01, "UShort", 0x06, "UInt", flags, "Ptr", hwnd, rid)
+        NumPut("UShort", 0x01, "UShort", usage, "UInt", flags, "Ptr", hwnd, rid)
         return DllCall("RegisterRawInputDevices", "Ptr", rid, "UInt", 1, "UInt", rid.Size, "Int")
     }
 
@@ -105,10 +117,25 @@ class KeyboardRawInput {
         if (bytes == 0xFFFFFFFF || bytes < headerSize + 16)
             return
 
-        if (NumGet(raw, 0, "UInt") != KeyboardRawInput.RIM_TYPEKEYBOARD)
+        kind := NumGet(raw, 0, "UInt")
+        hDevice := NumGet(raw, 8, "Ptr")
+        if (kind == 0 && bytes >= headerSize + 24) {
+            buttons := NumGet(raw, headerSize + 4, "UShort")
+            if (buttons && this.OnMouseEvent) {
+                try this.OnMouseEvent.Call(hDevice, buttons, NumGet(raw, headerSize + 6, "Short"), NumGet(raw, headerSize + 20, "UInt"))
+                catch as err
+                    this._Log(RMT_LV_ERROR, "OnMouseEvent error: " err.Message)
+            }
+        } else if (kind != KeyboardRawInput.RIM_TYPEKEYBOARD)
+            return
+        if this.OnRecord {
+            try this.OnRecord.Call(raw, headerSize, kind)
+            catch as err
+                this._Log(RMT_LV_ERROR, "OnRecord error: " err.Message)
+        }
+        if (kind == 0)
             return
 
-        hDevice := NumGet(raw, 8, "Ptr")
         makeCode := NumGet(raw, headerSize + 0, "UShort")
         flags := NumGet(raw, headerSize + 2, "UShort")
         vKey := NumGet(raw, headerSize + 6, "UShort")
@@ -119,6 +146,7 @@ class KeyboardRawInput {
                 (this._onKeyEventCb)({
                     hDevice: hDevice,
                     vKey: vKey,
+                    extraInfo: NumGet(raw, headerSize + 12, "UInt"),
                     makeCode: makeCode,
                     flags: flags,
                     isDown: isDown

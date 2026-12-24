@@ -9,19 +9,15 @@ class RecordingPolicy {
     static StopClickRadiusPx := 4
     static MouseButtons := ["LButton", "RButton", "MButton", "XButton1", "XButton2"]
     static WheelDelta := 120 ; Win32 WHEEL_DELTA，高精度滚轮按此累计成一格。
-    static RawInputMessage := 0x00FF ; WM_INPUT
-    static RawInputCommand := 0x10000003 ; RID_INPUT
     static RawMouseType := 0
     static RawKeyboardType := 1
     static VerticalWheelFlag := 0x0400 ; RI_MOUSE_WHEEL，横向标记为其左移一位。
 }
 
-global RI_hwnd := 0
 global RI_isActive := false
 global RI_accumX := 0
 global RI_accumY := 0
 global RI_scaleFactor := 1.0
-global RI_headerSize := A_PtrSize == 8 ? 24 : 16
 global RI_eventQueue := []
 global RI_startX := 0
 global RI_startY := 0
@@ -156,35 +152,9 @@ class RecordHighlightOutline {
 }
 
 RI_Init() {
-    global RI_hwnd, RI_scaleFactor
-    if (RI_hwnd)
-        return true
-
-    hInstance := DllCall("GetModuleHandle", "Ptr", 0, "Ptr")
-    RI_hwnd := DllCall("CreateWindowEx", "UInt", 0, "Str", "Message", "Ptr", 0, "UInt", 0
-        , "Int", 0, "Int", 0, "Int", 0, "Int", 0, "Ptr", -3, "Ptr", 0, "Ptr", hInstance, "Ptr", 0, "Ptr")
-
-    OnMessage(RecordingPolicy.RawInputMessage, OnWMInput_Raw)
-
-    RID := Buffer(A_PtrSize == 8 ? 16 : 12, 0)
-    NumPut("UShort", 0x01, RID, 0)
-    NumPut("UShort", 0x02, RID, 2)
-    NumPut("UInt", 0x00000100, RID, 4)
-    NumPut("UPtr", RI_hwnd, RID, 8)
-
-    if (!DllCall("RegisterRawInputDevices", "Ptr", RID.Ptr, "UInt", 1, "UInt", A_PtrSize == 8 ? 16 : 12))
+    global RI_scaleFactor
+    if !KeyboardSlotManager.Instance().AttachRecorder(RI_RecordInput)
         return false
-
-    RID2 := Buffer(A_PtrSize == 8 ? 16 : 12, 0)
-    NumPut("UShort", 0x01, RID2, 0)
-    NumPut("UShort", 0x06, RID2, 2)
-    NumPut("UInt", 0x00000100, RID2, 4)
-    NumPut("UPtr", RI_hwnd, RID2, 8)
-
-    DllCall("RegisterRawInputDevices", "Ptr", RID2.Ptr, "UInt", 1, "UInt", A_PtrSize == 8 ? 16 : 12)
-
-    ; 注：此处曾注册 HID Joystick(0x04)/Gamepad(0x05)，但 OnWMInput_Raw 只处理
-    ;     dwType==0(鼠标) / dwType==1(键盘)，RIM_TYPEHID(2) 无分支，手柄数据从不消费，已移除。
 
     mouseSpeed := 0
     DllCall("SystemParametersInfo", "UInt", 0x0070, "UInt", 0, "IntP", &mouseSpeed, "UInt", 0)
@@ -202,7 +172,6 @@ RI_Init() {
 RI_StartRecord(startX?, startY?) {
     global RI_isActive, RI_accumX, RI_accumY, RI_eventQueue, RI_startX, RI_startY, RI_lastEmitX, RI_lastEmitY, RI_lastSnapX, RI_lastSnapY
     global RI_wheelRemainder
-    RI_Init()
     RI_isActive := true
     RI_accumX := 0
     RI_accumY := 0
@@ -391,8 +360,11 @@ DoStartRecord(isHotkey) {
 OnStartRecordInner(*) {
     global MainSoftData, RecordAxisLastVal
 
-    try BackgroundRecorder.Prepare()
-    catch as err {
+    try {
+        if !RI_Init()
+            throw Error("RegisterRawInputDevices",, A_LastError)
+        BackgroundRecorder.Prepare()
+    } catch as err {
         UIControls.ToolCheckRecord.Value := false
         SyncRecordButtons(false)
         if (IsObject(MainSoftData.MacroEditGui))
@@ -420,32 +392,20 @@ OnStartRecordInner(*) {
 
 RecordNow() => DllCall("GetTickCount64", "UInt64")
 
-OnWMInput_Raw(wParam, lParam, msg, hwnd) {
-    global RI_isActive, RI_accumX, RI_accumY, RI_hwnd, RI_headerSize, RI_lastEmitX, RI_lastEmitY, RI_lastSnapX, RI_lastSnapY
-    if (!RI_isActive || hwnd != RI_hwnd || RecordToolbar.paused)
+RI_RecordInput(rawInput, header, dwType) {
+    global RI_isActive, RI_accumX, RI_accumY, RI_lastEmitX, RI_lastEmitY, RI_lastSnapX, RI_lastSnapY
+    if (!RI_isActive || RecordToolbar.paused)
         return
-
-    rawInput := Buffer(64, 0)
-    size := 64
-    ret := DllCall("GetRawInputData", "Ptr", lParam, "UInt", RecordingPolicy.RawInputCommand, "Ptr", rawInput.Ptr, "UIntP", &size, "UInt", RI_headerSize)
-    if (ret <= 0)
+    extra := NumGet(rawInput, header + (dwType == RecordingPolicy.RawMouseType ? 20 : 12), "UInt")
+    if (extra == AutoHotInterception.SendTag || ViiperInputSource.Active("dev" NumGet(rawInput, 8, "Ptr")))
         return
-
-    dwType := NumGet(rawInput, 0, "UInt")
     eventTime := RecordNow()
 
     if (dwType == RecordingPolicy.RawMouseType) {
-        if (A_PtrSize == 8) {
-            x := NumGet(rawInput, 36, "Int")
-            y := NumGet(rawInput, 40, "Int")
-            btnFlags := NumGet(rawInput, 28, "UShort")
-            buttonData := NumGet(rawInput, 30, "Short")
-        } else {
-            x := NumGet(rawInput, 32, "Int")
-            y := NumGet(rawInput, 36, "Int")
-            btnFlags := NumGet(rawInput, 24, "UShort")
-            buttonData := NumGet(rawInput, 26, "Short")
-        }
+        x := NumGet(rawInput, header + 12, "Int")
+        y := NumGet(rawInput, header + 16, "Int")
+        btnFlags := NumGet(rawInput, header + 4, "UShort")
+        buttonData := NumGet(rawInput, header + 6, "Short")
 
         if btnFlags && RecordToolbar.heldAtPause.Count
             RecordToolbar.FilterHeldMouse(&btnFlags)
@@ -476,17 +436,8 @@ OnWMInput_Raw(wParam, lParam, msg, hwnd) {
         }
     }
     else if (dwType == RecordingPolicy.RawKeyboardType && MainSoftData.RecordKeyboard) {
-        vKey := 0
-        flags := 0
-        if (A_PtrSize == 8) {
-            makeCode := NumGet(rawInput, 24, "UShort")
-            flags := NumGet(rawInput, 26, "UShort")
-            vKey := NumGet(rawInput, 30, "UShort")
-        } else {
-            makeCode := NumGet(rawInput, 16, "UShort")
-            flags := NumGet(rawInput, 18, "UShort")
-            vKey := NumGet(rawInput, 22, "UShort")
-        }
+        flags := NumGet(rawInput, header + 2, "UShort")
+        vKey := NumGet(rawInput, header + 6, "UShort")
 
         vkName := GetKeyName("vk" Format("{:02X}", vKey))
         if (!vkName)

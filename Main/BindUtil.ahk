@@ -5,11 +5,79 @@
 ; 宏触发键热键登记表：注册成功的热键统一记录，重绑前先全部注销。
 ; 修复：改触发键后旧热键（如 Alt+滚轮）仍然生效、且新触发键注册失败的问题。
 ; ============================================================
-RecordMacroHotkey(hotkeyStr) {
+class MacroHotkeyFilter {
+    static Conditions := Map()
+    static Scoped := Map()
+    static MouseScope := {}
+
+    static Match(scope) {
+        return scope == this.MouseScope ? WindowBindingMouseActive() : WinActive(scope)
+    }
+
+    static Allows(scope, key) {
+        ; HotIf 在 Windows 决定是否吞键前执行。自发键要继续送给前台应用。
+        if !this.AllowsKey(key)
+            return false
+        if (scope != "")
+            return this.Match(scope)
+        ; 全局变体从无条件改为 HotIf 后，仍让窗口专用变体优先。
+        if this.Scoped.Has(key) {
+            for title in this.Scoped[key] {
+                if this.Match(title)
+                    return false
+            }
+        }
+        return true
+    }
+
+    static AllowsKey(key) {
+        static usages := Map()
+        if !usages.Has(key) {
+            ids := []
+            for part in StrSplit(RegExReplace(key, "i) up$"), " & ") {
+                name := RegExReplace(part, "^[~*$<>^!+#]+(?=.)")
+                try {
+                    usage := ViiperInputSource.MouseCode(name)
+                    if !usage
+                        usage := ViiperInput.Usage(name)
+                    if usage
+                        ids.Push(usage)
+                    if (usage >= 0xE0 && usage <= 0xE2 && !RegExMatch(name, "i)^[LR]"))
+                        ids.Push(usage + 4)
+                }
+            }
+            usages[key] := ids
+        }
+        for usage in usages[key] {
+            if ViiperInputSource.Active(usage)
+                return false
+        }
+        return true
+    }
+
+    static Bind(key, action, front := "", title := "") {
+        scope := IsMouseWindowBinding(front) ? this.MouseScope : title
+        if !this.Conditions.Has(scope)
+            this.Conditions[scope] := ObjBindMethod(this, "Allows", scope)
+        condition := this.Conditions[scope]
+        HotIf(condition)
+        try {
+            Hotkey(key, action, "On")
+            RecordMacroHotkey(key, condition)
+            if (scope != "") {
+                if !this.Scoped.Has(key)
+                    this.Scoped[key] := Map()
+                this.Scoped[key][scope] := true
+            }
+        } finally HotIf()
+    }
+}
+
+RecordMacroHotkey(hotkeyStr, condition) {
     global BoundMacroHotkeyList
     if (!IsSet(BoundMacroHotkeyList) || !IsObject(BoundMacroHotkeyList))
         BoundMacroHotkeyList := []
-    BoundMacroHotkeyList.Push(hotkeyStr)
+    BoundMacroHotkeyList.Push({Key: hotkeyStr, Condition: condition})
 }
 
 UnbindAllMacroHotkeys() {
@@ -33,7 +101,10 @@ UnbindAllMacroHotkeys() {
     if (!IsSet(BoundMacroHotkeyList) || !IsObject(BoundMacroHotkeyList))
         return 0
     disabled := 0
-    for k in BoundMacroHotkeyList {
+    MacroHotkeyFilter.Scoped.Clear()
+    for binding in BoundMacroHotkeyList {
+        k := binding.Key
+        HotIf(binding.Condition)
         ; 只有 "Off" 能失活：Hotkey(k,"") 不会移除已存在的变体（实测 2.0.19），重绑必须显式传 "On"。
         try {
             Hotkey(k, "Off")
@@ -41,9 +112,7 @@ UnbindAllMacroHotkeys() {
         } catch as e {
             try RMTLogDiag("热键", "注销 " k " 失败: " e.Message)
         }
-        try Hotkey(k, "")
-        catch {
-        }
+        HotIf()
     }
     BoundMacroHotkeyList := []
     return disabled
@@ -58,7 +127,7 @@ IsBareMacroHotkeyBound(coreName) {
         return false
     pattern := "^[~*$]*" StrLower(coreName) "$"
     for item in BoundMacroHotkeyList {
-        if (RegExMatch(StrLower(item), pattern))
+        if (RegExMatch(StrLower(item.Key), pattern))
             return true
     }
     return false
@@ -184,6 +253,7 @@ AuditTriggerKeyMap() {
 
 ; §2 模块独立开关快捷键重绑总入口：fold 级禁用切换 / RMT指令「禁用模块」/ 保存热重载共用
 RebindAllTriggerKeys() {
+    RmtViiperSetup.RefreshInput()
     UnbindAllMacroHotkeys()
     ResetJoyMacroMaps()
     InitTriggerKeyMap()
@@ -229,8 +299,7 @@ BindFoldSwitchHotkey() {
                 try MyJoyMacro.AddMacro(oriKey, OnFoldSwitchHotkey.Bind(tableItem.Index, index), "", "")
             } else {
                 try {
-                    Hotkey(key, OnFoldSwitchHotkey.Bind(tableItem.Index, index), "On")
-                    RecordMacroHotkey(key)
+                    MacroHotkeyFilter.Bind(key, OnFoldSwitchHotkey.Bind(tableItem.Index, index))
                 } catch as e {
                     RMTLogSys(RMT_LV_WARN, "Hotkey", "注册模块开关热键失败: " oriKey "｜" (e.HasProp("Message") ? e.Message : ""))
                 }
@@ -466,6 +535,7 @@ OnKillAllMacro(args*) {
         }
     }
 
+    try ViiperInput.ReleaseOwner()
     ClearGlobalPauseAfterStop()
 
     ; 没有宏在跑时点「终止」不该静默：用户会以为按钮坏了。
@@ -1528,11 +1598,6 @@ BindModuleHotkeysByKind(kind) {
             frontInfo := fold.FrontInfo
             realFrontStr := GetParamsWinInfoStr(frontInfo)
 
-            if (IsMouseWindowBinding(frontInfo))
-                HotIf(WindowBindingMouseActive)
-            else if (realFrontStr != "")
-                HotIfWinActive(realFrontStr)
-
             if (isJoyKey) {
                 MyJoyMacro.AddMacro(oriKey, actionArr[1], frontInfo, actionArr[2])
             }
@@ -1540,13 +1605,11 @@ BindModuleHotkeysByKind(kind) {
                 try {
                     ; 必须显式传 "On"：变体被先 "Off" 过、Hotkey(k,"") 又删不掉，不传就一直禁用。
                     if (actionArr[1] != "") {
-                        Hotkey(key, actionArr[1], "On")
-                        RecordMacroHotkey(key)
+                        MacroHotkeyFilter.Bind(key, actionArr[1], frontInfo, realFrontStr)
                     }
 
                     if (actionArr[2] != "" && !isCombo && !IsPulseTriggerKey(oriKey)) {
-                        Hotkey(key " up", actionArr[2], "On")
-                        RecordMacroHotkey(key " up")
+                        MacroHotkeyFilter.Bind(key " up", actionArr[2], frontInfo, realFrontStr)
                     }
 
                     ; 顺序触发（默认无序）：注册反向组合键；勾选顺序时不注册
@@ -1554,10 +1617,7 @@ BindModuleHotkeysByKind(kind) {
                         reversedKey := GetReversedComboKey(oriKey)
                         if (reversedKey != "") {
                             try {
-                                Hotkey(reversedKey, actionArr[1], "On")
-                                RecordMacroHotkey(reversedKey)
-                                if (actionArr[2] != "" && !isCombo)
-                                    Hotkey(reversedKey " up", actionArr[2], "On")
+                                MacroHotkeyFilter.Bind(reversedKey, actionArr[1], frontInfo, realFrontStr)
                             }
                             catch as e {
                             }
@@ -1568,9 +1628,6 @@ BindModuleHotkeysByKind(kind) {
                     RMTLogSys(RMT_LV_WARN, "Hotkey", "注册触发键失败: " oriKey " → " key "｜" (e.HasProp("Message") ? e.Message : ""))
                 }
             }
-
-            if (IsMouseWindowBinding(frontInfo) || realFrontStr != "")
-                HotIfWinActive
         }
     }
 }
@@ -1654,29 +1711,26 @@ BindMacroItemHotkeys() {
 
             registerMsg .= "rawKey: '" rawKey "' → key: '" key "' (isCombo=" cache.isCombo ")`n"
 
-            if (IsMouseWindowBinding(cache.frontInfo))
-                HotIf(WindowBindingMouseActive)
-            else if (cache.realFrontStr != "") {
-                HotIfWinActive(cache.realFrontStr)
-            }
-
             if (cache.isJoy) {
                 MyJoyMacro.AddMacro(rawKey, actionArr[1], cache.frontInfo, actionArr[2])
             }
             else if (cache.isHotstring) {
-                Hotstring(rawKey, actionArr[1])
+                if IsMouseWindowBinding(cache.frontInfo)
+                    HotIf(WindowBindingMouseActive)
+                else if (cache.realFrontStr != "")
+                    HotIfWinActive(cache.realFrontStr)
+                try Hotstring(rawKey, actionArr[1])
+                finally HotIf()
             }
             else {
                 try {
                     if (actionArr[1] != "") {
-                        Hotkey(key, actionArr[1], "On")
-                        RecordMacroHotkey(key)
+                        MacroHotkeyFilter.Bind(key, actionArr[1], cache.frontInfo, cache.realFrontStr)
                     }
 
                     ; 滚轮/亮度键没有「松开」事件，注册 up 会抛非法热键并中断后续注册
                     if (actionArr[2] != "" && !cache.isCombo && !IsPulseTriggerKey(rawKey)) {
-                        Hotkey(key " up", actionArr[2], "On")
-                        RecordMacroHotkey(key " up")
+                        MacroHotkeyFilter.Bind(key " up", actionArr[2], cache.frontInfo, cache.realFrontStr)
                     }
 
                     ; 顺序触发（默认无序）：注册反向组合键；勾选顺序时不注册
@@ -1684,10 +1738,7 @@ BindMacroItemHotkeys() {
                         reversedKey := GetReversedComboKey(rawKey)
                         if (reversedKey != "") {
                             try {
-                                Hotkey(reversedKey, actionArr[1], "On")
-                                RecordMacroHotkey(reversedKey)
-                                if (actionArr[2] != "" && !cache.isCombo)
-                                    Hotkey(reversedKey " up", actionArr[2], "On")
+                                MacroHotkeyFilter.Bind(reversedKey, actionArr[1], cache.frontInfo, cache.realFrontStr)
                                 registerMsg .= "  ↩ Reversed: '" reversedKey "'`n"
                             }
                             catch as e {
@@ -1700,10 +1751,6 @@ BindMacroItemHotkeys() {
                     registerMsg .= "❌ Failed: " e.Message "`n"
                     RMTLogSys(RMT_LV_WARN, "Hotkey", "注册宏触发键失败: " rawKey " → " key "｜" (e.HasProp("Message") ? e.Message : ""))
                 }
-            }
-
-            if (IsMouseWindowBinding(cache.frontInfo) || cache.realFrontStr != "") {
-                HotIfWinActive
             }
         }
     }

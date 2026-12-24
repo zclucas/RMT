@@ -8,8 +8,7 @@
 #Include AutoHotInterception.ahk
 
 global AHI_Driver := ""
-global AHI_KeyboardId := 0   ; 初始化时从实际设备列表选择
-global AHI_MouseId := 0      ; 不假定设备编号连续或从 11 开始
+global AHI_Devices := [{id: 0, handle: ""}, {id: 0, handle: ""}]
 
 ; 诊断日志：统一走「运行诊断」通道（debug 级），与 MouseMoveUtil 汇流，不另建文件。
 _AHI_Log(tag, msg) {
@@ -155,8 +154,9 @@ InitAHI() {
     try {
         driver := AutoHotInterception()
         driver.SetState(false)
-        AhiSelectDevices(driver.GetDeviceList())
-        if (!AHI_KeyboardId && !AHI_MouseId)
+        keyboard := AhiResolveDevice(driver, false)
+        mouse := AhiResolveDevice(driver, true)
+        if (!keyboard && !mouse)
             throw Error("未检测到可用的 Interception 键盘或鼠标设备。")
         global AHI_Driver := driver
         return true
@@ -166,23 +166,28 @@ InitAHI() {
     }
 }
 
-AhiSelectDevices(devices) {
-    global AHI_KeyboardId, AHI_MouseId
-    keyboard := 0, mouse := 0
-    for id, device in devices {
-        if (device.IsMouse) {
-            if (!mouse || id == AHI_MouseId)
-                mouse := id
-        } else if (!keyboard || id == AHI_KeyboardId)
-            keyboard := id
+AhiResolveDevice(driver, isMouse) {
+    ; 每个 Worker 独立校验当前槽位。仅在设备消失或编号复用时扫描同类设备。
+    cached := AHI_Devices[isMouse ? 2 : 1]
+    if (cached.id && driver.DeviceHandle(cached.id) == cached.handle)
+        return cached.id
+    selected := {id: 0, handle: ""}
+    loop 10 {
+        id := (isMouse ? 10 : 0) + A_Index
+        handle := driver.DeviceHandle(id)
+        if (!handle || RegExMatch(handle, "i)VID_2E8A&PID_001[01](?![0-9A-F])"))
+            continue
+        if (!selected.id || handle == cached.handle)
+            selected := {id: id, handle: handle}
+        if (handle == cached.handle)
+            break
     }
-    AHI_KeyboardId := keyboard
-    AHI_MouseId := mouse
+    AHI_Devices[isMouse ? 2 : 1] := selected
+    return selected.id
 }
 
 AhiDeviceId(isMouse) {
-    global AHI_KeyboardId, AHI_MouseId
-    id := isMouse ? AHI_MouseId : AHI_KeyboardId
+    id := AhiResolveDevice(AHI_Driver, isMouse)
     if (!id)
         throw Error("AHI 未检测到可用的" (isMouse ? "鼠标" : "键盘") "设备，请检查连接和 Interception 驱动。")
     return id
@@ -210,7 +215,7 @@ AhiSendKey(key, state := 1) {
     if (!InitAHI())
         return false
 
-    global AHI_Driver, AHI_KeyboardId, AHI_MouseId, AHI_MouseBtnMap, AHI_WheelMap
+    global AHI_Driver, AHI_MouseBtnMap, AHI_WheelMap
 
     ; 检查是否为鼠标按键
     if (AHI_MouseBtnMap.Has(key)) {
@@ -259,7 +264,7 @@ AhiSend(keys) {
     if (!InitAHI())
         return false
 
-    global AHI_Driver, AHI_KeyboardId, AHI_MouseId, AHI_MouseBtnMap, AHI_WheelMap
+    global AHI_Driver, AHI_MouseBtnMap, AHI_WheelMap
     keys := Trim(keys)
     if (keys == "")
         return false
@@ -319,7 +324,7 @@ AhiSendCombo(key, modifiers*) {
     if (!InitAHI())
         return false
 
-    global AHI_Driver, AHI_KeyboardId
+    global AHI_Driver
 
     for mod in modifiers {
         modScanCode := GetKeySC(mod)
@@ -372,7 +377,7 @@ AhiClick(whichButton := "L", clickCount := 1) {
         return false
     }
 
-    global AHI_Driver, AHI_MouseId, AHI_MouseBtnMap
+    global AHI_Driver, AHI_MouseBtnMap
     btnName := AhiNormalizeMouseBtn(whichButton)
     btnNum := AHI_MouseBtnMap.Has(btnName) ? AHI_MouseBtnMap[btnName] : 0
     clickCount := Max(1, Integer(clickCount))
@@ -391,7 +396,7 @@ AhiMouseDown(whichButton := "L") {
     if (!InitAHI())
         return false
 
-    global AHI_Driver, AHI_MouseId, AHI_MouseBtnMap
+    global AHI_Driver, AHI_MouseBtnMap
     btnName := AhiNormalizeMouseBtn(whichButton)
     btnNum := AHI_MouseBtnMap.Has(btnName) ? AHI_MouseBtnMap[btnName] : 0
     AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 1)
@@ -402,7 +407,7 @@ AhiMouseUp(whichButton := "L") {
     if (!InitAHI())
         return false
 
-    global AHI_Driver, AHI_MouseId, AHI_MouseBtnMap
+    global AHI_Driver, AHI_MouseBtnMap
     btnName := AhiNormalizeMouseBtn(whichButton)
     btnNum := AHI_MouseBtnMap.Has(btnName) ? AHI_MouseBtnMap[btnName] : 0
     AHI_Driver.SendMouseButtonEvent(AhiDeviceId(true), btnNum, 0)
@@ -415,7 +420,7 @@ AhiMouseUp(whichButton := "L") {
 AhiMoveR(x, y) {
     if (!InitAHI())
         return false
-    global AHI_Driver, AHI_MouseId
+    global AHI_Driver
     AHI_Driver.SendMouseMoveRelative(AhiDeviceId(true), Integer(x), Integer(y))
     return true
 }

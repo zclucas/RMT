@@ -7,8 +7,6 @@ class RmtViiperSetup {
     static downloadPromptQueued := false
 
     ; 只管理本次 RMT 创建的进程句柄，避免 PID 复用或误停外部实例。
-    static SessionCaptured := false
-    static RunningBeforeRmt := false
     static SessionProcess := 0
     static SessionPid := 0
 
@@ -17,14 +15,7 @@ class RmtViiperSetup {
             || ProcessExist("viiper-windows-arm64.exe")
     }
 
-    static CaptureSession() {
-        if (this.SessionCaptured)
-            return
-        this.RunningBeforeRmt := !!this.IsRunning()
-        this.SessionCaptured := true
-    }
-
-    static NeedsService(gamepadOnly := false) {
+    static NeedsService(gamepadOnly := false, inputOnly := false) {
         gamepad := InStr(RmtJoyOutputLabel(MainSoftData.JoyType), "VIIPER-") == 1
         for table in MySoftData.TableInfo {
             if (IsStaticTable(table))
@@ -34,7 +25,7 @@ class RmtViiperSetup {
                     continue
                 if (!gamepadOnly && RuntimeChoice.Key("KeyMode", item.Mode) == "VIIPER")
                     return true
-                if (!gamepad)
+                if (inputOnly || !gamepad)
                     continue
                 if (table.Symbol == "Replace" || GetItemFoldData(table, index).kind == "Replace") {
                     if (ReplaceKeysUseJoy(item.Macro))
@@ -92,9 +83,31 @@ class RmtViiperSetup {
         return false
     }
 
+    ; 键鼠按会话复用。禁用最后一个宏也不卸载，避免再次启用耗费驱动设备编号。
+    static RefreshInput() {
+        input := this.NeedsService(false, true)
+        if (!input && !this.NeedsService(true))
+            return
+        this.StartForSession()
+        if (!input || !this.IsRunning())
+            return
+        for kind in ["mouse", "keyboard"] {
+            if (ViiperInput.Streams.Has(kind) || (kind == "keyboard" && ViiperInput.KeyboardFailure != ""))
+                continue
+            try ViiperInput.Stream(kind)
+            catch as err
+                RMTLogSys(RMT_LV_WARN, "VIIPER", "预挂载 " kind " 失败: " err.Message)
+        }
+    }
+
     static StartForSession() {
-        this.CaptureSession()
-        if (this.RunningBeforeRmt || this.SessionProcess || !this.NeedsService() || this.IsRunning())
+        if (this.SessionProcess && DllCall("WaitForSingleObject", "Ptr", this.SessionProcess, "UInt", 0) == 0) {
+            ; 服务已退出，旧总线号不能用于新服务。
+            ViiperInput.Bus := 0
+            ViiperInput.Close()
+            this.StopForSession()
+        }
+        if (this.SessionProcess || this.IsRunning())
             return
         path := this.InstalledPath()
         if (path == "") {

@@ -27,8 +27,6 @@ if (!RuntimePrecheck())
 IconFontStartupCheck()      ;缺失时先补齐字体，再启动 WPF，避免首次启动缓存缺字结果
 FeedbackDiagnostics.Init()
 XAMLHost.Prewarm()
-; 引擎握手期间完成服务状态采集和命令行入口注册。
-RmtViiperSetup.CaptureSession() ; 记录常驻 RMT 启动前的 VIIPER 状态
 
 ; 把程序路径写入环境变量 rmt，并安装 rmt 命令（仅常驻实例执行，命令行转发进程会先退出）
 RmtRegisterCliCommand()
@@ -45,7 +43,7 @@ OnExit(HideMainWindowOnExit, -1)  ; 托盘可用前先登记，隐藏界面优�
 InitUI()                    ;初始化主界面UI
 SetEditData()               ;缓存编辑器数据，设置下拉框变量，检测是否有手柄按键
 OnExit(OnExitSoft)          ;自动启动服务前先登记退出清理
-RmtViiperSetup.StartForSession()
+RmtViiperSetup.RefreshInput()
 
 ;放后面初始化，因为这初始化时间比较长
 ;注意：PluginInit 里会创建 WorkPool，随即拉起 Worker 进程。Worker 只读配置，所以必须排在 LoadCurMacroSetting之后

@@ -42,7 +42,7 @@ UiSpeedToAhkSpeed(uiSpeed) {
 EnsureMouseBackend(keyMode, relative, usesButtons := false) {
     keyMode := RuntimeChoice.Key("KeyMode", keyMode)
     if (keyMode == "VIIPER") {
-        if (relative || usesButtons)
+        if (!ViiperInput.Forward && (relative || usesButtons))
             ViiperInput.Stream("mouse")
         return true
     }

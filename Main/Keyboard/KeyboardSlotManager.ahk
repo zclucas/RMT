@@ -118,8 +118,20 @@ class KeyboardSlotManager {
                 ObjBindMethod(this, "_OnRawKeyEvent"),
                 ObjBindMethod(this, "_OnRawDeviceChange")
             )
+            this._rawInput.OnMouseEvent := ObjBindMethod(this, "_OnRawMouseEvent")
         }
         return this._rawInput.Start()
+    }
+
+    ListenMouse() {
+        return this._rawInput && this._rawInput.ListenMouse()
+    }
+
+    AttachRecorder(callback) {
+        if !this.ListenMouse()
+            return false
+        this._rawInput.OnRecord := callback
+        return true
     }
 
     Stop() {
@@ -372,6 +384,10 @@ class KeyboardSlotManager {
     }
 
     _OnRawKeyEvent(evt) {
+        ; 槽位触发独立于 AHK 热键，绑定设备时也应跳过自身输出。
+        if (evt.extraInfo == AutoHotInterception.SendTag || ViiperInputSource.Active("dev" evt.hDevice))
+            return
+        this._CheckViiperStop(evt)
         if (this._bindingSlot > 0 && evt.isDown) {
             slot := this._bindingSlot
             cb := this._onBindComplete
@@ -411,6 +427,51 @@ class KeyboardSlotManager {
 
         if (this._onSlotKeyEvent) {
             try (this._onSlotKeyEvent)(slot, evt, info)
+        }
+    }
+
+    _OnRawMouseEvent(device, flags, delta, extra) {
+        ; 部分鼠标驱动转发侧键时 hDevice 为 0。来源未知的报告只允许补偿停止，
+        ; 仍按发送标记和本次挂载的鼠标句柄排除自身输入。
+        if (!ViiperInput.MouseMarker || extra == AutoHotInterception.SendTag
+            || ViiperInputSource.Active("dev" device))
+            return
+        static names := ["lbutton","rbutton","mbutton","xbutton1","xbutton2"]
+        for i, name in names {
+            if (flags & (1 << (2 * (i - 1))))
+                this._StopFilteredToggle(name)
+        }
+        if (delta && flags & 0x400)
+            this._StopFilteredToggle(delta > 0 ? "wheelup" : "wheeldown")
+        if (delta && flags & 0x800)
+            this._StopFilteredToggle(delta > 0 ? "wheelright" : "wheelleft")
+    }
+
+    _CheckViiperStop(evt) {
+        if (evt.hDevice && evt.isDown && ViiperInput.DeviceMarker)
+            this._StopFilteredToggle(StrLower(GetKeyName(Format("vk{:02X}sc{:03X}", evt.vKey, evt.makeCode | ((evt.flags & 2) << 7)))))
+    }
+
+    ; HotIf 放行自发输入时，其他设备的同键仍能停止开关宏，绝不补发启动操作。
+    _StopFilteredToggle(key) {
+        global MySoftData
+        if (this._bindingSlot || A_IsSuspended || !IsSet(MySoftData) || !MySoftData.HasProp("TriggerKeyMap"))
+            return
+        if (!MySoftData.TriggerKeyMap.Has(key) || MacroHotkeyFilter.AllowsKey(key))
+            return
+        for mod in ["Ctrl", "Alt", "Shift", "LWin", "RWin"] {
+            if (GetKeyState(mod, "P") && GetKeyVK(key) != GetKeyVK(mod))
+                return
+        }
+        data := MySoftData.TriggerKeyMap[key]
+        data.RefreshTriggerLists(true)
+        for target in data.TogArr {
+            if (target.targetKind == "条目宏" && !target.forbidTrigger) {
+                t := target.GetTable()
+                item := target.GetItem()
+                if (t && item)
+                    target.StopRunningToggle(t, item)
+            }
         }
     }
 
