@@ -146,6 +146,9 @@ public class VirtualListHost
                 VLItem vi = _pressItem;
                 _pressItem = null;
                 if (vi == null || vi is VListAddFold) return;
+                // 模块空白处拖动不会主动抢焦点。先让编辑框按原行号发送 VL_CHANGE。
+                if (_lb.IsKeyboardFocusWithin || (_sticky != null && _sticky.IsKeyboardFocusWithin))
+                    Keyboard.Focus(_lb);
                 EnsureDragUi();
                 _ghostText.Text = GhostLabel(vi);
                 try

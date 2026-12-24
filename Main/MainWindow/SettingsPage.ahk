@@ -4,12 +4,15 @@
         return ["Theme_Color01", "Theme_Color03", "Theme_Color06", "Theme_Color07", "Theme_Color10"]
     }
 
-    _ThemeOptionXaml(label, colors, custom := false) {
+    ; 同一设置页的所有主题共用 XAML 名称范围，按列表序号区分各套色块。
+    _ThemePreviewName(themeIndex, slot) => "ThemeCustomPreview_" themeIndex "_" slot
+
+    _ThemeOptionXaml(label, colors, userThemeIndex := 0) {
         label := this._XmlEsc(label)
         swatches := ""
         for i, key in this._ThemePreviewKeys() {
             color := AppThemeUtil.ResolveColor(colors, key)
-            nameAttr := custom ? ' Name="ThemeCustomPreview_' i '"' : ""
+            nameAttr := userThemeIndex ? ' Name="' this._ThemePreviewName(userThemeIndex, i) '"' : ""
             swatches .= '<Border' nameAttr ' Width="11" Height="14" Margin="2,0,0,0" CornerRadius="2" Background="' this._XmlEsc(color) '" BorderBrush="#80808080" BorderThickness="0.5"/>'
         }
         return '<ComboBoxItem Tag="' label '" TextSearch.Text="' label '"><Grid Width="142"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
@@ -66,7 +69,7 @@
             "ChkNoVariable", "E7BA", "EditHoldFloat", "E916", "EditPreIntervalFloat", "E917",
             "EditIntervalFloat", "E917",
             "StartTipAudioCon", "E8D6", "EndTipAudioCon", "E8D6", "StopTipAudioCon", "E8D6",
-            "ShowBorderCon", "E9A6", "HoldMutiCon", "E8EE",
+            "ShowBorderCon", "E9A6", "ShowToolbarCon", "E7C8", "HoldMutiCon", "E8EE",
             "KeyboardTogCon", "E765",
             "MouseTogCon", "E962", "MouseTrailModeCon", "E7C9", "MouseTrailSpeedCon", "EC4A",
             "WheelFixedPosCon", "E718", "WheelShowTooltipCon", "E8F2", "WheelSelectModeCon", "E7C9",
@@ -419,9 +422,9 @@
                 } else if (name == "ThemePresetCon") {
                     themeList := AppThemeUtil.GetThemeList()
                     themeObj := (k >= 1 && k <= themeList.Length) ? themeList[k] : ""
-                    custom := IsObject(themeObj) && AppThemeUtil.IsUserThemeKey(themeObj.Key)
+                    userThemeIndex := IsObject(themeObj) && AppThemeUtil.IsUserThemeKey(themeObj.Key) ? k : 0
                     colors := IsObject(themeObj) ? AppThemeUtil.NewColorMapFromPreset(themeObj) : MainSoftData.ThemeColors
-                    itemsXaml .= this._ThemeOptionXaml(it, colors, custom)
+                    itemsXaml .= this._ThemeOptionXaml(it, colors, userThemeIndex)
                 } else
                     itemsXaml .= '<ComboBoxItem Content="' this._XmlEsc(it) '"' descAttr '/>'
             }
@@ -722,6 +725,7 @@
         ; ---------- 页：指令录制 ----------
         this._setSearchPage := "record"
         recordCommon := card(GetLang("通用"), "&#xE7C8;", tog(GetLang("录制显示边框"), "ShowBorderCon", MainSoftData.RecordShowBorder, GetLang("录制时显示范围边框"))
+                . tog(GetLang("录制浮窗"), "ShowToolbarCon", MainSoftData.RecordShowToolbar, GetLang("录制时显示暂停、继续和停止按钮"))
                 . tog(GetLang("长按多次录制"), "HoldMutiCon", MainSoftData.RecordHoldMuti, GetLang("按住时连续录制"))
                 . tog(GetLang("结束自动添加按键松开"), "AutoLoosenCon", MainSoftData.RecordAutoLoosen, GetLang("录制结束后补充松开指令"))
                 . tog(GetLang("键盘录制"), "KeyboardTogCon", MainSoftData.RecordKeyboard, GetLang("记录键盘操作"))
@@ -1134,6 +1138,7 @@
 
         ; ---- 设置中心：指令录制 ----
         this._Bind("ShowBorderCon", "Click", ObjBindMethod(this, "OnCheckEdit", "RecordShowBorder"))
+        this._Bind("ShowToolbarCon", "Click", ObjBindMethod(this, "OnCheckEdit", "RecordShowToolbar"))
         this._Bind("HoldMutiCon", "Click", ObjBindMethod(this, "OnCheckEdit", "RecordHoldMuti"))
         this._Bind("AutoLoosenCon", "Click", ObjBindMethod(this, "OnCheckEdit", "RecordAutoLoosen"))
         this._Bind("BackgroundTogCon", "Click", ObjBindMethod(this, "OnCheckEdit", "RecordBackground"))

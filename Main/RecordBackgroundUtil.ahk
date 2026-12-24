@@ -119,9 +119,9 @@ class BackgroundRecorder {
         MainSoftData.RecordLastTime := curTime
     }
 
-    static ReleaseAll(&macroStr) {
+    static ReleaseAll(&macroStr, at := unset) {
         for key, point in this.Holds.Clone() {
-            this._Append(key, false, point, MainSoftData.RecordLastTime, &macroStr)
+            this._Append(key, false, point, at ?? MainSoftData.RecordLastTime, &macroStr)
             this.Holds.Delete(key)
         }
     }

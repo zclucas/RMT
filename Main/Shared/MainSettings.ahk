@@ -92,6 +92,7 @@ LoadMainSetting() {
     MainSoftData.RecordAutoLoosen := CfgRead(SettingFile, SettingSection, "RecordAutoLoosen", true)
     MainSoftData.RecordJoyInterval := CfgRead(SettingFile, SettingSection, "RecordJoyInterval", 50)
     MainSoftData.RecordShowBorder := CfgRead(SettingFile, SettingSection, "RecordShowBorder", true)
+    MainSoftData.RecordShowToolbar := CfgRead(SettingFile, SettingSection, "RecordShowToolbar", true)
     MainSoftData.RecordBackground := CfgRead(SettingFile, SettingSection, "RecordBackground", false)
     MainSoftData.RecordBackgroundWin := CfgRead(SettingFile, SettingSection, "RecordBackgroundWin", "{宏设置窗口绑定}")
     MainSoftData.OCRTypeValue := RuntimeChoice.Code("OCRTypeValue", CfgRead(SettingFile, SettingSection, "OCRType", 1))

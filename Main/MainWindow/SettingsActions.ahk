@@ -136,7 +136,7 @@
             pageId := "macro"
         else if (RegExMatch(ctrl, "i)^(Wheel|UIPanel|CountDown|VarMonitor|CmdTip(Pos|Width|Height|Alpha))") )
             pageId := "trigger"
-        else if (RegExMatch(ctrl, "i)^(ShowBorder|HoldMuti|AutoLoosenCon|BackgroundTog|BackgroundWin|KeyboardTog|MouseTog|MouseTrail|JoyTog|JoyInterval)") )
+        else if (RegExMatch(ctrl, "i)^(ShowBorder|ShowToolbar|HoldMuti|AutoLoosenCon|BackgroundTog|BackgroundWin|KeyboardTog|MouseTog|MouseTrail|JoyTog|JoyInterval)") )
             pageId := "record"
         else if (RegExMatch(ctrl, "i)^(LogChannel_|LogDir|ChkLog|ChkCMD|CmdTip|Val_)") )
             pageId := (InStr(ctrl, "Val_") = 1) ? "hotkey" : "diagnostic"
@@ -310,7 +310,7 @@
             {id: "audio", fields: [{key: "StartTipAudio", def: RmtPaths.App("Audio\Start.wav"), ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: RmtPaths.App("Audio\End.wav"), ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: RmtPaths.App("Audio\Stop.wav"), ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
-            {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
+            {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordShowToolbar", def: true, ctrl: "ShowToolbarCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
             {id: "recOptions", fields: [{key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}, {key: "RecordBackgroundWin", def: "{宏设置窗口绑定}", ctrl: "BackgroundWinCon", kind: "txt"}]},
             {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
             {id: "hk2", fields: toolHotkeyFields},
@@ -1026,9 +1026,9 @@
             updates := [{ControlName: "ThemePresetCon", PropertyName: "ClearItems", Value: ""}]
             for index, theme in list {
                 label := AppThemeUtil.ThemeDisplayName(theme)
-                custom := AppThemeUtil.IsUserThemeKey(theme.Key)
+                userThemeIndex := AppThemeUtil.IsUserThemeKey(theme.Key) ? index : 0
                 colors := AppThemeUtil.NewColorMapFromPreset(theme)
-                itemXaml := this._ThemeOptionXaml(label, colors, custom)
+                itemXaml := this._ThemeOptionXaml(label, colors, userThemeIndex)
                 itemXaml := StrReplace(itemXaml, "<ComboBoxItem ", '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ')
                 updates.Push({ControlName: "ThemePresetCon", PropertyName: "AddXamlItem", Value: itemXaml})
                 if (theme.Key == MainSoftData.AppTheme)
@@ -1107,8 +1107,15 @@
     _RenderSettingPalette() {
         if (!(MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)))
             return
-        for i, key in this._ThemePreviewKeys()
-            try this.ui.Update("ThemeCustomPreview_" i, "Background", AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, key))
+        if AppThemeUtil.IsUserThemeKey(MainSoftData.AppTheme) {
+            for index, theme in AppThemeUtil.GetThemeList() {
+                if (theme.Key != MainSoftData.AppTheme)
+                    continue
+                for i, key in this._ThemePreviewKeys()
+                    try this.ui.Update(this._ThemePreviewName(index, i), "Background", AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, key))
+                break
+            }
+        }
         for i, entry in AppThemeUtil.BuildPalette(MainSoftData.ThemeColors) {
             try this.ui.Update("PaletteText_" i, "Text", entry.Color)
             try this.ui.Update("PalettePreview_" i, "Background", entry.Color)

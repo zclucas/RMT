@@ -162,7 +162,7 @@ RecordJoyTimer() {
     global RecordXInputStates, MainSoftData, MySoftData, XboxJoyAndPOVMap
     global RecordJoyButtons, RecordJoyReleasedAt, RecordJoyLastTick, RI_eventQueue
 
-    if (!RI_isActive || !UIControls.ToolCheckRecord.Value)
+    if (!RI_isActive || RecordToolbar.paused || !UIControls.ToolCheckRecord.Value)
         return
 
     debounceMs := Max(20, MainSoftData.RecordJoyInterval)
@@ -183,10 +183,12 @@ RecordJoyTimer() {
             continue
         isPressed := XboxBtnOnXInput(rawKey, RecordXInputStates)
 
+        if RecordToolbar.SuppressHeld(friendlyKey, isPressed)
+            continue
         if (isPressed != RecordJoyButtons.Get(friendlyKey, false)) {
             if (isPressed && now - RecordJoyReleasedAt.Get(friendlyKey, -100) < 100)
                 continue
-            if (!RI_isActive)
+            if (!RI_isActive || RecordToolbar.paused)
                 return
             RecordJoyButtons[friendlyKey] := isPressed
             if (!isPressed)
@@ -200,14 +202,14 @@ RecordJoyTimer() {
     ; 首个有效状态只建基线（不落初始偏移）；此后 |Δ|≥StepVal 才采样，抑制中心抖动。
     RecordAxisSampleTimer()
 
-    if (RI_isActive)
+    if (RI_isActive && !RecordToolbar.paused)
         SetTimer(RecordJoyTimer, -debounceMs)
 }
 
 ; 真轴模拟量采样（被 RecordJoyTimer 调用）。多台手柄只取第 1 台状态。
 RecordAxisSampleTimer() {
     global RecordAxisLastVal, RecordAxisBase, RI_eventQueue
-    if (!RI_isActive || RecordXInputStates.Length == 0)
+    if (!RI_isActive || RecordToolbar.paused || RecordXInputStates.Length == 0)
         return
     s := RecordXInputStates[1]
     stepVal := 3                 ; 值变化死区（±，抑制噪声；也决定采样粒度）
@@ -226,7 +228,7 @@ RecordAxisSampleTimer() {
         changed := Abs(v - last) >= stepVal
         if (!changed && !(last != 0 && v == 0))
             continue
-        if (!RI_isActive)
+        if (!RI_isActive || RecordToolbar.paused)
             return
         RecordAxisLastVal[axisKey] := v
         RI_eventQueue.Push(Map("type", "axis", "name", axisKey, "value", v, "t", RecordNow()))
@@ -235,7 +237,7 @@ RecordAxisSampleTimer() {
 
 ; 录制结束兜底：仍有非零偏转的轴落一条 :0 回中，保证录制宏在末尾把手柄轴归零。
 ; 与按钮 AutoLoosen 一致，仅在 RecordAutoLoosen 开启时调用（由 OnFinishRecordMacro 触发）。
-RecordJoyAxisRecentre() {
+RecordJoyAxisRecentre(at := RecordNow()) {
     global MainSoftData, RecordAxisLastVal
     if (!IsObject(RecordAxisLastVal) || RecordAxisLastVal.Count == 0)
         return
@@ -244,7 +246,7 @@ RecordJoyAxisRecentre() {
         if (v == 0)
             continue
         RecordAxisLastVal[axisKey] := 0
-        RecordJoyAxisSet(axisKey, 0, RecordNow(), &macroStr)
+        RecordJoyAxisSet(axisKey, 0, at, &macroStr)
     }
     MainSoftData.RecordMacroStr := macroStr
 }

@@ -1,11 +1,13 @@
 #Requires AutoHotkey v2.0
 #Include RecordBackgroundUtil.ahk
+#Include RecordToolbar.ahk
 
 class RecordingPolicy {
     static CountdownMs := 3000
     static CountdownFrameMs := 33
     static StopClickMaxAgeMs := 500
     static StopClickRadiusPx := 4
+    static MouseButtons := ["LButton", "RButton", "MButton", "XButton1", "XButton2"]
     static WheelDelta := 120 ; Win32 WHEEL_DELTA，高精度滚轮按此累计成一格。
     static RawInputMessage := 0x00FF ; WM_INPUT
     static RawInputCommand := 0x10000003 ; RID_INPUT
@@ -413,13 +415,14 @@ OnStartRecordInner(*) {
     if (MainSoftData.RecordJoy)
         RecordJoy()
     ShowRecordBorder()
+    RecordToolbar.Start()
 }
 
 RecordNow() => DllCall("GetTickCount64", "UInt64")
 
 OnWMInput_Raw(wParam, lParam, msg, hwnd) {
     global RI_isActive, RI_accumX, RI_accumY, RI_hwnd, RI_headerSize, RI_lastEmitX, RI_lastEmitY, RI_lastSnapX, RI_lastSnapY
-    if (!RI_isActive || hwnd != RI_hwnd)
+    if (!RI_isActive || hwnd != RI_hwnd || RecordToolbar.paused)
         return
 
     rawInput := Buffer(64, 0)
@@ -444,6 +447,15 @@ OnWMInput_Raw(wParam, lParam, msg, hwnd) {
             buttonData := NumGet(rawInput, 26, "Short")
         }
 
+        if btnFlags && RecordToolbar.heldAtPause.Count
+            RecordToolbar.FilterHeldMouse(&btnFlags)
+        if (MainSoftData.RecordMouse && RecordToolbar.hwnd
+            && (btnFlags || RecordToolbar.mouseMask || RuntimeChoice.Key("RecordMouseTrail", MainSoftData.RecordMouseTrail) == "全量")
+            && RecordToolbar.FilterMouse(&btnFlags)) {
+            if !btnFlags
+                return
+            x := y := 0
+        }
         if (x != 0 || y != 0) {
             RI_accumX += x
             RI_accumY += y
@@ -464,13 +476,6 @@ OnWMInput_Raw(wParam, lParam, msg, hwnd) {
         }
     }
     else if (dwType == RecordingPolicy.RawKeyboardType && MainSoftData.RecordKeyboard) {
-        CoordMode("Mouse", "Screen")
-        MouseGetPos &snapX, &snapY
-        if (snapX != RI_lastSnapX || snapY != RI_lastSnapY) {
-            RI_lastSnapX := snapX
-            RI_lastSnapY := snapY
-            RI_eventQueue.Push(Map("type", "snap", "ax", snapX, "ay", snapY, "t", eventTime))
-        }
         vKey := 0
         flags := 0
         if (A_PtrSize == 8) {
@@ -487,14 +492,22 @@ OnWMInput_Raw(wParam, lParam, msg, hwnd) {
         if (!vkName)
             vkName := "vk" Format("{:02X}", vKey)
 
+        if RecordToolbar.SuppressHeld(vkName, !(flags & 1))
+            return
+        CoordMode("Mouse", "Screen")
+        MouseGetPos &snapX, &snapY
+        if (snapX != RI_lastSnapX || snapY != RI_lastSnapY) {
+            RI_lastSnapX := snapX
+            RI_lastSnapY := snapY
+            RI_eventQueue.Push(Map("type", "snap", "ax", snapX, "ay", snapY, "t", eventTime))
+        }
         state := (flags & 1) ? GetLang("松开") : GetLang("按下")
         RI_eventQueue.Push(Map("type", "key", "name", vkName, "state", state, "t", eventTime, "x", snapX, "y", snapY))
     }
 }
 
 RI_QueueMouseButtons(flags, wheelDelta, eventTime, x := "", y := "") {
-    static buttonNames := ["LButton", "RButton", "MButton", "XButton1", "XButton2"]
-    for i, name in buttonNames {
+    for i, name in RecordingPolicy.MouseButtons {
         downBit := 1 << (2 * (i - 1))
         if (flags & downBit)
             RI_eventQueue.Push(Map("type", "mouse", "name", name, "state", GetLang("按下"), "t", eventTime, "x", x, "y", y))
@@ -567,8 +580,12 @@ RecordConsumeRI() {
 
     isBG := BackgroundRecorder.Active
     ; 顺序消费队列，避免每条都从数组头删除并移动剩余记录。
-    macroStr := MainSoftData.RecordMacroStr
-    VarSetStrCapacity(&macroStr, StrLen(macroStr) + events.Length * 40)
+    ; 分段消费时预分配会清空变量，必须在分配之后再拼回之前的录制内容。
+    if !events.Length
+        return
+    macroStr := ""
+    VarSetStrCapacity(&macroStr, StrLen(MainSoftData.RecordMacroStr) + events.Length * 40)
+    macroStr .= MainSoftData.RecordMacroStr
     for item in events {
         if (item["type"] == "move" || item["type"] == "snap") {
             if (isBG) {
@@ -622,7 +639,8 @@ OnRecordAddMacroStr(keyName, isDown, curTime, &macroStr) {
         if (!ObjHasOwnProp(MainSoftData, "RecordKeyDebounce"))
             MainSoftData.RecordKeyDebounce := Map()
         MainSoftData.RecordKeyDebounce[keyName] := curTime
-    }
+    } else if RecordToolbar.resumed
+        return
 
     span := curTime - MainSoftData.RecordLastTime
     keySymbol := isDown ? GetLang("按下") : GetLang("松开")
@@ -651,6 +669,9 @@ OnRecordAddMacroStr(keyName, isDown, curTime, &macroStr) {
 OnFinishRecordMacro() {
     global RI_isActive, MainSoftData
     RI_isActive := false
+    RecordToolbar.Close()
+    if IsObject(MainSoftData.MacroEditGui)
+        try UIControls.RecordToggle.Value := false
     SyncRecordButtons(false)
     isBG := BackgroundRecorder.Active
     if (MainSoftData.RecordAutoLoosen && isBG) {
@@ -922,7 +943,7 @@ OnToolRecordMacro(isHotkey, stopClick := "") {
         ShowRecordCountdown(DoStartRecord.Bind(isHotkey))
     }
     else {
-        MainSoftData.IsTogEndRecord := IsObject(stopClick)
+        MainSoftData.IsTogEndRecord := IsObject(stopClick) || RecordToolbar.paused
         global RI_isActive, RI_eventQueue, CD_canceled
         wasCountingDown := IsSet(CD_canceled) && !CD_canceled && (IsSet(RecordCountdownGui) && RecordCountdownGui != "")
         RI_isActive := false

@@ -158,8 +158,6 @@
 
         this.CmdEditType := savedType
         this.CurItemID := savedItem
-        if (!this._sideMode) {
-            UIControls.RecordToggle := this.RecordMacroCon
-            MainSoftData.MacroEditGui := this
-        }
+        if !this._sideMode
+            this._BindRecordToggle()
     }

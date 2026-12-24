@@ -3641,6 +3641,11 @@ AHI、VIIPER 的按键可以触发宏，请避免宏触发自身造成死循环�
 录制=Kaydet
 全部收起=Tümünü daralt
 录制中=Kaydediliyor
+停止录制=Kaydı durdur
+录制浮窗=Kayıt araç çubuğu
+录制时显示暂停、继续和停止按钮=Kayıt sırasında duraklatma, devam ettirme ve durdurma düğmelerini göster
+暂停录制=Kaydı duraklat
+继续录制=Kayda devam et
 主界面已恢复，请检查未应用的设置。=Ana pencere geri yüklendi. Uygulanmamış ayarları kontrol edin.
 编辑宏=Makroyu düzenle
 获取版本更新、若小兔、扩展下载=Güncellemeler, Bunny ve uzantı indirmeleri

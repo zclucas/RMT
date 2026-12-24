@@ -239,8 +239,7 @@ class MacroEditGui {
             }
         }
 
-        UIControls.RecordToggle := this.RecordMacroCon
-        MainSoftData.MacroEditGui := this
+        this._BindRecordToggle()
         ; 初始菜单和按钮已随首包发送。仅真实窗口被系统置顶时需要修正。
         if this.Hwnd() && (DllCall("user32\GetWindowLongW", "Ptr", this.Hwnd(), "Int", -20, "UInt") & 0x8) {
             this._topOn := true
@@ -414,8 +413,6 @@ class MacroEditGui {
                     this.ToolMenu.Check(GetLang("宏监视器"))
             }
         }
-        ; RecordTog 新建时默认未选中，无需跨进程查询。
-        this._SyncFoldToggle("BtnRecord", false)
         this._SyncFoldToggle("BtnTopMost", this._topOn)
     }
 
@@ -583,6 +580,15 @@ class MacroEditGui {
         this._SyncModeSeg(this.EditModeCon.Value)
     }
 
+    _BindRecordToggle() {
+        UIControls.RecordToggle := this.RecordMacroCon
+        MainSoftData.MacroEditGui := this
+        ; 从托盘或快捷键启动后再打开编辑器，录制和暂停都要保持时间轴保护。
+        active := UIControls.ToolCheckRecord.Value
+        this.RecordMacroCon.Value := active
+        this._SyncFoldToggle("BtnRecord", active)
+    }
+
     OnClickRecordTog(*) {
         if (this._tlVisible && IsObject(this.ui))
             this.ui.Update("MacroTimeline","TL_CANCEL","1")
@@ -632,7 +638,19 @@ class MacroEditGui {
             MacroStr := this._tlVisible && !this._sideMode ? this._TLExportRoots() : this.GetTreeMacroStr(0)
         }
         else if (this.MacroEditTextCon.Visible) {
-            MacroStr := this.MacroEditTextCon.Value
+            raw := this.MacroEditTextCon.Value
+            trimmed := Trim(raw, " `t`r`n")
+            if (SubStr(trimmed, 1, 1) == "{") {
+                try {
+                    parsed := JSON.parse(trimmed, , false)
+                    if (IsObject(parsed)) {
+                        cmdList := ObjAccess(parsed, ["指令列表", "CommandList", "commandList", "MacroList"])
+                        if (cmdList != "")
+                            return cmdList
+                    }
+                }
+            }
+            MacroStr := raw
         }
         return MacroStr
     }
