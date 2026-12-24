@@ -84,7 +84,9 @@ internal sealed partial class TimelineHost
         decimal span=b.Count>1 && unit>0
             ? Math.Round((decimal)b.RatioSpan*next/unit,MidpointRounding.AwayFromZero)
             : (decimal)next*b.Count+(decimal)b.Pause*(b.Count-1);
-        if(span<=long.MaxValue-b.Start)Edit(b,"right",b.Start,b.Start+(long)span,false);
+        if(span>long.MaxValue-b.Start)return;
+        if(InBlockedGap(b.Start+(long)span,b.Segment)){Message(EditWord(4),2);return;}
+        Edit(b,"right",b.Start,b.Start+(long)span,false);
     }
     internal void ToggleGroup(TimelineItem b){
         if(!b.Editable || b.Kind=="gap")return;
@@ -155,10 +157,6 @@ internal sealed partial class TimelineHost
         pending=seq;
         send(string.Join(",",new[]{ "E",Revision,op,ids,a.ToString(),z.ToString(),"1",
             seq.ToString(),surface.CursorTime.ToString(),input }));
-    }
-    internal bool CanSwap(TimelineItem block){
-        return Movable(block) && block.Start<block.End && block.Key!="" &&
-            block.Mark=="" && block.Paths.Count==0;
     }
     internal bool CanSwapAtom(TimelineItem block){
         return !ReadOnly && !Partial && block!=null && block.Diamond && block.Pair=="" &&
@@ -279,10 +277,11 @@ internal sealed partial class TimelineSurface
 {
     sealed class Gesture {
         public TimelineItem Block,Swap,After,Before;
-        public string AtomAnchor {get{return Before!=null?"<"+Before.Id:After==null?"":After.Id;}}
+        public string Boundary="";
+        public string AtomAnchor {get{return Boundary!=""?Boundary:Before!=null?"<"+Before.Id:After==null?"":After.Id;}}
         public bool LayoutOnly {
             get {
-                if(A!=Start)return false;
+                if(A!=Start || Boundary!="")return false;
                 var neighbour=Before??After;
                 if(neighbour==null)return true;
                 int left=Before!=null?Block.Order:neighbour.Order;
@@ -312,7 +311,7 @@ internal sealed partial class TimelineSurface
         public long ExpandedKey=-1,ExpandedEnd;
         public int Level=1,SharedColumn;
         public TimelineDock Dock;
-        public bool ShortMove,Parallel;
+        public bool ShortMove,Parallel,Blocked;
         public bool DiamondMove {get{return Op=="atomMove" || ShortMove;}}
         public double Snap=double.NaN, Down;
         public bool Moved,ToggleOnClick,Invalid,Occupied;
@@ -436,9 +435,14 @@ internal sealed partial class TimelineSurface
     bool AtomCell(Gesture g,double center){
         if(g.Target==null || g.Target.Locked)return false;
         const double half=TimelineHost.MinBlockWidth/2;
+        // 先查目标轨，再按距离向上找前一个原子，最后向下找后一个。
+        int target=host.VisibleRows.IndexOf(g.Target);
+        if(target<0)return false;
         for(int pass=0;pass<2;pass++){
-            foreach(var lane in host.VisibleRows){
-                if((lane==g.Target)!=(pass==0) || lane.Path!=null)continue;
+            int step=pass==0?-1:1;
+            for(int index=target+pass;index>=0 && index<host.VisibleRows.Count;index+=step){
+                var lane=host.VisibleRows[index];
+                if(lane.Path!=null)continue;
                 var row=lane.Blocks;
                 int i=First(row,center);
                 if(i>=row.Count)continue;
@@ -446,10 +450,10 @@ internal sealed partial class TimelineSurface
                 if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || center<b.X || center>b.Right)continue;
                 g.A=g.Z=b.Start;
                 g.FoldPending=false;
-                if(pass==1){
-                    // 共列时也要把新原子插在参考原子之后，重建时才能找到对应列。
+                if(index!=target){
                     g.Parallel=true;
-                    if(g.Start!=b.Start)g.After=b;
+                    if(target<index)g.Before=b;
+                    else g.After=b;
                     g.SharedColumn=host.PointColumn(b);
                     g.Snap=b.X+half;
                     g.GhostX=g.Snap+Offset;
@@ -583,9 +587,30 @@ internal sealed partial class TimelineSurface
     }
     bool SnapMovingBlock(Gesture g,double left,double width,int lane,out long start){
         start=0;
+        if(g.Block.TimedKey){
+            var edge=FindGapBoundary(left,width,g.Block.Segment,true);
+            if(!double.IsNaN(edge.Line)){
+                long at=edge.Time-(edge.Source==2?g.End-g.Start:0);
+                if(at>=0 && host.SegmentAt(at)==g.Block.Segment){
+                    start=at;
+                    g.Snap=edge.Line;
+                    if(g.DiamondMove){
+                        g.GhostX=edge.Line+Offset+(1-edge.Source)*width/2;
+                        g.FoldPending=false;
+                    }
+                    return true;
+                }
+            }
+        }
         var match=FindSnap(left,width,g.Block.Segment,lane,true,g.DiamondMove);
         if(double.IsNaN(match.Line))return false;
         long duration=g.End-g.Start;
+        if(match.Block!=null){
+            if(g.Op=="atomMove" && match.Block.TimedKey && match.Target!=1)
+                g.Boundary="dock~"+match.Block.Id+"~"+(match.Source+1);
+            if(g.Block.TimedKey && match.Block.Diamond && match.Source!=1)
+                g.Boundary="dock~"+match.Block.Id+"~"+(match.Target+1);
+        }
         if(g.DiamondMove){
             // 原子以吸附时刻回写，短按键按所选端点回推起点，均不把图形宽度计入时长。
             start=match.Time-(match.Source==2?duration:match.Source==1?duration/2:0);
@@ -611,7 +636,11 @@ internal sealed partial class TimelineSurface
         }else{
             int s;
             start=host.Time(match.Line-match.Source*width/2,out s);
-            if(match.Source==2 && width>TimelineHost.MinBlockWidth){
+            if(match.Block!=null && match.Block.Diamond){
+                start=match.Time-match.Source*duration/2;
+                if(start<0)return false;
+                s=host.SegmentAt(start);
+            }else if(match.Source==2 && width>TimelineHost.MinBlockWidth){
                 if(match.Time<duration)return false;
                 start=match.Time-duration;
                 s=host.SegmentAt(start);
@@ -632,7 +661,10 @@ internal sealed partial class TimelineSurface
                 if(b.Start<g.Z && g.A<b.End){g.Occupied=true;break;}
             }
         }
-        if(g.Occupied || host.InBlockedGap(g.A,g.Block.Segment))g.Invalid=true;
+        if(g.ShortMove)g.Occupied=false;
+        if(g.Blocked)host.ClearMessage();
+        g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || (g.ShortMove && host.InBlockedGap(g.Z,g.Block.Segment));
+        if(g.Occupied || g.Blocked)g.Invalid=true;
         bool unchanged=g.LayoutOnly;
         g.Level=g.Invalid?2:unchanged?0:1;
         if(g.Invalid || unchanged)host.CancelPreview();
@@ -677,7 +709,7 @@ internal sealed partial class TimelineSurface
         long pointer=host.Time(p.X-Offset,out s);
         g.Swap=null;
         g.Drop=null;
-        g.Invalid=false;
+        g.Invalid=false;g.Boundary="";
         bool folded=MovingBlock && EnterFold(g,p);
         if(!host.Partial && !host.Life && TransferMove(g,p))return;
         if(RangeMove(g,p.X-g.Down))return;
@@ -703,9 +735,9 @@ internal sealed partial class TimelineSurface
                 PreviewDiamond(g);
                 return;
             }
-            if(g.After==null && !host.Partial && (g.ShortMove?host.CanSwap(g.Block):host.CanSwapAtom(g.Block))){
+            if(g.After==null && !host.Partial && !g.ShortMove && host.CanSwapAtom(g.Block)){
                 var other=AtPoint(p).FirstOrDefault(b=>b!=g.Block && b.Segment==g.Block.Segment &&
-                    (g.ShortMove?b.DrawAsAtom && host.CanSwap(b):host.CanSwapAtom(b)));
+                    host.CanSwapAtom(b));
                 if(other!=null){
                     g.Swap=other;g.A=other.Start;g.Z=g.A+(g.End-g.Start);
                     g.GhostX=other.X+Offset+half;
@@ -787,7 +819,7 @@ internal sealed partial class TimelineSurface
             long unsnapped=delta;
             delta=(g.Op=="gap"?SnapGapTime(Math.Max(0,edge+delta),g.Block.Segment,out g.Snap):SnapTime(Math.Max(0,edge+delta),g.Block.Segment,g.Block.Track,out g.Snap))-edge;
             // 刻度或光标恰好在原边缘时，已开始的调时拖动不应又吸回原位。
-            if(ResizingKey && dx>=4 && delta==0 && unsnapped!=0){
+            if(ResizingKey && g.Boundary=="" && dx>=4 && delta==0 && unsnapped!=0){
                 delta=unsnapped;
                 g.Snap=double.NaN;
             }
@@ -800,14 +832,6 @@ internal sealed partial class TimelineSurface
             if(g.Start+delta<=0)g.LimitHint=host.EditWord(5);
             else if(g.A>=g.Z)g.LimitHint=host.EditWord(6)+"  0 ms";
             g.A=Math.Min(g.A,g.Z);
-            if(g.Block.Count==1 && g.Block.Pair=="" && g.Block.TimedKey && g.A<g.Start && !host.Partial){
-                if(g.RepeatLimit<0)g.RepeatLimit=host.RepeatLeftLimit(g.Block);
-                if(g.Z-g.A>=g.RepeatLimit && g.RepeatLimit<g.End){
-                    g.A=g.Z-g.RepeatLimit;
-                    g.LimitHint=host.EditWord(2);
-                    g.Snap=double.NaN;
-                }
-            }
         }
         else g.Z=Math.Max(g.A,g.Z);
         if(ResizingKey && g.Block.Count>1){
@@ -850,18 +874,15 @@ internal sealed partial class TimelineSurface
             }
             else g.Z=Math.Max(g.A+1,g.Z);
         }
-        if(ResizingKey || g.Op=="gap")ProjectResize(g);
-        if(!g.Invalid && g.Op=="move" && !host.Partial && dx>=dy && host.Group(g.Block).Count()==1 && host.CanSwap(g.Block)){
-            var other=AtPoint(p).FirstOrDefault(b=>b!=g.Block && b.Start!=g.Start && b.Segment==g.Block.Segment &&
-                host.CanSwap(b) && p.X-Offset>b.X+Math.Min(6,(b.Right-b.X)/3) &&
-                p.X-Offset<b.Right-Math.Min(6,(b.Right-b.X)/3));
-            if(other!=null){
-                g.Swap=other;g.A=other.Start;g.Z=g.A+g.End-g.Start;
-                g.Invalid=false;
-                g.Snap=double.NaN;g.Level=g.Invalid?2:1;
-                CursorLayer();return;
+        if(g.Block.TimedKey && (ResizingKey || g.Op=="move")){
+            if(g.Blocked)host.ClearMessage();
+            g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || host.InBlockedGap(g.Z,g.Block.Segment);
+            if(g.Blocked){
+                g.Invalid=true;
+                host.CancelPreview();
             }
         }
+        if(!g.Invalid && (ResizingKey || g.Op=="gap"))ProjectResize(g);
         g.Level=g.Invalid?2:1;
         if(g.Block.Kind=="gap" && (!host.LocalResize || first))Refresh();
         else CursorLayer();
@@ -869,7 +890,7 @@ internal sealed partial class TimelineSurface
         if(host.LocalResize && (ResizingKey || g.Op=="gap"))return;
         if(g.Target!=null && g.A==g.Start)return;
         if(!host.Life && g.Block.Paths.Count>0 && g.Op=="move")host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~",true);
-        else host.Edit(g.Block,g.Op,g.A,g.Z,true);
+        else host.Edit(g.Block,g.Op,g.A,g.Z,true,g.Boundary);
     }
     // 与 _TLPlan 相同，分别按毫秒取整，末次点击不计间隔。提交原始跨度以免二次取整。
     static long RepeatValue(Gesture g,long value){
@@ -1008,6 +1029,7 @@ internal sealed partial class TimelineSurface
         }
     }
     string InvalidReason(Gesture g){
+        if(g.Blocked)return g.Block.TimedKey?host.EditWord(4):host.T(2);
         if(g.FoldPending)return host.T(6);
         if(g.Target!=null && g.Target.Locked)return host.T(44);
         if(g.DiamondMove)return g.Occupied?host.T(3):host.T(2);
@@ -1040,8 +1062,8 @@ internal sealed partial class TimelineSurface
         }
         if(g.Block.Mark=="random" || g.Block.Mark=="randvar" || g.Block.Mark=="uncertain" || g.Block.Paths.Count>0){host.Edit(g.Block,g.Op,g.A,g.Z,false);return;}
         if(g.Target!=null)host.DropOn(g.Target,g.Block.Id);
-        if(g.Op=="display"?g.Z!=g.Block.Display:g.A!=g.Start || g.Z!=g.End)
-            host.Edit(g.Block,g.Op,g.A,g.Z,false);
+        if(g.Op=="display"?g.Z!=g.Block.Display:g.A!=g.Start || g.Z!=g.End || g.Boundary!="")
+            host.Edit(g.Block,g.Op,g.A,g.Z,false,g.Boundary);
     }
     void DrawSegments(DrawingContext dc,TimelineItem b,Rect rect,bool selected){
         if(!selected && b.Count>1 && b.Hold+b.Pause>0){

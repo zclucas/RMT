@@ -275,12 +275,6 @@
         for i,raw in p.out {
             check.pos := i
             this._TimelineParse(check,{id:i,text:raw,children:[]})
-            b := check.blocks[-1]
-            if b.id==i && (b.mark=="variable" || b.mark=="randvar") && src.Has(i) {
-                old := p.job.source[src[i]]
-                if old.raw==raw
-                    this._TLRestoreGapPreview(check,b,old)
-            }
         }
         this._TLMarkHeld(check)
         data := ""

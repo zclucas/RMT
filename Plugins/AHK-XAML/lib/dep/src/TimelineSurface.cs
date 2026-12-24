@@ -753,7 +753,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         string name=b.Label;
         var label=KeyText(name,font);
         if(rect.Right<=ActualWidth && right-x>=label.Width+4+24){
-            var duration=KeyText((b.End-b.Start).ToString(CultureInfo.InvariantCulture)+" ms",Math.Min(font,13));
+            var duration=KeyText(host.KeyDuration(b.Start,b.End,b.Segment),Math.Min(font,13));
             if(label.Width+4+duration.Width<=right-x){
                 dc.DrawText(duration,new Point(right-duration.Width,cy-duration.Height/2));
                 right-=duration.Width+4;

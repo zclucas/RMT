@@ -1023,11 +1023,33 @@ internal sealed partial class TimelineHost : Grid
         if(!Life || b.Mark=="main")return b.Label;
         return b.Label+" · "+(b.Id.StartsWith("pre")?Word(22):Word(23));
     }
+    // 映射宽度只用于定位。显示时剔除变量占位，数值范围按中点取整。
+    internal string KeyDuration(long start,long end,int segment,bool detail=false){
+        long upper=end-start,spread=0;
+        bool variable=false;
+        for(int i=FirstRulerGap(At(start,segment));i<Gaps.Count;i++){
+            var g=Gaps[i];
+            if(g.Start>=end)break;
+            if(g.Segment!=segment || g.End<=start)continue;
+            if(g.Mark=="variable" || g.Mark=="randvar"){
+                if(g.Start>=start && g.End<=end){
+                    variable=true;upper-=g.End-g.Start;
+                }
+            }else if(g.Mark=="random"){
+                long inside=Math.Min(g.End,end)-Math.Max(g.Start,start);
+                if(inside==g.High || inside>g.Low)
+                    spread+=Math.Min(inside,g.High-g.Low);
+            }
+        }
+        var suffix=variable?"+ms":" ms";
+        if(spread==0)return upper+suffix;
+        return (detail?(upper-spread)+"–"+upper:"≈"+(upper-spread/2))+suffix;
+    }
     internal bool InBlockedGap(long time,int segment){
         for(int i=0;i<Gaps.Count;i++){
             var gap=Gaps[i];
             if(gap.Segment!=segment)continue;
-            if(gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random")continue;
+            if(gap.Mark!="variable" && gap.Mark!="randvar")continue;
             if(time>gap.BlockedStart && time<gap.BlockedEnd)return true;
         }
         return false;
@@ -1035,6 +1057,7 @@ internal sealed partial class TimelineHost : Grid
     internal string Describe(TimelineItem b){
         string msg=b.Mark=="open"?Word(15):b.Mark=="repeat"?Word(16):b.Mark=="up"?Word(17):
             b.Dynamic||b.Mark=="uncertain"?Word(18):(b.End-b.Start)+" ms";
+        if(b.TimedKey && !b.Diamond && !b.Dynamic)msg=KeyDuration(b.Start,b.End,b.Segment,true);
         long origin=TimestampOrigin(b.Segment);
         if(b.Diamond){
             string tag=b.Mark=="open" || b.Mark=="repeat" || b.Mark=="up"?(" \u00B7 "+msg):"";

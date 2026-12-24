@@ -57,12 +57,14 @@ internal sealed partial class TimelineSurface
             if(time<0 || d>radius)return;
             // 两个相邻按键的共用边界优先于附近的块中心，避免低倍率下被抢走。
             if(Junction && target==1)return;
-            if(!(junction && Target==1) && (d>Distance || (d==Distance && (!junction || Junction))))return;
+            // 光标或刻度与实际边界重合时保留目标指令，供写回时判断执行顺序。
+            bool exactBlock=d==Distance && Block==null && block!=null;
+            if(!exactBlock && !(junction && Target==1) && (d>Distance || (d==Distance && (!junction || Junction))))return;
             Line=line;Time=time;Distance=d;Source=source;Target=target;Block=block;Junction=junction;
         }
     }
     // 间隔只在时间尺上，轨道列表中找不到。相邻间隔折叠时边界仍可吸附。
-    SnapMatch FindGapBoundary(double left,double width,int s){
+    SnapMatch FindGapBoundary(double left,double width,int s,bool span=false){
         var best=new SnapMatch{Line=double.NaN,Distance=double.MaxValue};
         if(!host.Snapping)return best;
         double radius=host.Zoom<1?AtomAlignRadius:6;
@@ -71,6 +73,13 @@ internal sealed partial class TimelineSurface
             if(gap.X>left+width+radius)break;
             if(gap.Segment!=s || (gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random"))continue;
             double start=host.At(gap.BlockedStart,s),end=host.Project(gap.BlockedEnd,false);
+            if(span){
+                best.Consider(left,0,end,gap.BlockedEnd,radius);
+                best.Consider(left,0,start,gap.BlockedStart,radius);
+                if(start>=width)best.Consider(left+width,2,start,gap.BlockedStart,radius);
+                if(end>=width)best.Consider(left+width,2,end,gap.BlockedEnd,radius);
+                continue;
+            }
             for(int point=0;point<3;point++){
                 double offset=point*width/2,x=left+offset;
                 if(start>=offset)best.Consider(x,point,start,gap.BlockedStart,radius);
@@ -129,7 +138,7 @@ internal sealed partial class TimelineSurface
         }
         if(diamond && drag!=null && !drag.ShortMove && !double.IsNaN(best.Line) && host.InBlockedGap(best.Time,s))best.Line=double.NaN;
         // 普通块和手柄按可见位置定位，菱形另存显示偏移并保留目标的真实时刻。
-        if(!diamond && best.Block!=null && best.Block.DrawAsAtom){
+        if(!diamond && best.Block!=null && best.Block.DrawAsAtom && !best.Block.Diamond){
             int actualSegment;
             best.Time=host.Time(best.Line,out actualSegment);
             if(actualSegment!=s)best.Line=double.NaN;
@@ -137,7 +146,11 @@ internal sealed partial class TimelineSurface
         return best;
     }
     long SnapTime(long t,int s,int lane,out double line){
-        var match=FindSnap(host.At(t,s),0,s,lane,true);
+        double x=host.At(t,s);
+        var match=FindGapBoundary(x,0,s,true);
+        if(double.IsNaN(match.Line))match=FindSnap(x,0,s,lane,true);
+        if(drag!=null && match.Block!=null && match.Block.Diamond && !double.IsNaN(match.Line))
+            drag.Boundary="dock~"+match.Block.Id+"~"+(match.Target+1);
         line=match.Line;
         return double.IsNaN(line)?t:match.Time;
     }

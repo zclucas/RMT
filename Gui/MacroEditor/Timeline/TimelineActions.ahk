@@ -12,13 +12,23 @@
                 return
             }
         }
-        if b.kind!="gap" && b.mark=="" && this._TLCan(job,b)
-            return this._TLPlan(job,op=="cut" ? "delete" : op,id,0,0,keep)
+        ; 单条点击自带全部按住时间和连点间隔。直接移除原指令，避免按旧时间补等待。
+        removeClick := op=="delete" && b.identity!="" && !b.pair && b.finish>b.start
+        ; 外层按键也在使用这段时间时，保留一次等长等待。
+        if removeClick && this._TLSharedEnd(job,b) {
+            p := this._TLBase(job,op)
+            p.out[job.order[id]] := this._TLWaitText(b.finish-b.start)
+            return p
+        }
+        if !removeClick && b.kind!="gap" && b.mark=="" && this._TLCan(job,b)
+            return this._TLPlan(job,op=="cut" ? "delete" : op,id,0,0,keep,op=="cut" ? "lift" : "")
 
         positions := Map(job.order[id],true)
         if b.pair
             positions[job.order[b.pair]] := true
         p := this._TLBase(job,op)
+        if removeClick
+            p.shiftAfter := job.order[id]
         if op=="disable" {
             for pos in positions
                 p.out[pos] := "🚫" p.out[pos]

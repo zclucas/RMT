@@ -9,60 +9,32 @@
         this._tlHooks := "", this._tlHookUndo := [], this._tlHookRedo := []
     }
 
-    _TLWaitValue(job,expr,&ok) {
-        expr := Trim(expr), ok := false
-        if IsInteger(expr) {
-            ok := Integer(expr)>=0
-            return ok ? Integer(expr) : 0
-        }
-        value := ""
-        if job.HasOwnProp("path")
-            value := this._tlViews.Get(job.path "." job.pos "v",job.vars.Get(Trim(expr,"{}"),""))
-        if IsInteger(value) && value>=0 {
-            ok := true
-            return Integer(value)
-        }
-        return 0
-    }
-
     _TLInterval(job,node,ms) {
         parts := StrSplit(ms,"~"), lo := Trim(parts[1]), hi := Trim(parts[-1])
         random := parts.Length>1
         if parts.Length>2
-            return this._TLVariableGap(job,node,ms,false)
+            return this._TLVariableGap(job,node,ms)
         loFixed := IsInteger(lo) && Integer(lo)>=0
         hiFixed := random && IsInteger(hi) && Integer(hi)>=0
-        low := this._TLWaitValue(job,lo,&lowOk), high := random ? this._TLWaitValue(job,hi,&highOk) : low
-        if !random {
-            if lowOk && loFixed
-                return this._TimelineAdd(job,node,"gap",ms " ms",low)
-            return this._TLVariableGap(job,node,ms,false,lowOk ? low : 100)
-        }
-        if lowOk && highOk && loFixed && hiFixed {
-            swapped := low>high
-            if swapped
-                tmp := low, low := high, high := tmp
-            b := this._TimelineAdd(job,node,"gap",low "~" high " ms",high,"random")
-            b.low := low, b.high := high, b.lowVar := false, b.highVar := false
-            if swapped
-                b.swapped := true
-            return b
-        }
-        if !lowOk
-            low := (hiFixed && high<100) ? high : 100
-        if !highOk
-            high := Max(low,low+100)
-        if high<low
-            high := low
-        return this._TLVariableGap(job,node,ms,true,high,low,high,!loFixed,!hiFixed)
+        if !loFixed || (random && !hiFixed)
+            return this._TLVariableGap(job,node,ms)
+        low := Integer(lo)
+        if !random
+            return this._TimelineAdd(job,node,"gap",ms " ms",low)
+        high := Integer(hi)
+        swapped := low>high
+        if swapped
+            tmp := low, low := high, high := tmp
+        b := this._TimelineAdd(job,node,"gap",low "~" high " ms",high,"random")
+        b.low := low, b.high := high, b.lowVar := false, b.highVar := false
+        if swapped
+            b.swapped := true
+        return b
     }
 
-    _TLVariableGap(job,node,ms,random,hold:=100,low:=0,high:=0,lowVar:=false,highVar:=false) {
-        label := "ƒ " ms (random ? "" : " · " hold " ms")
-        b := this._TimelineAdd(job,node,"gap",label,hold,random ? "randvar" : "variable")
-        if random
-            b.low := low, b.high := high, b.lowVar := lowVar, b.highVar := highVar
-        return b
+    ; 变量和含变量的随机表达式都是一条不可分割的等待，预览值不参与定位。
+    _TLVariableGap(job,node,ms) {
+        return this._TimelineAdd(job,node,"gap","ƒ " ms,100,"variable")
     }
 
     _TLScope(path,nodes,configs,caption,parent:="",owner:=0,field:="",slot:=0,readOnly:=false,register:=true) {

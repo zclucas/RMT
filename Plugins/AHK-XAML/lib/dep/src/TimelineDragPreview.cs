@@ -30,6 +30,26 @@ internal sealed partial class TimelineHost
         }
         view.total=0;
         if(resized!=null){
+            long tail=focus.Start;
+            if(!lead && focus.Pair!="" && resized.End!=focus.End){
+                foreach(var item in items){
+                    if(item.Order<=focus.Order || item.Order>=focus.ReleaseOrder)continue;
+                    if(item.Kind=="gap" && item.Mark=="")continue;
+                    tail=Math.Max(tail,item.End>focus.End?item.Start:item.End);
+                }
+                shift=Math.Max(resized.End,tail)-focus.End;
+            }
+            int crossed=0;
+            if(!lead && focus.TimedKey && focus.Count==1 && resized.End>focus.End){
+                int stop=focus.Pair!=""?focus.ReleaseOrder-1:focus.Order;
+                foreach(var item in items){
+                    if(item.Order<=stop)continue;
+                    if(item.Kind!="gap" || item.End>resized.End)break;
+                    if(item.Mark=="variable" || item.Mark=="randvar"){
+                        crossed=item.Order;shift=resized.End-item.End;
+                    }
+                }
+            }
             foreach(var source in items){
                 var b=source.PreviewCopy();
                 if(source==focus){
@@ -38,6 +58,8 @@ internal sealed partial class TimelineHost
                         view.items.Add(resized);
                         b.Start+=shift;b.End+=shift;
                     }else b=resized;
+                }else if(crossed!=0){
+                    if(b.Order>crossed){b.Start+=shift;b.End+=shift;}
                 }else if(shift!=0){
                     bool paired=!lead && focus.Pair!="";
                     bool follows=paired && focus.ReleaseOrder>0 ? source.Order>=focus.ReleaseOrder :
@@ -45,12 +67,12 @@ internal sealed partial class TimelineHost
                     if(follows){
                         b.Start+=shift;b.End+=shift;b.Dock=default(TimelineDock);
                     }else if(paired && source.Order>focus.Order){
-                        b.Start=Math.Min(b.Start,resized.End);
-                        bool crosses=b.Pair!="" && (b.End>focus.End || (b.End==focus.End && b.ReleaseOrder>focus.ReleaseOrder));
-                        if(crosses)b.End+=shift;
-                        else if(b.Kind=="gap" && b.End==focus.End && b.Order+1==focus.ReleaseOrder)b.End=resized.End;
-                        else b.End=Math.Min(b.End,resized.End);
-                        if(b.Kind=="gap")b.Label=(b.End-b.Start)+" ms";
+                        if(b.Pair!="" && b.ReleaseOrder>focus.ReleaseOrder)b.End+=shift;
+                        if(b.Kind=="gap" && b.Mark=="" && b.Start>=tail){
+                            b.End=Math.Min(b.End,focus.End+shift);
+                            if(b.End<=b.Start)continue;
+                            b.Label=(b.End-b.Start)+" ms";
+                        }
                     }else if(source.Pair!="" && source.End>=focus.End)b.End+=shift;
                 }else if(b.Kind=="gap" && b.Mark=="" && focus.TimedKey){
                     // 调边消耗相邻固定间隔，旧端点不能继续切分压缩区。
@@ -163,7 +185,7 @@ internal sealed partial class TimelineSurface
                 if(b.Count>1)return RepeatSpan(g)+" ms   ×"+b.Count+"\n"+
                     host.EditWord(6)+"  "+RepeatValue(g,b.RatioHold)+" ms\n"+
                     host.EditWord(11)+"  "+RepeatValue(g,b.RatioPause)+" ms";
-                return (g.Z-g.A)+" ms";
+                return host.KeyDuration(g.A,g.Z,b.Segment);
             case "lead": case "gap": case "downEdge": case "upEdge":
                 return Math.Max(0,g.Z-g.A)+" ms";
             default:return "";
