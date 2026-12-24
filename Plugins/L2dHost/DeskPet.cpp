@@ -6,6 +6,15 @@
 #include <algorithm>
 #include <cwchar>
 #include <cstring>
+#include <memory>
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <dxgi1_2.h>
+#include <wrl/wrappers/corewrappers.h>
+#pragma comment(lib,"d2d1.lib")
+#pragma comment(lib,"d3d11.lib")
+
 using namespace Gdiplus;
 
 namespace {
@@ -114,6 +123,18 @@ static const Key keys[] = {
 ULONG_PTR token;
 Bitmap *art[18], *canvas;
 BYTE *frame, *background;
+Bitmap *head;
+// 每个显示位置只缓存最后一个键名，按键改变时按原比例重新绘制。
+struct Label {
+    Bitmap *bitmap=nullptr;
+    int key=-1;
+    int x=0,y=0;
+} labels[4];
+int headTop;
+BYTE *hands;
+size_t handOffset;
+float lastX,lastY,lastWrist,lastTap,lastPress;
+bool handsReady;
 size_t frameBytes;
 float scale, top, wrist, tap, press, mx, my, mouth, aimX, aimY;
 DWORD actionAt, faceAt, aimAt, lipAt;
@@ -137,13 +158,152 @@ void layer(Graphics &g,int i) {
     const auto &r=layers[i];
     g.DrawImage(art[i],Rect(r.x,r.y,r.w,r.h),0,0,r.w,r.h,UnitPixel);
 }
+
+using Microsoft::WRL::ComPtr;
+
+// 仅接受硬件设备。透明窗口和逐像素命中测试共用回读后的预乘 BGRA。
+struct Hardware {
+    ComPtr<ID2D1DeviceContext> dc;
+    ComPtr<ID2D1Bitmap1> target,readback,base,images[18];
+    ComPtr<ID2D1SolidColorBrush> brush;
+    ComPtr<IDXGIDevice2> queue;
+    Microsoft::WRL::Wrappers::Event ready;
+    UINT width=0,height=0;
+
+    bool init(UINT w,UINT h) {
+        width=w;
+        height=h;
+        ComPtr<ID3D11Device> device;
+        ComPtr<IDXGIDevice> dxgi;
+        // 仅窗口线程提交绘制，小画布无需驱动额外调度工作线程。
+        ComPtr<ID2D1Factory1> factory;
+        ComPtr<ID2D1Device> d2d;
+        if(FAILED(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED |
+            D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+            nullptr,0,D3D11_SDK_VERSION,&device,nullptr,nullptr)) ||
+           FAILED(device.As(&dxgi)) ||
+           FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED,factory.GetAddressOf())) ||
+           FAILED(factory->CreateDevice(dxgi.Get(),&d2d)) ||
+           FAILED(d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,&dc))) return false;
+        auto fmt=D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED);
+        auto props=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET,fmt);
+        auto size=D2D1::SizeU(w,h);
+        if(FAILED(dc->CreateBitmap(size,nullptr,0,props,&target))) return false;
+        props.bitmapOptions=D2D1_BITMAP_OPTIONS_CPU_READ|D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
+        if(FAILED(dc->CreateBitmap(size,nullptr,0,props,&readback))) return false;
+        props.bitmapOptions=D2D1_BITMAP_OPTIONS_NONE;
+        if(FAILED(dc->CreateBitmap(size,background,w*4,props,&base)) ||
+           FAILED(dc->CreateSolidColorBrush(D2D1::ColorF(0u),&brush))) return false;
+        for(int i=4;i<17;i++) {
+            if(i==8) continue;
+            Bitmap *src=i==6 ? head : art[i];
+            // 闭眼和宏标识的位置固定，沿用原画的像素对齐。
+            std::unique_ptr<Bitmap> fixed;
+            if(i==7 || i==15) {
+                fixed.reset(new Bitmap(w,h,PixelFormat32bppPARGB));
+                if(fixed->GetLastStatus()!=Ok) return false;
+                Graphics g(fixed.get());
+                setup(g);
+                transform(g);
+                g.Clear(Color(0,0,0,0));
+                layer(g,i);
+                src=fixed.get();
+            }
+            BitmapData data={};
+            Rect r(0,0,src->GetWidth(),src->GetHeight());
+            if(src->LockBits(&r,ImageLockModeRead,PixelFormat32bppPARGB,&data)!=Ok) return false;
+            HRESULT hr=dc->CreateBitmap(D2D1::SizeU(r.Width,r.Height),data.Scan0,data.Stride,props,&images[i]);
+            src->UnlockBits(&data);
+            if(FAILED(hr)) return false;
+        }
+        if(SUCCEEDED(dxgi.As(&queue))) ready.Attach(CreateEventW(nullptr,FALSE,FALSE,nullptr));
+        dc->SetTarget(target.Get());
+        dc->SetDpi(96,96);
+        return true;
+    }
+
+    void begin() {
+        dc->BeginDraw();
+        dc->SetTransform(D2D1::Matrix3x2F::Identity());
+        dc->Clear(D2D1::ColorF(0u,0.f));
+        dc->DrawBitmap(base.Get());
+    }
+    bool finish() {
+        if(FAILED(dc->EndDraw()) || FAILED(readback->CopyFromBitmap(nullptr,target.Get(),nullptr)))
+            return false;
+        // 驱动在同步 Map 时可能忙等，先让线程休眠到回读完成。
+        if(ready.IsValid() && SUCCEEDED(queue->EnqueueSetEvent(ready.Get())))
+            WaitForSingleObject(ready.Get(),8);
+        D2D1_MAPPED_RECT map={};
+        if(FAILED(readback->Map(D2D1_MAP_OPTIONS_READ,&map))) return false;
+        for(UINT y=0;y<height;y++)
+            memcpy(frame+y*width*4,map.bits+y*map.pitch,width*4);
+        return SUCCEEDED(readback->Unmap());
+    }
+};
+Hardware gpu;
+
+// 共用同一套动画、坐标和图层顺序。设备失效时用同一帧参数重绘。
+struct Painter {
+    Graphics &g;
+    ID2D1DeviceContext *dc;
+
+    void image(int i,Rect dst,Rect src) {
+        if(!dc) {
+            g.DrawImage(i==6?head:art[i],dst,src.X,src.Y,src.Width,src.Height,UnitPixel);
+            return;
+        }
+        auto rect=[](Rect r) {
+            return D2D1::RectF((float)r.X,(float)r.Y,(float)r.GetRight(),(float)r.GetBottom());
+        };
+        Matrix m;
+        float v[6];
+        g.GetTransform(&m);
+        m.GetElements(v);
+        dc->SetTransform(D2D1::Matrix3x2F(v[0],v[1],v[2],v[3],v[4],v[5]));
+        auto d=rect(dst),s=rect(src);
+        dc->DrawBitmap(gpu.images[i].Get(),&d,1.f,i==6 ? D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR :
+                       D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,&s,nullptr);
+    }
+    void layer(int i) {
+        if(dc && (i==7 || i==15)) {
+            dc->SetTransform(D2D1::Matrix3x2F::Identity());
+            dc->DrawBitmap(gpu.images[i].Get());
+            return;
+        }
+        auto r=layers[i];
+        image(i,Rect(r.x,r.y,r.w,r.h),Rect(0,0,r.w,r.h));
+    }
+    void ellipse(Color c,int x,int y,int w,int h) {
+        if(!dc) {
+            SolidBrush b(c);
+            g.FillEllipse(&b,x,y,w,h);
+            return;
+        }
+        dc->SetTransform(D2D1::Matrix3x2F(scale,0,0,scale,0,top));
+        gpu.brush->SetColor(D2D1::ColorF(c.GetValue()&0xffffff,c.GetA()/255.f));
+        dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x+w*.5f,y+h*.5f),w*.5f,h*.5f),gpu.brush.Get());
+    }
+    void brow(int x,int y,int u,int v) {
+        if(!dc) {
+            Pen pen(Color(255,81,48,68),5);
+            g.DrawLine(&pen,x,y,u,v);
+            return;
+        }
+        dc->SetTransform(D2D1::Matrix3x2F(scale,0,0,scale,0,top));
+        gpu.brush->SetColor(D2D1::ColorF(0x513044u));
+        dc->DrawLine(D2D1::Point2F((float)x,(float)y),D2D1::Point2F((float)u,(float)v),gpu.brush.Get(),5);
+    }
+};
+
 // 沿肘腕骨轴分配位移，靠近袖口的顶点固定。
-void reach(Graphics &g,int i,float x,float y,float u,float v,float dx,float dy) {
+void reach(Painter &paint,int i,float x,float y,float u,float v,float dx,float dy) {
     float den=u*u+v*v;
     u/=den;
     v/=den;
-    transform(g,1+dx*u,dy*u,dx*v,1+dy*v,-dx*(x*u+y*v),-dy*(x*u+y*v));
-    layer(g,i);
+    transform(paint.g,1+dx*u,dy*u,dx*v,1+dy*v,-dx*(x*u+y*v),-dy*(x*u+y*v));
+    paint.layer(i);
 }
 bool active(int vk,DWORD now) {
     return (GetAsyncKeyState(vk)&0x8000) || (held[vk] && now-held[vk]<108);
@@ -151,6 +311,10 @@ bool active(int vk,DWORD now) {
 }
 
 extern "C" void desk_close() {
+    gpu=Hardware{};
+    free(hands);
+    for(auto &label:labels) delete label.bitmap;
+    delete head;
     free(background);
     delete canvas;
     for(auto p:art) delete p;
@@ -186,8 +350,26 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int pad) {
         g.Clear(Color(0,0,0,0));
         transform(g);
         for(int i=0;i<4;i++) layer(g,i);
+        // 键盘与耳朵、脸部没有重叠，直接并入底图。
+        layer(g,8);
     }
+    // 原画 y=620 以下仅有手部和键鼠动画。
+    handOffset=(size_t)(pad+(int)(620*scale))*size*4;
+    hands=(BYTE *)malloc(frameBytes-handOffset);
     memcpy(background,frame,frameBytes);
+    // 头部压在耳朵上方，保留透明度，按输出分辨率缓存。
+    headTop=pad+(int)(150*scale);
+    head=new Bitmap(size,(int)(470*scale)+2,PixelFormat32bppPARGB);
+    if(head->GetLastStatus()!=Ok) return 0;
+    {
+        Graphics g(head);
+        setup(g);
+        g.Clear(Color(0,0,0,0));
+        Matrix m(scale,0,0,scale,0,top-headTop);
+        g.SetTransform(&m);
+        layer(g,6);
+    }
+    if(!gpu.init(size,size+pad)) gpu=Hardware{};
     return 1;
 }
 
@@ -228,9 +410,6 @@ extern "C" void desk_input(HRAWINPUT handle) {
 
 extern "C" void desk_draw(float dt) {
     DWORD now=GetTickCount();
-    memcpy(frame,background,frameBytes);
-    Graphics g(canvas);
-    setup(g);
     POINT cursor={};
     GetCursorPos(&cursor);
     float tx=1-2.f*cursor.x/GetSystemMetrics(SM_CXSCREEN);
@@ -255,50 +434,95 @@ extern "C" void desk_draw(float dt) {
     float shake=!_stricmp(action,"shake") ? motion : 0;
     float nod=motion-shake;
     bool expr=faceAt && now-faceAt<1600;
-    for(int i=0;i<2;i++) {
+    auto draw=[&](ID2D1DeviceContext *dc) {
+        Graphics g(canvas);
+        setup(g);
+        Painter paint{g,dc};
+        for(int i=0;i<2;i++) {
+            transform(g);
+            float pivot=i?750.f:580.f;
+            g.TranslateTransform(pivot,249);
+            g.RotateTransform((i?.8f:-.9f)*(sinf(phase)+tap+press+4*nod)+shake*6);
+            g.TranslateTransform(-pivot,-249);
+            paint.layer(i+4);
+        }
+        g.ResetTransform();
+        paint.image(6,Rect(0,headTop,head->GetWidth(),head->GetHeight()),Rect(0,0,head->GetWidth(),head->GetHeight()));
         transform(g);
-        float pivot=i?750.f:580.f;
-        g.TranslateTransform(pivot,249);
-        g.RotateTransform((i?.8f:-.9f)*(sinf(phase)+tap+press+4*nod)+shake*6);
-        g.TranslateTransform(-pivot,-249);
-        layer(g,i+4);
+        if(now%3900<135 || (motion && !_stricmp(action,"blink")) || (expr && !_stricmp(face,"smile"))) paint.layer(7);
+        if(expr && !_stricmp(face,"shy")) {
+            Color blush(94,255,132,149);
+            paint.ellipse(blush,612,498,49,18);
+            paint.ellipse(blush,534,482,20,10);
+        }
+        if(expr && !_stricmp(face,"angry")) {
+            paint.brow(615,422,658,406);
+            paint.brow(528,397,550,412);
+        }
+        float open=lipAt && now-lipAt<350 ? mouth : 0;
+        if(expr && !_stricmp(face,"surprised")) open=1;
+        if(open>.05f) {
+            Color lip(255,132,59,77);
+            paint.ellipse(lip,564,512,24,4+(int)(15*std::clamp(open,0.f,1.f)));
+        }
+        // 只复用无按键且姿态完全相同的帧，输入和回弹仍逐帧更新。
+        bool cacheable=!dc && hands && !count && !left && !right && !middle;
+        if(cacheable && handsReady && mx==lastX && my==lastY && wrist==lastWrist &&
+           tap==lastTap && press==lastPress) {
+            memcpy(frame+handOffset,hands,frameBytes-handOffset);
+        } else {
+            transform(g,1.06f,.173f,-.465f,.60f,378,757);
+            for(int i=0;i<count;i++) {
+                auto k=keys[on[i]];
+                paint.image(16,Rect(k.x,k.y,k.w,23),Rect(k.x,k.y,k.w,23));
+            }
+            transform(g,1,0,0,1,mx,my);
+            paint.layer(9);
+            if(left) paint.layer(10);
+            if(right) paint.layer(11);
+            if(middle) paint.layer(12);
+            reach(paint,13,538,671,-210,73,mx,my+6*press);
+            reach(paint,14,776,697,-33,115,wrist,9*tap+wrist*.18f);
+            handsReady=cacheable;
+            if(cacheable) {
+                g.Flush(FlushIntentionSync);
+                memcpy(hands,frame+handOffset,frameBytes-handOffset);
+                lastX=mx; lastY=my; lastWrist=wrist; lastTap=tap; lastPress=press;
+            }
+        }
+        transform(g);
+        if(working) paint.layer(15);
+    };
+    if(gpu.dc) {
+        gpu.begin();
+        draw(gpu.dc.Get());
+        if(!gpu.finish()) gpu=Hardware{};
     }
-    transform(g);
-    layer(g,6);
-    if(now%3900<135 || (motion && !_stricmp(action,"blink")) || (expr && !_stricmp(face,"smile"))) layer(g,7);
-    if(expr && !_stricmp(face,"shy")) {
-        SolidBrush blush(Color(94,255,132,149));
-        g.FillEllipse(&blush,612,498,49,18);
-        g.FillEllipse(&blush,534,482,20,10);
+    if(!gpu.dc) {
+        memcpy(frame,background,frameBytes);
+        draw(nullptr);
     }
-    if(expr && !_stricmp(face,"angry")) {
-        Pen brow(Color(255,81,48,68),5);
-        g.DrawLine(&brow,615,422,658,406);
-        g.DrawLine(&brow,528,397,550,412);
-    }
-    float open=lipAt && now-lipAt<350 ? mouth : 0;
-    if(expr && !_stricmp(face,"surprised")) open=1;
-    if(open>.05f) {
-        SolidBrush lip(Color(255,132,59,77));
-        g.FillEllipse(&lip,564,512,24,4+(int)(15*std::clamp(open,0.f,1.f)));
-    }
-    layer(g,8);
-    transform(g,1.06f,.173f,-.465f,.60f,378,757);
-    for(int i=0;i<count;i++) {
-        auto k=keys[on[i]];
-        g.DrawImage(art[16],Rect(k.x,k.y,k.w,23),k.x,k.y,k.w,23,UnitPixel);
-    }
-    transform(g,1,0,0,1,mx,my);
-    layer(g,9);
-    if(left) layer(g,10);
-    if(right) layer(g,11);
-    if(middle) layer(g,12);
-    reach(g,13,538,671,-210,73,mx,my+6*press);
-    reach(g,14,776,697,-33,115,wrist,9*tap+wrist*.18f);
-    transform(g);
-    if(working) layer(g,15);
-    for(int i=0;i<std::min(count,4);i++) {
-        int k=on[i];
-        g.DrawImage(art[17],Rect(160,434-i*123,226,113),k%10*168,k/10*84,168,84,UnitPixel);
+    if(count) {
+        Graphics g(canvas);
+        for(int i=0;i<std::min(count,4);i++) {
+            int k=on[i];
+            auto &label=labels[i];
+            int y=434-i*123;
+            if(!label.bitmap) {
+                label.x=(int)(160*scale)-2;
+                label.y=(int)(top+y*scale)-2;
+                label.bitmap=new Bitmap((int)(226*scale)+6,(int)(113*scale)+6,PixelFormat32bppPARGB);
+            }
+            if(k!=label.key) {
+                Graphics text(label.bitmap);
+                setup(text);
+                text.Clear(Color(0,0,0,0));
+                Matrix m(scale,0,0,scale,(float)-label.x,top-label.y);
+                text.SetTransform(&m);
+                text.DrawImage(art[17],Rect(160,y,226,113),k%10*168,k/10*84,168,84,UnitPixel);
+                label.key=k;
+            }
+            g.DrawImage(label.bitmap,label.x,label.y,(int)label.bitmap->GetWidth(),(int)label.bitmap->GetHeight());
+        }
     }
 }
