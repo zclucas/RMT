@@ -17,11 +17,11 @@
             . '</DockPanel>'
             . '<Button Grid.Column="5" Tag="NetHelp" Visibility="{Binding NetHelpVis}" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>'
             . '<Grid Grid.Column="5" Visibility="{Binding NetTypeVis}">'
-            . '<ComboBox Width="82" Tag="TKType" SelectedIndex="{Binding TKType}" IsEnabled="{Binding TKTypeEnabled}" ToolTip="' GetLang("触发类型") '">'
-            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemCombo}"><Setter Property="Margin" Value="0"/>'
+            . '<ComboBox Width="52" Tag="TKType" SelectedIndex="{Binding TKType}" IsEnabled="{Binding TKTypeEnabled}" ToolTip="' GetLang("触发类型") '">'
+            . '<ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource RmtItemSourceCombo}"><Setter Property="Margin" Value="0"/>'
             . '<Style.Triggers><DataTrigger Binding="{Binding TKBtnEnabled}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>'
             . '</Style></ComboBox.Style>'
-            . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
+            . this._BuildTriggerTypeComboItems()
             . '</ComboBox></Grid>'
             . this._BuildItemEditGroupWrap(true, 0
                 , this._BuildItemEditBtnXaml(0, 0, "", true)

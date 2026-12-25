@@ -380,10 +380,7 @@ CmdEnumNorm(cmd, Data) {
                 Data.MacroType := "轮盘宏"
             if (Data.HasProp("MacroType") && Data.MacroType == "界面宏")
                 Data.MacroType := "浮窗宏"
-            callTypes := ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"]
-            if (Data.HasProp("CallType") && !IsNumber(Data.CallType))
-                callTypes.Push("循环-下一轮", "循环-跳出", "分支-跳出")
-            CmdEnumSetNum(Data, "CallType", callTypes)
+            CmdEnumSetNum(Data, "CallType", ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"])
         case "窗口信息":
             Data.ActionType := CurrentCommandChoice(Data.ActionType, ["位置与宽高", "标题类名句柄", "进程信息", "窗口状态", "匹配窗口列表"])
         case "窗口管理", "窗口操作":

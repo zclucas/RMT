@@ -295,7 +295,7 @@ class SubMacroGui {
     }
 
     static CallKeys() {
-        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "循环-下一轮", "循环-跳出", "分支-跳出"]
+        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"]
     }
 
     static CallLabel(key) {

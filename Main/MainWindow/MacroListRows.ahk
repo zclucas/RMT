@@ -394,8 +394,8 @@
             . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
             . (isNetwork ? '<Button Grid.Column="5" Name="NetHelp_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" Width="' this._CtrlH() '" HorizontalAlignment="Left" Margin="0,0,4,0" Content="&#xE946;" ToolTip="' GetLang("网络触发说明") '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>' : '')
-            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Width="82" Style="{StaticResource RmtItemCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isMacroLib || isNetwork || isMenu || isUI || isVoice || isTiming || isGesture || kind == "Replace") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
-            . '<ComboBoxItem Content="' GetLang("按下") '"/><ComboBoxItem Content="' GetLang("松开") '"/><ComboBoxItem Content="' GetLang("松止") '"/><ComboBoxItem Content="' GetLang("开关") '"/><ComboBoxItem Content="' GetLang("长按") '"/><ComboBoxItem Content="' GetLang("双击") '"/>'
+            . '<ComboBox Grid.Column="5" Name="TKType_' t '_' i '" Width="52" Style="{StaticResource RmtItemSourceCombo}" Margin="0" SelectedIndex="' tkTypeIdx '" IsEnabled="' (canEditTKType ? "True" : "False") '" Visibility="' ((GetMacroTriggerSymbol(tableItem, item) == "String" || isMacroLib || isNetwork || isMenu || isUI || isVoice || isTiming || isGesture || kind == "Replace") ? "Collapsed" : "Visible") '" ToolTip="' GetLang("触发类型") '">'
+            . this._BuildTriggerTypeComboItems()
             . '</ComboBox>'
             . this._BuildItemEditGroupWrap(false, t
                 , this._BuildItemEditBtnXaml(t, i, item, false)
@@ -715,21 +715,49 @@
     }
 
     _BuildTriggerSourceCombo(virtual, t := 0, i := 0, isFold := false) {
+        static customIcons := Map(
+            1, ["KM", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Rectangle Canvas.Left="1" Canvas.Top="3.5" Width="13.5" Height="9.5" RadiusX="2" RadiusY="2" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5"/>'
+                . '<Path Data="M 3.8,6.8 L 6.2,6.8 M 8.5,6.8 L 11,6.8 M 3.8,10 L 11,10" Stroke="{DynamicResource TextMain}" StrokeThickness="1.4" StrokeStartLineCap="Round"/>'
+                . '<Rectangle Canvas.Left="12.5" Canvas.Top="7.5" Width="6.5" Height="10.5" RadiusX="3.25" RadiusY="3.25" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5" Fill="{DynamicResource ControlBg}"/>'
+                . '<Path Data="M 15.75,8.2 L 15.75,11.2" Stroke="{DynamicResource TextMain}" StrokeThickness="1.4" StrokeStartLineCap="Round"/>'
+                . '</Canvas></Viewbox>'],
+            2, ["SRC_GP", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 5.5,5 L 14.5,5 C 16.8,5 18.2,6.5 18.5,9 L 19,13.5 C 19.2,15.5 17.6,16.5 16.1,15.8 L 13.8,14 L 6.2,14 L 3.9,15.8 C 2.4,16.5 0.8,15.5 1,13.5 L 1.5,9 C 1.8,6.5 3.2,5 5.5,5 Z" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5" StrokeLineJoin="Round"/>'
+                . '<Path Data="M 6,7.5 L 6,12 M 3.8,9.75 L 8.2,9.75" Stroke="{DynamicResource TextMain}" StrokeThickness="1.4" StrokeStartLineCap="Round"/>'
+                . '<Ellipse Canvas.Left="11.8" Canvas.Top="7.8" Width="2.4" Height="2.4" Fill="{DynamicResource TextMain}"/>'
+                . '<Ellipse Canvas.Left="14.2" Canvas.Top="10" Width="2.4" Height="2.4" Fill="{DynamicResource TextMain}"/>'
+                . '</Canvas></Viewbox>'],
+            3, ["SRC_STR", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 5.5,3 L 2.5,3 L 2.5,17 L 5.5,17 M 14.5,3 L 17.5,3 L 17.5,17 L 14.5,17 M 7.5,6 L 12.5,6 M 10,6 L 10,14 M 7.5,14 L 12.5,14" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '</Canvas></Viewbox>'],
+            4, ["SRC_MG", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 2,6.5 Q 4,2.5 8.5,3" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeStartLineCap="Round"/>'
+                . '<Path Data="M 6,1 L 9,3 L 6,5.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '<Path Data="M 12.75,6 L 12.75,9.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeStartLineCap="Round"/>'
+                . '<Path Data="M 8.5,9 L 8.5,13.5 A 4.25,4.25 0 0 0 17,13.5 L 17,10.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                . '</Canvas></Viewbox>'],
+            5, ["SRC_TP", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Rectangle Canvas.Left="1.5" Canvas.Top="3.5" Width="17" Height="13" RadiusX="2.5" RadiusY="2.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6"/>'
+                . '<Path Data="M 1.5,12 L 18.5,12 M 10,12 L 10,16.5 M 6.5,8.5 L 9,6 M 8.5,10.5 L 13,6" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                . '</Canvas></Viewbox>'],
+            9, ["SRC_MAC", '<Viewbox Width="18" Height="18" Margin="1,0,3,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 3,4 L 3,16" Stroke="{DynamicResource TextMain}" StrokeThickness="1.8" StrokeStartLineCap="Round"/>'
+                . '<Path Data="M 7,4 L 17,10 L 7,16 Z" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" StrokeLineJoin="Round"/>'
+                . '</Canvas></Viewbox>']
+        )
         index := virtual ? (isFold ? "{Binding FoldSource}" : "{Binding Source}") : (isFold ? FoldTriggerSourceIndex(MySoftData.TableInfo[t].Folds[i]) : MacroTriggerSourceIndex(MySoftData.TableInfo[t], MySoftData.TableInfo[t].Items[i]))
         attr := virtual ? (isFold ? 'Tag="FoldSource"' : 'Tag="Source" Visibility="{Binding SourceVis}"') : 'Name="' (isFold ? "FoldSource_" : "Source_") t '_' i '"'
         xaml := '<ComboBox DockPanel.Dock="Left" ' attr ' SelectedIndex="' index '" Style="{StaticResource RmtItemSourceCombo}" Width="52" Margin="0,0,4,0" ToolTip="' GetLang("触发来源") '">'
-        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E787", "E774", "E768"]
+        glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720", "E823", "E774", "E768"]
         for n, label in MacroTriggerLabels() {
             if (isFold && n > FoldTriggerSources().Length)
                 break
             text := this._XmlEsc(GetLang(label))
-            if (n == 1) {
-                kmIcon := '<Viewbox Width="18" Height="16" Margin="0,0,2,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="24" Height="20">'
-                    . '<Path Data="M 1,4 L 15,4 Q 16,4 16,5 L 16,15 Q 16,16 15,16 L 1,16 Q 0,16 0,15 L 0,5 Q 0,4 1,4 Z M 3,7 L 5,7 L 5,9 L 3,9 Z M 7,7 L 9,7 L 9,9 L 7,9 Z M 11,7 L 13,7 L 13,9 L 11,9 Z M 4,11 L 12,11 L 12,13 L 4,13 Z" Fill="{DynamicResource TextMain}"/>'
-                    . '<Path Data="M 20,2 C 17.8,2 16,3.8 16,6 L 16,14 C 16,16.2 17.8,18 20,18 C 22.2,18 24,16.2 24,14 L 24,6 C 24,3.8 22.2,2 20,2 Z M 20,4 L 20,8" Stroke="{DynamicResource TextMain}" StrokeThickness="1.6" Fill="{DynamicResource ControlBg}"/>'
-                    . '</Canvas></Viewbox>'
-                xaml .= '<ComboBoxItem Content="' text '" Tag="KM" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
-                    . kmIcon
+            if (customIcons.Has(n)) {
+                ci := customIcons[n]
+                xaml .= '<ComboBoxItem Content="' text '" Tag="' ci[1] '" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                    . ci[2]
                     . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
                 continue
             }
@@ -738,6 +766,45 @@
                 . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
         }
         return xaml '</ComboBox>'
+    }
+
+    _BuildTriggerTypeComboItems() {
+        static items := [
+            ["按下", "TT_DN", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 10,3.5 L 10,16 M 5,11 L 10,16 L 15,11" Stroke="{DynamicResource TextMain}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '</Canvas></Viewbox>'],
+            ["松开", "TT_UP", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 10,16.5 L 10,4 M 5,9 L 10,4 L 15,9" Stroke="{DynamicResource TextMain}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '</Canvas></Viewbox>'],
+            ["松止", "TT_RS", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 6,13 L 6,3.5 M 2.5,7 L 6,3.5 L 9.5,7" Stroke="{DynamicResource TextMain}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '<Rectangle Canvas.Left="11.5" Canvas.Top="11" Width="6" Height="6" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextMain}"/>'
+                . '</Canvas></Viewbox>'],
+            ["开关", "TT_SW", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Rectangle Canvas.Left="1" Canvas.Top="4.5" Width="18" Height="11" RadiusX="5.5" RadiusY="5.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.7"/>'
+                . '<Ellipse Canvas.Left="10.5" Canvas.Top="7" Width="6" Height="6" Fill="{DynamicResource TextMain}"/>'
+                . '</Canvas></Viewbox>'],
+            ["长按", "TT_LP", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Path Data="M 10,2 L 10,9.5 M 6.5,6 L 10,9.5 L 13.5,6" Stroke="{DynamicResource TextMain}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                . '<Rectangle Canvas.Left="2" Canvas.Top="12" Width="16" Height="5.5" RadiusX="2" RadiusY="2" Stroke="{DynamicResource TextMain}" StrokeThickness="1.7"/>'
+                . '</Canvas></Viewbox>'],
+            ["双击", "TT_DC", '<Viewbox Width="18" Height="18" Margin="1,0,4,0" VerticalAlignment="Center" HorizontalAlignment="Center"><Canvas Width="20" Height="20">'
+                . '<Ellipse Canvas.Left="1" Canvas.Top="5.5" Width="8.5" Height="8.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5"/>'
+                . '<Ellipse Canvas.Left="4.1" Canvas.Top="8.6" Width="2.3" Height="2.3" Fill="{DynamicResource TextMain}"/>'
+                . '<Ellipse Canvas.Left="10.5" Canvas.Top="5.5" Width="8.5" Height="8.5" Stroke="{DynamicResource TextMain}" StrokeThickness="1.5"/>'
+                . '<Ellipse Canvas.Left="13.6" Canvas.Top="8.6" Width="2.3" Height="2.3" Fill="{DynamicResource TextMain}"/>'
+                . '</Canvas></Viewbox>']
+        ]
+        xaml := ""
+        for entry in items {
+            text := this._XmlEsc(GetLang(entry[1]))
+            icon := entry[3] != "" ? entry[3]
+                : '<TextBlock Text="' entry[2] '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Width="20" Margin="0,0,4,0" TextAlignment="Center" VerticalAlignment="Center"/>'
+            xaml .= '<ComboBoxItem Content="' text '" Tag="' entry[2] '" AutomationProperties.Name="' text '"><ComboBoxItem.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                . icon
+                . '<TextBlock Text="{Binding}" VerticalAlignment="Center"/></StackPanel></DataTemplate></ComboBoxItem.ContentTemplate></ComboBoxItem>'
+        }
+        return xaml
     }
 
     _BuildFoldTriggerEditor(virtual, t := 0, f := 0) {
@@ -754,8 +821,7 @@
             . '</Grid></Button>'
         visibility := virtual ? "{Binding FoldKeyVis}" : (FoldTriggerSourceIndex(fold) < 2 ? "Visible" : "Collapsed")
         typeAttr := virtual ? 'Tag="FoldTKType" SelectedIndex="{Binding FoldTKType}" IsEnabled="{Binding FoldTKTypeEnabled}"' : 'Name="FoldTKType_' t '_' f '" SelectedIndex="' (fold.TKType - 1) '" IsEnabled="' (GetFoldKind(fold, MySoftData.TableInfo[t]) == "Panel" ? "False" : "True") '"'
-        xaml .= '<ComboBox ' typeAttr ' Visibility="' visibility '" Style="{StaticResource RmtItemCombo}" Width="82" Margin="0" ToolTip="' GetLang("触发类型") '">'
-        for label in ["按下", "松开", "松止", "开关", "长按", "双击"]
-            xaml .= '<ComboBoxItem Content="' GetLang(label) '"/>'
+        xaml .= '<ComboBox ' typeAttr ' Visibility="' visibility '" Style="{StaticResource RmtItemSourceCombo}" Width="52" Margin="0" ToolTip="' GetLang("触发类型") '">'
+            . this._BuildTriggerTypeComboItems()
         return xaml '</ComboBox>' this._BuildFoldPosBtnXaml(t, f, virtual)
     }

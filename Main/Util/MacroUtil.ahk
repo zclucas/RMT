@@ -1365,15 +1365,6 @@ OnSubMacro(tableItem, cmd, index) {
     global MySoftData
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
-    if (Data.MacroType == "当前宏") {
-        ; 1.2.2 允许当前宏触发及取消暂停，仍走原有的宏调度入口。
-        for action in ["循环-下一轮", "循环-跳出", "分支-跳出"] {
-            if (Data.CallType == action) {
-                HandleControlType(tableItem, index, action)
-                return
-            }
-        }
-    }
     isCall := Data.CallType == "插入到当前宏"
     targetID := Data.HasOwnProp("MacroSerial") ? Data.MacroSerial : ""
     macroItem := Data.MacroType == "当前宏" ? tableItem : GetMacroTypeTargetTable(Data.MacroType, targetID)
