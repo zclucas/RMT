@@ -440,7 +440,7 @@ GetCommandKey(name) {
     return CommandLanguageIndex().Keys.Get(name, CanonicalMoveCommandName(name))
 }
 
-RmtCommandCategoryKey(value) => GetConfigKey(value, ["全部", "图文", "输入控制", "宏控制", "调试", "软件自身"])
+RmtCommandCategoryKey(value) => GetConfigKey(value, ["全部", "图文", "输入控制", "界面显示", "宏控制", "调试", "软件自身"])
 
 RmtCommandActionKey(value) {
     ; 旧版内联指令可能保存当时语言包的显示文本。

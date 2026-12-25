@@ -708,7 +708,7 @@ OnItemPasteMacroBtnClick(tableItem, foldIndex, *) {
                     }
                     if (!sameSource && operationSerial != ""
                         && Data.HasOwnProp("MacroType") && Data.MacroType != "当前宏") {
-                        Data.MacroSerial := ""
+                        Data.Serial := ""
                         Data.Index := 0
                         unresolvedTargets := true
                     }

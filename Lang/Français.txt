@@ -4738,3 +4738,6 @@ stderr=stderr
 stdin编码=Encodage stdin
 stdout编码=Encodage stdout
 stderr编码=Encodage stderr
+
+序号=N°
+请选择目标模块=Veuillez sélectionner le module cible

@@ -4739,3 +4739,6 @@ stderr=stderr
 stdin编码=stdin kodlaması
 stdout编码=stdout kodlaması
 stderr编码=stderr kodlaması
+
+序号=No
+请选择目标模块=Lütfen hedef modülü seçin

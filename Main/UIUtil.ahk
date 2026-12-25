@@ -2031,7 +2031,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE020, "查找范围"], ; Fluent Folder Search
             [0xE010, "数组名|数组"], ; Fluent Text Bullet List Ltr
             [0xE011, "子数组"], ; Fluent Branch Fork
-            [0xE012, "索引|宏序号|行号|列号|起始行号|起始列号|指定行号|指定列号|表格行号|表格列号|终止行号|终止列号|终止列|终止行"], ; Fluent Number Symbol
+            [0xE012, "索引|序号|宏序号|行号|列号|起始行号|起始列号|指定行号|指定列号|表格行号|表格列号|终止行号|终止列号|终止列|终止行"], ; Fluent Number Symbol
             [0xE013, "初始数据"], ; Fluent Document Bullet List
             [0xE014, "数据|文件大小"], ; Fluent Database
             [0xE015, "数组操作|操作类型"], ; Fluent Flash

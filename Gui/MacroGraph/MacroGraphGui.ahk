@@ -559,7 +559,7 @@ class MacroGraphGui {
                 ; 图形节点创建后立即保存，默认选项必须同时写入稳定 ID 和表内序号。
                 if (key == "宏操作") {
                     targets := SubMacroGui.Targets(data.MacroType, "*")
-                    data.MacroSerial := targets.Length ? targets[1].ID : ""
+                    data.Serial := targets.Length ? targets[1].ID : ""
                     data.Index := targets.Length ? targets[1].Number : 0
                 }
                 if (key == "Excel" || key == "文件读写")

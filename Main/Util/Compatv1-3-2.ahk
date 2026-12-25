@@ -21,7 +21,7 @@ class CompatCompareFlowMigration {
         data.SerialStr := serial
         data.MacroType := "当前宏"
         data.CallType := action
-        data.MacroSerial := ""
+        data.Serial := ""
         data.BranchTail := true
         this.values[serial] := JSON.stringify(data, 0)
         this.dirty := true

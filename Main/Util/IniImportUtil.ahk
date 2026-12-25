@@ -644,8 +644,8 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
         idx := 0
         tb := bySymbol.Get(symbol, "")
         ; 1.2.2 的未选目标仍可能携带默认 Index=1，不允许按位置绑定第一条宏。
-        oldSerial := data.HasOwnProp("MacroSerial") ? String(data.MacroSerial) : ""
-        unselected := data.HasOwnProp("MacroSerial") && (oldSerial == "" || oldSerial == "-1")
+        oldSerial := data.HasOwnProp("Serial") ? String(data.Serial) : ""
+        unselected := data.HasOwnProp("Serial") && (oldSerial == "" || oldSerial == "-1")
         if (tb && !unselected) {
             indices := serialIndices[symbol]
             oldIndex := data.HasOwnProp("Index") && IsInteger(data.Index) ? Integer(data.Index) : 0
@@ -656,16 +656,16 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
                 idx := indices.Get(oldSerial, 0)
             ; 双方都有序列号时，以身份为准。已删除或无法消歧的目标不能按原位置重绑。
             if (!idx && (oldSerial == "" || indices.Count == 0)
-                && (fullLists[symbol] || (!data.HasOwnProp("MacroSerial") && indices.Count == 0)))
+                && (fullLists[symbol] || (!data.HasOwnProp("Serial") && indices.Count == 0)))
                 idx := oldIndex
         }
         if (!tb || idx < 1 || idx > tb.Items.Length) {
             ; 缺失或未选中的目标不能绑定到同一位置的其他宏。
             data.Index := 0
-            data.MacroSerial := ""
+            data.Serial := ""
         } else {
             data.Index := idx
-            data.MacroSerial := tb.Items[idx].ID
+            data.Serial := tb.Items[idx].ID
         }
         updated := JSON.stringify(data, 0)
         if (updated != val) {

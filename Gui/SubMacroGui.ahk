@@ -111,7 +111,7 @@ class SubMacroGui {
         typeRow.Add("ComboBox").Grid_Column(1).Name("TypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         indexRow := body.Add("Grid").Name("MacroIndexRow").Grid_Row(2).Grid_Column(3).Grid_ColumnSpan(2)
         indexRow.Cols(CmdEditorForm.LabelWidth(), "*")
-        CmdEditorForm.Label(indexRow, "宏序号").VerticalAlignment("Center")
+        CmdEditorForm.Label(indexRow, "序号").VerticalAlignment("Center")
         indexRow.Add("ComboBox").Grid_Column(1).Name("DropDownIndexCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
 
         insertRow := body.Add("Grid").Name("InsertRow").Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(2).Height(36).Visibility("Collapsed")
@@ -216,12 +216,21 @@ class SubMacroGui {
         return callKey == "循环-下一轮" || callKey == "循环-跳出" || callKey == "分支-跳出"
     }
 
+    static IsGlobalType(macroType) {
+        return macroType == "所有宏" || macroType == "其他宏"
+    }
+
     static MacroTypes(callKey, savedType := "") {
         if (this.IsJump(callKey))
             return ["当前宏"]
+        if (callKey == "启用" || callKey == "禁用")
+            return ["模块", "宏"]
         switch callKey {
             ; 1.2.2 已保存的组合允许原样回显，新增操作仍然排除当前宏。
-            case "触发", "取消暂停": types := savedType == "当前宏" ? ["当前宏"] : []
+            case "触发": types := savedType == "当前宏" ? ["当前宏"] : []
+            case "暂停": types := ["当前宏", "其他宏"]
+            case "取消暂停": types := savedType == "当前宏" ? ["当前宏", "所有宏"] : ["所有宏"]
+            case "终止": types := ["当前宏", "所有宏"]
             default: types := ["当前宏"]
         }
         ; 与主界面的模块类型保持同一顺序，按键替换没有可操作的指令流。
@@ -251,8 +260,43 @@ class SubMacroGui {
 
     static Targets(macroType, groupID) {
         targets := []
-        if (macroType == "当前宏")
+        if (macroType == "当前宏" || this.IsGlobalType(macroType))
             return targets
+        if (macroType == "模块") {
+            number := 0
+            for tableItem in MySoftData.TableInfo {
+                if (IsStaticTable(tableItem) || !IsObject(tableItem.Folds))
+                    continue
+                for fold in tableItem.Folds {
+                    if (groupID != "*" && fold.GroupID != groupID)
+                        continue
+                    number++
+                    group := MySoftData.MacroGroups.Get(fold.GroupID, "")
+                    title := Trim(fold.Remark) != "" ? fold.Remark : fold.ID
+                    targets.Push({ID: fold.ID, TableSymbol: tableItem.ID, Number: number, Label: title,
+                        GroupID: fold.GroupID, Group: group, Detail: ""})
+                }
+            }
+            return targets
+        }
+        if (macroType == "宏") {
+            number := 0
+            for tableItem in MySoftData.TableInfo {
+                if (IsStaticTable(tableItem))
+                    continue
+                for idx, item in tableItem.Items {
+                    fold := tableItem.GetFold(item.FoldID)
+                    if (groupID != "*" && (!IsObject(fold) || fold.GroupID != groupID))
+                        continue
+                    number++
+                    group := IsObject(fold) ? MySoftData.MacroGroups.Get(fold.GroupID, "") : ""
+                    title := Trim(item.Remark) != "" ? item.Remark : item.ID
+                    targets.Push({ID: item.ID, TableSymbol: tableItem.ID, Number: number, Label: title,
+                        GroupID: IsObject(fold) ? fold.GroupID : "", Group: group, Detail: ""})
+                }
+            }
+            return targets
+        }
         kind := MacroKindOfName(macroType)
         for tableItem in MySoftData.TableInfo {
             if (IsStaticTable(tableItem))
@@ -295,7 +339,7 @@ class SubMacroGui {
     }
 
     static CallKeys() {
-        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止"]
+        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "启用", "禁用"]
     }
 
     static CallLabel(key) {
@@ -311,8 +355,9 @@ class SubMacroGui {
     static ChoiceItem(key, combo := "", group := false) {
         static icons := Map(
             "插入到当前宏", 0xE751, "触发", 0xE724, "暂停", 0xE769, "取消暂停", 0xE768, "终止", 0xE71A,
+            "启用", 0xE73E, "禁用", 0xE711,
             "循环-下一轮", 0xE893, "循环-跳出", 0xE8A7, "分支-跳出", 0xE011,
-            "当前宏", 0xE81D)
+            "当前宏", 0xE81D, "所有宏", 0xE71D, "其他宏", 0xE71D, "模块", 0xE8A9)
         if (!group && !icons.Has(key)) {
             for kind in FoldKinds()
                 icons[FoldKindLabel(kind)] := Ord(FoldKindGlyph(kind))
@@ -335,7 +380,7 @@ class SubMacroGui {
             return types[1]
         if (selectedType == "当前宏" && this.IsJump(previousCall))
             selectedType := externalType
-        return this.OptionIndex(types, selectedType) >= 0 ? selectedType : "触发宏"
+        return this.OptionIndex(types, selectedType) >= 0 ? selectedType : (this.OptionIndex(types, "触发宏") >= 0 ? "触发宏" : types[1])
     }
 
     static CountValue(text) {
@@ -366,7 +411,7 @@ class SubMacroGui {
         this.DLVariableArr := VariableInputItems("count")
 
         this._groupIDs := SubMacroGui.GroupIDs()
-        this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : "")
+        this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("Serial") ? this.Data.Serial : "")
         for id in this._groupIDs
             this._ComboPush("GroupCombo", "AddXamlItem", SubMacroGui.ChoiceItem(id, "", true).ToString())
         this._ComboPush("GroupCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(this._groupIDs, this._groupID)))
@@ -421,14 +466,16 @@ class SubMacroGui {
         if (this._targetType == macroType)
             return
         this._targetType := macroType
-        currentMacro := macroType == "当前宏"
-        if (!currentMacro)
+        noTarget := macroType == "当前宏" || SubMacroGui.IsGlobalType(macroType)
+        if (!noTarget && macroType != "模块")
             this._externalType := macroType
         for row in ["MacroGroupRow", "MacroIndexRow"] {
-            this._ComboPush(row, "IsEnabled", currentMacro ? "False" : "True")
-            this._ComboPush(row, "Opacity", currentMacro ? "0.5" : "1")
+            this._ComboPush(row, "IsEnabled", noTarget ? "False" : "True")
+            this._ComboPush(row, "Opacity", noTarget ? "0.5" : "1")
         }
-        targetID := this._syncing && this.Data.MacroType == macroType && this.Data.HasOwnProp("MacroSerial") ? this.Data.MacroSerial : ""
+        targetID := ""
+        if (this._syncing && this.Data.MacroType == macroType)
+            targetID := macroType == "模块" ? (this.Data.HasOwnProp("FoldID") ? this.Data.FoldID : "") : (this.Data.HasOwnProp("Serial") ? this.Data.Serial : "")
         this._FillTargets(targetID, this._syncing && this._newCommand)
     }
 
@@ -496,7 +543,21 @@ class SubMacroGui {
             RmtDialog.Info(GetLang("请选择操作方式"))
             return false
         }
-        if (macroType != "当前宏") {
+        if (macroType == "模块") {
+            if (!this._targetIDs.Has(targetIndex)) {
+                RmtDialog.Info(GetLang("请选择目标模块"))
+                return false
+            }
+            return true
+        }
+        if (macroType == "宏") {
+            if (!this._targetIDs.Has(targetIndex)) {
+                RmtDialog.Info(GetLang("请重新选择宏操作的目标宏"))
+                return false
+            }
+            return true
+        }
+        if (macroType != "当前宏" && !SubMacroGui.IsGlobalType(macroType)) {
             if (this._targetIDs.Has(targetIndex)) {
                 targetID := this._targetIDs[targetIndex]
                 tableItem := GetMacroTypeTargetTable(macroType, targetID)
@@ -522,7 +583,7 @@ class SubMacroGui {
 
     _GenerateRemark(data) {
         space := MainSoftData.Lang == "简中" ? "" : " "
-        index := data.MacroType == "当前宏" ? "" : data.Index
+        index := (data.MacroType == "当前宏" || SubMacroGui.IsGlobalType(data.MacroType) || data.MacroType == "模块") ? "" : data.Index
         return SubMacroGui.CallLabel(data.CallType) space GetLang(data.MacroType) index
     }
 
@@ -562,7 +623,23 @@ class SubMacroGui {
         this.Data.Index := target ? target.Index : 0
         this.Data.CallType := callKey
 
-        this.Data.MacroSerial := target ? target.Item.ID : ""
+        if (macroType == "模块") {
+            items := SubMacroGui.Targets("模块", this._groupID)
+            chosen := items.Has(targetIndex) ? items[targetIndex] : ""
+            this.Data.TableSymbol := chosen ? chosen.TableSymbol : ""
+            this.Data.FoldID := chosen ? chosen.ID : ""
+            this.Data.Serial := ""
+        } else if (macroType == "宏") {
+            items := SubMacroGui.Targets("宏", this._groupID)
+            chosen := items.Has(targetIndex) ? items[targetIndex] : ""
+            this.Data.TableSymbol := chosen ? chosen.TableSymbol : ""
+            this.Data.FoldID := ""
+            this.Data.Serial := chosen ? chosen.ID : ""
+        } else {
+            this.Data.TableSymbol := ""
+            this.Data.FoldID := ""
+            this.Data.Serial := target ? target.Item.ID : ""
+        }
         CommandStr := FormatCommandAutoRemark(this.Data, values["RemarkCon"], this._autoRemark
             , this._GenerateRemark.Bind(this), commitRemark)
         SaveMacroCMDData(this.Data)

@@ -87,11 +87,11 @@ class MacroGraphFormalHandlersMixin {
                 if (!targets || macroType == "当前宏" || !targets.Groups.Has(idx) || targets.Groups[idx] == targets.GroupID)
                     return
                 targets.GroupID := targets.Groups[idx]
-                if (targets.GroupID == "*" || data.MacroSerial == "" || SubMacroGui.TargetGroup(macroType, data.MacroSerial) == targets.GroupID) {
+                if (targets.GroupID == "*" || data.Serial == "" || SubMacroGui.TargetGroup(macroType, data.Serial) == targets.GroupID) {
                     this._RefreshSubMacroInline(id, this._FormalDFromId(id), targets.GroupID)
                     return
                 }
-                data.MacroSerial := ""
+                data.Serial := ""
                 data.Index := 0
             case "Call":
                 callKey := SubMacroGui.CallKey(this._ComboSelectedIndex("SubCallCmb_" id))
@@ -114,9 +114,9 @@ class MacroGraphFormalHandlersMixin {
                 if (!tableItem || (targets.GroupID != "*" && SubMacroGui.TargetGroup(macroType, targetID) != targets.GroupID))
                     return
                 actualIndex := GetItemIndexInTable(tableItem, targetID)
-                if (!actualIndex || (data.MacroSerial == targetID && data.Index == actualIndex))
+                if (!actualIndex || (data.Serial == targetID && data.Index == actualIndex))
                     return
-                data.MacroSerial := targetID
+                data.Serial := targetID
                 data.Index := actualIndex
             case "Count":
                 if (data.CallType != "插入到当前宏")
@@ -134,7 +134,7 @@ class MacroGraphFormalHandlersMixin {
         }
         data.MacroType := macroType
         if (macroType != originalType) {
-            data.MacroSerial := ""
+            data.Serial := ""
             data.Index := 0
         }
         SaveMacroCMDData(data)
