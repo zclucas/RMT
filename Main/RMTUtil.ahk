@@ -74,7 +74,7 @@ OnSaveSetting(applyMacros := false, *) {
     for _k, _def in Map("GlobalSearchHotkey", "^f", "VoiceInputHotkey", "", "DebugRunHotkey", "f5",
         "DebugStepHotkey", "f11", "DebugStepOverHotkey", "f10", "DebugStepOutHotkey", "+f11",
         "DebugRunToCursorHotkey", "^f10", "DebugToggleSkipHotkey", "^/", "DebugRunAllHotkey", "^f5", "DebugRestartHotkey", "^+f5",
-        "IsDataReport", true, "AiApiKey", "", "AiApiBaseUrl", "https://api.openai.com/v1",
+        "IsDataReport", true, "EnableStatusReport", false, "RegisterCliCommand", false, "AiApiKey", "", "AiApiBaseUrl", "https://api.openai.com/v1",
         "AiProvider", "openai", "AiModel", "", "AiModelList", "", "AiAccessMode", 2)
         CheckAndAddDirty(_k, MainSoftData.HasProp(_k) ? MainSoftData.%_k% : _def)
     ; 两个历史字段以运行时通道表为准，先同步再比较，否则脏检查读到的是上一次的值

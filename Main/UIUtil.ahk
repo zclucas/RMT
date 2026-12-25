@@ -93,6 +93,15 @@ InitUI() {
         MainSoftData.AgreeAgreement := true
         CfgWrite(true, SettingFile, SettingSection, "AgreeAgreement")
     }
+    if (!MainSoftData.StatusReportPrompted) {
+        allow := MsgBox(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
+            . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), "YesNo Icon?") = "Yes"
+        MainSoftData.EnableStatusReport := allow
+        MainSoftData.StatusReportPrompted := true
+        CfgWrite(allow ? 1 : 0, SettingFile, SettingSection, "EnableStatusReport")
+        CfgWrite(1, SettingFile, SettingSection, "StatusReportPrompted")
+        Cfg_FlushFile(SettingFile)
+    }
 
     ; 建窗走引擎异步通道，Show() 立即返回、这里不再 Sleep 轮询句柄。
     ; 先准备托盘菜单和图标，等主窗 LoadedHwnd 时一起显示；建窗失败则超时恢复托盘入口。

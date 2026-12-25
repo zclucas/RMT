@@ -816,30 +816,45 @@ RmtCmdWaitOwnConsole() {
 
 RmtRegisterCliCommand() {
     try {
-        userDir := RmtPaths.AppData("RMT")
-        userCmd := RmtCmdInstallLauncher(userDir)
-        target := A_IsCompiled ? RmtPaths.ScriptFile : userCmd
         changed := false
-        if (RmtSetEnvString("HKCU\Environment", "rmt", target))
-            changed := true
-        if (RmtAppendEnvPath("HKCU\Environment", userDir))
-            changed := true
-        ; 系统 PATH 通常先于用户 PATH。源码版提权启动时也要更新系统入口，
-        ; 否则旧编译版启动器会遮住当前用户入口，甚至指向已删除的程序。
-        if (RmtProcessIsElevated()) {
-            sysKey := "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
-            sysDir := RmtPaths.Join(RmtPaths.ProgramData, "RMT")
-            if (sysDir != "\RMT")
-                RmtCmdInstallLauncher(sysDir)
-            if (RmtSetEnvString(sysKey, "rmt", target))
+        if (A_IsCompiled) {
+            target := RmtPaths.ScriptFile
+            exeDir := RmtPaths.ScriptDir
+            if (RmtSetEnvString("HKCU\Environment", "rmt", target))
                 changed := true
-            if (sysDir != "\RMT" && RmtAppendEnvPath(sysKey, sysDir))
+            if (exeDir != "" && RmtAppendEnvPath("HKCU\Environment", exeDir))
+                changed := true
+        } else {
+            cacheDir := RmtPaths.Join(RmtPaths.Script(), "Cache")
+            userCmd := RmtCmdInstallLauncher(cacheDir)
+            if (RmtSetEnvString("HKCU\Environment", "rmt", userCmd))
+                changed := true
+            if (RmtAppendEnvPath("HKCU\Environment", cacheDir))
                 changed := true
         }
         if (changed)
             RmtBroadcastEnvChange()
     } catch as e {
         try RMTLogDiag("RMT指令", "环境变量同步失败: " e.Message)
+    }
+}
+
+RmtUnregisterCliCommand() {
+    try {
+        changed := false
+        if (RmtDeleteEnvValue("HKCU\Environment", "rmt"))
+            changed := true
+        exeDir := RmtPaths.ScriptDir
+        if (exeDir != "" && RmtRemoveEnvPath("HKCU\Environment", exeDir))
+            changed := true
+        cacheDir := RmtPaths.Join(RmtPaths.Script(), "Cache")
+        if (RmtRemoveEnvPath("HKCU\Environment", cacheDir))
+            changed := true
+        try FileDelete(RmtPaths.Join(cacheDir, "rmt.cmd"))
+        if (changed)
+            RmtBroadcastEnvChange()
+    } catch as e {
+        try RMTLogDiag("RMT指令", "环境变量清理失败: " e.Message)
     }
 }
 
@@ -925,6 +940,49 @@ RmtExpandEnv(text) {
     buf := Buffer(need * 2, 0)
     DllCall("kernel32\ExpandEnvironmentStringsW", "WStr", text, "Ptr", buf, "UInt", need)
     return StrGet(buf, "UTF-16")
+}
+
+RmtCmdPathRemove(pathValue, dir) {
+    dir := RTrim(dir, "\/")
+    if (dir == "")
+        return pathValue
+    out := ""
+    parts := StrSplit(pathValue, ";")
+    for part in parts {
+        raw := RTrim(Trim(part), "\/")
+        if (raw == "")
+            continue
+        expanded := RTrim(RmtExpandEnv(raw), "\/")
+        if (StrLower(raw) = StrLower(dir) || StrLower(expanded) = StrLower(dir))
+            continue
+        out .= (out == "" ? "" : ";") Trim(part)
+    }
+    return out
+}
+
+RmtRemoveEnvPath(key, dir) {
+    dir := RTrim(dir, "\/")
+    if (dir == "")
+        return false
+    value := ""
+    type := 1
+    if (!RmtRegReadValue(key, "Path", &value, &type))
+        return false
+    if (type != 1 && type != 2)
+        type := 1
+    next := RmtCmdPathRemove(value, dir)
+    if (next = value)
+        return false
+    return RmtRegWriteString(key, "Path", next, type)
+}
+
+RmtDeleteEnvValue(key, name) {
+    hKey := 0
+    if (!RmtRegOpenKey(key, &hKey, 0x0002))
+        return false
+    err := DllCall("advapi32\RegDeleteValueW", "Ptr", hKey, "WStr", name)
+    DllCall("advapi32\RegCloseKey", "Ptr", hKey)
+    return err = 0
 }
 
 RmtAppendEnvPath(key, dir) {
