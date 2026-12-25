@@ -181,7 +181,7 @@ internal sealed partial class TimelineHost : Grid
         toolbar.SizeChanged+=delegate{
             home.Width=Math.Max(80,Math.Min(150,toolbar.ActualWidth-450));
             scopeTitle.MaxWidth=home.Width-30;
-            bar.Width=Math.Max(518,toolbar.ActualWidth-12);
+            bar.Width=Math.Max(624,toolbar.ActualWidth-12);
         };
         toolbar.SetResourceReference(Border.BackgroundProperty,"TitleBarColor");
         projectionBar=bar;Add(toolbar,1);
@@ -404,6 +404,10 @@ internal sealed partial class TimelineHost : Grid
                 }
                 if(dropRow!=null && previous.Id==dropId){
                     item.AutoRow=dropRow;item.Pinned=true;item.AtomColumn=dropColumn;item.Dock=dropDock;
+                }
+                TimelineRow destination;
+                if(groupDrops.TryGetValue(previous.Id,out destination)){
+                    item.AutoRow=destination;item.Pinned=true;
                 }
                 item.Track=autoRows.IndexOf(item.AutoRow);
                 if(item.Paths.Count!=0 && previous.Paths.Count!=0 && OpenPaths.Contains(previous.Paths[0].Path))

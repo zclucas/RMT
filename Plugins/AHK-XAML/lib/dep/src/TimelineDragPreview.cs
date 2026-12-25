@@ -203,11 +203,6 @@ internal sealed partial class TimelineSurface
         if(b==null)return;
         double edge=g.Op=="left" || g.Op=="downEdge"?b.X:
             g.Op=="lower"?view.At(b.Start+b.Low,b.Segment):b.Right;
-        if(candidate==null && ResizingKey && host.LocalResize){
-            long span=b.Count>1?RepeatSpan(g):g.Z-g.A;
-            double width=Math.Max(TimelineHost.MinBlockWidth,Math.Min(span,TimelineHost.CompressionLimitMs)*host.Zoom);
-            edge=g.Op=="left"?b.Right-width:b.X+width;
-        }
         edge+=view.surface.Offset;
         double y=b.Kind=="gap" || g.Op=="lead"?TimelineHost.TickHeight/2.0:
             view.Header+(b.Track+.5)*Row-view.TopOffset;

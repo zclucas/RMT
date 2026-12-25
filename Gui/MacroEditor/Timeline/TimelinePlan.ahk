@@ -85,17 +85,7 @@
             p.focus := {start:second.start,finish:second.start}
             return p
         }
-        times := Map()
-        for b in [first,second] {
-            if !this._TLCan(job,b) || b.mark!="" || b.identity=="" || b.finish<=b.start || b.segment!=first.segment
-                this._TLFail()
-            start := b==first ? second.start : first.start
-            if start>0x1FFFFFFFFFFFFFFF-(b.finish-b.start)
-                this._TLFail()
-            end := start+(b.finish-b.start)
-            times[b.id] := {start:start,finish:end}
-        }
-        return this._TLPlan(job,"swap",ids,0,0,true,times)
+        this._TLFail()
     }
 
     ; 固定下限可被前面的事件消耗，变量上限保留原表达式。
@@ -431,27 +421,17 @@
         throw ValueError(GetLang(word))
     }
 
-    _TLSharedEnd(job,key) {
-        for other in job.blocks
-            if other!=key && other.pair && other.segment==key.segment
-                && other.start<key.finish && other.finish>=key.finish
-                return true
-        return false
-    }
-
-    ; 调右端只收拢最后一个内部事件之后的固定等待。
-    _TLPairShift(p,pos,z) {
-        job := p.job, key := p.focus, stop := job.order[key.pair]
-        last := key.start
-        loop stop-pos-1 {
-            i := pos+A_Index, b := job.source[i]
-            if b.kind=="gap" && this._TLPlain(b.raw)
-                continue
-            last := Max(last,b.pair && job.order[b.id]==i ? b.start : b.finish)
-        }
-        p.change := Max(z,last)-key.finish
-        p.cut := key.finish, p.releaseIndex := stop, p.lastInternal := last
-        p.tail := true
+    ; 0 自适应、1 填充、2 扩容。按实际时间计算，不扣除菱形的显示宽度。
+    _TLExpansion(job,start,finish) {
+        mode := this.HasOwnProp("_tlEditMode") ? this._tlEditMode : 0
+        if finish<=start
+            return 0
+        if mode==2
+            return finish-start
+        limit := job.HasOwnProp("roomEnd") ? job.roomEnd : 0x1FFFFFFFFFFFFFFF
+        if mode==1 && finish>limit
+            this._TLFail("同轨空间不足，请切换编辑模式")
+        return Max(0,finish-Max(start,limit))
     }
 
     _TLRatioTable(job) {
@@ -464,7 +444,7 @@
         table := this._TLRatioTable(job)
         if IsObject(table) && table.Has(pos) {
             basis := table[pos]
-            if basis.raw==b.raw
+            if basis.raw==job.raw[pos]
                 return basis
         }
         return b
@@ -593,27 +573,24 @@
             else
                 z := a+duration
         }
-        ; 反向拉回时可再次跨过后方的变量等待，不能把同一条等待推到按键外重复计时。
-        crossed := 0
-        if op=="right" && focus.count==1 && z>focus.finish {
-            i := focus.pair ? job.order[focus.pair] : pos
-            while i<p.stop {
-                i++, g := job.source[i]
-                if g.kind!="gap" || g.finish>z
-                    break
-                if this._TLAtomGap(g)
-                    crossed := i
-            }
+        if op=="right" || (stamping && clip.HasOwnProp("duration")) {
+            origin := stamping ? a : focus.finish
+            goal := stamping ? a+clip.duration : z
+            p.change := this._TLExpansion(job,origin,goal)
+            p.cut := goal-p.change
+            if p.change && !stamping && p.cut==focus.finish
+                p.releaseIndex := focus.HasOwnProp("members") ? focus.stop : focus.pair ? job.order[focus.pair] : pos
         }
         if (op=="right" || op=="left" || op=="move") && focus.identity && focus.finish>focus.start {
             for g in job.blocks {
                 if g.segment!=focus.segment || !this._TLAtomGap(g)
                     continue
-                if (a>g.start && a<g.finish) || (z>g.start && z<g.finish)
+                at := op=="right" ? z-p.change : z
+                if (a>g.start && a<g.finish) || (at>g.start && at<g.finish)
                     this._TLFail("按键端点不能放在变量间隔内，请拖到任一侧边界")
             }
         }
-        if op=="right" && !crossed && !p.HasOwnProp("dock") && !focus.pair && focus.identity && a==focus.start && z>=a {
+        if op=="right" && !focus.HasOwnProp("members") && p.change==z-focus.finish && !p.HasOwnProp("dock") && !focus.pair && focus.identity && a==focus.start && z>=a {
             p := this._TLBase(job,op)
             item := focus.Clone(), item.finish := z
             item.hold := focus.count>1 ? hold : z-a
@@ -627,7 +604,7 @@
             p.focus := item, p.picks.Push(pos), p.shiftAfter := pos
             return p
         }
-        if !adding && focus.count>1 && (op=="left" || op=="resize") && baseMs
+        if !adding && focus.count>1 && (op=="left" || op=="right" || op=="resize") && baseMs
             p.ratio := {pos:pos,hold:basis.hold,pause:basis.pause}
         if (op=="gap" || (adding && focus.kind=="gap")) {
             if (focus.kind!="gap")
@@ -649,11 +626,6 @@
                 p.change := op=="right" ? z-focus.finish : focus.start-focus.finish
             }
         }
-        if crossed {
-            p.lastInternal := p.cut := job.source[crossed].finish
-            p.releaseIndex := crossed, p.change := z-p.cut, p.tail := true
-        } else if focus.pair && ((op=="right" && z>=a && a==focus.start) || (op=="delete" && keep && selected.Count==1 && input!="lift" && !this._TLSharedEnd(job,focus)))
-            this._TLPairShift(p,pos,op=="delete" ? focus.start : z)
         if op=="swap"
             p.tail := true
         if p.change && p.bounded && !p.HasOwnProp("releaseIndex")
@@ -661,6 +633,20 @@
         p.limit += p.change
         if (adding && focus.kind=="gap")
             p.limit := Max(p.limit,focus.finish)
+        groups := Map()
+        for group in job.blocks {
+            if !group.HasOwnProp("members")
+                continue
+            ; 吸附到另一个点击边界时也要把原子离开的连点重新编排。
+            if !selected.Has(group.id) && !(op=="move" && focus.start==focus.finish
+                && focus.start>=group.start && focus.start<=group.finish && group.segment==focus.segment
+                && job.order[group.id]>=p.start && group.stop<=p.stop)
+                continue
+            if group.stop>p.stop
+                this._TLFail()
+            for member in group.members
+                groups[member] := group
+        }
         for i, raw in job.raw {
             if (i < p.start)
                 this._TLEmit(p,raw,i)
@@ -671,14 +657,16 @@
                 this._TLFail()
             if (b.pair && i==job.order[b.pair])
                 continue
+            if groups.Has(b.id) {
+                if groups[b.id].id!=b.id
+                    continue
+                b := groups[b.id]
+            }
             item := b.Clone(), item.seq := i, item.chosen := selected.Has(item.id)
             moveStart := p.change && (item.start>p.cut || (item.start==p.cut && (op!="gap" || i>pos)))
             if p.HasOwnProp("releaseIndex")
                 moveStart := i>p.releaseIndex
             if (item.kind=="gap") {
-                if !crossed && p.HasOwnProp("releaseIndex") && i>pos && i<p.releaseIndex
-                    && item.start>=p.lastInternal && this._TLPlain(raw)
-                    continue
                 if (item.chosen && op!="gap")
                     this._TLFail()
                 if (item.chosen)
@@ -713,7 +701,7 @@
                     item.hold := hold, item.pause := pause
                 p.focus := item
             } else if p.change {
-                if (adding && b.start<p.cut && b.finish>p.cut && !b.pair) {
+                if (b.start<p.cut && b.finish>p.cut && !b.pair) {
                     if b.count>1
                         item.insertAt := p.cut
                     else
@@ -723,7 +711,7 @@
                     item.start += p.change
                 ; 零间隔两侧时间相同，按原指令顺序区分先松开还是先等待。
                 moveEnd := b.finish>p.cut || b.start>=p.cut
-                if b.finish==p.cut && !adding && !p.HasOwnProp("lead")
+                if b.finish==p.cut && !adding && !p.HasOwnProp("lead") && op!="right"
                     moveEnd := (b.pair ? job.order[b.pair] : i)>pos
                 if p.HasOwnProp("releaseIndex")
                     moveEnd := (b.pair ? job.order[b.pair] : i)>p.releaseIndex
@@ -805,6 +793,24 @@
         return false
     }
 
+    ; 变量间隔只能替代整次停顿，按松开时刻定位，后续点击从变量右界开始。
+    _TLRepeatPauses(p,b) {
+        period := b.hold+b.pause, origin := b.start
+        b.finish := origin+b.count*period-b.pause
+        for g in p.gaps {
+            if !this._TLAtomGap(g) || g.finish<=b.start || g.start>=b.finish
+                continue
+            elapsed := g.start-origin-b.hold
+            if period<=0 || elapsed<0 || Mod(elapsed,period) || elapsed//period>=b.count-1
+                this._TLFail("不能放入不确定间隔")
+            if !b.HasOwnProp("pauses")
+                b.pauses := Map()
+            delta := g.finish-g.start-b.pause
+            b.pauses[elapsed//period+1] := delta
+            origin += delta, b.finish += delta, b.force := true
+        }
+    }
+
     _TLCompile(p) {
         job := p.job
         if p.HasOwnProp("dock") {
@@ -820,6 +826,8 @@
             if (item.count==1)
                 item.hold := item.finish-item.start
             item.force := item.HasOwnProp("forceWait")
+            if item.count>1 && (item.chosen || item.HasOwnProp("members")) && (p.op=="move" || p.op=="stamp" || p.op=="right")
+                this._TLRepeatPauses(p,item)
             if item.count>1 && item.chosen && this._TLHasAtomicGapIn(p,item.start,item.finish)
                 item.force := true
             if item.count>1
@@ -908,9 +916,6 @@
                 continue
             if b.force || b.HasOwnProp("insertAt")
                 || b.start<endMs || ordered[i+1].b!=b {
-                ; 调整手柄不应隐式执行拆分，其他编辑仍可显式插入事件。
-                if p.op=="left" || p.op=="right" || p.op=="resize" || (p.op=="move" && p.selected.Count>1)
-                    this._TLFail("可用间隔不足")
                 if b.count>10000
                     this._TLFail()
                 b.expand := true, expand := true
@@ -928,9 +933,16 @@
                 this._TLPair(p,b,&keys)
                 continue
             }
+            shift := 0
             loop b.count {
                 part := b.Clone(), part.count := 1, part.pause := 0
-                offset := (A_Index-1)*(b.hold+b.pause)
+                part.force := false
+                part.origin := b
+                if A_Index==1
+                    part.run := b
+                offset := (A_Index-1)*(b.hold+b.pause)+shift
+                if b.HasOwnProp("pauses")
+                    shift += b.pauses.Get(A_Index,0)
                 part.start := b.start+offset, part.finish := part.start+b.hold
                 if b.HasOwnProp("insertAt") {
                     if part.start>=b.insertAt
@@ -944,7 +956,26 @@
                 this._TLPair(p,part,&keys)
             }
         }
-        return this._TLSortedEvents(p,keys)
+        ; 只在穿插事件和不定等待处分段，其余连续点击仍写成一条指令。
+        events := this._TLSortedEvents(p,keys), result := [], i := 1
+        while i<=events.Length {
+            e := events[i++], first := e.b
+            result.Push(e)
+            if e.up || !first.HasOwnProp("origin") || events[i].b!=first || first.force
+                continue
+            last := events[i++]
+            while i<events.Length {
+                next := events[i].b
+                if !next.HasOwnProp("origin") || next.origin!=first.origin || events[i+1].b!=next
+                    || next.force || next.start-first.finish!=first.origin.pause
+                    || this._TLHasAtomicGapIn(p,first.start,next.finish)
+                    break
+                first.count++, first.pause := first.origin.pause, first.finish := next.finish
+                last.time := first.finish, i += 2
+            }
+            result.Push(last)
+        }
+        return result
     }
 
     _TLPair(p,b,&keys) {
@@ -1133,6 +1164,10 @@
                 rows[remap[to]] := from
             p.rowSources := rows
         }
+        if p.HasOwnProp("events")
+            for e in p.events
+                if e.HasOwnProp("index")
+                    e.index := remap[e.index]
         p.out := out, p.mapped := mapped, p.picks := picks, p.auto := auto
     }
 
@@ -1331,7 +1366,7 @@
             return GetLangCmd(this._TLStage(p,cmd,temp),1)
         }
         old := p.job.index.Get(b.id,b)
-        if (!b.pair && action=="点击" && !b.HasOwnProp("expand") && old.hold==b.hold && old.pause==b.pause && old.count==b.count)
+        if (!b.pair && action=="点击" && !b.HasOwnProp("expand") && old.raw==b.raw && old.hold==b.hold && old.pause==b.pause && old.count==b.count)
             return b.raw
         if this._TLSerial(b.raw) {
             data := p.job.configs[this._TLSerial(b.raw)]

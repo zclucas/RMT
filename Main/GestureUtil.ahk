@@ -620,12 +620,15 @@ class GestureTriggers {
             return
         }
         tableItem := GetTableByID(gesture.TableID)
-        foldIndex := GetFoldIndexInTable(tableItem, gesture.FoldID)
+        if (!tableItem)
+            return
+        kind := GetFoldKind(tableItem.GetFold(gesture.FoldID), tableItem)
+        foldIndex := GetModuleIndexByKind(tableItem, gesture.FoldID, kind)
         if (!foldIndex)
             return
-        switch GetFoldKind(tableItem.GetFold(gesture.FoldID), tableItem) {
+        switch kind {
             case "Wheel":
-                OpenMenuWheel(GetModuleIndexByKind(tableItem, gesture.FoldID, "Wheel"), true, tableItem.ID)
+                OpenMenuWheel(foldIndex, true, tableItem.ID)
             case "Panel":
                 UIMacroGui.ForTable(tableItem, true).TogglePanel(foldIndex)
         }

@@ -12,23 +12,20 @@
                 return
             }
         }
-        ; 单条点击自带全部按住时间和连点间隔。直接移除原指令，避免按旧时间补等待。
-        removeClick := op=="delete" && b.identity!="" && !b.pair && b.finish>b.start
-        ; 外层按键也在使用这段时间时，保留一次等长等待。
-        if removeClick && this._TLSharedEnd(job,b) {
-            p := this._TLBase(job,op)
-            p.out[job.order[id]] := this._TLWaitText(b.finish-b.start)
-            return p
-        }
-        if !removeClick && b.kind!="gap" && b.mark=="" && this._TLCan(job,b)
-            return this._TLPlan(job,op=="cut" ? "delete" : op,id,0,0,keep,op=="cut" ? "lift" : "")
+        if (op=="delete" || op=="cut") && b.kind!="gap"
+            return this._TLRemove(job,id,op=="cut")
 
         positions := Map(job.order[id],true)
+        if b.HasOwnProp("members")
+            for member in b.members {
+                positions[job.order[member]] := true
+                part := job.source[job.order[member]]
+                if part.pair
+                    positions[job.order[part.pair]] := true
+            }
         if b.pair
             positions[job.order[b.pair]] := true
         p := this._TLBase(job,op)
-        if removeClick
-            p.shiftAfter := job.order[id]
         if op=="disable" {
             for pos in positions
                 p.out[pos] := "🚫" p.out[pos]
@@ -41,6 +38,70 @@
             }
         }
         return p
+    }
+
+    ; 按原指令顺序扫描。选中跨度的并集只删除一次，有未选事件穿插则保留该段时间。
+    _TLRemove(job,ids,lift:=false) {
+        chosen := this._TLBounds(job,ids,0,0).chosen
+        for id in chosen {
+            b := job.index[id]
+            if b.kind=="gap" || b.kind=="disabled" || b.HasOwnProp("dead") || (b.pair && !job.order.Has(b.pair))
+                this._TLFail()
+        }
+        edges := Map(), members := []
+        for id in chosen {
+            b := job.index[id]
+            if b.HasOwnProp("members") {
+                edges[job.order[id]] := 1, edges[b.stop] := -1
+                for member in b.members
+                    members.Push(member)
+            }
+        }
+        for member in members
+            chosen[member] := true
+        p := this._TLBase(job,lift ? "cut" : "delete")
+        p.out := [], p.auto.Clear(), p.mapped.Clear()
+        outer := 0, depth := 0, last := 0
+        for i,raw in job.raw {
+            b := job.source[i], picked := chosen.Has(b.id)
+            closing := b.pair && job.order[b.pair]==i
+            if !picked && b.pair
+                outer += closing ? -1 : 1
+            if !depth && !picked {
+                this._TLEmit(p,raw,i)
+                continue
+            }
+            if !depth
+                first := i, retain := lift || outer>0
+            depth += edges.Get(i,0)
+            if picked && b.pair
+                depth += closing ? -1 : 1
+            if !picked && b.kind!="gap"
+                retain := true
+            if depth
+                continue
+            last := i
+            if !retain
+                continue
+            loop i-first+1 {
+                k := first+A_Index-1, part := job.source[k]
+                if !chosen.Has(part.id)
+                    this._TLEmit(p,job.raw[k],k)
+                else if !part.pair && part.finish>part.start
+                    this._TLDelayReplacement(p,part.finish-part.start)
+            }
+        }
+        if depth || !last
+            this._TLFail()
+        return p
+    }
+
+    _TLDelayReplacement(p,ms) {
+        while ms>0 {
+            step := Min(ms,2147483647)
+            this._TLEmit(p,this._TLWaitText(step),0,false,true)
+            ms -= step
+        }
     }
 
     _TLRangeAction(j,ids,a,z,keep,input,&clip) {
@@ -81,5 +142,5 @@
                 this._TLFail()
             return this._TLSplice(this._TLBase(j,"cut"),x,[],0,keep)
         }
-        return this._TLPlan(j,"delete",ids,0,0,keep)
+        return this._TLRemove(j,ids,true)
     }

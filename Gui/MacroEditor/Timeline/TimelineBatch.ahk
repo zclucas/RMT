@@ -99,7 +99,7 @@
         if x.cross.Length
             this._TLFail()
         p.out := [], p.auto := Map(), p.mapped := Map(), p.keep := keep
-        delta := duration-(x.r-x.l), consume := keep ? Max(0,delta) : 0
+        delta := duration-(x.r-x.l), consume := keep ? Min(x.available,Max(0,delta)) : 0
         shift := keep ? Max(0,delta-x.available) : delta
         if (shift && x.span.Length)
             this._TLFail()

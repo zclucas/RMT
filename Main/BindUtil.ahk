@@ -1517,12 +1517,14 @@ TriggerFoldPanel(tableID, foldID, source, *) {
     if (!CanTriggerFoldPanel(tableID, foldID, source))
         return false
     tableItem := GetTableByID(tableID)
-    index := GetFoldIndexInTable(tableItem, foldID)
     switch GetFoldKind(tableItem.GetFold(foldID), tableItem) {
         case "Wheel":
             OpenMenuWheel(GetModuleIndexByKind(tableItem, foldID, "Wheel"), true, tableItem.ID)
         case "Panel":
-            UIMacroGui.ForTable(tableItem, true).TogglePanel(index)
+            panelIndex := GetModuleIndexByKind(tableItem, foldID, "Panel")
+            if (!panelIndex)
+                return false
+            UIMacroGui.ForTable(tableItem, true).TogglePanel(panelIndex)
         default:
             return false
     }

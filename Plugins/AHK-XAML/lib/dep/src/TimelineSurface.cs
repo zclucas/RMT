@@ -687,7 +687,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 double hitR=b.Compact?x+width:(insetR>0?x+width:x+width+2);
                 hits.Add(new HitRegion(new Rect(hitL,y,Math.Max(hitR-hitL,TimelineHost.MinBlockWidth),blockHeight),b));
                 // Moving blocks are drawn on the cursor layer, leaving the original hit targets intact.
-                if(ResizingKey && b==drag.Block)continue;
                 if(MovingBlock && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && host.Chosen(b))))continue;
                 double left=Math.Max(Label-5,x+insetL),right=Math.Min(ActualWidth+5,x+width-insetR);
                 if(right<=left)continue;
@@ -784,6 +783,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 dc.PushClip(new RectangleGeometry(new Rect(Label,0,ActualWidth-Label,ActualHeight)));
                 dc.PushOpacity(.16);dc.DrawRectangle(accent,null,new Rect(Math.Min(a,x),0,Math.Abs(a-x),ActualHeight));dc.Pop();
                 dc.DrawLine(new Pen(accent,1.5),new Point(x,0),new Point(x,ActualHeight));
+                if(WheelPending && wheelItem!=null && wheelItem==host.Selected && wheelItem.TimedKey)
+                    DrawDuration(dc,wheelItem,Math.Min(host.FillLimit(wheelItem),host.WheelEnd(wheelItem,wheelDelta/120)));
                 StrokeLayer(dc);DrawGesture(dc);DrawDrop(dc);dc.Pop();PaintParents(dc);
                 DrawResizeGuide(dc);
             }
@@ -914,7 +915,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 if(op=="move" && b.Editable && !b.Compact && right-left>=26){
                     var grip=new Pen(glow,1.5);
                     double center=area.Top+area.Height/2;
-                    if(area.Left+2>=Label)dc.DrawLine(grip,new Point(left+3,center-4),new Point(left+3,center+4));
                     if(area.Right-2<=ActualWidth)dc.DrawLine(grip,new Point(right-3,center-4),new Point(right-3,center+4));
                 }
             }else{
@@ -926,6 +926,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
     }
     protected override void OnMouseDown(MouseButtonEventArgs e){
+        if(WheelPending)CommitWheelDuration();
         ClearHover();
         var p=e.GetPosition(this);
         if(!host.Waiting && !host.Partial && !IsMouseCaptured && e.ChangedButton==MouseButton.Left){
@@ -1067,7 +1068,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         DrawingGroup frame=null;
         if(drag!=null && !drag.Invalid && !drag.FoldPending && drag.Drop==null){
             if(candidate!=null)frame=candidate.surface.content.Drawing;
-            else if((MovingBlock || ResizingKey) && drag.Swap==null){
+            else if(MovingBlock && drag.Swap==null){
                 // 移动或调边时底图已隐藏原指令，落点画在叠加层。松手前一起保留，直到新数据到达。
                 frame=new DrawingGroup();
                 frame.Children.Add(content.Drawing);
@@ -1083,7 +1084,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
     }
     // 连续滚动合并为一次提交，避免每一格都重建时间轴和生成撤销记录。
-    readonly DispatcherTimer durationTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(90)};
+    readonly DispatcherTimer durationTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};
     internal bool WheelPending {get{return durationTimer.IsEnabled;}}
     TimelineItem wheelItem;
     long wheelDelta;
@@ -1097,14 +1098,17 @@ internal sealed partial class TimelineSurface : FrameworkElement
         if(wheelItem!=item)wheelDelta=0;
         wheelItem=item;
         wheelDelta+=delta;
-        if(!durationTimer.IsEnabled)durationTimer.Start();
+        durationTimer.Stop();
+        durationTimer.Start();
+        CursorLayer();
         return true;
     }
-    void CommitWheelDuration(){
+    internal void CommitWheelDuration(){
         durationTimer.Stop();
         var item=wheelItem;
         long steps=wheelDelta/120;
-        wheelDelta%=120;
+        wheelDelta=0;
+        CursorLayer();
         if(!IsMouseCaptured && IsVisible)host.ChangeDuration(item,steps);
         if(wheelDelta==0 || item!=host.Selected)wheelItem=null;
     }

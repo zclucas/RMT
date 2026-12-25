@@ -493,10 +493,12 @@
         job.stamps := Map(), root.stamps := job.stamps
         for serial,data in job.configs
             job.stamps[serial] := JSON.stringify(data,0)
-        ; 保留旧首包字段位置，固定采用保持时序的默认编辑方式。
-        packet .= "|" job.blocks.Length "|1"
+        mode := CfgRead(SettingFile,SettingSection,"TimelineEditMode","0")
+        this._tlEditMode := IsInteger(mode) && mode>=0 && mode<=2 ? Integer(mode) : 0
+        packet .= "|" job.blocks.Length "|" this._tlEditMode
             . "|" CfgRead(SettingFile,SettingSection,"TimelineSnap","1") "|" (this.HasOwnProp("_tlSeek") ? this._tlSeek : -1)
         edits := Map(0,GetLang("双击编辑"),1,GetLang("吸附"),2,GetLang("可用间隔不足"),3,GetLang("无法安全转换"),4,GetLang("按键端点不能放在变量间隔内，请拖到任一侧边界"),5,GetLang("已到时间轴起点"),6,GetLang("持续时长"),7,GetLang("时间轴正在加载，请稍候"),
+            8,GetLang("自适应"),9,GetLang("填充"),10,GetLang("扩容"),12,GetLang("同轨空间不足，请切换编辑模式"),
             11,GetLang("每次间隔"),13,GetLang("开始时间"),14,GetLang("结束时间"),
             15,GetLang("次数"),16,GetLang("复制"),17,GetLang("剪切"),18,GetLang("禁用"),19,GetLang("删除"),26,GetLang("粘贴"))
         loop 35

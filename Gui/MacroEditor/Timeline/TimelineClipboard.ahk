@@ -175,31 +175,22 @@
     }
 
     _TLPasteLanes(p,tracks) {
-        p.lanes := Map(), k := 0, picks := Map()
+        p.lanes := Map(), k := 0, picks := Map(), ends := Map()
         for pos in p.picks
             picks[pos] := true
         result := this._TLInspect(p.job,p.out,p.writes)
+        p.picks := []
         for b in result.blocks {
             if !picks.Has(b.pos) || (!b.identity && !this._TLIsDiamond(b))
                 continue
             lane := tracks.Length ? tracks[Mod(k++,tracks.Length)+1] : -1
-            p.lanes[b.pos] := IsInteger(lane) && lane>=0 && lane<=4096 ? lane : 0
+            lane := IsInteger(lane) && lane>=0 && lane<=4096 ? lane : 0
+            while ends.Get(lane,-1)>b.start
+                lane++
+            ends[lane] := Max(b.finish,b.start+1)
+            p.lanes[b.pos] := lane, p.picks.Push(b.pos)
         }
         return p
-    }
-
-    ; 能叠放时按光标时间写入。跨越不可拆分边界时才改用插入，保留完整指令。
-    _TLPasteCrossesBoundary(x,duration) {
-        for e in x.post {
-            if e.ms
-                continue
-            dest := x.job.source[e.src]
-            if dest.start>=x.l+duration
-                break
-            if this._TLAtomGap(dest) || dest.mark=="random"
-                return true
-        }
-        return false
     }
 
     _TLPaste(j,text,a) {
@@ -207,6 +198,9 @@
         temp := this._TLInspect(j,clip.raw,p.writes)
         if !IsInteger(a) || a<0 || a>0x1FFFFFFFFFFFFFFF || temp.parallel || temp.segment || !temp.blocks.Length
             this._TLFail()
+        for g in j.blocks
+            if this._TLAtomGap(g) && a>g.start && a<g.finish
+                this._TLFail("不能放入不确定间隔")
         first := temp.blocks[1]
         ; 单独按下、松开是完整的零时长指令，无需剪贴板同时包含配对端。
         atom := clip.raw.Length==1 && (this._TLStandaloneKey(temp,first)
@@ -265,8 +259,12 @@
             }
         }
         x := this._TLSlice(j,{l:a,r:a,chosen:Map()},true,true)
-        if (x.cross.Length || x.span.Length || (x.available<duration && x.post.Length && x.available!=j.time-a
-            && !this._TLPasteCrossesBoundary(x,duration))) {
+        mode := this.HasOwnProp("_tlEditMode") ? this._tlEditMode : 0
+        if mode==1
+            j.roomEnd := 0x1FFFFFFFFFFFFFFF
+        expansion := this._TLExpansion(j,a,a+duration)
+        ; 普通间隔直接拼接。在已开始的按键内或跨越多个事件时按时间重排。
+        if x.cross.Length || (x.span.Length && expansion) || (duration-expansion>x.available && x.post.Length) {
             source := this._TLInspect(j,raw,p.writes), ids := ""
             for b in source.blocks {
                 if b.kind=="gap" && this._TLPlain(b.raw)
@@ -281,5 +279,7 @@
                 part.start += offset, part.finish += offset
             return this._TLPasteLanes(this._TLPlan(j,"stamp","",a,0,true,block),clip.tracks)
         }
-        return this._TLPasteLanes(this._TLSplice(p,x,raw,duration,true),clip.tracks)
+        if expansion && expansion<duration
+            x.available := duration-expansion
+        return this._TLPasteLanes(this._TLSplice(p,x,raw,duration,expansion!=duration || !duration),clip.tracks)
     }

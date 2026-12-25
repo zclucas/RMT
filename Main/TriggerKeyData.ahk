@@ -468,12 +468,11 @@ class TriggerKeyInfo {
             OpenMenuWheel(GetModuleIndexByKind(t, this.foldID, "Wheel"), triggerType == "开关", t.ID)
         }
         else if (this.targetKind == "界面模块") {
-            ; 浮窗宏：切换悬浮面板，绝不能误开菜单轮盘
-            ; foldID 是模块唯一 ID，TogglePanel 要的是表内下标，必须先换算
+            ; TogglePanel 使用本表内的浮窗序号。
             if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui)) {
                 t := this.GetTable()
                 if (t) {
-                    foldIndex := GetFoldIndexInTable(t, this.foldID)
+                    foldIndex := GetModuleIndexByKind(t, this.foldID, "Panel")
                     if (foldIndex)
                         UIMacroGui.ForTable(t, true).TogglePanel(foldIndex)
                 }

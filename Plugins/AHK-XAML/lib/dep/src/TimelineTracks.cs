@@ -38,12 +38,13 @@ internal sealed partial class TimelineHost
     List<TimelineRow> Rows {get{return autoRows;}}
     string[] trackWords;
     internal string T(int i){return trackWords[i];}
+    readonly Dictionary<string,TimelineRow> groupDrops=new Dictionary<string,TimelineRow>();
     TimelineRow dropRow;
     string dropId;
     int dropColumn;
     TimelineDock dropDock;
     void ClearDropTarget(){
-        dropRow=null;dropId=null;dropColumn=0;dropDock=default(TimelineDock);
+        groupDrops.Clear();dropRow=null;dropId=null;dropColumn=0;dropDock=default(TimelineDock);
     }
     internal bool Locked(TimelineItem b){
         return IsLifecycleMain(b) || (b.AutoRow!=null && b.AutoRow.Locked);
@@ -153,19 +154,24 @@ internal sealed partial class TimelineHost
             if(!Filter(b))preferred.Blocks.Add(b);
             b.Track=-1;
         }
-        // 先固定原指令，再尝试来源轨道。没有来源或位置冲突时从第一轨顺延。
-        if(pasted!=null)foreach(var b in pasted){
-            int lane=b.PasteLane;
-            b.PasteLane=-1;
-            // 零时长原子以中心对齐；有时长的指令即使缩成菱形也从光标开始。
-            if(b.Diamond)b.Dock=new TimelineDock(b.Start,0,2);
-            while(autoRows.Count<=lane)autoRows.Add(new TimelineRow());
-            if(!PlacePaste(b,autoRows[lane])){
-                for(int i=0;;i++){
-                    if(i==lane)continue;
-                    if(i==autoRows.Count)autoRows.Add(new TimelineRow());
-                    if(PlacePaste(b,autoRows[i]))break;
+        // 以同一个偏移寻找整组可用的轨道，保留空行。只和原有指令比较。
+        if(pasted!=null){
+            int first=pasted.Min(b=>b.PasteLane);
+            foreach(var b in pasted)if(b.Diamond)b.Dock=new TimelineDock(b.Start,0,2);
+            int start=0;
+            for(;start<autoRows.Count;start++){
+                bool fits=true;
+                foreach(var b in pasted){
+                    int lane=start+b.PasteLane-first;
+                    if(lane<autoRows.Count && !PlacePaste(b,autoRows[lane],true)){fits=false;break;}
                 }
+                if(fits)break;
+            }
+            foreach(var b in pasted){
+                int lane=start+b.PasteLane-first;
+                while(autoRows.Count<=lane)autoRows.Add(new TimelineRow());
+                PlacePaste(b,autoRows[lane],false);
+                b.PasteLane=-1;
             }
         }
         if(!rowsInitialized){
@@ -192,7 +198,7 @@ internal sealed partial class TimelineHost
         double inset=right.Diamond?right.Dock.Inset:0;
         return left.Start<right.Start && (right.Start-left.Start)*scale>=extent+inset;
     }
-    bool PlacePaste(TimelineItem b,TimelineRow row){
+    bool PlacePaste(TimelineItem b,TimelineRow row,bool probe){
         if(row.Locked || row.Hidden)return false;
         var list=row.Blocks;
         int lo=0,hi=list.Count;
@@ -200,12 +206,12 @@ internal sealed partial class TimelineHost
             int mid=(lo+hi)/2;
             if(list[mid].Start<b.Start)lo=mid+1;else hi=mid;
         }
-        if(lo>0){
+        if(probe && lo>0){
             var prev=list[lo-1];
             if(prev.Last>b.Segment || prev.End>b.Start || (prev.End==b.Start && prev.Dynamic))return false;
             if(!PasteFits(prev,b))return false;
         }
-        if(lo<list.Count && !PasteFits(b,list[lo]))return false;
+        if(probe)return lo==list.Count || PasteFits(b,list[lo]);
         b.AutoRow=row;b.Track=-1;
         if(!Filter(b))list.Insert(lo,b);
         return true;
@@ -222,28 +228,24 @@ internal sealed partial class TimelineHost
     }
     internal void Relocate(TimelineItem b,TimelineRow target,int column=0,TimelineDock dock=default(TimelineDock)){
         if(ReadOnly||Partial||Locked(b)||!Visible(b)||target.Locked||target.Hidden||!autoRows.Contains(target))return;
-        int i=autoRows.IndexOf(target);
-        var source=b.AutoRow;
-        var overlaps=target.Blocks.Where(other=>OverlapsInRow(b,other)).Take(2).ToArray();
-        // A point dropped inside a held key must not displace the key to another row.
-        if(b.Diamond && overlaps.Length!=0){
+        if(target.Blocks.Any(other=>OverlapsInRow(b,other))){
             Message(T(3),2);
             return;
         }
-        if(source!=null && source!=target && overlaps.Length==1){
-            var other=overlaps[0];
-            if(!IsLifecycleMain(other) && !source.Blocks.Any(x=>OverlapsInRow(other,x) && x!=b)){
-                b.AutoRow=target;other.AutoRow=source;
-                b.Pinned=other.Pinned=true;
-                Rebuild(false);SaveLayout();RevealLane(b.Track);
-                return;
-            }
-        }
-        var row=autoRows.Where(r=>!r.Locked&&!r.Hidden&&!r.Blocks.Any(x=>x!=b&&x.Segment==b.Segment&&x.Start<b.End&&b.Start<x.End))
-            .OrderBy(r=>Math.Abs(autoRows.IndexOf(r)-i)).FirstOrDefault();
-        if(row==null){row=new TimelineRow();autoRows.Add(row);}
+        var row=target;
         b.AutoRow=row;b.Pinned=true;b.AtomColumn=column;b.Dock=dock;
         Rebuild(false);SaveLayout();RevealLane(b.Track);
+    }
+    internal void PlaceGroup(TimelineItem block,int offset,bool layoutOnly){
+        foreach(var b in Group(block)){
+            int target=b.Track+offset;
+            while(target>=VisibleRows.Count){
+                var extra=new TimelineRow();autoRows.Add(extra);VisibleRows.Add(extra);
+            }
+            if(layoutOnly){b.AutoRow=VisibleRows[target];b.Pinned=true;}
+            else groupDrops[b.Id]=VisibleRows[target];
+        }
+        if(layoutOnly){Rebuild(false);SaveLayout();}
     }
     static bool OverlapsInRow(TimelineItem a,TimelineItem b){
         return a!=b && a.Start<b.End && b.Start<a.End;

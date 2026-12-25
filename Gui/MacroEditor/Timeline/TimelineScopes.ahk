@@ -1,5 +1,5 @@
     _TLResetPaths() {
-        this._tlRatios := Map()
+        this._tlRatios := Map(), this._tlLinks := ""
         this._tlFirst := true
         this._tlLayouts := Map()
         if this.HasOwnProp("_tlRestoreRows")
@@ -243,6 +243,10 @@
                 return
             this._TLSignalState(j)
         }
+        if j.path=="r" && !j.HasOwnProp("partial") && this.HasOwnProp("_tlLinks") && IsObject(this._tlLinks)
+            && j.raw.Length==this._tlLinks.size && this._TLJoin(j.raw)==this._tlLinks.text
+            this._TLApplyLinks(j,this._tlLinks)
+
         if (j.control!="") {
             j.localExit := true
             j.unsafe := true
