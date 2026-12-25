@@ -308,10 +308,10 @@
     _TLTarget(d) {
         if (d.MacroType=="当前宏")
             return this._tlOwner
-        table := GetMacroTypeTargetTable(d.MacroType,d.MacroSerial)
+        table := GetMacroTypeTargetTable(d.MacroType,d.Serial)
         if !table
             return ""
-        i := GetItemIndexInTable(table,d.MacroSerial)
+        i := GetItemIndexInTable(table,d.Serial)
         return i ? table.Items[i] : ""
     }
 
@@ -348,7 +348,7 @@
                 return b
             }
             parallel := action=="触发", mark := parallel ? "trigger" : "call"
-            name := GetLang(parallel ? "触发" : "调用") " " d.MacroSerial
+            name := GetLang(parallel ? "触发" : "调用") " " d.Serial
             target := this._TLTarget(d)
             if (!IsObject(target) || IsMacroFirstCmdGraphStart(target.Macro))
                 return this._TimelineAdd(j,node,parallel ? "point" : "unknown","⚠ " name,0,"missing")
@@ -486,7 +486,7 @@
         if parallel {
             task := {b:b,keys:selected.keys,until:b.start+span,pause:-1,ended:false,segment:j.segment}
             j.forks.Push(task)
-            j.tasks[d.MacroSerial] := (j.tasks.Has(d.MacroSerial) || unsafe || selected.low!=selected.high) ? "" : task
+            j.tasks[d.Serial] := (j.tasks.Has(d.Serial) || unsafe || selected.low!=selected.high) ? "" : task
         }
         if (!parallel && cycles>0)
             this._TLFlow(j,b,paths)
@@ -498,8 +498,8 @@
     _TLView(j,op,id,n,input) {
         if (op=="target") {
             b := j.index[id], d := j.configs[this._TLSerial(b.raw)]
-            table := GetMacroTypeTargetTable(d.MacroType,d.MacroSerial)
-            i := GetItemIndexInTable(table,d.MacroSerial)
+            table := GetMacroTypeTargetTable(d.MacroType,d.Serial)
+            i := GetItemIndexInTable(table,d.Serial)
             if (!table || !i)
                 this._TLFail()
             return OnItemEditMacro(table,i)
@@ -873,9 +873,9 @@
 
     ; 仅投影本路径中唯一、已知时长的触发任务，不能据外部命令推测运行状态。
     _TLControlTask(j,d,b) {
-        if !j.tasks.Has(d.MacroSerial)
+        if !j.tasks.Has(d.Serial)
             return
-        task := j.tasks[d.MacroSerial]
+        task := j.tasks[d.Serial]
         if (!IsObject(task) || task.segment!=b.segment || task.ended)
             return
         if (task.pause<0 && b.start>=task.until)

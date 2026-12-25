@@ -494,7 +494,7 @@ class MacroGraphFormalMixin {
             .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
         this._AddSubMacroChoice(body, "SubTypeRow_" id, "模块类型", "SubTypeCmb_" id, macroTypes, SubMacroGui.OptionIndex(macroTypes, mt), lw, cw)
             .Visibility(showTarget ? "Visible" : "Collapsed")
-        targetRow := this._AddComboRow(body, "SubIdxRow_" id, "宏序号", "SubIdxCmb_" id, [], -1, true, true, lw, cw)
+        targetRow := this._AddComboRow(body, "SubIdxRow_" id, "序号", "SubIdxCmb_" id, [], -1, true, true, lw, cw)
             .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
         targetRow.Find("SubIdxCmb_" id).Tag("SearchCombo:" SubMacroGui.TargetPayload(target.Items, target.Selected))
         counts := VariableInputItems("count")

@@ -4738,3 +4738,6 @@ stderr=stderr
 stdin编码=stdin編碼
 stdout编码=stdout編碼
 stderr编码=stderr編碼
+
+序号=序號
+请选择目标模块=請選擇目標模組

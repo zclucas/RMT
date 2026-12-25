@@ -622,14 +622,14 @@ class MergeUtil {
             if (IsItemSymbol(symbol))
                 symbol := "Normal"
             targets := macroTargets.Get(symbol, Map())
-            serial := Data.HasOwnProp("MacroSerial") ? Data.MacroSerial : ""
+            serial := Data.HasOwnProp("Serial") ? Data.Serial : ""
             target := targets.Get(serial, "")
             if (target) {
-                Data.MacroSerial := target.ID
+                Data.Serial := target.ID
                 Data.Index := target.Index
             } else {
                 ; 未选中的源目标不可回退到当前配置的同名路径或序号。
-                Data.MacroSerial := ""
+                Data.Serial := ""
                 Data.Index := 0
             }
         }

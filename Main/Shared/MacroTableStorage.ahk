@@ -301,9 +301,9 @@ ReferencedMacroPaths(tableItem) {
     prefix := tableItem.ID "."
     for _, raw in CfgSection(SubMacroFile, SettingSection) {
         data := TryParseCommandData(raw)
-        if (IsObject(data) && data.HasOwnProp("MacroSerial") && Type(data.MacroSerial) == "String"
-            && SubStr(data.MacroSerial, 1, StrLen(prefix)) == prefix)
-            paths.Push(data.MacroSerial)
+        if (IsObject(data) && data.HasOwnProp("Serial") && Type(data.Serial) == "String"
+            && SubStr(data.Serial, 1, StrLen(prefix)) == prefix)
+            paths.Push(data.Serial)
     }
     return paths
 }

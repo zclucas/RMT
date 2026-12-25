@@ -1365,8 +1365,38 @@ OnSubMacro(tableItem, cmd, index) {
     global MySoftData
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
+    if (Data.MacroType == "其他宏" && Data.CallType == "暂停") {
+        SetPauseState(true, tableItem.ID, tableItem.Items[index].ID)
+        return
+    }
+    if (Data.MacroType == "所有宏") {
+        if (Data.CallType == "取消暂停")
+            SetPauseState(false)
+        else if (Data.CallType == "终止")
+            OnKillAllMacro()
+        return
+    }
+    if (Data.MacroType == "模块") {
+        tableSymbol := Data.HasOwnProp("TableSymbol") ? Data.TableSymbol : ""
+        foldID := Data.HasOwnProp("FoldID") ? Data.FoldID : ""
+        RmtCmdSetFoldForbidState(["", "", "", tableSymbol, foldID], Data.CallType == "禁用")
+        return
+    }
+    if (Data.MacroType == "宏" && (Data.CallType == "启用" || Data.CallType == "禁用")) {
+        tableSymbol := Data.HasOwnProp("TableSymbol") ? Data.TableSymbol : ""
+        targetID := Data.HasOwnProp("Serial") ? Data.Serial : ""
+        macroItem := GetTableByID(tableSymbol)
+        if (!macroItem)
+            macroItem := GetTableBySymbol(tableSymbol)
+        if (macroItem) {
+            macroIndex := GetItemIndexInTable(macroItem, targetID)
+            if (macroIndex)
+                macroItem.Items[macroIndex].Forbid := Data.CallType == "禁用" ? 1 : 0
+        }
+        return
+    }
     isCall := Data.CallType == "插入到当前宏"
-    targetID := Data.HasOwnProp("MacroSerial") ? Data.MacroSerial : ""
+    targetID := Data.HasOwnProp("Serial") ? Data.Serial : ""
     macroItem := Data.MacroType == "当前宏" ? tableItem : GetMacroTypeTargetTable(Data.MacroType, targetID)
     if (!macroItem) {
         if (isCall)
@@ -1426,6 +1456,9 @@ OnSubMacro(tableItem, cmd, index) {
     }
     else if (Data.CallType == "终止") {  ;终止
         MyStopMacro(macroTableID, targetItemID, true)
+    }
+    else if (Data.CallType == "启用" || Data.CallType == "禁用") {
+        targetItem.Forbid := Data.CallType == "禁用" ? 1 : 0
     }
 }
 

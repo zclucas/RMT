@@ -245,7 +245,7 @@ class AiMacroValidation {
     CallMacro(table, idx, data, location, depth) {
         macroType := data.Get("MacroType", "")
         callType := data.Get("CallType", "")
-        targetID := data.Get("MacroSerial", "")
+        targetID := data.Get("Serial", "")
         target := macroType == "当前宏" ? table : GetMacroTypeTargetTable(macroType, targetID)
         targetIndex := IsObject(target)
             ? (macroType == "当前宏" ? idx : GetItemIndexInTable(target, targetID))

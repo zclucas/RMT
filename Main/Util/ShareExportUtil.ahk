@@ -47,9 +47,9 @@ class ShareExportUtil {
             if (cmdType == "宏操作") {
                 data := TryParseCommandData(raw)
                 if (IsObject(data) && data.HasOwnProp("MacroType") && data.MacroType != "当前宏") {
-                    target := data.HasOwnProp("MacroSerial") ? data.MacroSerial : ""
+                    target := data.HasOwnProp("Serial") ? data.Serial : ""
                     data.Index := targets.Get(target, 0)
-                    data.MacroSerial := data.Index ? target : ""
+                    data.Serial := data.Index ? target : ""
                     raw := SerializeCommandData(data, cmdType)
                 }
             }

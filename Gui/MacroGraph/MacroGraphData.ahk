@@ -411,7 +411,7 @@ class MacroGraphDataMixin {
             d.macroType := data.MacroType
             d.callType := data.CallType
             d.insertCount := data.InsertCount
-            d.macroSerial := data.MacroSerial
+            d.macroSerial := data.Serial
         } else if (cmdKey == "变量") {
             d.isIgnoreExist := data.IsIgnoreExist
             loop 4 {
@@ -925,7 +925,7 @@ class MacroGraphDataMixin {
     ; 判断 RMT CMD 分段是否为「类别」名（用于区分新格式 RMT指令_类别_指令 与旧格式 RMT指令_指令_序号）
     _IsRmtCategoryName(name) {
         name := RmtCommandCategoryKey(name)
-        for cat in ["全部", "图文", "输入控制", "宏控制", "调试", "软件自身"] {
+        for cat in ["全部", "图文", "输入控制", "界面显示", "宏控制", "调试", "软件自身"] {
             if (name == cat)
                 return true
         }

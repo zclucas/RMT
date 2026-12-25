@@ -1228,7 +1228,9 @@ class SubMacroData {
         this.CallType := SubMacroData.DefaultCallType
         this.InsertCount := 1
         this.Index := 1
-        this.MacroSerial := "-1"
+        this.Serial := "-1"
+        this.TableSymbol := ""
+        this.FoldID := ""
     }
 
     ; 编辑时允许变量名，运行时只接受已解析的非负整数。零次跳过调用。

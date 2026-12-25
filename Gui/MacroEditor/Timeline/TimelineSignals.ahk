@@ -190,9 +190,9 @@
             }
             if b.mark=="control" && (b.label==GetLang("暂停") || b.label==GetLang("恢复")) {
                 d := j.configs[this._TLSerial(b.raw)]
-                if !d.HasProp("MacroSerial")
+                if !d.HasProp("Serial")
                     continue
-                b.controlKey := d.MacroSerial, b.begin := b.label==GetLang("暂停")
+                b.controlKey := d.Serial, b.begin := b.label==GetLang("暂停")
             }
             if b.HasProp("controlKey") {
                 if b.begin

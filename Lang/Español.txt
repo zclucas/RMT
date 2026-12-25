@@ -4738,3 +4738,6 @@ stderr=stderr
 stdin编码=Codificación stdin
 stdout编码=Codificación stdout
 stderr编码=Codificación stderr
+
+序号=No.
+请选择目标模块=Por favor seleccione el módulo objetivo
