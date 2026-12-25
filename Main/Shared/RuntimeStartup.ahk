@@ -157,7 +157,9 @@ class RmtDataReportSession {
 
     static CanReport(trigger) {
         this.Init()
-        return MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport && !this.Sent
+        return MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport
+            && MainSoftData.HasProp("EnableStatusReport") && MainSoftData.EnableStatusReport
+            && !this.Sent
             && (trigger == "online-enabled" || (trigger == "startup" && !this.SkipStartup))
     }
 }

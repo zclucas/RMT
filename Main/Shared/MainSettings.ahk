@@ -118,6 +118,12 @@ LoadMainSetting() {
         MainSoftData.IsAdminStart := !!MainSoftData.IsAdminStart
     reportRaw := String(CfgRead(SettingFile, SettingSection, "IsDataReport", true))
     MainSoftData.IsDataReport := !(reportRaw = "0" || reportRaw = "false")
+    statusReportRaw := String(CfgRead(SettingFile, SettingSection, "EnableStatusReport", false))
+    MainSoftData.EnableStatusReport := (statusReportRaw = "1" || statusReportRaw = "true")
+    promptedRaw := String(CfgRead(SettingFile, SettingSection, "StatusReportPrompted", false))
+    MainSoftData.StatusReportPrompted := (promptedRaw = "1" || promptedRaw = "true")
+    cliRaw := String(CfgRead(SettingFile, SettingSection, "RegisterCliCommand", false))
+    MainSoftData.RegisterCliCommand := (cliRaw = "1" || cliRaw = "true")
     MainSoftData.ShowSplitLine := CfgRead(SettingFile, SettingSection, "ShowSplitLine", false)
     MainSoftData.ShowMacroGroups := CfgRead(SettingFile, SettingSection, "ShowMacroGroups", false)
     rawSplitBranch := CfgRead(SettingFile, SettingSection, "SplitBranch", 1)

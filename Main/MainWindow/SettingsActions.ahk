@@ -299,7 +299,7 @@
         this._setMods := [
             {id: "modules", fields: [{key: "ExcelBackend", def: 1, ctrl: "CmbExcelBackend", kind: "cmb"}]},
             {id: "searchModules", fields: [{key: "SearchImageAdaptive", def: false, ctrl: "ChkSearchImageAdaptive", kind: "chk"}, {key: "SearchImageType", def: 1, ctrl: "CmbSearchImage", kind: "cmb"}, {key: "OCRTypeValue", def: 1, ctrl: "CmbOCRType", kind: "cmb"}, {key: "RapidOcrModel", def: "tiny", ctrl: "CmbOCRModel", kind: "ocrLang"}, {key: "OcrLayout", def: 1, ctrl: "CmbOcrLayout", kind: "cmb"}, {key: "WindowsOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}, {key: "TesseractOcrLanguage", def: "", ctrl: "CmbOCRLanguage", kind: "ocrLang"}]},
-            {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
+            {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "EnableStatusReport", def: false, ctrl: "ChkEnableStatusReport", kind: "chk"}, {key: "RegisterCliCommand", def: false, ctrl: "ChkRegisterCliCommand", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "SplitBranch", def: true, ctrl: "ChkSplitBranch", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
             {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
@@ -506,6 +506,16 @@
                 else if (f.key == "IsDataReport") {
                     RmtUpdate.SyncHelp()
                     ReportRMTStatus("online-enabled")
+                }
+                else if (f.key == "EnableStatusReport") {
+                    if (def)
+                        ReportRMTStatus("online-enabled")
+                }
+                else if (f.key == "RegisterCliCommand") {
+                    if (def)
+                        RmtRegisterCliCommand()
+                    else
+                        RmtUnregisterCliCommand()
                 }
             case "chkMy":
                 try this.ui.Update(f.ctrl, "IsChecked", def ? "True" : "False")
@@ -1762,6 +1772,14 @@
         if (fieldName == "IsDataReport") {
             RmtUpdate.SyncHelp()
             ReportRMTStatus("online-enabled")
+        }
+        if (fieldName == "EnableStatusReport" && MainSoftData.EnableStatusReport)
+            ReportRMTStatus("online-enabled")
+        if (fieldName == "RegisterCliCommand") {
+            if (MainSoftData.RegisterCliCommand)
+                RmtRegisterCliCommand()
+            else
+                RmtUnregisterCliCommand()
         }
     }
 

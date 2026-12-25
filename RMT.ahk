@@ -28,8 +28,7 @@ IconFontStartupCheck()      ;缺失时先补齐字体，再启动 WPF，避免�
 FeedbackDiagnostics.Init()
 XAMLHost.Prewarm()
 
-; 把程序路径写入环境变量 rmt，并安装 rmt 命令（仅常驻实例执行，命令行转发进程会先退出）
-RmtRegisterCliCommand()
+; 不再在启动时静默写入 %APPDATA%\RMT\rmt.cmd 或修改环境变量 rmt / PATH。
 RmtSettingsHistory.Register()
 InitFilePath()              ;初始化文件路径.
 LoadCurMacroSetting()       ;加载当前宏配置

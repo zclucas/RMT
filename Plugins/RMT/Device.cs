@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Management;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace RMT
@@ -9,23 +10,33 @@ namespace RMT
     {
         public static string GetDeviceId(string projectDirectory = "")
         {
-            string id = "";
+            string raw = "";
             try
             {
-                id = ReadHardwareValue("Win32_BaseBoard", "SerialNumber")
+                raw = ReadHardwareValue("Win32_BaseBoard", "SerialNumber")
                     + ReadHardwareValue("Win32_Processor", "ProcessorId")
                     + ReadHardwareValue("Win32_DiskDrive", "SerialNumber");
             }
-            catch { id = ""; }
+            catch { raw = ""; }
 
-            if (!string.IsNullOrWhiteSpace(id))
-                return id;
+            if (!string.IsNullOrWhiteSpace(raw))
+                return HashDeviceId(raw);
 
-            // 首选账户公共目录，写入失败时回退至主程序目录的 Cache。
-            string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string primary = string.IsNullOrEmpty(localData) ? "" : Path.Combine(localData, "RMT");
+            // 仅使用主程序目录的 Cache，不写入用户目录等 RMT 以外的位置。
             string root = string.IsNullOrEmpty(projectDirectory) ? AppDomain.CurrentDomain.BaseDirectory : projectDirectory;
-            return GetPersistentDeviceId(primary, Path.Combine(root, "Cache"));
+            return GetPersistentDeviceId(Path.Combine(root, "Cache"));
+        }
+
+        private static string HashDeviceId(string raw)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes("RMT-ID-v1:" + raw));
+                var sb = new StringBuilder(bytes.Length * 2);
+                for (int i = 0; i < bytes.Length; i++)
+                    sb.Append(bytes[i].ToString("x2"));
+                return "HASH_" + sb.ToString();
+            }
         }
 
         private static string ReadHardwareValue(string className, string propertyName)
