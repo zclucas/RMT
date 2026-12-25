@@ -1045,19 +1045,24 @@ class TriggerKeyGui {
             }
         }
 
-        if (this.CheckedArr.Length == 0)
-            infoStr := GetLang("无")
-        else {
-            if (!hasJoy && this.ui.Query("EnableTriggerKeyCon") == "True") {
-                infoStr := "~" infoStr
-            }
+        forceKbPassthrough := this.HasOwnProp("_selectedKbSlot") && this._selectedKbSlot > 0 && !hasJoy
+        if (forceKbPassthrough) {
+            this.ui.Update("EnableTriggerKeyCon", "IsChecked", "True")
+            this.ui.Update("EnableTriggerKeyCon", "IsEnabled", "False")
         }
-
-        if (this.EditorMode == "joy" || hasJoy || this.IsToolEdit) {
+        else if (this.EditorMode == "joy" || hasJoy || this.IsToolEdit) {
             this.ui.Update("EnableTriggerKeyCon", "IsEnabled", this.IsToolEdit ? "False" : "True")
         }
         else {
             this.ui.Update("EnableTriggerKeyCon", "IsEnabled", "True")
+        }
+
+        if (this.CheckedArr.Length == 0)
+            infoStr := GetLang("无")
+        else {
+            if (!hasJoy && (forceKbPassthrough || this.ui.Query("EnableTriggerKeyCon") == "True")) {
+                infoStr := "~" infoStr
+            }
         }
 
         isValid := this.CheckConfigValid()
