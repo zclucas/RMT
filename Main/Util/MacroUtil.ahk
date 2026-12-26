@@ -2419,10 +2419,12 @@ WatchReplaceKeyRelease(tableID, itemID, triggerKey) {
 ; 重绑/停用/退出时释放替换项；替换不经过宏运行状态机，ColorState 不会标记为运行中。
 ReleaseReplaceKeys() {
     for tableItem in MySoftData.TableInfo {
-        if (tableItem.Symbol != "Replace")
+        if (IsStaticTable(tableItem))
             continue
-        for item in tableItem.Items
-            OnReplaceUpKey(tableItem.ID, item.ID)
+        for item in tableItem.Items {
+            if (GetFoldKind(tableItem.GetFold(item.FoldID), tableItem) == "Replace")
+                OnReplaceUpKey(tableItem.ID, item.ID)
+        }
     }
 }
 

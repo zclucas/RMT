@@ -1675,7 +1675,7 @@ BindMacroItemHotkeys() {
                 continue
 
             ; 热重载新增手柄替换时提前创建设备，避免等首次按下才连接而丢失首个报告。
-            if (symbol == "Replace" && ReplaceKeysUseJoy(item.Macro)) {
+            if (foldData.kind == "Replace" && ReplaceKeysUseJoy(item.Macro)) {
                 MySoftData.HasJoyMacro := true
                 wantJoyType := RmtJoyOutputLabel(MainSoftData.JoyType)
                 if (!IsSet(ViGJoy) || !IsObject(ViGJoy) || CurViGJoyType != wantJoyType)

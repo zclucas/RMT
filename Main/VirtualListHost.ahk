@@ -428,7 +428,9 @@ class VirtualListHost {
         idx := GetItemIndexInTable(tableItem, itemID)
         if (!idx)
             return
-        (GetItemFoldData(tableItem, idx).kind == "Replace" ? OnItemEditReplaceKey : OnItemEditMacro)(tableItem, idx)
+        isReplace := GetItemFoldData(tableItem, idx).kind == "Replace"
+        FeedbackDiagnostics.ExpectOpen(isReplace ? "按键替换" : ["宏指令编辑", "宏流程图"])
+        (isReplace ? OnItemEditReplaceKey : OnItemEditMacro)(tableItem, idx)
     }
 
     ; 图片配置按模块种类分流；其余条目按触发来源打开编辑器。

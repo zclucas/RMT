@@ -551,7 +551,7 @@
             case "timingTz":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "SelectedIndex", 0)
-                try TimingScheduler.Rebuild()
+                MyTimingScheduler.Rebuild()
             case "logChannels":
                 RMTLogApplyChannelConfig(def)
                 MainSoftData.%f.key% := RMTLogChannelConfigString()
@@ -660,7 +660,7 @@
         else
             MainSoftData.TimingTimezone := "local"
         this.MarkSettingDirty(ctrl)
-        try TimingScheduler.Rebuild()
+        MyTimingScheduler.Rebuild()
     }
 
     ; 监视器旧配置保存透明度，设置页显示可见度；两个方向都用相同的换算。

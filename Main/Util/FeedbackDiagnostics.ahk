@@ -545,9 +545,7 @@ class FeedbackDiagnostics {
         page := this.TableLabel(table) "页签"
         this.Record((setting ? "设置" : "点击") page "-" name (setting ? "选项" : "按钮"),
             setting ? page "-" name : "")
-        if (!setting && action == "Edit")
-            this.ExpectOpen(table.Symbol == "Replace" ? "按键替换" : ["宏指令编辑", "宏流程图"])
-        else if (!setting && action == "Setting")
+        if (!setting && action == "Setting")
             this.ExpectOpen("宏设置")
     }
 

@@ -1221,18 +1221,20 @@ SetTableItemState(tableItem, itemIndex, State) {
     ; 悬浮显示随宏生命周期：停止（0）、终止（3）时关闭
     if (State == 0 || State == 3)
         HudStopItem(tableItem, itemIndex)
-    if (tableItem.Symbol == "UI" && IsSet(MyUIMacroGui)) {
-        panel := UIMacroGui.ForTable(tableItem)
-        if (panel)
-            panel.UpdateButtonsState(itemIndex, State)
-    }
 }
 
 RefreshItemColorUI(tableItem, itemIndex) {
-    global MyMainWin
+    global MyMainWin, MyUIMacroGui
     try MyMainWin.UpdateItemColor(tableItem, itemIndex)
     catch as e
         try RMTLogUi("宏列表", "刷新运行状态失败: " e.Message, RMT_LV_WARN)
+
+    ; 合并后浮窗与普通宏同表。只通知已打开的面板，异常恢复清零也走这里。
+    if (IsSet(MyUIMacroGui) && (MyUIMacroGui.PanelMap.Count || UIMacroGui.AdditionalTables.Count)) {
+        panel := UIMacroGui.ForTable(tableItem)
+        if (panel)
+            panel.UpdateButtonsState(itemIndex, tableItem.Items[itemIndex].ColorState)
+    }
 }
 
 CancelTableItemStopState(tableItem, itemIndex) {
@@ -2600,22 +2602,19 @@ SetEditData() {
     loop MySoftData.TableInfo.Length {
         tableIndex := A_Index
         tableItem := MySoftData.TableInfo[tableIndex]
-        ; 替换表存的是键名列表，不经过宏指令解析，但也需要在启动时创建虚拟手柄。
-        if (tableItem.Symbol == "Replace") {
-            for item in tableItem.Items {
-                if (ReplaceKeysUseJoy(item.Macro))
-                    MySoftData.HasJoyMacro := true
-            }
-            continue
-        }
-        isMacro := IsMacroTable(tableIndex)
-        if (!isMacro)
+        if (!IsMacroTable(tableIndex))
             continue
 
         for item in tableItem.Items {
             if (item.Macro == "")
                 continue
 
+            ; 替换模块存的是键名列表，不经过宏指令解析。
+            if (GetFoldKind(tableItem.GetFold(item.FoldID), tableItem) == "Replace") {
+                if (ReplaceKeysUseJoy(item.Macro))
+                    MySoftData.HasJoyMacro := true
+                continue
+            }
             SetGlobalData(item.Macro, visitMap)
         }
     }
