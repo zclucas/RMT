@@ -1598,7 +1598,6 @@ class StringValueReaderWriter
         if (_in == "")
             return
         ; 除 \b \t \n \f \r 外的 C0 控制符不能裸写进 TOML 基本字符串，否则回读失败。
-        ; 回读失败后加载会把这份宏列表当成空文件，再写成默认的「快捷启动」。
         static ready := false
         static ESCAPE_SCAN := ""
         static ESCAPE_EXTRA := ""

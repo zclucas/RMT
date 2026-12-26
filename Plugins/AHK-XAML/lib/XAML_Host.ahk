@@ -3117,7 +3117,7 @@ class XAMLHost {
         len := StrPut(payload, "UTF-8") - 1      ; 不含结尾 0
         if (len <= 0)
             return false
-        size := len + 4
+        size := 4 + len + 1   ; 长度头 + UTF-8 正文 + StrPut 写入的结尾 0
 
         ; 上一次的映射此时已读取完毕（两次 Show 之间包含完整的界面操作）
         this._ReleaseCreateMap()
