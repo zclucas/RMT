@@ -542,6 +542,7 @@ global RMT_StatusPollFn := ""
 ; 仅由启动链及首次开启在线功能触发；本次使用的上报状态跨应用内重启保留。
 ReportRMTStatus(trigger := "startup") {
     global RMT_Http, RMT_StatusPollFn
+    RmtEventFeed.Start()
     if (!RmtDataReportSession.CanReport(trigger))
         return
     if (!IsObject(RMT_Http)) {

@@ -222,7 +222,7 @@ MonitorBallXaml(title, name, label, size, left, top, icon) {
 
 ; 监视器直接使用带圆形角标的兔子图标，与托盘状态图标保持一致。
 VariableMonitorIconXaml(size := 40) {
-    return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabbitVariable.ico"), size, "VariableMonitorIcon")
+    return MonitorFloatIconXaml(RmtPaths.Image("Soft\rabbitVariable.png"), size, "VariableMonitorIcon")
 }
 
 MacroStatusIconXaml(state, size) {
@@ -230,7 +230,9 @@ MacroStatusIconXaml(state, size) {
 }
 
 MacroMonitorIconPath(state) {
-    return state == "idle" ? RmtPaths.Image("Soft\rabbitMacro.ico") : GetMacroUiIconPath(state)
+    ; WPF 默认读取 ICO 的 16px 帧，悬浮球直接使用对应的 256px PNG。
+    static icons := Map("idle", "rabbitMacro.png", "running", "rabbitRunning.png", "pause", "rabbitPause.png", "sleep", "rabbitSleep.png")
+    return RmtPaths.Image("Soft\" icons[state])
 }
 
 MonitorFloatIconXaml(path, size, name) {

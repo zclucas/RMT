@@ -56,15 +56,15 @@ class Toast {
     }
 
     ; ── 内部统一入口 ─────────────────────────────────────────
-    static _ShowTyped(msg, type := "info", holdMs := 0, playSound := true, monitor := 0) {
+    static _ShowTyped(msg, type := "info", holdMs := 0, playSound := true, monitor := 0, notice := 0) {
         msg := Trim(String(msg))
         if (msg == "")
             return
-        if (type != "progress")
+        if (type != "progress" && !notice)
             RmtNotifications.Add(msg, type)
         ; 不能在 XAML Click/SendMessage 回调里同步 CREATE_WINDOW：会嵌套死锁，
         ; _SendToEngine 超时后 KillDaemon，表现为点按钮闪退。
-        job := { retries: 0, queuedAt: A_TickCount, msg: msg, type: type, holdMs: holdMs, playSound: playSound, monitor: monitor }
+        job := { retries: 0, queuedAt: A_TickCount, msg: msg, type: type, holdMs: holdMs, playSound: playSound, monitor: monitor, notice: notice }
         Toast._pending := job
         SetTimer(ObjBindMethod(Toast, "_FlushPending", job), -1)
     }
@@ -93,7 +93,7 @@ class Toast {
             try Toast._inst.Close()
             Toast._inst := ""
         }
-        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound, job.monitor)
+        inst := Toast.Instance(job.msg, job.type, job.holdMs > 0 ? job.holdMs : Toast.HoldMs, job.playSound, job.monitor, job.notice)
         Toast._inst := inst
         try inst.Start()
         catch as e {
@@ -136,12 +136,13 @@ class Toast {
         fadeOutMs := 320
         slideDIP := 48       ; 右移距离（逻辑像素）
 
-        __New(msg, type, holdMs, playSound := true, monitor := 0) {
+        __New(msg, type, holdMs, playSound := true, monitor := 0, notice := 0) {
+            this.notice := notice
             this.msg := msg
             this.playSound := playSound
             this.type := (type == "") ? "info" : type
             this.monitor := monitor
-            this.holdMs := monitor ? Max(1, Integer(holdMs)) : Max(1000, Min(3000, Integer(holdMs)))
+            this.holdMs := (monitor || notice) ? Max(1, Integer(holdMs)) : Max(1000, Min(3000, Integer(holdMs)))
         }
 
         ; 根据 type 返回 [icon前缀, fill, stroke, text] 四元素；语义色跟主题走。
@@ -194,16 +195,39 @@ class Toast {
             border := win.Add("Border")
             border.CornerRadius(8).Background(fill).BorderBrush(stroke).BorderThickness(1)
             border.Padding("16,10,16,10").MaxWidth(380)
-            border.IsHitTestVisible("False")
+            if (!this.notice)
+                border.IsHitTestVisible("False")
 
             ; 柔和投影
             eff := border.Add("Border.Effect").Add("DropShadowEffect")
             eff.BlurRadius(10).ShadowDepth(1).Opacity(0.35).SetProp("Color", "#66000000")
 
-            lbl := border.Add("TextBlock").Name("ToastText")
+            body := border
+            if (this.notice) {
+                content := border.Add("StackPanel")
+                body := content.Add("StackPanel").Name("EventCard").Cursor("Hand").Background("Transparent")
+                displayMsg := this.notice.title
+            }
+            lbl := body.Add("TextBlock").Name("ToastText")
             lbl.Text(displayMsg).TextWrapping("Wrap").Foreground(text)
             lbl.FontFamily("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, sans-serif")
             lbl.FontSize(14)
+            if (this.notice) {
+                lbl.FontWeight("SemiBold").FontSize(16)
+                body.Add("TextBlock").Text(this.notice.summary).TextWrapping("Wrap").Foreground(text).Margin("0,6,0,6").FontSize(14)
+                body.Add("TextBlock").Text(this.notice.linkText).TextWrapping("Wrap").Foreground(text).TextDecorations("Underline").FontSize(13)
+                track := RmtPaths.App("Audio\GalaxyNotice.mp3")
+                if (this.notice.music == "galaxy" && FileExist(track))
+                    content.Add("MediaElement").Source(RmtPaths.FileUri(track)).Width(0).Height(0)
+                        .LoadedBehavior("Play").UnloadedBehavior("Close").Volume("0.12")
+                if (this.notice.links.Length) {
+                    links := content.Add("Border").BorderThickness("0,1,0,0").BorderBrush(stroke).Margin("0,10,0,0")
+                        .Padding("0,8,0,0").Add("WrapPanel")
+                    for i, link in this.notice.links
+                        links.Add("TextBlock").Name("EventSite" i).Text(link.label).Cursor("Hand").Margin("0,0,20,0")
+                            .Foreground(text).TextDecorations("Underline").FontSize(13)
+                }
+            }
 
             ; 记录展示前的前台窗口（通常是逻辑树编辑器），展示后抢回焦点
             this.restoreHwnd := DllCall("user32\GetForegroundWindow", "Ptr")
@@ -220,6 +244,11 @@ class Toast {
                 this.ui := XAMLHost(win.ToString(), "", this.monitor ? 0 : this.restoreHwnd)
                 this.ui.disposeOnClose := true
                 this.ui.skipFontScale := true
+                if (this.notice) {
+                    this.ui.OnEvent("EventCard", "MouseLeftButtonUp", ObjBindMethod(this, "_OpenEvent", this.notice))
+                    for i, link in this.notice.links
+                        this.ui.OnEvent("EventSite" i, "MouseLeftButtonUp", ObjBindMethod(this, "_OpenEvent", link))
+                }
                 this.ui.Show()
             } catch as e {
                 if (e.What == "XAMLHost.EnsureDaemonHealthy") {
@@ -277,6 +306,13 @@ class Toast {
             this.phaseTick := A_TickCount
             this._tickFn := ObjBindMethod(this, "_Tick")
             SetTimer(this._tickFn, 16)
+        }
+
+        _OpenEvent(destination, *) {
+            if (!this.closed) {
+                SetTimer(ObjBindMethod(this, "Close"), -1)
+                RmtEventFeed.Open(destination)
+            }
         }
 
         _Tick() {

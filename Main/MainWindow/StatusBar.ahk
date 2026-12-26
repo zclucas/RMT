@@ -336,13 +336,27 @@
             updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusPopEmptyXaml(GetLang("暂无通知"))})
         loop entries.Length {
             entry := entries[entries.Length - A_Index + 1]
-            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusNoticeRowXaml(entry)})
+            updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: this._StatusNoticeRowXaml(entry, A_Index)})
         }
         this.ui.BatchUpdate(updates)
+        loop entries.Length {
+            notice := entries[entries.Length - A_Index + 1].notice
+            if (notice)
+                this._Bind("EventLink_" A_Index, "Click", ObjBindMethod(RmtEventFeed, "Open", notice))
+        }
         RmtNotifications.MarkRead()
     }
 
-    _StatusNoticeRowXaml(entry) {
+    _StatusNoticeRowXaml(entry, index) {
+        if (entry.notice) {
+            notice := entry.notice
+            return '<Button xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="EventLink_' index '"'
+                . ' Cursor="Hand" Margin="0,0,0,8" Padding="12,10" HorizontalContentAlignment="Stretch" Height="Auto">'
+                . '<StackPanel><TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{}' this._XmlEsc(notice.title) '"/>'
+                . '<TextBlock Margin="0,5" TextWrapping="Wrap" Text="{}' this._XmlEsc(notice.summary) '"/>'
+                . '<TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextLink}" TextDecorations="Underline" Text="{}' this._XmlEsc(notice.linkText) '"/>'
+                . '</StackPanel></Button>'
+        }
         text := this._XmlEsc(RmtNotifications.EntryText(entry))
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,8" Padding="10,8"'
             . ' Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="6">'

@@ -1472,7 +1472,7 @@ class YoloMonitor {
     static _Icon(size) {
         dot := Max(12, Round(size * 0.36))
         return '<Grid Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
-            . MonitorFloatIconXaml(RmtPaths.Image("Soft\rabbitYolo.ico"), Round(size * 0.72), "YoloMonitorIcon")
+            . MonitorFloatIconXaml(RmtPaths.Image("Soft\rabbitYolo.png"), Round(size * 0.72), "YoloMonitorIcon")
             . '<Border MinWidth="' dot '" Height="' dot '" CornerRadius="' dot / 2 '" Padding="3,0" '
             . 'HorizontalAlignment="Right" VerticalAlignment="Top" Background="#FFFFFF">'
             . '<Viewbox StretchDirection="DownOnly"><TextBlock Name="YoloCount" Text="0" FontWeight="Bold" '

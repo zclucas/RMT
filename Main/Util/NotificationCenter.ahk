@@ -6,12 +6,13 @@ class RmtNotifications {
     static instance := ""
     static limit := 200
 
-    static Add(message, level := "info") {
+    static Add(message, level := "info", notice := 0, read := false) {
         message := Trim(String(message))
         if (message == "")
             return
-        this.entries.Push({message: message, level: level, time: FormatTime(, "HH:mm:ss"), read: false})
-        this.unread++
+        this.entries.Push({message: message, level: level, time: FormatTime(, "HH:mm:ss"), read: read, notice: notice})
+        if (!read)
+            this.unread++
         if (this.entries.Length > this.limit) {
             removed := this.entries.RemoveAt(1)
             if (!removed.read)
@@ -20,12 +21,18 @@ class RmtNotifications {
     }
 
     static MarkRead() {
-        for entry in this.entries
+        for entry in this.entries {
+            if (!entry.read && entry.notice)
+                RmtEventFeed.Save(entry.notice.id, "read")
             entry.read := true
+        }
         this.unread := 0
     }
 
     static Clear() {
+        for entry in this.entries
+            if (entry.notice)
+                RmtEventFeed.Save(entry.notice.id, "cleared")
         this.entries := []
         this.unread := 0
     }
@@ -59,6 +66,121 @@ class RmtNotifications {
         }
         this.instance := RmtNotificationWindow()
         this.instance.Show()
+    }
+}
+
+class RmtEventFeed {
+    static origin := "https://rmt.ruomengtu.com"
+    static received := Map()
+    static queue := []
+    static popup := ObjBindMethod(RmtEventFeed, "ShowNext")
+    static busy := false
+    static timer := ObjBindMethod(RmtEventFeed, "Check")
+
+    static Online() => MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport
+
+    static Start() {
+        if (!this.busy)
+            SetTimer(this.timer, this.Online() ? -1500 : 0)
+    }
+
+    static Check(*) {
+        if (this.busy || !this.Online())
+            return
+        this.busy := true
+        delay := 300000
+        try {
+            req := ComObject("WinHttp.WinHttpRequest.5.1")
+            req.SetTimeouts(4000, 4000, 4000, 6000)
+            req.Open("GET", this.origin "/notifications", true)
+            req.Option[6] := false
+            req.Send()
+            deadline := A_TickCount + 15000
+            while (!req.WaitForResponse(0)) {
+                if (!this.Online() || A_TickCount >= deadline) {
+                    req.Abort()
+                    return
+                }
+                Sleep(100)
+            }
+            if (!this.Online() || req.Status != 200)
+                return
+            data := JSON.parse(req.ResponseText)
+            delay := Max(1000, Min(900000, Integer(data["nextCheckMs"])))
+            for row in data["notifications"]
+                this.Receive(row)
+        } catch as err {
+            RMTLogNetwork("通知", err.Message, RMT_LV_WARN)
+        } finally {
+            this.busy := false
+            if (this.Online())
+                SetTimer(this.timer, -delay)
+        }
+    }
+
+    static Save(id, state) {
+        try IniWrite(state, RmtPaths.Cache("EventNotifications.ini"), "Events", id)
+        catch as err
+            RMTLogNetwork("通知", err.Message, RMT_LV_WARN)
+    }
+
+    static Receive(row) {
+        id := row["id"], path := row["path"]
+        if (!RegExMatch(id, "^[a-z0-9_-]{1,64}\z") || this.received.Has(id)
+            || !RegExMatch(path, "^/events/[a-z0-9_-]+/\z"))
+            return
+        title := Trim(row["title"]), summary := Trim(row["summary"])
+        if (!title || !summary || StrLen(title) > 48 || StrLen(summary) > 120 || RegExMatch(title summary, "[\x00-\x1f]"))
+            return
+        state := IniRead(RmtPaths.Cache("EventNotifications.ini"), "Events", id, "")
+        this.received[id] := true
+        if (state == "cleared")
+            return
+        linkText := Trim(row.Get("linkText", ""))
+        if (linkText == "" || StrLen(linkText) > 20 || RegExMatch(linkText, "[\x00-\x1f]"))
+            linkText := GetLang("打开")
+        notice := {id: id, title: title, summary: summary, linkText: linkText, url: this.origin path, links: [], music: row.Get("music", "")}
+        targets := Map("home", "https://rmt.ruomengtu.com/", "forum", "https://forum.ruomengtu.com/",
+            "supporters", "https://rmt.ruomengtu.com/supporters/")
+        for link in row.Get("links", []) {
+            if (notice.links.Length >= 3)
+                break
+            if (!(link is Map) || !targets.Has(link.Get("target", "")))
+                continue
+            label := Trim(link.Get("label", ""))
+            if (label != "" && StrLen(label) <= 12 && !RegExMatch(label, "[\x00-\x1f]"))
+                notice.links.Push({label: label, url: targets[link["target"]]})
+        }
+        message := title "`n" summary "`n" notice.linkText
+        RmtNotifications.Add(message, "info", notice, state == "read")
+        if (state == "") {
+            this.Save(id, "shown")
+            this.queue.Push(notice)
+            this.ShowNext()
+        }
+    }
+
+    ; 共用一个气泡位置，多条活动依次展示。已查看或清除的条目不再弹出。
+    static ShowNext(*) {
+        if (!this.queue.Length)
+            return
+        if (!IsObject(Toast._pending) && !IsObject(Toast._inst)) {
+            notice := this.queue.RemoveAt(1)
+            for entry in RmtNotifications.entries {
+                if (entry.notice == notice && !entry.read) {
+                    Toast._ShowTyped(entry.message, "info", 12000, false, 0, notice)
+                    break
+                }
+            }
+        }
+        if (this.queue.Length)
+            SetTimer(this.popup, -500)
+    }
+
+    static Open(notice, *) {
+        try Run(notice.url)
+        catch as err
+            RMTLogNetwork("通知", err.Message, RMT_LV_WARN)
     }
 }
 
