@@ -4767,3 +4767,4 @@ stderr编码=Encodage stderr
 将连续按下 {1} 三次。点击「{2}」添加指令。=La macro appuiera trois fois sur {1}. Cliquez sur « {2} » pour ajouter la commande.
 没有可用的示例按键。请结束引导，手动选择不冲突的按键。=Aucune touche d’exemple n’est disponible. Quittez le guide et choisissez manuellement des touches libres.
 要开始新手引导吗？=Démarrer le guide ?
+OCR 引擎切换失败	Échec du changement de moteur OCR
