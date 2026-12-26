@@ -4767,4 +4767,4 @@ stderr编码=Codifica stderr
 将连续按下 {1} 三次。点击「{2}」添加指令。=La macro premerà {1} tre volte. Fai clic su «{2}» per aggiungere il comando.
 没有可用的示例按键。请结束引导，手动选择不冲突的按键。=Non ci sono tasti di esempio disponibili. Termina la guida e scegli manualmente dei tasti liberi.
 要开始新手引导吗？=Avviare la guida?
-OCR 引擎切换失败	Cambio del motore OCR non riuscito
+OCR 引擎切换失败=Cambio del motore OCR non riuscito
