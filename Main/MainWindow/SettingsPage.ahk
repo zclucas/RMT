@@ -607,7 +607,7 @@
             . cmb(GetLang("图片搜索模块"), "CmbSearchImage", GetLangArr(["OpenCV", "RMT搜图"]), MainSoftData.SearchImageType, false, ""
                 , ["默认灰度匹配，支持颜色匹配和缩放自适应。", "使用 AHK 内置的图片搜索。"], 132)
             . cmb(GetLang("OCR类别"), "CmbOCRType", OcrLanguages.Engines, MainSoftData.OCRTypeValue, false, GetLang("Tesseract OCR 可以在插件处下载。")
-                , ["支持多档统一多语言模型。", "轻量级纯 C ABI 推理，无需额外运行库。", "使用已下载的 Tesseract 语言包识别。", "使用 Windows 内置 OCR，需安装系统识别语言。"], 132, false, ocrLanguageSuffix)
+                , ["基于通用推理框架（ONNX Runtime 等）的 OCR 调度器，支持 PP-OCRv4/v5/v6 多语言模型。", "基于 C++ 的轻量级 PP-OCRv6 引擎，不依赖 ONNX Runtime、OpenCV 等外部推理框架。", "使用本地已下载的 .traineddata 语言包进行识别，需先在插件中心获取对应语言文件。", "调用 Windows 内置 Windows.Media.Ocr 引擎，需事先安装系统 OCR 语言包（可通过 PowerShell 或“设置 → 语言”添加）。"], 132, false, ocrLanguageSuffix)
             . cmb("PP-OCRv6", "CmbOCRModel", OcrLanguages.RapidLabels(), OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel))
             . cmb(GetLang("取字方式"), "CmbOcrLayout", GetLangArr(RuntimeChoice.Definitions["OcrLayout"].names), MainSoftData.OcrLayout, false, ""
                 , ["每识别出一块文字，就换一行。", "同一行的文字放在一起，原来换行的地方仍然换行。", "把上下连续的文字拼在一起，间隔较大的文字仍然分开。"]), "0,10,0,0", "", "searchModules")
