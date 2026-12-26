@@ -77,8 +77,9 @@ public class VirtualListHost
     private readonly TranslateTransform _stickyShift = new TranslateTransform();
     private readonly RectangleGeometry _stickyClip = new RectangleGeometry();
     private System.Windows.Controls.ScrollViewer _sv;
+    private Action<FrameworkElement> _applyScale;
 
-    public static void Dispatch(System.Windows.Window win, string winId, ListBox lb, string cmd, string val, Action<string> send, Action<string, Action<ImageSource>> requestIcon)
+    public static void Dispatch(System.Windows.Window win, string winId, ListBox lb, string cmd, string val, Action<string> send, Action<string, Action<ImageSource>> requestIcon, Action<FrameworkElement> applyScale = null)
     {
         string key = winId + "|" + lb.Name;
         VirtualListHost host;
@@ -88,6 +89,7 @@ public class VirtualListHost
             host._requestIcon = requestIcon;
             _hosts[key] = host;
         }
+        if (applyScale != null) host._applyScale = applyScale;
         host.Link(lb);
         switch (cmd)
         {
@@ -259,6 +261,14 @@ public class VirtualListHost
             rowDown.Event = System.Windows.UIElement.PreviewMouseLeftButtonDownEvent;
             rowDown.Handler = new System.Windows.Input.MouseButtonEventHandler(OnRowPreviewDown);
             lbiStyle.Setters.Add(rowDown);
+            // 虚拟列表行是运行时按需实例化的，Loaded 时补一次缩放，确保跟随主题字体/界面缩放。
+            var rowLoaded = new System.Windows.EventSetter();
+            rowLoaded.Event = System.Windows.FrameworkElement.LoadedEvent;
+            rowLoaded.Handler = new System.Windows.RoutedEventHandler((s, e) => {
+                var fe = s as FrameworkElement;
+                if (_applyScale != null && fe != null) _applyScale(fe);
+            });
+            lbiStyle.Setters.Add(rowLoaded);
             // 只让已生成的行容器订阅所属模块。折叠整个容器，避免留下空行。
             var collapsed = new DataTrigger {
                 Binding = new System.Windows.Data.Binding("Module.Folded"),
@@ -296,6 +306,7 @@ public class VirtualListHost
             _sticky.VerticalContentAlignment = VerticalAlignment.Stretch;
             _sticky.ContentTemplate = FoldHeaderTemplate();
             _sticky.RenderTransform = _stickyShift;
+            _sticky.Loaded += (s, e) => { if (_applyScale != null) _applyScale(_sticky); };
             _sticky.SizeChanged += (s, e) => UpdateSticky();
             _sticky.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
             _sticky.AddHandler(System.Windows.UIElement.LostKeyboardFocusEvent, new System.Windows.Input.KeyboardFocusChangedEventHandler(OnLostFocus));
