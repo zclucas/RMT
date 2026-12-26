@@ -4249,6 +4249,8 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 新版目录已存在，请先移动或重命名该目录。=La cartella della nuova versione esiste già. Spostarla o rinominarla prima di continuare.
 下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。=Download completato. Avviare la nuova versione? Scegliendo Sì, l’app attuale verrà chiusa e verrà aperta la nuova versione.
 发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。=Sono state trovate impostazioni di una versione precedente. Aggiornarle? Verrà prima creato un backup, poi l’app verrà riavviata. Scegliere No per uscire senza modificare le impostazioni.
+是=Sì
+否=No
 配置升级=Aggiorna profili
 配置升级失败，原配置已保留，请检查后重试。=Aggiornamento delle impostazioni non riuscito. Le impostazioni originali sono state conservate. Verificare il problema e riprovare.
 当前软件无法读取此配置，请更新 RMT 或恢复可用的配置备份。=RMT non riesce a leggere queste impostazioni. Aggiorna RMT o ripristina un backup valido.

@@ -94,8 +94,8 @@ InitUI() {
         CfgWrite(true, SettingFile, SettingSection, "AgreeAgreement")
     }
     if (!MainSoftData.StatusReportPrompted) {
-        allow := MsgBox(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
-            . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), "YesNo Icon?") = "Yes"
+        allow := RmtDialog.Choose(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
+            . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), [GetLang("是"), GetLang("否")], 0, 0, 1) = 1
         MainSoftData.EnableStatusReport := allow
         MainSoftData.StatusReportPrompted := true
         CfgWrite(allow ? 1 : 0, SettingFile, SettingSection, "EnableStatusReport")

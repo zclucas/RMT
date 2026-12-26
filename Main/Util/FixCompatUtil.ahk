@@ -287,7 +287,10 @@ Compat_UpgradeInstalledDir(dir) {
 Compat_ConfirmStartupUpgrade(root) {
     if (!Compat_StartupNeedsUpgrade(root))
         return
-    ; 此时 XAML 与主窗尚未加载，用原生窗口，语言从旧配置只读取得。
+    ; 升级确认早于常规启动预检，先准备 XAML 运行环境，旧配置只读。
+    if (!RuntimePrecheck())
+        ExitApp()
+    IconFontStartupCheck()
     main := RmtPaths.Join(root, "Setting\MainSettings.toml")
     MainSoftData.Lang := CfgRead(main, "UserSettings", "Lang", "简中")
     if (!FileExist(main) && FileExist(RmtPaths.Join(root, "Setting\MainSettings.ini")))
@@ -295,14 +298,14 @@ Compat_ConfirmStartupUpgrade(root) {
     LangInitSetting()
     LangKeysInit()
     message := GetLang("发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。")
-    if (MsgBox(message, GetLang("配置升级"), "YesNo Icon? Default2") != "Yes")
+    if (RmtDialog.Choose(message, GetLang("配置升级"), [GetLang("是"), GetLang("否")], 0, 0, 2) != 1)
         ExitApp()
     try {
         Compat_UpgradeInstalledSettings(root)
         Run(RmtCmdHostCommand("/restart") RmtCmdLaunchOptions(A_Args), root)
     } catch as err {
         try RMTLogConfig("配置升级", err.Message, RMT_LV_ERROR)
-        MsgBox(GetLang("配置升级失败，原配置已保留，请检查后重试。") "`n" err.Message, GetLang("配置升级"), "Iconx")
+        RmtDialog.Info(GetLang("配置升级失败，原配置已保留，请检查后重试。") "`n" err.Message, GetLang("配置升级"))
     }
     ExitApp()
 }
