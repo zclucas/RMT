@@ -2173,9 +2173,9 @@
             this._AiRefreshAccess()
         } else if (fieldName == "OCRTypeValue") {
             ; 显示顺序与 RuntimeChoice 历史编号不同，按界面选项转换回配置编号。
-            index := this.ui.Query(ctrl ">SelectedIndex")
             if (this.HasOwnProp("_ocrLanguageUpdating") && this._ocrLanguageUpdating)
                 return
+            index := this.ui.Query(ctrl ">SelectedIndex")
             ocrChoices := OcrLanguages.Engines
             if (!IsInteger(index) || index < 0 || index >= ocrChoices.Length)
                 return
