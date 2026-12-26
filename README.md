@@ -13,7 +13,7 @@
   <a href="https://rmt.ruomengtu.com/"><strong>官网</strong></a> ·
   <a href="https://forum.ruomengtu.com/"><strong>论坛</strong></a> ·
   <a href="https://docs.ruomengtu.com/"><strong>在线文档</strong></a> ·
-  <a href="https://docs.ruomengtu.com/supporters/"><strong>若梦星河</strong></a> ·
+  <a href="https://rmt.ruomengtu.com/supporters/"><strong>若梦星河</strong></a> ·
   <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ 交流群（837661891）</strong></a>
 </p>
 
@@ -142,7 +142,7 @@ RMT 支持用户自由 **分享 / 下载** 宏配置文件，你可以在以下�
 
 ---
 
-## 🌟 特别感谢支持者名单 · [若梦星河](https://docs.ruomengtu.com/supporters/)
+## 🌟 特别感谢支持者名单 · [若梦星河](https://rmt.ruomengtu.com/supporters/)
 
 | 时间（2025） | 昵称 | 备注 | 时间（2025） | 昵称 | 备注 |
 |--------------|------|------|--------------|------|------|

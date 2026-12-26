@@ -25,7 +25,7 @@
         guardianButtons := '<StackPanel Orientation="Horizontal">' this._HelpLinkButton("https://forum.ruomengtu.com/", GetLang("打开 RMT 论坛")) '<Border Width="7"/> ' this._HelpLinkButton("https://qm.qq.com/q/DgpDumEPzq", GetLang("加入 QQ 交流群")) '</StackPanel>'
         benefits := '<StackPanel>'
             . this._SupportAfterCard(0, 0, 1, "&#xE902;", GetLang("领取守护者称号"), GetLang("完成赞助后，可通过 RMT 论坛或 RMT QQ 交流群私信联系，领取论坛和 QQ 交流群的“守护者”称号。"), guardianButtons, "0,0,0,10")
-            . this._SupportAfterCard(1, 0, 1, "&#xE8A5;", GetLang("若梦星河"), GetLang("赞助后的留言会展示在若梦星河，感谢每一位让 RMT 走得更远的朋友。"), this._HelpLinkButton("https://docs.ruomengtu.com/supporters/", GetLang("打开若梦星河")), "0", GetLang("提示：名单会在版本更新时统一更新。"))
+            . this._SupportAfterCard(1, 0, 1, "&#xE8A5;", GetLang("若梦星河"), GetLang("赞助后的留言会展示在若梦星河，感谢每一位让 RMT 走得更远的朋友。"), this._HelpLinkButton("https://rmt.ruomengtu.com/supporters/", GetLang("打开若梦星河")), "0", GetLang("提示：名单会在版本更新时统一更新。"))
             . '</StackPanel>'
         stripeSupport := '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . this._SupportQrCard(0, 0, 1, stripe2Img, GetLang("2 美元 / 月"), GetLang("扫码或打开链接，用一份持续的心意陪伴 RMT。"), "0,0,5,0", "", stripe2Url, GetLang("打开订阅页"), true)

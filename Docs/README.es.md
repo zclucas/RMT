@@ -13,7 +13,7 @@
   <a href="https://rmt.ruomengtu.com/"><strong>Sitio web</strong></a> ·
   <a href="https://forum.ruomengtu.com/"><strong>Foro</strong></a> ·
   <a href="https://docs.ruomengtu.com/"><strong>Documentación</strong></a> ·
-  <a href="https://docs.ruomengtu.com/supporters/"><strong>Galaxia de colaboradores</strong></a> ·
+  <a href="https://rmt.ruomengtu.com/supporters/"><strong>Galaxia de colaboradores</strong></a> ·
   <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>Grupo de QQ (837661891)</strong></a>
 </p>
 
@@ -144,7 +144,7 @@ Puedes explorar o contribuir con configuraciones a través de la plataforma a co
 
 ---
 
-## ⭐ Agradecimiento especial a los siguientes seguidores · [Galaxia de colaboradores](https://docs.ruomengtu.com/supporters/)
+## ⭐ Agradecimiento especial a los siguientes seguidores · [Galaxia de colaboradores](https://rmt.ruomengtu.com/supporters/)
 
 | Date (2025) | Nickname | Remarks | Date (2025) | Nickname | Remarks |
 |--------------|------|------|--------------|------|------|

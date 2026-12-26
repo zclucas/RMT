@@ -13,7 +13,7 @@
   <a href="https://rmt.ruomengtu.com/"><strong>Web sitesi</strong></a> ·
   <a href="https://forum.ruomengtu.com/"><strong>Forum</strong></a> ·
   <a href="https://docs.ruomengtu.com/"><strong>Belgeler</strong></a> ·
-  <a href="https://docs.ruomengtu.com/supporters/"><strong>Destekçi Galaksisi</strong></a> ·
+  <a href="https://rmt.ruomengtu.com/supporters/"><strong>Destekçi Galaksisi</strong></a> ·
   <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ Grubu (837661891)</strong></a>
 </p>
 
@@ -144,7 +144,7 @@ Aşağıdaki platform üzerinden yapılandırmalara göz atabilir veya katkıda 
 
 ---
 
-## ⭐ Aşağıdaki Destekçilere Özel Teşekkürler · [Destekçi Galaksisi](https://docs.ruomengtu.com/supporters/)
+## ⭐ Aşağıdaki Destekçilere Özel Teşekkürler · [Destekçi Galaksisi](https://rmt.ruomengtu.com/supporters/)
 
 | Tarih (2025) | Takma Ad | Notlar | Tarih (2025) | Takma Ad | Notlar |
 |--------------|------|------|--------------|------|------|
