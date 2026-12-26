@@ -5367,6 +5367,7 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>优化</h3>
 <ul>
+<li>新建配置从空模块开始，不再预置示例宏。</li>
 <li><strong>宏复制粘贴</strong>：导出时间改为备注，粘贴时兼容前导换行并保留备注。</li>
 <li><strong>宏编辑器</strong>：文字模式改为显示类似复制的 JSON 文本。</li>
 <li><strong>宏编辑器</strong>：录制时按钮变红并显示「■ 停止录制」。</li>
@@ -5444,6 +5445,8 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>修复</h3>
 <ul>
+<li>修复新建宏首次在主进程运行时报错的问题。</li>
+<li>修复特定文本长度下编辑器窗口打开失败的问题。</li>
 <li><strong>时间轴</strong>：修复原子跨轨拖动回退和遮挡变量间隔。</li>
 <li><strong>时间轴</strong>：允许同键原子移动和粘贴，保留按键警告。</li>
 <li><strong>时间轴</strong>：允许同键重叠，松开优先匹配最近的按下。</li>
