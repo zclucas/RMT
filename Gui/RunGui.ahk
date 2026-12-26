@@ -24,7 +24,7 @@ class RunGui {
         this._textEditTarget := "StdInCon"
         this._stdInText := ""
         this._stdInFile := ""
-        this._stdInMode := 0
+        this._StdInSrc := 0
         this._envVars := []
         this.EnvEditGui := ""
         this._envClosed := true
@@ -180,8 +180,8 @@ class RunGui {
         CmdEditorForm.Label(stdRow, "编码").Name("EncInTip").Grid_Row(0).Grid_Column(2).Width("Auto").Margin("12,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         stdRow.Add("ComboBox").Name("EncIn").Grid_Row(0).Grid_Column(3).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True").IsTextSearchEnabled("False").StaysOpenOnEdit("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
-        CmdEditorForm.Label(stdRow, "来源").Name("StdInModeTip").Grid_Row(1).Grid_Column(2).Width("Auto").Margin("12,4,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        smCombo := stdRow.Add("ComboBox").Name("StdInModeCombo").Grid_Row(1).Grid_Column(3).Height(26).MinHeight(26).Margin("0,4,0,0").VerticalAlignment("Top")
+        CmdEditorForm.Label(stdRow, "来源").Name("StdInSrcTip").Grid_Row(1).Grid_Column(2).Width("Auto").Margin("12,4,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        smCombo := stdRow.Add("ComboBox").Name("StdInSrcCombo").Grid_Row(1).Grid_Column(3).Height(26).MinHeight(26).Margin("0,4,0,0").VerticalAlignment("Top")
             .ToolTip(GetLang("输入来源"))
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         for s in GetLangArr(["文本", "文件"])
@@ -217,7 +217,7 @@ class RunGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/运行", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("RunModeCombo", "SelectionChanged", ObjBindMethod(this, "OnModeChange"))
-        this.ui.OnEvent("StdInModeCombo", "SelectionChanged", ObjBindMethod(this, "OnStdInModeChange"))
+        this.ui.OnEvent("StdInSrcCombo", "SelectionChanged", ObjBindMethod(this, "OnStdInSrcChange"))
         this.ui.OnEvent("BtnSelectStdInFile", "Click", ObjBindMethod(this, "OnClickSelectStdInFile"))
         this.ui.OnEvent("BtnEnvEdit", "Click", ObjBindMethod(this, "OpenEnvEditor"))
         this.ui.OnEvent("SaveName1", "DropDownOpened", (*) => this._FilterMainVarCombo("SaveName1"))
@@ -342,12 +342,17 @@ class RunGui {
                 saveText := ""
             this._SetCombo("SaveName" A_Index, GetGuiVarArr(), saveText)
         }
-        this._stdInText := ObjHasOwnProp(this.Data, "StdIn") ? UnescapeVarText(this.Data.StdIn) : ""
-        this._stdInFile := ObjHasOwnProp(this.Data, "StdInFile") ? UnescapeVarText(this.Data.StdInFile) : ""
-        stdinMode := (ObjHasOwnProp(this.Data, "StdInMode") && this.Data.StdInMode = "file") ? 1 : 0
-        this._stdInMode := stdinMode
-        this.ui.Update("StdInModeCombo", "SelectedIndex", String(stdinMode))
-        this.ui.Update("StdInCon", "Text", stdinMode ? this._stdInFile : this._stdInText)
+        this._StdInSrc := (ObjHasOwnProp(this.Data, "StdInSrc") && this.Data.StdInSrc = "file") ? 1 : 0
+        if (this._StdInSrc == 1) {
+            this._stdInFile := ObjHasOwnProp(this.Data, "StdIn") ? UnescapeVarText(this.Data.StdIn) : ""
+            this._stdInText := ""
+            this.ui.Update("StdInCon", "Text", this._stdInFile)
+        } else {
+            this._stdInFile := ""
+            this._stdInText := ObjHasOwnProp(this.Data, "StdIn") ? UnescapeVarText(this.Data.StdIn) : ""
+            this.ui.Update("StdInCon", "Text", this._stdInText)
+        }
+        this.ui.Update("StdInSrcCombo", "SelectedIndex", String(this._StdInSrc))
         this.ui.Update("RunAsAdminCheck", "IsChecked", (ObjHasOwnProp(this.Data, "RunAsAdmin") && this.Data.RunAsAdmin) ? "True" : "False")
         this._envVars := []
         if (ObjHasOwnProp(this.Data, "EnvVars") && IsObject(this.Data.EnvVars)) {
@@ -394,21 +399,21 @@ class RunGui {
         this._Vis("RunAsAdminCheck", !isIO)
         if (isIO)
             this.ui.Update("RunAsAdminCheck", "IsChecked", "False")
-        this.OnStdInModeChange()
+        this.OnStdInSrcChange()
         this._FitToContent()
     }
 
-    OnStdInModeChange(state := "", ctrl := "", event := "") {
+    OnStdInSrcChange(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        newMode := this._SelIndex("StdInModeCombo")
-        if (newMode != this._stdInMode) {
+        newMode := this._SelIndex("StdInSrcCombo")
+        if (newMode != this._StdInSrc) {
             curVal := this.ui.Query("StdInCon")
-            if (this._stdInMode == 1)
+            if (this._StdInSrc == 1)
                 this._stdInFile := curVal
             else
                 this._stdInText := curVal
-            this._stdInMode := newMode
+            this._StdInSrc := newMode
             this.ui.Update("StdInCon", "Text", (newMode == 1) ? this._stdInFile : this._stdInText)
         }
         isFile := (newMode == 1)
@@ -896,44 +901,21 @@ class RunGui {
         this.Data.Target := SmartEscapeVarText(TranslateBuiltinVarReferences(this.ui.Query("PathTextCon")))
         this.Data.Mode := this._ResolveRunMode()
         this.Data.Option := CmdEnumFromIndex(this._SelIndex("OptionCombo"), CmdEnumRunOptionNames())
-        isFile := (this._SelIndex("StdInModeCombo") == 1)
+        isFile := (this._SelIndex("StdInSrcCombo") == 1)
         curStdIn := this.ui.Query("StdInCon")
-        if (isFile)
-            this._stdInFile := curStdIn
-        else
-            this._stdInText := curStdIn
-        this.Data.StdInMode := isFile ? "file" : "text"
-        this.Data.StdInFile := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInFile))
-        isIO := (this._SelIndex("RunModeCombo") == 1)
-        if (!isIO) {
-            this.Data.RunAsAdmin := this.ui.Query("RunAsAdminCheck>IsChecked") == "True"
-        } else {
-            this.Data.DeleteProp("RunAsAdmin")
-        }
+        this.Data.StdInSrc := isFile ? "file" : "text"
+        this.Data.RunAsAdmin := this.ui.Query("RunAsAdminCheck>IsChecked") == "True"
         this.Data.EnvVars := this._envVars
 
-        if (this.Data.Mode == "不等待") {
-            if (ObjHasOwnProp(this.Data, "StdIn"))
-                this.Data.DeleteProp("StdIn")
-            if (ObjHasOwnProp(this.Data, "SaveNameArr"))
-                this.Data.DeleteProp("SaveNameArr")
-            if (ObjHasOwnProp(this.Data, "Encoding"))
-                this.Data.DeleteProp("Encoding")
-        } else if (this.Data.Mode == "等待+返回值") {
-            if (ObjHasOwnProp(this.Data, "StdIn"))
-                this.Data.DeleteProp("StdIn")
+        if (this.Data.Mode == "等待+返回值") {
             this.Data.SaveNameArr := [this.ui.Query("SaveName1")]
-            if (ObjHasOwnProp(this.Data, "Encoding"))
-                this.Data.DeleteProp("Encoding")
         } else if (this.Data.Mode == "不等待+输入") {
-            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInText))
-            if (ObjHasOwnProp(this.Data, "SaveNameArr"))
-                this.Data.DeleteProp("SaveNameArr")
+            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(curStdIn))
             enc := {}
             enc.In := this.ui.Query("EncIn")
             this.Data.Encoding := enc
         } else if (this.Data.Mode == "等待+输入输出") {
-            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInText))
+            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(curStdIn))
             this.Data.SaveNameArr := [this.ui.Query("SaveName1"), this.ui.Query("SaveName2"), this.ui.Query("SaveName3")]
             enc := {}
             enc.In := this.ui.Query("EncIn")

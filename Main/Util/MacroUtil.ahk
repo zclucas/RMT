@@ -591,10 +591,10 @@ OnRunFile(tableItem, cmd, index) {
     showWindow := CmdEnumIndex(optName, CmdEnumRunOptionNames())
     runAsAdmin := Data.HasOwnProp("RunAsAdmin") && Data.RunAsAdmin
     envVars := (Data.HasOwnProp("EnvVars") && IsObject(Data.EnvVars)) ? Data.EnvVars : []
-    stdinMode := (Data.HasOwnProp("StdInMode") && Data.StdInMode = "file") ? "file" : "text"
+    stdinSrc := (Data.HasOwnProp("StdInSrc") && Data.StdInSrc = "file") ? "file" : "text"
     stdinFile := ""
-    if (stdinMode = "file" && Data.HasOwnProp("StdInFile")) {
-        stdinFile := Data.StdInFile
+    if (stdinSrc = "file" && Data.HasOwnProp("StdIn")) {
+        stdinFile := Data.StdIn
         GetSmartReplaceVarText(tableItem, index, &stdinFile)
     }
     modeZh := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())

@@ -1147,10 +1147,6 @@ class DeltaMoveData {
         this.DeltaY := 0            ;Y 相对位移（支持 {变量}）
         this.Count := 1             ;偏移次数（支持 {变量}）
         this.Interval := 0          ;每次间隔 ms（支持 {变量}）
-        ; 指令出错时的处理方式与重试参数
-        this.ErrMode := "stop"
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 
@@ -1160,9 +1156,6 @@ class RunData {
         this.Target := ""
         this.Mode := "不等待"
         this.Option := "默认"
-        this.EnvVars := []
-        this.StdInMode := "text"
-        this.StdInFile := ""
         this.RunAsAdmin := false
     }
 }
@@ -1415,9 +1408,6 @@ class TimeData {
         this.WaitEnd := "不等待"
         this.PosX := 200
         this.PosY := 200
-        this.ErrMode := "stop"
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 
@@ -1475,10 +1465,6 @@ class RMTCMDData {
         ; §2 禁用模块/取消禁用模块 参数：目标表符号 + 目标模块路径身份（FoldID，如 Normal.Module1）
         this.TableSymbol := ""    ; 目标表符号（Normal/String/Menu/UI/Voice/Timing/SubMacro/Replace）
         this.FoldID := ""         ; 目标模块路径身份
-        ; 指令出错时的处理方式与重试参数
-        this.ErrMode := "stop"
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 
@@ -1489,10 +1475,6 @@ class IntervalData {
         this.Type := "固定"            ;固定 随机
         this.Time1 := "500"       ; 时间A，固定时长或随机下限（毫秒）
         this.Time2 := "1000"      ; 时间B，随机上限（毫秒）
-        ; 指令出错时的处理方式与重试参数
-        this.ErrMode := "stop"    ; stop/ignore/retry
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 
@@ -1504,10 +1486,6 @@ class MoveDataConfig {
         this.PosY := 0
         this.Speed := 90          ; 界面速度 0~100
         this.MoveMode := "绝对移动"
-        ; 指令出错时的处理方式与重试参数
-        this.ErrMode := "stop"
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 
@@ -1532,10 +1510,6 @@ class KeyDataConfig {
         ;   摇杆 LX/LY/RX/RY 取 -100..100（0=中心）；扳机 LT/RT 取 0..100
         this.IsAxis := 0          ; 0普通按键 1轴模拟量指令
         this.AxisValue := 0       ; 轴目标值（指令层 ±100 / 0..100）
-        ; 指令出错时的处理方式与重试参数
-        this.ErrMode := "stop"
-        this.ErrRetryCount := 3
-        this.ErrRetryInterval := 500
     }
 }
 

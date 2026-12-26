@@ -299,6 +299,13 @@ CommandDefaultRules(cmd, data, defaults) {
         case "RMT指令":
             use("MenuIndex", value("CmdStr") == "显示轮盘")
             use("TableSymbol FoldID", value("CmdStr") == "禁用模块" || value("CmdStr") == "启用模块" || value("CmdStr") == "取消禁用模块")
+        case "运行":
+            mode := value("Mode")
+            isIO := (mode == "不等待+输入" || mode == "等待+输入输出")
+            use("StdIn StdInSrc Encoding", isIO)
+            use("SaveNameArr", mode == "等待+返回值" || mode == "等待+输入输出")
+            use("RunAsAdmin", !isIO)
+            use("EnvVars", data.HasOwnProp("EnvVars") && IsObject(data.EnvVars) && data.EnvVars.Length > 0)
     }
     if (defaults.HasOwnProp("ErrMode"))
         use("ErrRetryCount ErrRetryInterval", value("ErrMode") == "retry")
