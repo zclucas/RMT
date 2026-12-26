@@ -144,7 +144,7 @@ Du kannst Konfigurationen über die folgende Plattform durchsuchen oder beitrage
 
 ---
 
-## ⭐ Besonderer Dank an die folgenden Unterstützer
+## ⭐ Besonderer Dank an die folgenden Unterstützer · [Unterstützergalaxie](https://docs.ruomengtu.com/supporters/)
 
 | Date (2025) | Nickname | Remarks | Date (2025) | Nickname | Remarks |
 |--------------|------|------|--------------|------|------|

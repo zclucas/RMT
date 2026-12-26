@@ -144,7 +144,7 @@ Aşağıdaki platform üzerinden yapılandırmalara göz atabilir veya katkıda 
 
 ---
 
-## ⭐ Aşağıdaki Destekçilere Özel Teşekkürler
+## ⭐ Aşağıdaki Destekçilere Özel Teşekkürler · [Destekçi Galaksisi](https://docs.ruomengtu.com/supporters/)
 
 | Tarih (2025) | Takma Ad | Notlar | Tarih (2025) | Takma Ad | Notlar |
 |--------------|------|------|--------------|------|------|

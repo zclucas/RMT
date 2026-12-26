@@ -144,7 +144,7 @@ Puedes explorar o contribuir con configuraciones a través de la plataforma a co
 
 ---
 
-## ⭐ Agradecimiento especial a los siguientes seguidores
+## ⭐ Agradecimiento especial a los siguientes seguidores · [Galaxia de colaboradores](https://docs.ruomengtu.com/supporters/)
 
 | Date (2025) | Nickname | Remarks | Date (2025) | Nickname | Remarks |
 |--------------|------|------|--------------|------|------|

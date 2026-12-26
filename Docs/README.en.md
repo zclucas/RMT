@@ -144,7 +144,7 @@ You can browse or contribute configurations via the platform below:
 
 ---
 
-## ⭐ Special Thanks to the Following Supporters
+## ⭐ Special Thanks to the Following Supporters · [Supporter Galaxy](https://docs.ruomengtu.com/supporters/)
 
 | Date (2025) | Nickname | Remarks | Date (2025) | Nickname | Remarks |
 |--------------|------|------|--------------|------|------|

@@ -144,7 +144,7 @@ Puoi sfogliare o contribuire alle configurazioni tramite la piattaforma sottosta
 
 ---
 
-## ⭐ Ringraziamenti speciali ai seguenti sostenitori
+## ⭐ Ringraziamenti speciali ai seguenti sostenitori · [Galassia dei sostenitori](https://docs.ruomengtu.com/supporters/)
 
 | Date (2025) | Nickname | Remarks | Date (2025) | Nickname | Remarks |
 |--------------|------|------|--------------|------|------|
