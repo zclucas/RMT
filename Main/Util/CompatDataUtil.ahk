@@ -18,6 +18,22 @@ CompatEnsureRunData(Data) {
         Data.Option := 1
         fixed := true
     }
+    if (!ObjHasOwnProp(Data, "EnvVars") || !IsObject(Data.EnvVars)) {
+        Data.EnvVars := []
+        fixed := true
+    }
+    if (!ObjHasOwnProp(Data, "StdInMode") || (Data.StdInMode != "text" && Data.StdInMode != "file")) {
+        Data.StdInMode := "text"
+        fixed := true
+    }
+    if (!ObjHasOwnProp(Data, "StdInFile")) {
+        Data.StdInFile := ""
+        fixed := true
+    }
+    if (!ObjHasOwnProp(Data, "RunAsAdmin")) {
+        Data.RunAsAdmin := false
+        fixed := true
+    }
 
     ; 按 Mode 补齐/清理附属字段（与 RunProGui 的保存逻辑一致）
     mode := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())

@@ -478,6 +478,107 @@ CheckFrontWindowActive(frontInfoStr) {
     return !!WinActive(winTitle)
 }
 
+_BuildUnicodeEnvBlock(envVars) {
+    if (!IsObject(envVars) || envVars.Length = 0)
+        return 0
+    envMap := Map()
+    envMap.CaseSense := "Off"
+    pEnv := DllCall("Kernel32\GetEnvironmentStringsW", "Ptr")
+    if (pEnv) {
+        try {
+            offset := 0
+            loop {
+                entry := StrGet(pEnv + offset, "UTF-16")
+                if (entry = "")
+                    break
+                eqPos := InStr(entry, "=", , 2)
+                if (eqPos > 0) {
+                    k := SubStr(entry, 1, eqPos - 1)
+                    v := SubStr(entry, eqPos + 1)
+                    envMap[k] := v
+                }
+                offset += (StrLen(entry) + 1) * 2
+            }
+        } finally {
+            DllCall("Kernel32\FreeEnvironmentStringsW", "Ptr", pEnv)
+        }
+    }
+    for item in envVars {
+        if (!IsObject(item) || !item.HasOwnProp("Key"))
+            continue
+        k := Trim(String(item.Key))
+        if (k = "")
+            continue
+        v := item.HasOwnProp("Value") ? String(item.Value) : ""
+        mode := item.HasOwnProp("Mode") ? StrLower(String(item.Mode)) : "overwrite"
+        masked := item.HasOwnProp("Mask") && item.Mask
+        if (mode = "inherit") {
+            if (!envMap.Has(k))
+                envMap[k] := v
+        } else if (mode = "append") {
+            envMap[k] := (envMap.Has(k) && envMap[k] != "") ? (envMap[k] ";" v) : v
+        } else {
+            envMap[k] := v
+        }
+        try RMTLog.Debug("macro", "RunEnv: " k " (" mode ")=" (masked ? "***" : v))
+    }
+    keys := []
+    for k, _ in envMap
+        keys.Push(k)
+    ; Sort keys case-insensitively (simple insertion sort for small env blocks)
+    loop keys.Length - 1 {
+        i := A_Index + 1
+        cur := keys[i]
+        curLow := StrLower(cur)
+        j := i - 1
+        while (j >= 1 && StrCompare(StrLower(keys[j]), curLow) > 0) {
+            keys[j + 1] := keys[j]
+            j--
+        }
+        keys[j + 1] := cur
+    }
+    lines := []
+    totalChars := 1
+    for k in keys {
+        line := k "=" envMap[k]
+        lines.Push(line)
+        totalChars += StrLen(line) + 1
+    }
+    buf := Buffer(totalChars * 2, 0)
+    pos := 0
+    for line in lines {
+        StrPut(line, buf.Ptr + pos, "UTF-16")
+        pos += (StrLen(line) + 1) * 2
+    }
+    return buf
+}
+
+_OpenStdInFileHandle(filePath, sa) {
+    static GENERIC_READ := 0x80000000
+    static FILE_SHARE_READ := 0x00000001
+    static OPEN_EXISTING := 3
+    static FILE_ATTRIBUTE_NORMAL := 0x80
+    static INVALID_HANDLE_VALUE := -1
+    if (filePath = "" || !FileExist(filePath)) {
+        try RMTLog.Warn("macro", "StdInFile not found or empty: " filePath)
+        return 0
+    }
+    hFile := DllCall("Kernel32\CreateFileW"
+        , "Str", filePath
+        , "UInt", GENERIC_READ
+        , "UInt", FILE_SHARE_READ
+        , "Ptr", sa.Ptr
+        , "UInt", OPEN_EXISTING
+        , "UInt", FILE_ATTRIBUTE_NORMAL
+        , "Ptr", 0
+        , "Ptr")
+    if (hFile = 0 || hFile = INVALID_HANDLE_VALUE) {
+        try RMTLog.Warn("macro", "CreateFileW failed for StdInFile: " filePath " LastError=" A_LastError)
+        return 0
+    }
+    return hFile
+}
+
 OnRunFile(tableItem, cmd, index) {
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
@@ -488,20 +589,36 @@ OnRunFile(tableItem, cmd, index) {
     optName := CmdEnumRunOption(Data.Option)
     optFlag := runOpt.Has(optName) ? runOpt[optName] : ""
     showWindow := CmdEnumIndex(optName, CmdEnumRunOptionNames())
-    switch CmdEnumZh(Data.Mode, CmdEnumRunModeNames()) {
+    runAsAdmin := Data.HasOwnProp("RunAsAdmin") && Data.RunAsAdmin
+    envVars := (Data.HasOwnProp("EnvVars") && IsObject(Data.EnvVars)) ? Data.EnvVars : []
+    stdinMode := (Data.HasOwnProp("StdInMode") && Data.StdInMode = "file") ? "file" : "text"
+    stdinFile := ""
+    if (stdinMode = "file" && Data.HasOwnProp("StdInFile")) {
+        stdinFile := Data.StdInFile
+        GetSmartReplaceVarText(tableItem, index, &stdinFile)
+    }
+    modeZh := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())
+    if (runAsAdmin && (modeZh = "不等待+输入" || modeZh = "等待+输入输出")) {
+        try RMTLog.Warn("macro", "RunAsAdmin cannot be combined with stream redirection mode: " modeZh)
+        return
+    }
+    switch modeZh {
         case "不等待":
-            Run(target, , optFlag)
+            if (runAsAdmin)
+                Run("*RunAs " target, , optFlag)
+            else
+                Run(target, , optFlag)
 
         case "等待+返回值":
             item := tableItem.Items[index]
-            exitCode := _RunWaitInterruptible(target, optFlag, item)
+            exitCode := _RunWaitInterruptible(target, optFlag, item, envVars, runAsAdmin)
             if (!item.Killed)
                 MySetGlobalVariable([Data.SaveNameArr[1]], [exitCode], false)
 
         case "不等待+输入":
             stdinText := Data.HasOwnProp("StdIn") ? Data.StdIn : ""
             GetSmartReplaceVarText(tableItem, index, &stdinText)
-            _RunCommandNoWait(target, showWindow, Data.Encoding.In, stdinText, tableItem.Items[index])
+            _RunCommandNoWait(target, showWindow, Data.Encoding.In, stdinText, tableItem.Items[index], envVars, stdinFile)
 
         case "等待+输入输出":
             stdout := ""
@@ -509,20 +626,21 @@ OnRunFile(tableItem, cmd, index) {
             stdinText := Data.HasOwnProp("StdIn") ? Data.StdIn : ""
             GetSmartReplaceVarText(tableItem, index, &stdinText)
             item := tableItem.Items[index]
-            exitCode := _RunCommand(target, showWindow, Data.Encoding, stdinText, &stdout, &stderr, item)
+            exitCode := _RunCommand(target, showWindow, Data.Encoding, stdinText, &stdout, &stderr, item, envVars, stdinFile)
             if (!item.Killed)
                 MySetGlobalVariable(Data.SaveNameArr, [exitCode, stdout, stderr], false)
     }
 }
 
-_RunWaitInterruptible(target, optFlag, item) {
+_RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false) {
+    static CREATE_UNICODE_ENVIRONMENT := 0x00000400
     ; 直接启动的进程保留原始句柄，避免短命进程在按 PID 取句柄前退出。
     if (target == "")
         return 0
     showWindow := Map("Hide", 0, "", 1, "Min", 6, "Max", 3)[optFlag]
-    verb := ""
+    verb := runAsAdmin ? "runas" : ""
     action := target
-    if RegExMatch(target, "i)^(\*\S+|find|explore|open|edit|print|properties)[ \t](.*)$", &match) {
+    if (!runAsAdmin && RegExMatch(target, "i)^(\*\S+|find|explore|open|edit|print|properties)[ \t](.*)$", &match)) {
         verb := LTrim(match[1], "*")
         action := match[2]
     }
@@ -535,14 +653,17 @@ _RunWaitInterruptible(target, optFlag, item) {
         pi := Buffer(A_PtrSize == 8 ? 24 : 16, 0)
         commandLine := Buffer(StrPut(target, "UTF-16"))
         StrPut(target, commandLine, "UTF-16")
+        envBlock := _BuildUnicodeEnvBlock(envVars)
+        creationFlags := IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0
+        envPtr := IsObject(envBlock) ? envBlock.Ptr : 0
         if DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Ptr", commandLine, "Ptr", 0, "Ptr", 0,
-            "Int", 0, "UInt", 0, "Ptr", 0, "Ptr", 0, "Ptr", si, "Ptr", pi, "Int") {
+            "Int", 0, "UInt", creationFlags, "Ptr", envPtr, "Ptr", 0, "Ptr", si, "Ptr", pi, "Int") {
             hProcess := NumGet(pi, 0, "Ptr")
             DllCall("Kernel32\CloseHandle", "Ptr", NumGet(pi, A_PtrSize, "Ptr"))
         }
     }
     if (!hProcess && !_RunWaitOpenShell(action, verb, showWindow, &hProcess))
-        return RunWait(target, , optFlag)
+        return RunWait(runAsAdmin ? ("*RunAs " target) : target, , optFlag)
     if (!hProcess)
         return 0
     try {
@@ -592,10 +713,11 @@ _RunWaitOpenShell(action, verb, showWindow, &hProcess) {
     return true
 }
 
-_RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
+_RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars := "", stdinFile := "") {
     static STARTF_USESHOWWINDOW := 0x00000001
     static STARTF_USESTDHANDLES := 0x00000100
     static CREATE_NO_WINDOW := 0x08000000
+    static CREATE_UNICODE_ENVIRONMENT := 0x00000400
 
     commandLine := Trim(commandLine)
     if (commandLine = "")
@@ -604,6 +726,7 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
 
     hProcess := 0
     hThread := 0
+    hStdInFile := 0
 
     saSize := (A_PtrSize = 8) ? 24 : 12
     sa := Buffer(saSize, 0)
@@ -617,7 +740,9 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
     piSize := (A_PtrSize = 8) ? 24 : 16
     pi := Buffer(piSize, 0)
 
-    input := RunProcessInput(sa)
+    if (stdinFile != "")
+        hStdInFile := _OpenStdInFileHandle(stdinFile, sa)
+    input := hStdInFile ? 0 : RunProcessInput(sa)
     try {
         ; 和 RunCommand 一樣
         siFlags := STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW
@@ -626,12 +751,14 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
         NumPut("UShort", showWindow, si, (A_PtrSize = 8) ? 64 : 48)
 
         ; stdin 給子程序
-        NumPut("Ptr", input.readHandle, si, (A_PtrSize = 8) ? 80 : 56)
+        NumPut("Ptr", hStdInFile ? hStdInFile : input.readHandle, si, (A_PtrSize = 8) ? 80 : 56)
 
         ; 不指定 stdout/stderr
         ; 讓 Windows 繼承父程序設定
 
-        creationFlags := showWindow ? 0 : CREATE_NO_WINDOW
+        envBlock := _BuildUnicodeEnvBlock(envVars)
+        creationFlags := (showWindow ? 0 : CREATE_NO_WINDOW) | (IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0)
+        envPtr := IsObject(envBlock) ? envBlock.Ptr : 0
 
         if !DllCall("Kernel32\CreateProcessW"
             , "Ptr", 0
@@ -640,7 +767,7 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
             , "Ptr", 0
             , "Int", 1
             , "UInt", creationFlags
-            , "Ptr", 0
+            , "Ptr", envPtr
             , "Str", RmtPaths.Working()
             , "Ptr", si.Ptr
             , "Ptr", pi.Ptr
@@ -650,15 +777,24 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
         hProcess := NumGet(pi, 0, "Ptr")
         hThread := NumGet(pi, A_PtrSize, "Ptr")
 
+        if (hStdInFile) {
+            DllCall("Kernel32\CloseHandle", "Ptr", hStdInFile)
+            hStdInFile := 0
+        }
         DllCall("Kernel32\CloseHandle", "Ptr", hThread)
         hThread := 0
 
-        input.StartWrite(stdinText, encoding)
-        while (!item.Killed && !input.IsComplete())
-            Sleep(25)
+        if (IsObject(input)) {
+            input.StartWrite(stdinText, encoding)
+            while (!item.Killed && !input.IsComplete())
+                Sleep(25)
+        }
 
     } finally {
-        input.Close()
+        if (hStdInFile)
+            DllCall("Kernel32\CloseHandle", "Ptr", hStdInFile)
+        if (IsObject(input))
+            input.Close()
         if (hThread)
             DllCall("Kernel32\CloseHandle", "Ptr", hThread)
         if (hProcess)
@@ -666,10 +802,11 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item) {
     }
 }
 
-_RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item) {
+_RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item, envVars := "", stdinFile := "") {
     static STARTF_USESHOWWINDOW := 0x00000001
     static STARTF_USESTDHANDLES := 0x00000100
     static CREATE_NO_WINDOW := 0x08000000
+    static CREATE_UNICODE_ENVIRONMENT := 0x00000400
     static HANDLE_FLAG_INHERIT := 0x00000001
     static WAIT_TIMEOUT := 0x00000102
     commandLine := Trim(commandLine)
@@ -679,6 +816,7 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
     stdoutRd := 0, stdoutWr := 0
     stderrRd := 0, stderrWr := 0
     hProcess := 0, hThread := 0
+    hStdInFile := 0
     exitCode := 0
     output := {buf: Buffer(4096), size: 0}
     errors := {buf: Buffer(4096), size: 0}
@@ -691,7 +829,9 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
     NumPut("UInt", siSize, si, 0)
     piSize := (A_PtrSize = 8) ? 24 : 16
     pi := Buffer(piSize, 0)
-    input := RunProcessInput(sa)
+    if (stdinFile != "")
+        hStdInFile := _OpenStdInFileHandle(stdinFile, sa)
+    input := hStdInFile ? 0 : RunProcessInput(sa)
     try {
         if !DllCall("Kernel32\CreatePipe", "Ptr*", &stdoutRd, "Ptr*", &stdoutWr, "Ptr", sa.Ptr, "UInt", 0, "Int")
             throw Error("CreatePipe(stdout) failed. LastError=" A_LastError)
@@ -702,25 +842,33 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
         siFlags := STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW
         NumPut("UInt", siFlags, si, (A_PtrSize = 8) ? 60 : 44)
         NumPut("UShort", showWindow, si, (A_PtrSize = 8) ? 64 : 48)
-        NumPut("Ptr", input.readHandle, si, (A_PtrSize = 8) ? 80 : 56)
+        NumPut("Ptr", hStdInFile ? hStdInFile : input.readHandle, si, (A_PtrSize = 8) ? 80 : 56)
         NumPut("Ptr", stdoutWr, si, (A_PtrSize = 8) ? 88 : 60)
         NumPut("Ptr", stderrWr, si, (A_PtrSize = 8) ? 96 : 64)
-        creationFlags := showWindow ? 0 : CREATE_NO_WINDOW
-        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", 0, "Str", RmtPaths.Working(), "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
+        envBlock := _BuildUnicodeEnvBlock(envVars)
+        creationFlags := (showWindow ? 0 : CREATE_NO_WINDOW) | (IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0)
+        envPtr := IsObject(envBlock) ? envBlock.Ptr : 0
+        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", envPtr, "Str", RmtPaths.Working(), "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
             throw Error("CreateProcessW failed. LastError=" A_LastError)
         hProcess := NumGet(pi, 0, "Ptr")
         hThread := NumGet(pi, A_PtrSize, "Ptr")
+        if (hStdInFile) {
+            DllCall("Kernel32\CloseHandle", "Ptr", hStdInFile)
+            hStdInFile := 0
+        }
         DllCall("Kernel32\CloseHandle", "Ptr", hThread)
         hThread := 0
         DllCall("Kernel32\CloseHandle", "Ptr", stdoutWr)
         stdoutWr := 0
         DllCall("Kernel32\CloseHandle", "Ptr", stderrWr)
         stderrWr := 0
-        input.StartWrite(stdinText, encoding.In)
+        if (IsObject(input))
+            input.StartWrite(stdinText, encoding.In)
         loop {
             if (item.Killed)
                 return
-            input.IsComplete()
+            if (IsObject(input))
+                input.IsComplete()
             _DrainPipe(stdoutRd, output)
             _DrainPipe(stderrRd, errors)
             wait := DllCall("Kernel32\WaitForSingleObject", "Ptr", hProcess, "UInt", 50, "UInt")

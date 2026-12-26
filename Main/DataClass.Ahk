@@ -1151,6 +1151,10 @@ class RunData {
         this.Target := ""
         this.Mode := "不等待"
         this.Option := "默认"
+        this.EnvVars := []
+        this.StdInMode := "text"
+        this.StdInFile := ""
+        this.RunAsAdmin := false
     }
 }
 
