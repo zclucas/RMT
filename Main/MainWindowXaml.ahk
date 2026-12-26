@@ -810,7 +810,7 @@ class MainWin {
 
         ; 拖动分割条或逻辑树时再按需开启窗口级鼠标回传。
         this.ui.SetWindowMouseMove(false)
-        this._vl := VirtualListHost(this.ui)
+        this._vl := this.HasOwnProp("listFactory") ? this.listFactory.Call(this.ui) : VirtualListHost(this.ui)
         this.LoadLeftBarValues()
         this._startHidden := MainSoftData.HasProp("IsMinStart") && MainSoftData.IsMinStart
         this.ui._startHidden := this._startHidden
@@ -1359,4 +1359,5 @@ class MainWin {
 }
 
 global MyMainWin := MainWin()
+#Include *i ..\Gui\GettingStartedGui.ahk
 #Include MainWindow\CustomPanelActions.ahk

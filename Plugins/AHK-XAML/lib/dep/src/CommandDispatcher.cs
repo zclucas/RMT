@@ -2509,6 +2509,8 @@ public partial class AhkWpfEngine
                     _controlCache.Clear();
                     QueueCard((ListBox)ctrl, row[1], new[] { row[1] }, row[2].Replace("&amp;", "&"), index);
                 }
+                else if (parts[1] == "Spotlight" && ctrl == win)
+                    SetSpotlight(parts.Length > 2 ? parts[2] : "");
                 else if (parts[1] == "AddXamlItem")
                 {
                     _controlCache.Clear();
