@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Corri come amministratore, altrimenti non valido.
+- 以管理员身份运行本软件，否则该指令无效。=- Corri come amministratore, altrimenti non valido.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Dev'essere Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Fornito "così com'è", nessuna responsabilità.
 1. 逗号分割数据=1. Valori separati da Comma
@@ -4741,3 +4741,10 @@ stderr编码=Codifica stderr
 
 序号=N.
 请选择目标模块=Seleziona il modulo di destinazione
+输入来源=Sorgente input
+环境变量=Ambiente
+管理员运行=Come admin
+以管理员权限运行=Esegui come amministratore
+隐藏值=Maschera valore
+在列表和日志中隐藏敏感值=Nascondi valori sensibili nell'elenco e nei log
+继承=Eredita

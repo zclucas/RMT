@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
+- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı mutlaka yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Bu yazılım "olduğu gibi" sunulur; geliştirici kullanım, değiştirme veya dağıtımdan doğan hiçbir yasal sorumluluk kabul etmez.
 1. 逗号分割数据=1. Virgülle ayrılmış veriler
@@ -4742,3 +4742,10 @@ stderr编码=stderr kodlaması
 
 序号=No
 请选择目标模块=Lütfen hedef modülü seçin
+输入来源=Giriş Kaynağı
+环境变量=Ortam
+管理员运行=Yönetici olarak
+以管理员权限运行=Yönetici ayrıcalıklarıyla çalıştır
+隐藏值=Değeri gizle
+在列表和日志中隐藏敏感值=Hassas değerleri listede ve günlüklerde gizle
+继承=Devral

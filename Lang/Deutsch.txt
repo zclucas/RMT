@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
+- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Muss als Admin laufen.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Vorausgesetzt "wie ist", keine Haftung.
 1. 逗号分割数据=1. Kommagetrennte Werte
@@ -4741,3 +4741,10 @@ stderr编码=stderr-Kodierung
 
 序号=No.
 请选择目标模块=Bitte wählen Sie das Zielmodul aus
+输入来源=Eingabequelle
+环境变量=Umgebung
+管理员运行=Als Admin
+以管理员权限运行=Mit Administratorrechten ausführen
+隐藏值=Wert maskieren
+在列表和日志中隐藏敏感值=Sensible Werte in Liste und Protokollen ausblenden
+继承=Erben

@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Provided "as is", no liability.
 1. 逗号分割数据=1. Comma-separated values
@@ -4741,3 +4741,10 @@ stderr编码=stderr Encoding
 
 序号=No.
 请选择目标模块=Please select the target module
+输入来源=Input Source
+环境变量=Environment
+管理员运行=Run as Admin
+以管理员权限运行=Run with administrator privileges
+隐藏值=Mask Value
+在列表和日志中隐藏敏感值=Hide sensitive values in list and logs
+继承=Inherit

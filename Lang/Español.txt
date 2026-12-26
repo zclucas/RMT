@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Corre como Admin, de lo contrario inválido.
+- 以管理员身份运行本软件，否则该指令无效。=- Corre como Admin, de lo contrario inválido.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Debe funcionar como Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Proveido "como es", sin responsabilidad.
 1. 逗号分割数据=1. Valores separados por el sistema de combinación
@@ -4741,3 +4741,10 @@ stderr编码=Codificación stderr
 
 序号=No.
 请选择目标模块=Por favor seleccione el módulo objetivo
+输入来源=Origen entrada
+环境变量=Entorno
+管理员运行=Como admin
+以管理员权限运行=Ejecutar como administrador
+隐藏值=Ocultar valor
+在列表和日志中隐藏敏感值=Ocultar valores sensibles en lista y registros
+继承=Heredar

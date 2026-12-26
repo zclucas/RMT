@@ -22,6 +22,13 @@ class RunGui {
         this.StdInEditGui := ""
         this._stdInClosed := true
         this._textEditTarget := "StdInCon"
+        this._stdInText := ""
+        this._stdInFile := ""
+        this._stdInMode := 0
+        this._envVars := []
+        this.EnvEditGui := ""
+        this._envClosed := true
+        this._envDraft := []
     }
 
     ShowGui(cmd) {
@@ -79,7 +86,7 @@ class RunGui {
 
         ; === 内容：统一列；动态行 Auto（Collapsed 收 0）；* 吸余高，确定贴底 ===
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
-        body.Rows("36", "Auto", "36", "Auto", "Auto", "Auto", "Auto", "*", "44")
+        body.Rows("36", "Auto", "36", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "44")
         body.Cols(CmdEditorForm.PairColumns()*)
 
         ; 行0：备注
@@ -107,7 +114,7 @@ class RunGui {
         ; 行2：目标
         CmdEditorForm.Label(body, "目标").Grid_Row(2).Grid_Column(0).Name("TargetLabel").ToolTip(GetLang("支持启动程序（如.exe、.bat）、打开文件（如.txt、.mp4）或网址等等") "`n" GetLang("倒计时结束时会强制关闭应用")).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         targetHost := body.Add("Grid").Grid_Row(2).Grid_Column(1).Grid_ColumnSpan(4).Name("RunTargetHost")
-        targetHost.Cols("*", "Auto", "Auto")
+        targetHost.Cols("*", "Auto", "Auto", "Auto")
         targetHost.Add("TextBox").Grid_Column(0).Name("PathTextCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
@@ -116,6 +123,13 @@ class RunGui {
             .SetProp("AutomationProperties.Name", GetLang("文本构造"))
         CmdEditorForm.IconButton(targetHost, "BtnSelectFileMain", 0xE8E5, "选择文件").Grid_Column(2).Margin("8,0,0,0")
             .SetProp("AutomationProperties.Name", GetLang("选择文件"))
+        targetHost.Add("ToggleButton").Grid_Column(3).Name("RunAsAdminCheck").Width("26").Height("26").MinHeight("26").Padding("0").Margin("8,0,0,0").Cursor("Hand")
+            .VerticalAlignment("Center").HorizontalAlignment("Center")
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xEA18))
+            .ToolTip(GetLang("以管理员权限运行"))
+            .SetProp("AutomationProperties.Name", GetLang("管理员运行"))
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
 
         ; 行3：返回值（与下方 stdout/stderr/stdin 输入框同宽对齐）
         sn1 := body.Add("Grid").Name("SaveName1Row").Height(36).MinHeight(36).Grid_Row(3).Grid_Column(0).Grid_ColumnSpan(5)
@@ -145,30 +159,47 @@ class RunGui {
         sn3.Add("ComboBox").Name("EncErr").Grid_Column(3).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True").IsTextSearchEnabled("False").StaysOpenOnEdit("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行6：stdin + 编码（右侧编码列统一宽度对齐）
-        stdRow := body.Add("Grid").Name("StdInRow").Height("56").Grid_Row(6).Grid_Column(0).Grid_ColumnSpan(5).Margin("0,4,0,0")
+        ; 行6：stdin + 编码 + 输入来源（右侧编码列统一宽度对齐，输入来源置于编码下方）
+        stdRow := body.Add("Grid").Name("StdInRow").Grid_Row(6).Grid_Column(0).Grid_ColumnSpan(5).Margin("0,4,0,0")
+        stdRow.Rows("Auto", "Auto")
         stdRow.Cols(CmdEditorForm.LabelWidth(), "*", "Auto", "104")
-        CmdEditorForm.Label(stdRow, "stdin").Grid_Column(0).VerticalAlignment("Top").Margin("0,6,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        stdHost := stdRow.Add("Grid").Grid_Column(1)
-        stdHost.Add("TextBox").Name("StdInCon").AcceptsReturn("True").TextWrapping("Wrap")
+        CmdEditorForm.Label(stdRow, "stdin").Grid_Row(0).Grid_RowSpan(2).Grid_Column(0).VerticalAlignment("Top").Margin("0,6,0,0").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        stdHost := stdRow.Add("Grid").Grid_Row(0).Grid_RowSpan(2).Grid_Column(1)
+        stdHost.Cols("*", "Auto", "Auto")
+        stdHost.Add("TextBox").Grid_Column(0).Name("StdInCon").AcceptsReturn("True").TextWrapping("Wrap")
             .Style("{StaticResource RmtMultiLineTextBox}")
-            .HorizontalAlignment("Stretch").VerticalAlignment("Stretch").MinHeight("48")
-            .VerticalContentAlignment("Top").FontSize(CmdEditorForm.FontSize()).Padding("4,3,28,3")
+            .HorizontalAlignment("Stretch").VerticalAlignment("Top").Height("60").MinHeight("56").MaxHeight("60")
+            .VerticalContentAlignment("Top").FontSize(CmdEditorForm.FontSize()).Padding("4,3,4,3")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
-        stdHost.Add("Button").Name("BtnStdInEdit").Width("22").Height("22").MinHeight("22").Padding("0")
-            .HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,4,4,0").Cursor("Hand")
-            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xE70F))
-            .ToolTip(GetLang("编辑")).Foreground("{DynamicResource TextMain}")
-            .Background("{DynamicResource ControlBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .InjectResources(XamlFluentButtonStyle())
-        CmdEditorForm.Label(stdRow, "编码").Name("EncInTip").Grid_Column(2).Width("Auto").Margin("12,4,6,0").VerticalAlignment("Top").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
-        stdRow.Add("ComboBox").Name("EncIn").Grid_Column(3).Height(26).MinHeight(26).Margin("0,2,0,0").VerticalAlignment("Top").IsEditable("True").IsTextSearchEnabled("False").StaysOpenOnEdit("True")
+        CmdEditorForm.IconButton(stdHost, "BtnStdInEdit", 0xE70F, "编辑").Grid_Column(1).Margin("6,0,0,0").VerticalAlignment("Top")
+            .SetProp("AutomationProperties.Name", GetLang("编辑"))
+        CmdEditorForm.IconButton(stdHost, "BtnSelectStdInFile", 0xE8E5, "选择文件").Grid_Column(2).Margin("6,0,0,0").VerticalAlignment("Top")
+            .SetProp("AutomationProperties.Name", GetLang("选择文件"))
+        CmdEditorForm.Label(stdRow, "编码").Name("EncInTip").Grid_Row(0).Grid_Column(2).Width("Auto").Margin("12,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        stdRow.Add("ComboBox").Name("EncIn").Grid_Row(0).Grid_Column(3).Height(26).MinHeight(26).VerticalAlignment("Center").IsEditable("True").IsTextSearchEnabled("False").StaysOpenOnEdit("True")
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.Label(stdRow, "来源").Name("StdInModeTip").Grid_Row(1).Grid_Column(2).Width("Auto").Margin("12,4,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        smCombo := stdRow.Add("ComboBox").Name("StdInModeCombo").Grid_Row(1).Grid_Column(3).Height(26).MinHeight(26).Margin("0,4,0,0").VerticalAlignment("Top")
+            .ToolTip(GetLang("输入来源"))
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        for s in GetLangArr(["文本", "文件"])
+            smCombo.Add("ComboBoxItem").Content(s)
 
-        ; 行7 吸收余高，行8为确定按钮。
-        btnRow := body.Add("StackPanel").Grid_Row(8).Grid_ColumnSpan(5).Orientation("Horizontal")
+        ; 行7：环境变量（摘要 + 编辑子窗口按钮）
+        envRow := body.Add("Grid").Name("EnvRow").Height(36).MinHeight(36).Grid_Row(7).Grid_ColumnSpan(5).Margin("0,4,0,0")
+        envRow.Cols(CmdEditorForm.LabelWidth(), "*", "Auto")
+        CmdEditorForm.Label(envRow, "环境变量").Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
+        envRow.Add("TextBox").Grid_Column(1).Name("EnvSummaryText").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26)
+            .IsReadOnly("True").VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        CmdEditorForm.IconButton(envRow, "BtnEnvEdit", 0xE70F, "编辑").Grid_Column(2).Margin("8,0,0,0")
+            .SetProp("AutomationProperties.Name", GetLang("编辑"))
+
+        ; 行8 吸收余高，行9为确定按钮。
+        btnRow := body.Add("StackPanel").Grid_Row(9).Grid_ColumnSpan(5).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
@@ -186,6 +217,9 @@ class RunGui {
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         BindCmdEditorChrome(this.ui, "#指令手册/运行", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("RunModeCombo", "SelectionChanged", ObjBindMethod(this, "OnModeChange"))
+        this.ui.OnEvent("StdInModeCombo", "SelectionChanged", ObjBindMethod(this, "OnStdInModeChange"))
+        this.ui.OnEvent("BtnSelectStdInFile", "Click", ObjBindMethod(this, "OnClickSelectStdInFile"))
+        this.ui.OnEvent("BtnEnvEdit", "Click", ObjBindMethod(this, "OpenEnvEditor"))
         this.ui.OnEvent("SaveName1", "DropDownOpened", (*) => this._FilterMainVarCombo("SaveName1"))
         this.ui.OnEvent("SaveName2", "DropDownOpened", (*) => this._FilterMainVarCombo("SaveName2"))
         this.ui.OnEvent("SaveName3", "DropDownOpened", (*) => this._FilterMainVarCombo("SaveName3"))
@@ -210,9 +244,18 @@ class RunGui {
         }
     }
 
+    _CloseEnvEditor() {
+        if (IsObject(this.EnvEditGui) && !this._envClosed) {
+            try this.EnvEditGui.Update("Window", "Close", "")
+            this.EnvEditGui := ""
+            this._envClosed := true
+        }
+    }
+
     OnWindowClosing(state, ctrl, event) {
         this.ToggleFunc(false)
         this._CloseStdInEditor()
+        this._CloseEnvEditor()
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
         }
@@ -227,6 +270,7 @@ class RunGui {
     _CloseWindow() {
         this.ToggleFunc(false)
         this._CloseStdInEditor()
+        this._CloseEnvEditor()
         if (this.OwnerHwnd != "" && MainSoftData.IsModalSubGui) {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("-Disabled")
         }
@@ -298,6 +342,26 @@ class RunGui {
                 saveText := ""
             this._SetCombo("SaveName" A_Index, GetGuiVarArr(), saveText)
         }
+        this._stdInText := ObjHasOwnProp(this.Data, "StdIn") ? UnescapeVarText(this.Data.StdIn) : ""
+        this._stdInFile := ObjHasOwnProp(this.Data, "StdInFile") ? UnescapeVarText(this.Data.StdInFile) : ""
+        stdinMode := (ObjHasOwnProp(this.Data, "StdInMode") && this.Data.StdInMode = "file") ? 1 : 0
+        this._stdInMode := stdinMode
+        this.ui.Update("StdInModeCombo", "SelectedIndex", String(stdinMode))
+        this.ui.Update("StdInCon", "Text", stdinMode ? this._stdInFile : this._stdInText)
+        this.ui.Update("RunAsAdminCheck", "IsChecked", (ObjHasOwnProp(this.Data, "RunAsAdmin") && this.Data.RunAsAdmin) ? "True" : "False")
+        this._envVars := []
+        if (ObjHasOwnProp(this.Data, "EnvVars") && IsObject(this.Data.EnvVars)) {
+            for ev in this.Data.EnvVars {
+                if (IsObject(ev) && ev.HasOwnProp("Key"))
+                    this._envVars.Push({
+                        Key: String(ev.Key),
+                        Value: ev.HasOwnProp("Value") ? String(ev.Value) : "",
+                        Mode: ev.HasOwnProp("Mode") ? String(ev.Mode) : "overwrite",
+                        Mask: ev.HasOwnProp("Mask") ? !!ev.Mask : false
+                    })
+            }
+        }
+        this._RefreshEnvSummary()
         this.OnModeChange()
     }
 
@@ -327,7 +391,190 @@ class RunGui {
         this._Vis("SaveName2Row", isIO)
         this._Vis("SaveName3Row", isIO)
         this._Vis("StdInRow", isIO)
+        this._Vis("RunAsAdminCheck", !isIO)
+        if (isIO)
+            this.ui.Update("RunAsAdminCheck", "IsChecked", "False")
+        this.OnStdInModeChange()
         this._FitToContent()
+    }
+
+    OnStdInModeChange(state := "", ctrl := "", event := "") {
+        if (!IsObject(this.ui))
+            return
+        newMode := this._SelIndex("StdInModeCombo")
+        if (newMode != this._stdInMode) {
+            curVal := this.ui.Query("StdInCon")
+            if (this._stdInMode == 1)
+                this._stdInFile := curVal
+            else
+                this._stdInText := curVal
+            this._stdInMode := newMode
+            this.ui.Update("StdInCon", "Text", (newMode == 1) ? this._stdInFile : this._stdInText)
+        }
+        isFile := (newMode == 1)
+        this._Vis("BtnSelectStdInFile", isFile)
+    }
+
+    OnClickSelectStdInFile(state := "", ctrl := "", event := "") {
+        fileString := FileSelect("S1", "", GetLang("选择文件"))
+        if (fileString != "" && IsObject(this.ui)) {
+            this._stdInFile := fileString
+            this.ui.Update("StdInCon", "Text", fileString)
+        }
+    }
+
+    _RefreshEnvSummary() {
+        if (!IsObject(this.ui) || this._closed)
+            return
+        summary := ""
+        for idx, item in this._envVars {
+            if (idx > 1)
+                summary .= ", "
+            val := item.Mask ? "***" : item.Value
+            summary .= item.Key "=" val
+        }
+        this.ui.Update("EnvSummaryText", "Text", summary)
+    }
+
+    OpenEnvEditor(state := "", ctrl := "", event := "") {
+        this._envDraft := []
+        for ev in this._envVars {
+            this._envDraft.Push({Key: ev.Key, Value: ev.Value, Mode: ev.Mode, Mask: ev.Mask})
+        }
+        if (!IsObject(this.EnvEditGui) || this._envClosed) {
+            this.AddEnvEditorGui()
+        }
+        this._RefreshEnvList()
+        owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
+        if (!XamlWin.Open(this.EnvEditGui, "", owner))
+            this._envClosed := true
+    }
+
+    AddEnvEditorGui() {
+        global MySoftData
+        this._CloseEnvEditor()
+        this._envClosed := false
+        title := this.ParentTile GetLang("环境变量")
+        titleHeight := "30"
+
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(CmdEditorForm.FontSize())
+        main.Rows(titleHeight, "*")
+
+        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+
+        body := main.Add("Grid").Grid_Row(1).Margin("12,10,12,10").ClipToBounds("False")
+        body.Rows("Auto", "*", "44")
+
+        inputRow := body.Add("Grid").Grid_Row(0).Margin("0,0,0,6")
+        inputRow.Cols("1.1*", "6", "1.4*", "6", "76", "6", "Auto", "6", "Auto", "6", "Auto")
+        inputRow.Add("TextBox").Grid_Column(0).Name("EnvKeyCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).ToolTip(GetLang("变量名"))
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        inputRow.Add("TextBox").Grid_Column(2).Name("EnvValCon").Style("{StaticResource RmtSingleLineTextBox}").Height(26).MinHeight(26).VerticalAlignment("Center")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).ToolTip(GetLang("变量值"))
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        em := inputRow.Add("ComboBox").Grid_Column(4).Name("EnvModeCombo").Height(26).MinHeight(26).VerticalAlignment("Center").SelectedIndex("0")
+            .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        for m in GetLangArr(["覆盖", "追加", "继承"])
+            em.Add("ComboBoxItem").Content(m)
+        inputRow.Add("ToggleButton").Grid_Column(6).Name("EnvMaskCheck").Width("26").Height("26").MinHeight("26").Padding("0").Cursor("Hand")
+            .VerticalAlignment("Center").HorizontalAlignment("Center")
+            .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12").Content(Chr(0xED1A))
+            .ToolTip(GetLang("在列表和日志中隐藏敏感值"))
+            .SetProp("AutomationProperties.Name", GetLang("隐藏值"))
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        CmdEditorForm.IconButton(inputRow, "BtnEnvAdd", 0xE710, "添加").Grid_Column(8)
+            .SetProp("AutomationProperties.Name", GetLang("添加"))
+        CmdEditorForm.IconButton(inputRow, "BtnEnvDel", 0xE74D, "删除").Grid_Column(10)
+            .SetProp("AutomationProperties.Name", GetLang("删除"))
+
+        body.Add("ListBox").Grid_Row(1).Name("EnvListBox").MinHeight("140")
+            .FontSize(CmdEditorForm.FontSize()).Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+
+        btnRow := body.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center")
+        AddCmdOkBtn(btnRow, "BtnEnvOk")
+        CmdEditorForm.TextButton(btnRow, "BtnEnvCancel", "取消").Margin("10,0,0,0")
+
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
+        this.EnvEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
+        CmdEditorForm.ApplyWindowSize(this.EnvEditGui, title, 600, owner, Map("Height", 320, "MinHeight", 240))
+        this.EnvEditGui.xaml := StrReplace(this.EnvEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
+        this.EnvEditGui.xaml := StrReplace(this.EnvEditGui.xaml, '%resources%', '')
+
+        this.EnvEditGui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnEnvWindowClosing"))
+        this.EnvEditGui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnEnvWindowLoad"))
+        this.EnvEditGui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnClickEnvCancel"))
+        this.EnvEditGui.OnEvent("BtnEnvAdd", "Click", ObjBindMethod(this, "OnClickEnvAdd"))
+        this.EnvEditGui.OnEvent("BtnEnvDel", "Click", ObjBindMethod(this, "OnClickEnvDel"))
+        this.EnvEditGui.OnEvent("BtnEnvOk", "Click", ObjBindMethod(this, "OnClickEnvOk"))
+        this.EnvEditGui.OnEvent("BtnEnvCancel", "Click", ObjBindMethod(this, "OnClickEnvCancel"))
+    }
+
+    OnEnvWindowLoad(state, ctrl, event) {
+        XamlWin.OnLoadTheme(this.EnvEditGui)
+    }
+
+    OnEnvWindowClosing(state, ctrl, event) {
+        this._envClosed := true
+        this.EnvEditGui := ""
+    }
+
+    _RefreshEnvList() {
+        if (!IsObject(this.EnvEditGui) || this._envClosed)
+            return
+        updates := [{ControlName: "EnvListBox", PropertyName: "ClearItems", Value: ""}]
+        modeLabels := Map("overwrite", GetLang("覆盖"), "append", GetLang("追加"), "inherit", GetLang("继承"))
+        for ev in this._envDraft {
+            dispVal := ev.Mask ? "***" : ev.Value
+            modeTxt := modeLabels.Has(ev.Mode) ? modeLabels[ev.Mode] : ev.Mode
+            updates.Push({ControlName: "EnvListBox", PropertyName: "AddItem", Value: ev.Key "=" dispVal " [" modeTxt "]"})
+        }
+        this.EnvEditGui.BatchUpdate(updates)
+    }
+
+    OnClickEnvAdd(state := "", ctrl := "", event := "") {
+        if (!IsObject(this.EnvEditGui) || this._envClosed)
+            return
+        k := Trim(this.EnvEditGui.Query("EnvKeyCon"))
+        if (k == "")
+            return
+        v := this.EnvEditGui.Query("EnvValCon")
+        mIdxRaw := this.EnvEditGui.Query("EnvModeCombo>SelectedIndex")
+        mIdx := IsNumber(mIdxRaw) ? Integer(mIdxRaw) : 0
+        mode := (mIdx == 1) ? "append" : (mIdx == 2) ? "inherit" : "overwrite"
+        mask := (this.EnvEditGui.Query("EnvMaskCheck>IsChecked") == "True")
+        this._envDraft.Push({Key: k, Value: v, Mode: mode, Mask: mask})
+        this.EnvEditGui.Update("EnvKeyCon", "Text", "")
+        this.EnvEditGui.Update("EnvValCon", "Text", "")
+        this._RefreshEnvList()
+    }
+
+    OnClickEnvDel(state := "", ctrl := "", event := "") {
+        if (!IsObject(this.EnvEditGui) || this._envClosed)
+            return
+        idxRaw := this.EnvEditGui.Query("EnvListBox>SelectedIndex")
+        idx := IsNumber(idxRaw) ? Integer(idxRaw) : -1
+        if (idx >= 0 && idx < this._envDraft.Length) {
+            this._envDraft.RemoveAt(idx + 1)
+            this._RefreshEnvList()
+        }
+    }
+
+    OnClickEnvOk(state := "", ctrl := "", event := "") {
+        this._envVars := this._envDraft
+        this._envDraft := []
+        this._RefreshEnvSummary()
+        this._CloseEnvEditor()
+    }
+
+    OnClickEnvCancel(state := "", ctrl := "", event := "") {
+        this._envDraft := []
+        this._CloseEnvEditor()
     }
 
     _ResolveRunMode() {
@@ -649,6 +896,21 @@ class RunGui {
         this.Data.Target := SmartEscapeVarText(TranslateBuiltinVarReferences(this.ui.Query("PathTextCon")))
         this.Data.Mode := this._ResolveRunMode()
         this.Data.Option := CmdEnumFromIndex(this._SelIndex("OptionCombo"), CmdEnumRunOptionNames())
+        isFile := (this._SelIndex("StdInModeCombo") == 1)
+        curStdIn := this.ui.Query("StdInCon")
+        if (isFile)
+            this._stdInFile := curStdIn
+        else
+            this._stdInText := curStdIn
+        this.Data.StdInMode := isFile ? "file" : "text"
+        this.Data.StdInFile := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInFile))
+        isIO := (this._SelIndex("RunModeCombo") == 1)
+        if (!isIO) {
+            this.Data.RunAsAdmin := this.ui.Query("RunAsAdminCheck>IsChecked") == "True"
+        } else {
+            this.Data.DeleteProp("RunAsAdmin")
+        }
+        this.Data.EnvVars := this._envVars
 
         if (this.Data.Mode == "不等待") {
             if (ObjHasOwnProp(this.Data, "StdIn"))
@@ -664,14 +926,14 @@ class RunGui {
             if (ObjHasOwnProp(this.Data, "Encoding"))
                 this.Data.DeleteProp("Encoding")
         } else if (this.Data.Mode == "不等待+输入") {
-            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this.ui.Query("StdInCon")))
+            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInText))
             if (ObjHasOwnProp(this.Data, "SaveNameArr"))
                 this.Data.DeleteProp("SaveNameArr")
             enc := {}
             enc.In := this.ui.Query("EncIn")
             this.Data.Encoding := enc
         } else if (this.Data.Mode == "等待+输入输出") {
-            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this.ui.Query("StdInCon")))
+            this.Data.StdIn := SmartEscapeVarText(TranslateBuiltinVarReferences(this._stdInText))
             this.Data.SaveNameArr := [this.ui.Query("SaveName1"), this.ui.Query("SaveName2"), this.ui.Query("SaveName3")]
             enc := {}
             enc.In := this.ui.Query("EncIn")
