@@ -113,9 +113,10 @@ GetSatisfyCount(Data, targets) {
 }
 
 SearchExecute(tableItem, Data, index) {
-    if (SearchModeValue(Data) == 1)
+    searchMode := SearchModeValue(Data)
+    if (searchMode == 1)
         return SearchAllExecute(tableItem, Data, index)
-    if (SearchModeValue(Data) == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "")
+    if (searchMode == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "")
         MySetGlobalArray(Data.AllSaveName, [])
     targets := GetSearchTargetArr(Data)
     satisfyCount := GetSatisfyCount(Data, targets)
@@ -125,7 +126,7 @@ SearchExecute(tableItem, Data, index) {
         item := tableItem.Items[index]
         if (item && item.Killed)
             return
-        isLoopFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount)
+        isLoopFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount, searchMode)
         if (item && item.Killed)
             return
         if (isLoopFound)
@@ -144,7 +145,7 @@ SearchExecute(tableItem, Data, index) {
             if (item && item.Killed)
                 return
 
-            isFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount)
+            isFound := SearchRoundOnce(tableItem, Data, index, targets, satisfyCount, searchMode)
             if (isFound) {
                 SearchTimingMarkSucceeded(tableItem, Data)
                 return
@@ -178,7 +179,9 @@ SearchTimingMarkSucceeded(tableItem, Data) {
 }
 
 ; §15.1 一轮搜索：遍历所有目标，统计满足个数；满足时执行动作（含 TrueMacro 一次）并返回 true
-SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
+SearchRoundOnce(tableItem, Data, index, targets, satisfyCount, searchMode := -1) {
+    if (searchMode < 0)
+        searchMode := SearchModeValue(Data)
     foundCount := 0
     allResX := [], allResY := [], allResHwnd := [], allImagePath := [], allIsWin := []
     for ti, target in targets {
@@ -186,8 +189,9 @@ SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
         found := SearchOnceTarget(tableItem, Data, target, index, &ResXList, &ResYList, &ResHwndList, &imagePath)
         if (found) {
             foundCount++
-            isWin := CmdEnumSearch(target.SearchType) == "窗口图片" || CmdEnumSearch(target.SearchType) == "窗口颜色" || CmdEnumSearch(target.SearchType) == "窗口文本"
-            imgPath := CmdEnumSearch(target.SearchType) == "屏幕图片" ? imagePath : ""
+            searchType := CmdEnumSearch(target.SearchType)
+            isWin := searchType == "窗口图片" || searchType == "窗口颜色" || searchType == "窗口文本"
+            imgPath := searchType == "屏幕图片" ? imagePath : ""
             for j, rx in ResXList {
                 allResX.Push(rx)
                 allResY.Push(ResYList[j])
@@ -206,7 +210,7 @@ SearchRoundOnce(tableItem, Data, index, targets, satisfyCount) {
     }
 
     SearchDebugLog(Format("搜索轮次满足 found={} need={} positions={}", foundCount, satisfyCount, allResX.Length))
-    if (SearchModeValue(Data) == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "") {
+    if (searchMode == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "") {
         points := []
         for i, x in allResX
             points.Push([x, allResY[i]])
@@ -365,8 +369,14 @@ BuildMultiPointText(points) {
         if (!IsObject(point) || !ObjHasOwnProp(point, "X") || !ObjHasOwnProp(point, "Y")
             || !ObjHasOwnProp(point, "Color"))
             return ""
-        color := StrUpper(RegExReplace(String(point.Color), "^#|^0[xX]"))
-        if (!RegExMatch(color, "^[0-9A-F]{6}$") || !IsNumber(point.X) || !IsNumber(point.Y))
+        raw := String(point.Color)
+        first := SubStr(raw, 1, 1)
+        if (first == "#")
+            raw := SubStr(raw, 2)
+        else if (first == "0" && (SubStr(raw, 2, 1) == "x" || SubStr(raw, 2, 1) == "X"))
+            raw := SubStr(raw, 3)
+        color := StrUpper(raw)
+        if (StrLen(color) != 6 || !RegExMatch(color, "^[0-9A-F]{6}$") || !IsNumber(point.X) || !IsNumber(point.Y))
             return ""
         text .= (text == "" ? "" : ";") Integer(point.X) "," Integer(point.Y) "," color
     }
@@ -474,6 +484,9 @@ SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, 
         ? Data.SuperMultiPointTolerance : SearchMultiPointColorTolerance(Data)
     superIgnoreData := useSuperMultiPoint ? SearchSuperMultiPointIgnoreData(Data) : ""
     multiPointText := useMultiPoint ? BuildMultiPointText(Data.MultiPointData) : ""
+    multiPointTol := useMultiPoint ? SearchMultiPointColorTolerance(Data) : 0
+    adaptive := SearchAdaptiveOn(Data)
+    colorMatch := SearchColorMatchOn(Data)
 
     found := false
     ResXList := [], ResYList := [], ResHwndList := []
@@ -484,9 +497,9 @@ SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, 
                 , X1, Y1, X2, Y2, Data.Similar, superSeedText, superTol, superIgnoreData) == 1 : false
         else if (useMultiPoint)
             isFound := multiPointText != "" ? FindWinImageMultiPoint(&ResX, &ResY, ImagePath, hwnd
-                , X1, Y1, X2, Y2, 100, multiPointText, SearchMultiPointColorTolerance(Data)) == 1 : false
+                , X1, Y1, X2, Y2, 100, multiPointText, multiPointTol) == 1 : false
         else
-            isFound := FindWinImage(&ResX, &ResY, ImagePath, hwnd, X1, Y1, X2, Y2, Data.Similar, SearchAdaptiveOn(Data), SearchColorMatchOn(Data))
+            isFound := FindWinImage(&ResX, &ResY, ImagePath, hwnd, X1, Y1, X2, Y2, Data.Similar, adaptive, colorMatch)
         if (isFound) {
             found := true
             ResHwndList.Push(hwnd)
@@ -516,10 +529,11 @@ SearchWinColor(Data, hwndList, X1, Y1, X2, Y2, &ResXList, &ResYList, &ResHwndLis
 
 SearchWinText(Data, hwndList, X1, Y1, X2, Y2, searchText, &ResXList, &ResYList, &ResHwndList) {
     found := false
+    ocrEngine := OcrEngineValue(Data)
     ResXList := [], ResYList := [], ResHwndList := []
     for i, hwnd in hwndList {
         ResX := 0, ResY := 0
-        isFound := FindWinText(&ResX, &ResY, hwnd, X1, Y1, X2, Y2, searchText, Data.OCRType, OcrEngineValue(Data))
+        isFound := FindWinText(&ResX, &ResY, hwnd, X1, Y1, X2, Y2, searchText, Data.OCRType, ocrEngine)
         if (isFound) {
             found := true
             ResHwndList.Push(hwnd)
@@ -592,43 +606,44 @@ DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
         return
     }
 
-    if (isWin && mouseAct == "仅移动") {
-        PostMessage 0x200, 0, (Pos[2] << 16) | (Pos[1] & 0xFFFF), , "ahk_id " hwnd
+    if (!isWin)
+        return
+    targetWin := "ahk_id " hwnd
+    lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
+
+    if (mouseAct == "仅移动") {
+        PostMessage 0x200, 0, lParam, , targetWin
         return
     }
-    if (isWin && (mouseAct == "移动并左击" || mouseAct == "移动至目标右键点击1次")) {
+    if (mouseAct == "移动并左击" || mouseAct == "移动至目标右键点击1次") {
         right := mouseAct == "移动至目标右键点击1次"
-        lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
         loop Max(1, Integer(Data.ClickCount)) {
-            PostMessage right ? 0x204 : 0x201, right ? 2 : 1, lParam, , "ahk_id " hwnd
+            PostMessage right ? 0x204 : 0x201, right ? 2 : 1, lParam, , targetWin
             Sleep 30
-            PostMessage right ? 0x205 : 0x202, 0, lParam, , "ahk_id " hwnd
+            PostMessage right ? 0x205 : 0x202, 0, lParam, , targetWin
             Sleep 30
         }
         return
     }
 
-    if (isWin && mouseAct == "移动至目标点击2次") {
+    if (mouseAct == "移动至目标点击2次") {
         ; 窗口后台双击：down / up / dblclk / up，缺 WM_LBUTTONDBLCLK 只会被当成两次单击
-        lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
-        PostMessage 0x201, 1, lParam, , "ahk_id " hwnd
+        PostMessage 0x201, 1, lParam, , targetWin
         Sleep 20
-        PostMessage 0x202, 0, lParam, , "ahk_id " hwnd
+        PostMessage 0x202, 0, lParam, , targetWin
         Sleep 40
-        PostMessage 0x203, 1, lParam, , "ahk_id " hwnd
+        PostMessage 0x203, 1, lParam, , targetWin
         Sleep 20
-        PostMessage 0x202, 0, lParam, , "ahk_id " hwnd
+        PostMessage 0x202, 0, lParam, , targetWin
     }
-    else if (isWin && mouseAct == "移动至目标点击1次") {
-        lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
-        PostMessage 0x203, 1, lParam, , "ahk_id " hwnd
+    else if (mouseAct == "移动至目标点击1次") {
+        PostMessage 0x203, 1, lParam, , targetWin
         Sleep 50
-        PostMessage 0x202, 0, lParam, , "ahk_id " hwnd
+        PostMessage 0x202, 0, lParam, , targetWin
     }
-    else if (isWin && mouseAct == "移动至目标") {
-        lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
-        PostMessage 0x201, 1, lParam, , "ahk_id " hwnd
+    else if (mouseAct == "移动至目标") {
+        PostMessage 0x201, 1, lParam, , targetWin
         Sleep 50
-        PostMessage 0x202, 0, lParam, , "ahk_id " hwnd
+        PostMessage 0x202, 0, lParam, , targetWin
     }
 }

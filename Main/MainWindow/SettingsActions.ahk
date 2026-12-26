@@ -1397,10 +1397,12 @@
         this.MarkSettingDirty(ctrl)
     }
 
-    _ProbeOcrSettings() {
-        this._ocrStates := Map()
-        for engine in OcrLanguages.Engines
-            this._ocrStates[engine] := OcrLanguages.Probe(engine)
+    _ProbeOcrSettings(reprobe := true) {
+        if (reprobe || !this.HasOwnProp("_ocrStates") || !this._ocrStates.Count) {
+            this._ocrStates := Map()
+            for engine in OcrLanguages.Engines
+                this._ocrStates[engine] := OcrLanguages.Probe(engine)
+        }
         engine := RuntimeChoice.Key("OCRTypeValue", MainSoftData.OCRTypeValue)
         state := this._ocrStates[engine]
         this._ocrLanguageChoices := OcrLanguages.Choices(state)
@@ -1435,27 +1437,37 @@
         return '<ComboBoxItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Content="' this._XmlEsc(choice.label) '"' attrs '/>'
     }
 
-    _RefreshOcrLanguage(manual := false, *) {
+    _RefreshOcrLanguage(manual := false, refreshEngines := true, *) {
         ; 设置页按需创建；未打开时由 BuildSettingTab 读取最新引擎和语言。
         if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting")))
             return
         this._ocrLanguageUpdating := true
         try {
-            state := this._ProbeOcrSettings()
+            state := this._ProbeOcrSettings(refreshEngines)
             engine := state.engine
-            updates := [{ControlName: "CmbOCRType", PropertyName: "ClearItems", Value: ""}]
-            for index, name in OcrLanguages.Engines {
-                updates.Push({ControlName: "CmbOCRType", PropertyName: "AddXamlItem", Value: this._OcrEngineItem(name)})
-                if name == engine
-                    selected := index - 1
+            updates := []
+            if (refreshEngines) {
+                updates.Push({ControlName: "CmbOCRType", PropertyName: "ClearItems", Value: ""})
+                for index, name in OcrLanguages.Engines {
+                    updates.Push({ControlName: "CmbOCRType", PropertyName: "AddXamlItem", Value: this._OcrEngineItem(name)})
+                    if name == engine
+                        selected := index - 1
+                }
+                updates.Push({ControlName: "CmbOCRType", PropertyName: "SelectedIndex", Value: selected})
             }
-            updates.Push({ControlName: "CmbOCRType", PropertyName: "SelectedIndex", Value: selected})
-            updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "ClearItems", Value: ""})
+            langKey := ""
             for choice in this._ocrLanguageChoices
-                updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "AddXamlItem", Value: this._OcrLanguageItem(choice)})
+                langKey .= choice.key "|" choice.label "|" (choice.HasOwnProp("missing") ? "1" : "0") "`n"
+            if (refreshEngines || !this.HasOwnProp("_ocrLangItemsKey") || this._ocrLangItemsKey !== langKey) {
+                updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "ClearItems", Value: ""})
+                for choice in this._ocrLanguageChoices
+                    updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "AddXamlItem", Value: this._OcrLanguageItem(choice)})
+                this._ocrLangItemsKey := langKey
+            }
             updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "IsEnabled", Value: state.reason == "" ? "True" : "False"})
             updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "ToolTip", Value: this._OcrTip(state)})
-            updates.Push({ControlName: "CmbOCRModel", PropertyName: "SelectedIndex", Value: OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel) - 1})
+            if (refreshEngines)
+                updates.Push({ControlName: "CmbOCRModel", PropertyName: "SelectedIndex", Value: OcrLanguages.RapidIndex(MainSoftData.RapidOcrModel) - 1})
             updates.Push({ControlName: "CmbOCRLanguage", PropertyName: "SelectedIndex", Value: this._ocrLanguageIndex})
             if (this._settingSearchActive)
                 this._ApplySettingSearch(this.ui.Query("SetSearch"), updates)
@@ -1464,7 +1476,13 @@
                 updates.Push({ControlName: "SetRow_CmbOcrLayout", PropertyName: "Visibility", Value: ToolOcrLayout.Supported(engine) ? "Visible" : "Collapsed"})
                 this.ui.BatchUpdate(updates)
             }
+        } catch as e {
+            RMTLog.Write("plugin", "ERROR", Format("OCR 引擎切换刷新失败: {} ({})", e.Message, e.What))
+            Toast.Warning(GetLang("OCR 引擎切换失败") ": " e.Message)
+            return
         } finally this._ocrLanguageUpdating := false
+        if (state.reason != "")
+            RMTLog.Write("plugin", "WARN", Format("OCR 引擎不可用 engine={} reason={}", engine, state.reason))
         if manual {
             if (state.reason != "" || state.notice != "")
                 Toast.Warning(this._OcrTip(state))
@@ -2187,7 +2205,7 @@
             MainSoftData.%fieldName% := RuntimeChoice.Definitions.Has(fieldName)
                 ? RuntimeChoice.Code(fieldName, this.ui.Query(ctrl)) : Integer(this.ui.Query(ctrl ">SelectedIndex")) + 1
         if (fieldName == "OCRTypeValue")
-            this._RefreshOcrLanguage()
+            this._RefreshOcrLanguage(false, false)
         this.MarkSettingDirty(ctrl)
     }
 

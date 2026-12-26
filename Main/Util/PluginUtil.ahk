@@ -167,14 +167,29 @@ ReleaseAllCaches() {
     DllCall("RMT_OpenCV.dll\ReleaseAllCaches", "Cdecl")
 }
 
+PickTopLeftPoint(points, &ResX, &ResY) {
+    len := points.Length
+    if (!len)
+        return false
+    bestX := points[1][1]
+    bestY := points[1][2]
+    i := 2
+    while (i <= len) {
+        pt := points[i++]
+        py := pt[2], px := pt[1]
+        if (py < bestY || (py == bestY && px < bestX)) {
+            bestX := px
+            bestY := py
+        }
+    }
+    ResX := bestX
+    ResY := bestY
+    return true
+}
+
 FindScreenText(&ResX, &ResY, X1, Y1, X2, Y2, text, mode, engine := "") {
     result := GetScreenTextObjArr(X1, Y1, X2, Y2, mode, engine)
-    points := SearchAllSort(SearchAllTextPoints(result, text, X1, Y1), "上下左右")
-    if (!points.Length)
-        return false
-    ResX := points[1][1]
-    ResY := points[1][2]
-    return true
+    return PickTopLeftPoint(SearchAllTextPoints(result, text, X1, Y1), &ResX, &ResY)
 }
 
 ;RapidOcr文本识别 result里面都是窗口坐标
@@ -230,12 +245,7 @@ GetBitmapTextObjArr(pBitmap, engine := "") {
 
 FindWinText(&ResX, &ResY, hwnd, X1, Y1, X2, Y2, text, mode, engine := "") {
     result := GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, mode, engine)
-    points := SearchAllSort(SearchAllTextPoints(result, text, X1, Y1), "上下左右")
-    if (!points.Length)
-        return false
-    ResX := points[1][1]
-    ResY := points[1][2]
-    return true
+    return PickTopLeftPoint(SearchAllTextPoints(result, text, X1, Y1), &ResX, &ResY)
 }
 
 ; 窗口文本识别
