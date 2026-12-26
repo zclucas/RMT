@@ -2943,7 +2943,7 @@ public partial class AhkWpfEngine
                 // Epic5 虚拟列表命令（只加不改既有契约；ListBox 守卫，实现见文件尾 VirtualListHost 类）
                 else if (parts[1].StartsWith("VL_") && ctrl is ListBox)
                 {
-                    VirtualListHost.Dispatch(win, winId, (ListBox)ctrl, parts[1], parts[2], t => SendToAhk(t), RequestIconSource);
+                    VirtualListHost.Dispatch(win, winId, (ListBox)ctrl, parts[1], parts[2], t => SendToAhk(t), RequestIconSource, ApplyUiMetricsTo);
                 }
                 // 取色器（Picker）：预览渲染在 daemon 进程内本地驱动，零 IPC（确认时 AHK 本地读坐标+颜色）
                 // parts[2] = "GridN|CellSize"（DIP），缺省 9|12
