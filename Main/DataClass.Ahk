@@ -5,6 +5,15 @@
 ; 每条宏配置一个对象，字段即属性，跨表引用一律引用 ItemID
 ; ============================================================
 class MacroItem {
+    ; 运行中新增的宏也可能立即在主进程执行，不会再经过启动时的整表初始化。
+    static ControlDefaults := Map(
+        "宏循环次数", 0,
+        "循环-下一轮", false,
+        "循环-跳出", false,
+        "分支-跳出", false,
+        "区块-跳出", false
+    )
+
     __New() {
         this.ID := ""           ;条目唯一 ID（复用 AllocateCommandSerial("Item") 机制，全局唯一）
         this.TriggerSource := "" ;触发来源；空值由旧页签推断
@@ -44,7 +53,7 @@ class MacroItem {
         this.HoldKey := Map()           ;记录当前按下的按键，以便结束时松开
         this.ToggleState := false       ;触发键开关状态
         this.ToggleAction := ""         ;触发键开关Action
-        this.VariableMap := Map()       ;每条宏对应的变量映射:内置变量
+        this.VariableMap := MacroItem.ControlDefaults.Clone()  ; 每条宏独立的内置变量
     }
 }
 

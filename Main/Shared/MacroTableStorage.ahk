@@ -22,11 +22,11 @@ BuildTableItemListFromToml(tables) {
 ; 使用 TOML 的 [[table]] 顺序。没有集合时按默认表结构恢复。
 ; ============================================================
 LoadCurMacroSetting(saveChanges := true) {
-    global MySoftData, MacroFile, MacroFileSeedDefaults
+    global MySoftData, MacroFile
     migrated := false
 
-    ; 主进程在加载前完成旧配置迁移。已有内容的 TOML 不填入默认宏。
-    MacroFileSeedDefaults := !MacroFileNonEmpty(MacroFile)
+    ; 已有文件缺失表集合时，仍按旧顺序找回待合并的表。新配置只建空模块。
+    legacyOrder := MacroFileNonEmpty(MacroFile)
 
     ; ---- 表集合 [[table]] 数组 ----
     t := TomlUtil_Read()
@@ -39,18 +39,17 @@ LoadCurMacroSetting(saveChanges := true) {
             MySoftData.TableInfo := BuildTableItemListFromToml(tables)
             RebuildTableLocator()
         } else {
-            CreateTableItemArr(!MacroFileSeedDefaults)
+            CreateTableItemArr(legacyOrder)
             migrated := true
         }
     } else {
-        CreateTableItemArr(!MacroFileSeedDefaults)
+        CreateTableItemArr(legacyOrder)
         migrated := true
     }
     if (EnsureBuiltInMacroTable("Normal", "宏", ""))
         migrated := true
     for tableItem in MySoftData.TableInfo {
-        if (ReadTableItemInfo(tableItem))
-            migrated := true
+        ReadTableItemInfo(tableItem)
         EnsureTableHasFold(tableItem)
     }
     groupsMigrated := NormalizeMacroGroups()
@@ -94,53 +93,21 @@ NeedsTableConsolidation() {
 }
 
 ; ============================================================
-; 读取单个表的数据（tableItem 为表对象）
-; 读三级段结构：[表ID]/[表ID.ModuleN]/[表ID.ModuleN.MacroM]，无三级数据则按全新表生成默认
-; 返回 true 表示发生了初始化（需要落盘表集合），false 表示纯三级格式读取
+; 没有宏数据时保留空表，统一由 EnsureTableHasFold 补齐模块。已有数据按原样加载。
 ; ============================================================
 ReadTableItemInfo(tableItem) {
-    global MySoftData
-    symbol := tableItem.Symbol
-
-    ; 非配置表（Tool/Setting/Help/Reward/Thank 等静态页）：不参与宏配置，
-    ; 一律不读新/旧格式、不迁移，内存结构清空（Items/Folds 恒为空），磁盘由 SaveTableItemInfo 清空。
-    if (IsStaticTable(tableItem)) {
-        tableItem.Items := []
-        tableItem.ItemMap := Map()
-        tableItem.Folds := []
-        tableItem.FoldMap := Map()
-        return false
+    if (!IsStaticTable(tableItem)) {
+        if (HasThreeLevelData(tableItem.ID)) {
+            ReadMacroTableFromToml(tableItem, tableItem.ID)
+            return
+        }
+        ; 保留旧扁平数据和损坏文件的诊断，不用示例覆盖。
+        MacroFileMustKeep(tableItem.Symbol)
     }
-
-    ; ---- 三级段检测：表段有 ModuleOrder 键，或存在 [tableID.*] 三级子段 ----
-    if (HasThreeLevelData(tableItem.ID)) {
-        ReadMacroTableFromToml(tableItem, tableItem.ID)
-        return false
-    }
-
-    ; 扁平键还在，或文件在但解析失败：保留原文件。写成默认宏就会把用户列表盖掉。
-    if (MacroFileMustKeep(symbol)) {
-        tableItem.Items := []
-        tableItem.ItemMap := Map()
-        tableItem.Folds := []
-        tableItem.FoldMap := Map()
-        return false
-    }
-
-    ; 已有配置却读不出这张表：保持空白，不要写成默认宏。
-    ; 全新安装（宏文件还不存在）才种入默认列表。
-    global MacroFileSeedDefaults
-    if (!IsSet(MacroFileSeedDefaults) || !MacroFileSeedDefaults) {
-        tableItem.Items := []
-        tableItem.ItemMap := Map()
-        tableItem.Folds := []
-        tableItem.FoldMap := Map()
-        return false
-    }
-
-    ; 全新表先在内存初始化，加载完成后由主进程一次写入所有表。
-    InitTableItemDefault(tableItem)
-    return true
+    tableItem.Items := []
+    tableItem.ItemMap := Map()
+    tableItem.Folds := []
+    tableItem.FoldMap := Map()
 }
 
 MacroFileNonEmpty(path) {
@@ -196,33 +163,6 @@ HasThreeLevelData(tableID) {
             return true
     }
     return EnumerateDottedSubSegments(tableID).Length > 0
-}
-
-; 全新表：按表类型生成默认条目
-InitTableItemDefault(tableItem) {
-    symbol := tableItem.Symbol
-    defs := GetTableItemDefaultInfo(tableItem)
-    ; 非宏表（Tool/Setting/Help/Reward/Thank）无默认条目配置（ModeArr 为空串 → 0 条）
-    if (defs[3] == "") {
-        EnsureTableHasFold(tableItem)
-        tableItem.RebuildIndex()
-        return
-    }
-    ; 先确保有默认模块（路径身份 Normal.Module{max+1}），宏路径依赖父模块路径
-    EnsureTableHasFold(tableItem)
-    defaultFold := tableItem.Folds.Length > 0 ? tableItem.Folds[1] : ""
-    itemCount := StrSplit(defs[3], "π").Length      ; ModeArr 决定条目数
-    loop itemCount {
-        item := MacroItem()
-        item.ID := NewMacroPath(tableItem, defaultFold.ID)     ; 路径身份 foldSeg.Macro{max+1}
-        item.FoldID := defaultFold.ID
-        tableItem.Items.Push(item)
-    }
-    ApplyLegacyArraysToItems(tableItem, defs, [])
-    ; 首次启动（从未保存过配置）：给首个条目填默认宏模板，避免首次创建 Macro_* 落盘为空
-    if (!MainSoftData.HasSaved && itemCount >= 1)
-        tableItem.Items[1].Macro := GetDefaultMacroForTable(symbol)
-    tableItem.RebuildIndex()
 }
 
 ; 确保表有 ≥1 个模块：缺失时创建默认模块并把全部条目归入
@@ -546,190 +486,6 @@ BuildSortIndex(segs, orderMap) {
         if (!swapped)
             break
     }
-}
-
-; 把旧默认信息数组应用为条目（供全新表初始化）
-ApplyLegacyArraysToItems(tableItem, defs, macroArr) {
-    itemCount := StrSplit(defs[3], "π").Length
-    loop itemCount {
-        item := tableItem.Items[A_Index]
-        item.TK := (StrSplit(defs[1], "π").Has(A_Index)) ? StrSplit(defs[1], "π")[A_Index] : ""
-        item.HoldTime := (StrSplit(defs[2], "π").Has(A_Index)) ? StrSplit(defs[2], "π")[A_Index] : 500
-        item.Mode := RuntimeChoice.Code("KeyMode", (StrSplit(defs[3], "π").Has(A_Index)) ? StrSplit(defs[3], "π")[A_Index] : 1)
-        item.Forbid := (StrSplit(defs[4], "π").Has(A_Index)) ? StrSplit(defs[4], "π")[A_Index] : 0
-        item.Remark := (StrSplit(defs[5], "π").Has(A_Index)) ? StrSplit(defs[5], "π")[A_Index] : ""
-        item.LoopCount := (StrSplit(defs[6], "π").Has(A_Index)) ? StrSplit(defs[6], "π")[A_Index] : "1"
-        item.TriggerType := (StrSplit(defs[7], "π").Has(A_Index)) ? StrSplit(defs[7], "π")[A_Index] : 1
-        item.TimingSerial := (StrSplit(defs[8], "π").Has(A_Index)) ? StrSplit(defs[8], "π")[A_Index] : ""
-        item.StartTipSound := (StrSplit(defs[10], "π").Has(A_Index)) ? StrSplit(defs[10], "π")[A_Index] : 1
-        item.EndTipSound := (StrSplit(defs[11], "π").Has(A_Index)) ? StrSplit(defs[11], "π")[A_Index] : 1
-        item.IcoPath := (StrSplit(defs[12], "π").Has(A_Index)) ? StrSplit(defs[12], "π")[A_Index] : ""
-        item.UnorderedTrigger := (StrSplit(defs[13], "π").Has(A_Index)) ? (StrSplit(defs[13], "π")[A_Index] == "1") : false
-        item.VoiceKeywords := (StrSplit(defs[14], "π").Has(A_Index)) ? StrSplit(defs[14], "π")[A_Index] : ""
-    }
-}
-
-; 返回新表的内置示例。按键替换表使用键名对，无示例的表返回空串。
-GetDefaultMacroForTable(symbol) {
-    if (symbol == "Normal") {
-        return "按键_a_点击_100_10_200,间隔_3000"
-    }
-    else if (symbol == "String")
-        return "按键_a_点击_100_10_200,间隔_3000"
-    else if (symbol == "Timing")
-        return "按键_a_点击_100_10_200,间隔_3000"
-    else if (symbol == "SubMacro")
-        return "按键_a_点击_100_10_200,间隔_3000"
-    else if (symbol == "Replace")
-        return "Left,a"
-    else if (symbol == "UI")
-        return "按键_a_点击_100_10_200,间隔_3000"
-    else if (symbol == "Voice")
-        return "按键_a_点击_100_10_200,间隔_3000"   ; 语音宏默认指令模板
-    return ""
-}
-
-GetTableItemDefaultInfo(tableItem) {
-    symbol := tableItem.Symbol
-    savedTKArrStr := ""
-    savedModeArrStr := ""
-    savedForbidArrStr := ""
-    savedRemarkArrStr := ""
-    savedLoopCountStr := ""
-    savedHoldTimeArrStr := ""
-    savedTriggerTypeStr := ""
-    savedSerialeArrStr := ""
-    savedTimingSerialStr := ""
-    savedStartTipSoundStr := ""
-    savedEndTipSoundStr := ""
-    savedIcoPathArrStr := ""
-    savedUnorderedTriggerArrStr := ""
-    savedVoiceKeywordsArrStr := ""
-
-    if (symbol == "Normal") {
-        savedTKArrStr := "k"
-        savedHoldTimeArrStr := "500"
-        savedModeArrStr := "1"
-        savedForbidArrStr := "1"
-        savedRemarkArrStr := GetLang("取消禁用配置才能生效")
-        savedLoopCountStr := "1"
-        savedTriggerTypeStr := "1"
-        savedSerialeArrStr := "1"
-        savedTimingSerialStr := "Timing1"
-        savedStartTipSoundStr := "1"
-        savedEndTipSoundStr := "1"
-        savedIcoPathArrStr := "0π"
-        savedUnorderedTriggerArrStr := "0"
-    }
-    else if (symbol == "String") {
-        savedTKArrStr := ":?*:AA"
-        savedHoldTimeArrStr := "0"
-        savedModeArrStr := "1"
-        savedForbidArrStr := "1"
-        savedRemarkArrStr := GetLang("按两次a触发")
-        savedLoopCountStr := "1"
-        savedTriggerTypeStr := "1"
-        savedSerialeArrStr := "2"
-        savedTimingSerialStr := "Timing2"
-        savedStartTipSoundStr := "1"
-        savedEndTipSoundStr := "1"
-        savedIcoPathArrStr := "00π"
-        savedUnorderedTriggerArrStr := "0"
-    }
-    else if (symbol == "Menu") {
-        savedTKArrStr := "πππ"
-        savedHoldTimeArrStr := "500π500π500π500"
-        savedModeArrStr := "1π1π1π1"
-        savedForbidArrStr := "0π0π0π0"
-        savedRemarkArrStr := GetLang("快捷启动") "π" GetLang("音量调节") "π" GetLang("窗口管理") "π" GetLang("自定义")
-        savedLoopCountStr := "1π1π1π1"
-        savedTriggerTypeStr := "4π4π4π4"
-        savedSerialeArrStr := "3π4π5π6"
-        savedTimingSerialStr := "Timing3πTiming4πTiming5πTiming6"
-        savedStartTipSoundStr := "1π1π1π1"
-        savedEndTipSoundStr := "1π1π1π1"
-        savedIcoPathArrStr := "0π0π0π0"
-        savedUnorderedTriggerArrStr := "0π0π0π0"
-    }
-    else if (symbol == "UI") {
-        savedTKArrStr := "ππ"
-        savedHoldTimeArrStr := "500π500π500"
-        savedModeArrStr := "1π1π1"
-        savedForbidArrStr := "1π1π1"
-        savedRemarkArrStr := GetLang("界面按钮") "π" GetLang("游戏辅助") "π" GetLang("快捷入口")
-        savedLoopCountStr := "1π1π1"
-        savedTriggerTypeStr := "1π1π1"
-        savedSerialeArrStr := "14π15π16"
-        savedTimingSerialStr := "Timing14πTiming15πTiming16"
-        savedStartTipSoundStr := "1π1π1"
-        savedEndTipSoundStr := "1π1π1"
-        savedIcoPathArrStr := "0π0π0"
-        savedUnorderedTriggerArrStr := "0π0π0"
-    }
-    else if (symbol == "Voice") {
-        savedTKArrStr := "πππ"
-        savedHoldTimeArrStr := "0π0π0"
-        savedModeArrStr := "1π1π1"
-        savedForbidArrStr := "1π1π1"
-        savedRemarkArrStr := GetLang("语音宏示例1") "π" GetLang("语音宏示例2") "π" GetLang("语音宏示例3")
-        savedLoopCountStr := "1π1π1"
-        savedTriggerTypeStr := "1π1π1"
-        savedSerialeArrStr := "17π18π19"
-        savedTimingSerialStr := "Timing17πTiming18πTiming19"
-        savedStartTipSoundStr := "1π1π1"
-        savedEndTipSoundStr := "1π1π1"
-        savedIcoPathArrStr := "0π0π0"
-        savedUnorderedTriggerArrStr := "0π0π0"
-        savedVoiceKeywordsArrStr := "你好π开始π停止"   ; 默认唤醒词
-    }
-    else if (symbol == "Timing") {
-        savedTKArrStr := ""
-        savedHoldTimeArrStr := "500"
-        savedModeArrStr := "1"
-        savedForbidArrStr := "1"
-        savedRemarkArrStr := GetLang("通过定时或宏操作调用")
-        savedLoopCountStr := "1"
-        savedTriggerTypeStr := "1"
-        savedSerialeArrStr := "9"
-        savedTimingSerialStr := "Timing9"
-        savedStartTipSoundStr := "1"
-        savedEndTipSoundStr := "1"
-        savedIcoPathArrStr := "00π"
-        savedUnorderedTriggerArrStr := "0"
-    }
-    else if (symbol == "SubMacro") {
-        savedTKArrStr := ""
-        savedHoldTimeArrStr := "500"
-        savedModeArrStr := "1"
-        savedForbidArrStr := "1"
-        savedRemarkArr := GetLang("只能通过宏操作调用")
-        savedLoopCountStr := "1"
-        savedTriggerTypeStr := "1"
-        savedSerialeArrStr := "10"
-        savedTimingSerialStr := "Timing10"
-        savedStartTipSoundStr := "1"
-        savedEndTipSoundStr := "1"
-        savedIcoPathArrStr := "00π"
-        savedUnorderedTriggerArrStr := "0"
-    }
-    else if (symbol == "Replace") {
-        savedTKArrStr := "k"
-        savedHoldTimeArrStr := "500"
-        savedModeArrStr := "1"
-        savedForbidArrStr := "1"
-        savedRemarkArrStr := GetLang("将k按键替换成其他按键")
-        savedTriggerTypeStr := "1"
-        savedLoopCountStr := "1"
-        savedSerialeArrStr := "11"
-        savedTimingSerialStr := "Timing11"
-        savedStartTipSoundStr := "1"
-        savedEndTipSoundStr := "1"
-        savedIcoPathArrStr := "00π"
-        savedUnorderedTriggerArrStr := "0"
-    }
-    return [savedTKArrStr, savedHoldTimeArrStr, savedModeArrStr, savedForbidArrStr, savedRemarkArrStr,
-        savedLoopCountStr, savedTriggerTypeStr, savedSerialeArrStr, savedTimingSerialStr, savedStartTipSoundStr,
-        savedEndTipSoundStr, savedIcoPathArrStr, savedUnorderedTriggerArrStr, savedVoiceKeywordsArrStr]
 }
 
 ; ============================================================

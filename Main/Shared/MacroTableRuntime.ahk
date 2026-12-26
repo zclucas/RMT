@@ -17,20 +17,13 @@ InitTableItemState() {
 ; 运行时状态随条目对象初始化（每条目一个状态，增删条目不破坏其它条目）
 InitSingleTableState(tableItem) {
     ; 内置控制键统一默认值（缺失才补，兼容已有运行态映射）
-    static CtlKeys := Map(
-        "宏循环次数", 0,
-        "循环-下一轮", false,
-        "循环-跳出", false,
-        "分支-跳出", false,
-        "区块-跳出", false
-    )
     for item in tableItem.Items {
         if (!item.HoldKey)
             item.HoldKey := Map()
         ; 注意：空 Map() 也是真值，不能只用 !item.VariableMap 判断缺失键
         if (!ObjHasOwnProp(item, "VariableMap"))   ;属性未创建
             item.VariableMap := Map()
-        for key, def in CtlKeys {
+        for key, def in MacroItem.ControlDefaults {
             if (!item.VariableMap.Has(key))
                 item.VariableMap[key] := def
         }
