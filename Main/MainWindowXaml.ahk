@@ -270,8 +270,8 @@ class MainWin {
         btnGroup := tb.Add("StackPanel").DockPanel_Dock("Right").Orientation("Horizontal").VerticalAlignment("Stretch").ClipToBounds("True")
         drag := tb.Add("Border").ClipToBounds("True").Background("{DynamicResource TitleBarColor}").Name("DragArea")
         dragInner := drag.Add("Grid")
-        ; 标题栏直接使用软件默认 rabbit.ico；Grid 内需左对齐，否则会居中。
-        dragInner.Add("Image").Name("TitleIcon").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(RmtPaths.ImageSource(GetMacroUiIconPath()))
+        ; 标题栏图标随宏状态切换，在 Grid 内左对齐。
+        dragInner.Add("Image").Name("TitleIcon").SetProp("RenderOptions.BitmapScalingMode", "HighQuality").Width(20).Height(20).Margin("14,0,10,0").HorizontalAlignment("Left").VerticalAlignment("Center").Source(RmtPaths.ImageSource(GetMacroUiIconPath()))
         titleInfo := dragInner.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Margin("44,0,0,0")
         titleInfo.Add("TextBlock").Text(title).Foreground("{DynamicResource TitleBarForeground}").FontSize(XAMLHost.TitleFontSize()).FontWeight("Bold").VerticalAlignment("Center").Padding("0")
         this._BuildGlobalStateBadge(titleInfo)

@@ -1182,7 +1182,7 @@ class XAMLHost {
                     .Margin("0,0,10,0").VerticalAlignment("Center").IsHitTestVisible("False")
             } else if (isImg) {
                 src := RmtPaths.AppImage(titleIcon)
-                row.Add("Image").Source(src).Width(iconSize).Height(iconSize).Margin("0,0,10,0").VerticalAlignment("Center").Stretch("Uniform")
+                row.Add("Image").Source(src).SetProp("RenderOptions.BitmapScalingMode", "HighQuality").Width(iconSize).Height(iconSize).Margin("0,0,10,0").VerticalAlignment("Center").Stretch("Uniform")
             } else {
                 icColor := (titleIconColor != "") ? titleIconColor : "{DynamicResource TitleBarForeground}"
                 icHost := row.Add("Border").Margin("0,1,10,0").VerticalAlignment("Center")

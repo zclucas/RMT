@@ -201,7 +201,7 @@ MonitorFloatCenterAt(ui, point) {
 FloatingWindowIconXaml(path, size := 32, name := "BallIcon") {
     badge := Max(10, Round(size * 0.44))
     return '<Grid Width="' size '" Height="' size '" HorizontalAlignment="Center" VerticalAlignment="Center">'
-        . '<Image Name="' name '" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '" Stretch="Uniform"/>'
+        . '<Image Name="' name '" Source="' EscapeXamlXml(RmtPaths.ImageSource(path)) '" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>'
         . '<Border Width="' badge '" Height="' badge '" HorizontalAlignment="Right" VerticalAlignment="Bottom" '
         . 'CornerRadius="3" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource ActionText}" BorderThickness="1" IsHitTestVisible="False">'
         . '<TextBlock Text="&#xE737;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="' Max(7, badge - 4) '" '
@@ -230,9 +230,7 @@ MacroStatusIconXaml(state, size) {
 }
 
 MacroMonitorIconPath(state) {
-    ; WPF 默认读取 ICO 的 16px 帧，悬浮球直接使用对应的 256px PNG。
-    static icons := Map("idle", "rabbitMacro.png", "running", "rabbitRunning.png", "pause", "rabbitPause.png", "sleep", "rabbitSleep.png")
-    return RmtPaths.Image("Soft\" icons[state])
+    return state == "idle" ? RmtPaths.Image("Soft\rabbitMacro.png") : GetMacroUiIconPath(state)
 }
 
 MonitorFloatIconXaml(path, size, name) {

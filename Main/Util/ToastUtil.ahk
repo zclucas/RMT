@@ -216,10 +216,6 @@ class Toast {
                 lbl.FontWeight("SemiBold").FontSize(16)
                 body.Add("TextBlock").Text(this.notice.summary).TextWrapping("Wrap").Foreground(text).Margin("0,6,0,6").FontSize(14)
                 body.Add("TextBlock").Text(this.notice.linkText).TextWrapping("Wrap").Foreground(text).TextDecorations("Underline").FontSize(13)
-                track := RmtPaths.App("Audio\GalaxyNotice.mp3")
-                if (this.notice.music == "galaxy" && FileExist(track))
-                    content.Add("MediaElement").Source(RmtPaths.FileUri(track)).Width(0).Height(0)
-                        .LoadedBehavior("Play").UnloadedBehavior("Close").Volume("0.12")
                 if (this.notice.links.Length) {
                     links := content.Add("Border").BorderThickness("0,1,0,0").BorderBrush(stroke).Margin("0,10,0,0")
                         .Padding("0,8,0,0").Add("WrapPanel")

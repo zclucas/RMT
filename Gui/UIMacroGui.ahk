@@ -1523,7 +1523,7 @@ class UIMacroGui {
         ballStyle.Add("Style.Triggers").Add("Trigger").Property("IsMouseOver").Value("True")
             .Add("Setter").Property("Effect").Add("Setter.Value").Add("DropShadowEffect")
             .SetProp("Color", hoverShadow).BlurRadius(12).ShadowDepth(1).Opacity("0.65")
-        iconPath := RmtPaths.Script("Images\Soft\rabbit.ico")
+        iconPath := GetMacroUiIconPath("idle")
         if (FileExist(iconPath)) {
             ball.Add("Grid", FloatingWindowIconXaml(iconPath))
         } else {

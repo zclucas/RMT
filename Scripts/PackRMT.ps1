@@ -1150,11 +1150,6 @@ function Copy-RuntimePlugins {
         @{ Name = "TimingScheduler"; Src = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll"; Dst = "Plugins\TimingScheduler\$Arch\TimingScheduler.dll" },
         @{ Name = "KeyboardCore"; Src = "Plugins\KeyboardCore\$Arch\KeyboardCore.dll"; Dst = "Plugins\KeyboardCore\$Arch\KeyboardCore.dll" },
         @{
-            Name = "Audio/GalaxyNotice.mp3"
-            Src  = "Audio\GalaxyNotice.mp3"
-            Dst  = "Audio\GalaxyNotice.mp3"
-        },
-        @{
             Name = "Audio/Start.wav"
             Src  = "Audio\Start.wav"
             Dst  = "Audio\Start.wav"
@@ -1485,7 +1480,6 @@ function New-RMTAssets {
             @(Get-RmtDocumentAssets -PackageDir $PackageDir)
         )
         "Audio.zip" = @(
-            @{ Dest = "GalaxyNotice.mp3"; Src = "Audio\GalaxyNotice.mp3" },
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },
             @{ Dest = "End.wav"; Src = "Audio\End.wav" },
             @{ Dest = "Stop.wav"; Src = "Audio\Stop.wav" }

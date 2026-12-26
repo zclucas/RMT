@@ -139,7 +139,7 @@ class RmtEventFeed {
         linkText := Trim(row.Get("linkText", ""))
         if (linkText == "" || StrLen(linkText) > 20 || RegExMatch(linkText, "[\x00-\x1f]"))
             linkText := GetLang("打开")
-        notice := {id: id, title: title, summary: summary, linkText: linkText, url: this.origin path, links: [], music: row.Get("music", "")}
+        notice := {id: id, title: title, summary: summary, linkText: linkText, url: this.origin path, links: []}
         targets := Map("home", "https://rmt.ruomengtu.com/", "forum", "https://forum.ruomengtu.com/",
             "supporters", "https://rmt.ruomengtu.com/supporters/")
         for link in row.Get("links", []) {
@@ -168,7 +168,7 @@ class RmtEventFeed {
             notice := this.queue.RemoveAt(1)
             for entry in RmtNotifications.entries {
                 if (entry.notice == notice && !entry.read) {
-                    Toast._ShowTyped(entry.message, "info", 12000, false, 0, notice)
+                    Toast._ShowTyped(entry.message, "info", 12000, true, 0, notice)
                     break
                 }
             }
