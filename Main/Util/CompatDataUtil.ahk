@@ -22,12 +22,8 @@ CompatEnsureRunData(Data) {
         Data.EnvVars := []
         fixed := true
     }
-    if (!ObjHasOwnProp(Data, "StdInMode") || (Data.StdInMode != "text" && Data.StdInMode != "file")) {
-        Data.StdInMode := "text"
-        fixed := true
-    }
-    if (!ObjHasOwnProp(Data, "StdInFile")) {
-        Data.StdInFile := ""
+    if (!ObjHasOwnProp(Data, "StdInSrc") || (Data.StdInSrc != "text" && Data.StdInSrc != "file")) {
+        Data.StdInSrc := "text"
         fixed := true
     }
     if (!ObjHasOwnProp(Data, "RunAsAdmin")) {
