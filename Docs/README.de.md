@@ -7,6 +7,16 @@
   Lass Makros die langweilige Arbeit erledigen – damit du etwas Sinnvolleres tun kannst.
 </p>
 
+<h3 align="center">Offizielle Links und Community</h3>
+
+<p align="center">
+  <a href="https://rmt.ruomengtu.com/"><strong>Website</strong></a> ·
+  <a href="https://forum.ruomengtu.com/"><strong>Forum</strong></a> ·
+  <a href="https://docs.ruomengtu.com/"><strong>Dokumentation</strong></a> ·
+  <a href="https://docs.ruomengtu.com/supporters/"><strong>Unterstützergalaxie</strong></a> ·
+  <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ-Gruppe (837661891)</strong></a>
+</p>
+
 <p align="center">
   <a href="../DISCLAIMER.md">📜 Haftungsausschluss</a> | <a href="../LICENSE">🧾 Lizenz</a><br>
   <a href="../README.md">简体中文</a> |
@@ -131,19 +141,6 @@ Du kannst Konfigurationen über die folgende Plattform durchsuchen oder beitrage
 
 > ✨ Du kannst deine aufgezeichneten oder bearbeiteten Makros im Repository hochladen und mit der Community wachsen<br>
 > ⚠️ Wenn die Seite in deinem Standardbrowser nicht zugänglich ist, versuche bitte einen anderen Browser
-
----
-
-## 🌐 Community & Support
-
-Tritt der **offiziellen RMT-Community** bei, um Konfigurationen zu teilen, die Nutzung zu diskutieren, Probleme zu melden oder Hilfe zu erhalten:
-
-| Typ | Link |
-|:--|:--|
-| 👥 **QQ-Gruppe** | 🔗 [Gruppe beitreten (837661891)](https://qm.qq.com/q/DgpDumEPzq) |
-| 💬 **RMT-Forum** | 🔗 [Forum besuchen](https://forum.ruomengtu.com/) |
-
-> 💡 Anfänger, fortgeschrittene Benutzer und Mitwirkende sind alle willkommen!
 
 ---
 

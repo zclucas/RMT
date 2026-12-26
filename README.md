@@ -7,6 +7,16 @@
   让宏去做无聊的工作吧——你可以去做更有意义的事。
 </p>
 
+<h3 align="center">官方链接与社区</h3>
+
+<p align="center">
+  <a href="https://rmt.ruomengtu.com/"><strong>官网</strong></a> ·
+  <a href="https://forum.ruomengtu.com/"><strong>论坛</strong></a> ·
+  <a href="https://docs.ruomengtu.com/"><strong>在线文档</strong></a> ·
+  <a href="https://docs.ruomengtu.com/supporters/"><strong>若梦星河</strong></a> ·
+  <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ 交流群（837661891）</strong></a>
+</p>
+
 <p align="center">
   <a href="DISCLAIMER.md">📜 免责声明</a> | <a href="LICENSE">🧾 开源许可证</a> | <a href="PRIVACY.md">🔒 隐私政策</a><br>
   <b>简体中文</b> |
@@ -129,19 +139,6 @@ RMT 支持用户自由 **分享 / 下载** 宏配置文件，你可以在以下�
 
 > ✨ 你可以将自己录制或编辑的宏上传到共享仓库，与社区共同成长<br>
 > ⚠️ 若默认浏览器无法访问，请尝试更换其他浏览器
-
----
-
-## 🌐 社区与支持
-
-加入 **RMT 官方社区**，与其他用户一起交流经验、分享配置、反馈问题或获取帮助：
-
-| 类型 | 入口 |
-|:--|:--|
-| 💬 **RMT论坛** | 🔗 [访问论坛](https://forum.ruomengtu.com/) |
-| 👥 **QQ交流群** | 🔗 [加入群聊（837661891）](https://qm.qq.com/q/DgpDumEPzq) |
-
-> 💡 无论是新手提问、配置分享，还是功能建议，都欢迎在社区中积极交流！
 
 ---
 

@@ -7,6 +7,16 @@
   讓宏去做無聊的工作吧——你可以去做更有意義的事。
 </p>
 
+<h3 align="center">官方連結與社群</h3>
+
+<p align="center">
+  <a href="https://rmt.ruomengtu.com/"><strong>官網</strong></a> ·
+  <a href="https://forum.ruomengtu.com/"><strong>論壇</strong></a> ·
+  <a href="https://docs.ruomengtu.com/"><strong>線上文件</strong></a> ·
+  <a href="https://docs.ruomengtu.com/supporters/"><strong>若夢星河</strong></a> ·
+  <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ 交流群（837661891）</strong></a>
+</p>
+
 <p align="center">
   <a href="../DISCLAIMER.md">📜 免責聲明</a> | <a href="../LICENSE">🧾 開源授權條款</a><br>
   <a href="../README.md">简体中文</a> |
@@ -132,16 +142,7 @@ RMT 支持用戶自由 **分享 / 下載** 宏配置文件，你可以在以下�
 
 ---
 
-## 🌐 社區與支持
-
-加入 **RMT 官方社區**，與其他用戶一起交流經驗、分享配置、反饋問題或獲取幫助：
-
-| 類型 | 入口 |
-|:--|:--|
-| 💬 **RMT論壇** | 🔗 [訪問論壇](https://forum.ruomengtu.com/) |
-| 👥 **QQ交流群** | 🔗 [加入群聊（837661891）](https://qm.qq.com/q/DgpDumEPzq) |
-
-> 💡 無論是新手## 🌟 特别感谢支持者名单
+## 🌟 特別感謝支持者名單
 
 | 时间（2025） | 昵称 | 备注 | 时间（2025） | 昵称 | 备注 |
 |--------------|------|------|--------------|------|------|

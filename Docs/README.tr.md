@@ -7,6 +7,16 @@
   Sıkıcı işleri makrolara bırakın — siz daha anlamlı işlere odaklanın.
 </p>
 
+<h3 align="center">Resmî bağlantılar ve topluluk</h3>
+
+<p align="center">
+  <a href="https://rmt.ruomengtu.com/"><strong>Web sitesi</strong></a> ·
+  <a href="https://forum.ruomengtu.com/"><strong>Forum</strong></a> ·
+  <a href="https://docs.ruomengtu.com/"><strong>Belgeler</strong></a> ·
+  <a href="https://docs.ruomengtu.com/supporters/"><strong>Destekçi Galaksisi</strong></a> ·
+  <a href="https://qm.qq.com/q/DgpDumEPzq"><strong>QQ Grubu (837661891)</strong></a>
+</p>
+
 <p align="center">
   <a href="../DISCLAIMER.md">📜 Sorumluluk Reddi</a> | <a href="../LICENSE">🧾 Lisans</a><br>
   <a href="../README.md">简体中文</a> |
@@ -131,19 +141,6 @@ Aşağıdaki platform üzerinden yapılandırmalara göz atabilir veya katkıda 
 
 > ✨ Kaydettiğiniz veya düzenlediğiniz makroları depoya yükleyebilir ve toplulukla birlikte büyüyebilirsiniz<br>
 > ⚠️ Sayfa varsayılan tarayıcınızda açılmıyorsa lütfen başka bir tarayıcı deneyin
-
----
-
-## 🌐 Topluluk ve Destek
-
-Yapılandırmaları paylaşmak, kullanımı tartışmak, sorun bildirmek veya yardım almak için **resmi RMT topluluğuna** katılın:
-
-| Tür | Bağlantı |
-|:--|:--|
-| 👥 **QQ Grubu** | 🔗 [Gruba Katıl (837661891)](https://qm.qq.com/q/DgpDumEPzq) |
-| 💬 **RMT Forumu** | 🔗 [Forumu Ziyaret Et](https://forum.ruomengtu.com/) |
-
-> 💡 Yeni başlayanlar, ileri düzey kullanıcılar ve katkıda bulunanların tümü katılmaya davetlidir!
 
 ---
 
