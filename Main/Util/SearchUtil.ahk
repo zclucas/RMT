@@ -53,15 +53,11 @@ SearchModeValue(data, legacyKind := "") {
     key := has("SerialStr") ? GetCommandKey(RegExReplace(value("SerialStr"), "\d+$")) : legacyKind
     if (key == "")
         key := legacyKind
-    if (key == "搜索All" || Type(data) == "SearchAllData")
-        return 1
     if (key == "搜索Combo" || Type(data) == "SearchComboData"
         || (has("SearchTargetArr") && value("SearchTargetArr") is Array && value("SearchTargetArr").Length > 0))
         return 2
     return 0
 }
-
-SearchModeNames() => ["单目标匹配一个", "单目标匹配全部", "多目标匹配"]
 
 ; 组合搜索用目标数组，单目标搜索使用指令自身的目标字段。
 GetSearchTargetArr(Data) {
@@ -114,8 +110,6 @@ GetSatisfyCount(Data, targets) {
 
 SearchExecute(tableItem, Data, index) {
     searchMode := SearchModeValue(Data)
-    if (searchMode == 1)
-        return SearchAllExecute(tableItem, Data, index)
     if (searchMode == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "")
         MySetGlobalArray(Data.AllSaveName, [])
     targets := GetSearchTargetArr(Data)
@@ -131,7 +125,7 @@ SearchExecute(tableItem, Data, index) {
             return
         if (isLoopFound)
             SearchTimingMarkSucceeded(tableItem, Data)
-        if (!isLoopFound) {
+        else {
             FloatInterval := RandomizeDurationByPercent(Data.SearchInterval, MainSoftData.PreIntervalFloat)
             InterruptibleSleep(tableItem, index, FloatInterval)
         }
@@ -291,23 +285,19 @@ DoSearch(Data, X1, Y1, X2, Y2, Text, ImagePath, &ResX, &ResY, &ResXList, &ResYLi
         hwndList := GetHwndList(ResolveBindWindow(tableItem, index, Data.WinInfo), true, variables)   ; §22 绑定窗口替换
     }
 
-    if (searchType == "屏幕图片") {
-        found := SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY)
-    }
-    else if (searchType == "屏幕颜色") {
-        found := SearchColor(Data, X1, Y1, X2, Y2, &ResX, &ResY, tableItem, index)
-    }
-    else if (searchType == "屏幕文本") {
-        found := SearchText(Data, X1, Y1, X2, Y2, &ResX, &ResY, Text)
-    }
-    else if (searchType == "窗口图片") {
-        found := SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, &ResHwndList)
-    }
-    else if (searchType == "窗口颜色") {
-        found := SearchWinColor(Data, hwndList, X1, Y1, X2, Y2, &ResXList, &ResYList, &ResHwndList, tableItem, index)
-    }
-    else if (searchType == "窗口文本") {
-        found := SearchWinText(Data, hwndList, X1, Y1, X2, Y2, Text, &ResXList, &ResYList, &ResHwndList)
+    switch searchType {
+        case "屏幕图片":
+            found := SearchImage(Data, X1, Y1, X2, Y2, ImagePath, &ResX, &ResY)
+        case "屏幕颜色":
+            found := SearchColor(Data, X1, Y1, X2, Y2, &ResX, &ResY, tableItem, index)
+        case "屏幕文本":
+            found := SearchText(Data, X1, Y1, X2, Y2, &ResX, &ResY, Text)
+        case "窗口图片":
+            found := SearchWinImage(Data, hwndList, X1, Y1, X2, Y2, ImagePath, &ResXList, &ResYList, &ResHwndList)
+        case "窗口颜色":
+            found := SearchWinColor(Data, hwndList, X1, Y1, X2, Y2, &ResXList, &ResYList, &ResHwndList, tableItem, index)
+        case "窗口文本":
+            found := SearchWinText(Data, hwndList, X1, Y1, X2, Y2, Text, &ResXList, &ResYList, &ResHwndList)
     }
 
     if (!isWin) {
@@ -599,51 +589,51 @@ ApplySearchActions(tableItem, Data, index, ResXList, ResYList, ResHwndList, Imag
 
 DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
     keyMode := GetMacroInputBackend(tableItem, index)
-
     mouseAct := CmdEnumMouseAct(Data.MouseActionType)
-    if (!isWin && (mouseAct == "移动至目标" || mouseAct == "移动至目标点击1次" || mouseAct == "移动至目标点击2次" || mouseAct == "仅移动" || mouseAct == "移动并左击" || mouseAct == "移动至目标右键点击1次")) {
-        SearchMouseActionByStrategy(keyMode, mouseAct, Pos[1], Pos[2], Speed, Data.ClickCount)
-        return
-    }
 
-    if (!isWin)
-        return
-    targetWin := "ahk_id " hwnd
-    lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
-
-    if (mouseAct == "仅移动") {
-        PostMessage 0x200, 0, lParam, , targetWin
-        return
-    }
-    if (mouseAct == "移动并左击" || mouseAct == "移动至目标右键点击1次") {
-        right := mouseAct == "移动至目标右键点击1次"
-        loop Max(1, Integer(Data.ClickCount)) {
-            PostMessage right ? 0x204 : 0x201, right ? 2 : 1, lParam, , targetWin
-            Sleep 30
-            PostMessage right ? 0x205 : 0x202, 0, lParam, , targetWin
-            Sleep 30
+    if (!isWin) {
+        switch mouseAct {
+            case "移动至目标", "移动至目标点击1次", "移动至目标点击2次",
+                 "仅移动", "移动并左击", "移动至目标右键点击1次":
+                SearchMouseActionByStrategy(keyMode, mouseAct, Pos[1], Pos[2], Speed, Data.ClickCount)
         }
         return
     }
 
-    if (mouseAct == "移动至目标点击2次") {
-        ; 窗口后台双击：down / up / dblclk / up，缺 WM_LBUTTONDBLCLK 只会被当成两次单击
-        PostMessage 0x201, 1, lParam, , targetWin
-        Sleep 20
-        PostMessage 0x202, 0, lParam, , targetWin
-        Sleep 40
-        PostMessage 0x203, 1, lParam, , targetWin
-        Sleep 20
-        PostMessage 0x202, 0, lParam, , targetWin
-    }
-    else if (mouseAct == "移动至目标点击1次") {
-        PostMessage 0x203, 1, lParam, , targetWin
-        Sleep 50
-        PostMessage 0x202, 0, lParam, , targetWin
-    }
-    else if (mouseAct == "移动至目标") {
-        PostMessage 0x201, 1, lParam, , targetWin
-        Sleep 50
-        PostMessage 0x202, 0, lParam, , targetWin
+    targetWin := "ahk_id " hwnd
+    lParam := (Pos[2] << 16) | (Pos[1] & 0xFFFF)
+
+    switch mouseAct {
+        case "仅移动":
+            PostMessage 0x200, 0, lParam, , targetWin
+
+        case "移动并左击", "移动至目标右键点击1次":
+            right := (mouseAct == "移动至目标右键点击1次")
+            loop Max(1, Integer(Data.ClickCount)) {
+                PostMessage right ? 0x204 : 0x201, right ? 2 : 1, lParam, , targetWin
+                Sleep 30
+                PostMessage right ? 0x205 : 0x202, 0, lParam, , targetWin
+                Sleep 30
+            }
+
+        case "移动至目标点击2次":
+            ; 窗口后台双击：down / up / dblclk / up，缺 WM_LBUTTONDBLCLK 只会被当成两次单击
+            PostMessage 0x201, 1, lParam, , targetWin
+            Sleep 20
+            PostMessage 0x202, 0, lParam, , targetWin
+            Sleep 40
+            PostMessage 0x203, 1, lParam, , targetWin
+            Sleep 20
+            PostMessage 0x202, 0, lParam, , targetWin
+
+        case "移动至目标点击1次":
+            PostMessage 0x203, 1, lParam, , targetWin
+            Sleep 50
+            PostMessage 0x202, 0, lParam, , targetWin
+
+        case "移动至目标":
+            PostMessage 0x201, 1, lParam, , targetWin
+            Sleep 50
+            PostMessage 0x202, 0, lParam, , targetWin
     }
 }

@@ -19,7 +19,7 @@
             "Images\Soft\Comment.png", "Images\Soft\Block.png", "Images\Soft\ScreenShot.png", "Images\Soft\ControlInfo.png", "Images\Soft\ControlOperation.png", "Images\Soft\AiDecision.png", "Images\Soft\Yolo.png", "Images\Soft\TextOps.png", "Images\Soft\ProcessManage.png"]
 
         this.IconMap := Map(GetLang("间隔"), "Icon1", GetLang("按键"), "Icon2", GetLang("手柄"), "Icon38", GetLang("搜索"), "Icon3",
-        GetLang("搜索Pro"), "Icon4", GetLang("搜索All"), "IconSearchAll", GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("鼠标"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
+        GetLang("搜索Combo"), "Icon39", GetLang("移动"), "Icon5", GetLang("鼠标"), "Icon6", GetLang("增量移动"), "Icon34", GetLang("输出"), "Icon7",
         GetLang("运行"), "Icon8", GetLang("循环"), "Icon9", GetLang("宏操作"), "Icon10", GetLang("变量"), "Icon11",
         GetLang("变量提取"), "Icon12", GetLang("如果"), "Icon13", GetLang("如果Pro"), "Icon14", GetLang("运算"), "Icon15",
         GetLang("RMT指令"), "Icon16", GetLang("后台鼠标"), "Icon17", GetLang("后台按键"), "Icon2", GetLang("真"), "Icon19",
@@ -131,10 +131,5 @@
             this.%config.propName% := guiInstance
         }
         this.SubGuiMap[GetLang("后台按键")] := this.KeyGui
-        ; 旧单目标名称继续使用搜索编辑器。
-        for name in ["搜索Pro", "搜索All"]
-            this.SubGuiMap[GetLang(name)] := this.SearchGui
-        this.SearchProGui := this.SearchGui
-        this.SearchAllGui := this.SearchGui
         this.SubGuiMap[GetLang("等待确定")] := this.WaitGui
     }

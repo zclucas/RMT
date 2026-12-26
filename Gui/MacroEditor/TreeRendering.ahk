@@ -168,7 +168,7 @@
     }
 
     _IsTrueFalseCommand(cmd) {
-        return cmd == "如果" || cmd == "搜索" || cmd == "搜索Pro" || cmd == "搜索All"
+        return cmd == "如果" || cmd == "搜索"
             || cmd == "搜索Combo" || cmd == "YOLO"
     }
 
