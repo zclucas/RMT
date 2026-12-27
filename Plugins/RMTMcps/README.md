@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.2 已适配 RMT-Dev **1.3F8**。支持 44 个编辑器入口，兼容注册表中的 54 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP 2.2.1 已适配 RMT-Dev **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -48,7 +48,7 @@ YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文�
 
 ### 单条指令与模型调用
 
-`generate_rmt_instruction` 的 `kind` 使用 44 个编辑器指令名，`config` 为原生参数对象，`options` 可省略。例如：
+`generate_rmt_instruction` 的 `kind` 优先使用 `rmt_instruction_schema` 返回的 `editor_kinds`，`config` 为原生参数对象，`options` 可省略。例如：
 
 ```json
 {"kind":"按键","config":{"KeyName":"a","KeyType":"点击","Count":2}}
@@ -82,7 +82,7 @@ YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文�
     （含配置型指令的序列码引用）
 - `changes_json` / `commands` 可含：`trigger_key`、`remark`、`forbid`/`enabled`、`trigger_type`（1–6 或 按下/松开/松止/开关/长按/双击）、`mode`、`hold_time`、`loop_count`、`macro` 指令串或 `commands` 数组（二者优先 commands）
 - **配置型指令**（宏里只有序列码，参数在对应 `*File.toml`）：
-  - `search`/`搜索`、`search_pro`/`搜索Pro` → SearchFile / SearchProFile
+  - 新建单目标搜索 → SearchFile，多目标搜索 → SearchComboFile。已有搜索Pro、搜索All 保留原序列号和文件
   - `variable`/`变量`、`ex_variable`/`变量提取` → VariableFile / ExVariableFile
   - `loop`/`循环`、`compare`/`如果`、`compare_pro`/`如果Pro`
   - `output`/`输出`、`run`/`运行`、`submacro`/`宏操作`、`operation`/`运算`
@@ -408,27 +408,27 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 `{"type":"search","color":"#AABBCC","x1":0,"y1":0,"x2":300,"y2":200,"mouse":"无动作"}` 在屏幕范围内找颜色。也可用 `image` 指定图片路径，或用 `text` 指定要匹配的文字和正则。坐标可传数字或变量，起点不得超过终点，文本范围须有宽高。鼠标动作可选「无动作」「移动至目标」「移动至目标点击1次」「移动至目标点击2次」。
 
-`true_commands` 和 `false_commands` 分别配置命中与未命中分支，可用指令数组或宏串。参数写入 `SearchFile.toml`。用 `search` 指定窗口、多次重试或结果变量时，MCP 自动生成搜索 Pro。传入多个 `targets` 时生成搜索 Combo。
+`true_commands` 和 `false_commands` 分别配置命中与未命中分支，可用指令数组或宏串。参数写入 `SearchFile.toml`。单目标以 `SearchMode=0` 匹配一个，`SearchMode=1` 匹配全部。窗口、多次重试和结果变量均可直接用于搜索。多目标使用 `搜索Combo` 和 `SearchMode=2`。
 
-#### 搜索 Pro
+#### 单目标搜索与旧名兼容
 
-`search_pro` 支持基础搜索的参数。加 `window` 可在指定窗口客户区搜索，也可显式选择窗口图片、颜色或文本。窗口目标接受标题、`ahk_class`、`ahk_exe`、`ahk_id` 或窗口条件对象；`{"hwnd":"{Handle}"}` 可引用全局句柄变量。`similar` 控制图片或颜色的相似度，范围为 0 到 100。`count` 是正整数或「无限」，`interval` 是两次尝试之间的毫秒数。无限模式只在找到时执行成功分支。
+旧名 `search_pro` 和 `搜索Pro` 仍可用于生成单目标搜索。加 `window` 可在指定窗口客户区搜索，也可显式选择窗口图片、颜色或文本。窗口目标接受标题、`ahk_class`、`ahk_exe`、`ahk_id` 或窗口条件对象；`{"hwnd":"{Handle}"}` 可引用全局句柄变量。`similar` 控制图片或颜色的相似度，范围为 0 到 100。`count` 是正整数或「无限」，`interval` 是两次尝试之间的毫秒数。无限模式只在找到时执行成功分支。
 
-`save` 保存搜索成败，`true_value` 和 `false_value` 默认 1 和 0。`coord_x`、`coord_y` 保存命中点，未找到时保留原值。屏幕搜索可用 `speed` 和 `click_count` 调整移动与点击，窗口搜索可用无动作、后台点击或后台双击。OpenCV 图片可用 `color_match:true` 校对颜色。识图模型、OCR 引擎和自适应缩放从 RMT 软件设置读取。
+`save` 保存搜索成败，`true_value` 和 `false_value` 默认 1 和 0。`coord_x`、`coord_y` 保存命中点，未找到时保留原值。屏幕搜索可用 `speed` 和 `click_count` 调整移动与点击，窗口搜索可用无动作、后台点击或后台双击。OpenCV 图片可用 `color_match:true` 校对颜色。可用 `OcrEngine` 或 `ocr_engine` 为每个文本目标指定 OCR 引擎，留空沿用 RMT 设置。
 
 要随包携带图片，将 `image` 设为 `Images/ScreenShot/pattern.png`，再在顶层 `extra_files` 写同路径的 `{"base64":"<图片内容>"}`。RMT 导入时会解析到实际配置目录。
 
-#### 搜索 All
+#### 单目标匹配全部
 
-`{"type":"search_all","text":"OK","save":"Points","sort":"下上右左","result":"Matched"}` 一次查找同一目标的全部命中。用 `image`、`color` 或 `text` 选择目标，可通过 `window` 改用窗口搜索。命中点保存为 `[[x1,y1],[x2,y2],…]`，窗口模式为客户区坐标，屏幕模式为屏幕坐标。未找到时 `save` 收到空数组。可另用 `result` 保存成败，值由 `true_value` 和 `false_value` 指定。
+`{"type":"搜索","SearchMode":1,"text":"OK","save":"Points","sort":"下上右左","result":"Matched"}` 一次查找同一目标的全部命中。用 `image`、`color` 或 `text` 选择目标，可通过 `window` 改用窗口搜索。命中点保存为 `[[x1,y1],[x2,y2],…]`，窗口模式为客户区坐标，屏幕模式为屏幕坐标。未找到时 `save` 收到空数组。可另用 `result` 保存成败，值由 `true_value` 和 `false_value` 指定。
 
-`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。搜索 All 先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。
+`sort` 可选上下左右、上下右左、下上左右、下上右左。前两个字决定行顺序，后两个字决定同一行中的左右顺序。旧名 `search_all` 和 `搜索All` 用于新建时默认匹配全部，读取旧包时以显式模式为准。匹配全部会将鼠标动作设为无动作，先保存完整数组，再执行找到分支。需要操作鼠标时，可在分支中遍历坐标。图像和颜色批量搜索使用 OpenCV。
 
 #### 搜索 Combo
 
 `{"type":"search_combo","targets":[{"color":"AABBCC"},{"text":"继续","window":"ahk_class Edit"}],"satisfy":1,"save":"Matched"}` 按列表顺序检查目标。每个目标可以独立设置类型、范围、窗口、相似度、颜色匹配和备注。`satisfy` 默认「所有」，也可给 1 到目标总数的整数。满足数量后，本轮停止搜索其余目标。
 
-整体的 `count`、`interval`、`mouse`、`save`、`coord_x`、`coord_y` 和成败分支与搜索 Pro 一致。多个命中共用坐标变量时，最终留下最后写入的位置。目标保存在 `SearchComboFile.toml` 的 `SearchTargetArr` 中。
+整体的 `count`、`interval`、`mouse`、`save`、`coord_x`、`coord_y` 和成败分支与单目标匹配一个一致。需要命中数组时显式传入 `AllSaveName`，省略时不写入数组。多个命中共用坐标变量时，最终留下最后写入的位置。目标保存在 `SearchComboFile.toml` 的 `SearchTargetArr` 中。
 
 #### 输入
 
@@ -533,7 +533,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 ### 1.3F2 指令示例
 
-- 搜索 All 用 `{"type":"search_all","image":"Images/ScreenShot/ok.png","save":"Points","sort":"上下左右"}`。也可使用 `text` 或 `color`，通过 `window` 指定窗口。OCR 引擎在 RMT 软件设置里选择。
+- 搜索 All 用 `{"type":"search_all","image":"Images/ScreenShot/ok.png","save":"Points","sort":"上下左右"}`。也可使用 `text` 或 `color`，通过 `window` 指定窗口。可按目标设置 `OcrEngine`，留空时使用 RMT 设置。
 - 网络请求用 `{"type":"http_request","method":"GET","url":"http://127.0.0.1:8080/","timeout_ms":3000,"retries":1,"status":"Status","response":"Body","error":"Error"}`。可传 `headers`、`body_type` 和 `body`。
 - 等待用 `{"type":"wait","ms":100,"max_ms":300,"timeout_ms":500,"save":"TimedOut"}`。省略 `max_ms` 时等待固定毫秒。确定弹窗用 `{"type":"wait_confirm","prompt":"是否继续？","timeout_ms":3000}`，写入等待指令的 `ConfirmConfig`。时间戳和时间区间可通过 `config.TimeConfig` 配置。
 - 窗口信息用 `{"type":"window_info","action":"位置与宽高","match":"首个","results":["X","Y","Width","Height"]}`。`窗口状态` 的结果依次是存在、激活、最小化、最大化、置顶、透明度和鼠标穿透。
@@ -607,7 +607,8 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 #### 运行
 
 - `type: "run"` 的 `target` 接受路径、网址和命令行。用双引号包住包含空格的可执行路径，并可用 `{变量}` 在运行时替换；字面花括号使用 `/{` 和 `/}`。
-- 默认启动后继续。新配置统一写为「运行」，保留旧 `run_pro` 和既有序列码的读取能力。
+- 四种模式都可以填写 `WorkingDir`，简写为 `working_dir`。支持目录路径和 `{变量}`，去除首尾空白后为空时省略此字段。
+- 默认启动后继续。新配置统一写为「运行」，旧 `run_pro` 和「运行Pro」仍可输入。新建时旧序列码前缀转为「运行」，解析已有文件时保留原标识。
 - `run_as_admin` 可用于 `start` 和 `wait`。输入模式选择 `stdin_src` 为 `text` 或 `file`。环境变量使用 `env_vars`，Mode 可选 overwrite、append 或 inherit。建议使用非管理员的直接进程等待或输入模式，普通不等待及提权启动路径不会应用自定义环境块。
 
 ```json
