@@ -59,7 +59,7 @@ function imageToBase64(relPath, baseDir = WEB_DIR) {
   if (!fs.existsSync(fullPath)) return '';
   const buf = fs.readFileSync(fullPath);
   const ext = path.extname(fullPath).toLowerCase();
-  const mimeMap = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+  const mimeMap = { '.ico': 'image/x-icon', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
   const mime = mimeMap[ext] || 'application/octet-stream';
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
@@ -344,6 +344,7 @@ const fullHtml = `<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RMT 帮助文档</title>
+<link rel="icon" type="image/x-icon" href="${imageToBase64('Images/Soft/rabbit.ico', ROOT_DIR)}">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5f7fa;color:#333;display:flex;height:100vh;overflow:hidden}

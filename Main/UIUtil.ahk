@@ -474,18 +474,19 @@ GetMacroUiState() {
     return MySoftData.IsMacroWorking ? "running" : "idle"
 }
 
-GetMacroUiIconPath(state := "") {
+; WPF 的 Image 默认读取 ICO 最小帧，界面用高清 PNG，托盘按系统尺寸选 ICO。
+GetMacroUiIconPath(state := "", tray := false) {
     if (state == "")
         state := GetMacroUiState()
-    static icons := Map("sleep", "rabbitSleep.ico", "pause", "rabbitPause.ico", "running", "rabbitRunning.ico", "idle", "rabbit.ico")
-    return RmtPaths.Image("Soft\" icons[state])
+    static icons := Map("sleep", "rabbitSleep", "pause", "rabbitPause", "running", "rabbitRunning", "idle", "rabbit")
+    return RmtPaths.Image("Soft\" icons[state] (tray ? ".ico" : ".png"))
 }
 
 UpdateMacroTrayIcon() {
     state := GetMacroUiState()
     MacroStatusGui.Refresh(state)
     ; Freeze 防止源码运行时 Suspend/Pause 在回调结束后覆盖为 AHK 内置图标。
-    TraySetIcon(GetMacroUiIconPath(state), 1, true)
+    TraySetIcon(GetMacroUiIconPath(state, true), 1, true)
     if (RmtTrayReady)
         A_IconHidden := false
     labels := Map("sleep", "休眠中", "pause", "暂停中", "running", "运行中", "idle", "就绪")

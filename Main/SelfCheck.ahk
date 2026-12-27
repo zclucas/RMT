@@ -1376,7 +1376,8 @@ RmtResourceFileGroups() {
             optionalFiles.Push({path: "Plugins\Translate\x64\ggml-cpu-" cpuVariant ".dll", entry: "ggml-cpu-" cpuVariant ".dll", bundle: "Translate.zip"})
     }
 
-    icoFileList := ["Wait.png", "rabbitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
+    icoFileList := ["rabbit.png", "rabbitMacro.png", "rabbitPause.png", "rabbitRunning.png", "rabbitSleep.png", "rabbitVariable.png", "rabbitYolo.png",
+        "Wait.png", "rabbitRunning.ico", "Joy.png", "DeltaMove.png", "KeyListen.png", "JoyListen.png", "SearchCombo.png", "Excel.png", "Time.png", "WaitConfirm.png", "RunPro.png",
         "Arr.png", "Condition.png", "Control.png", "FlowJump.png", "Extract.png", "False.png",
         "HttpRequest.png", "Browser.png", "AiDecision.png", "FileIO.png", "rabbitSleep.ico", "rabbitPause.ico", "If.png", "IfPro.png",
         "Input.png", "Key.png", "Loop.png", "rabbitVariable.ico", "rabbitMacro.ico", "rabbitYolo.ico",
