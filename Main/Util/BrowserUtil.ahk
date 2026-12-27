@@ -123,6 +123,18 @@ class BrowserUtil {
             checkAdd("Edge", p)
         }
 
+        ; 2.5 Firefox
+        for path in this.AppPaths("firefox.exe")
+            checkAdd("Firefox", path)
+        for p in [
+            RmtPaths.Join(pf, "Mozilla Firefox\firefox.exe"),
+            RmtPaths.Join(pfx, "Mozilla Firefox\firefox.exe"),
+            RmtPaths.Join(pf64, "Mozilla Firefox\firefox.exe"),
+            RmtPaths.Join(lad, "Mozilla Firefox\firefox.exe")
+        ] {
+            checkAdd("Firefox", p)
+        }
+
         ; 3. Brave
         for p in [
             RmtPaths.Join(pf, "BraveSoftware\Brave-Browser\Application\brave.exe"),
@@ -251,25 +263,30 @@ class BrowserUtil {
         if (Trim(url) == "" || InStr(url, "`r") || InStr(url, "`n"))
             throw Error("请输入有效的网址")
         SplitPath(browserPath, &exeName)
+        isFirefox := StrLower(exeName) == "firefox.exe"
         if (incognito)
             options := StrLower(exeName) == "msedge.exe" ? "--inprivate --new-tab"
-                : StrLower(exeName) == "firefox.exe" ? "-private-window" : "--incognito --new-tab"
+                : isFirefox ? "-private-window" : "--incognito --new-tab"
         else
-            options := newWindow ? "--new-window" : "--new-tab"
+            options := isFirefox ? (newWindow ? "-new-window" : "-new-tab") : (newWindow ? "--new-window" : "--new-tab")
         ; URL 置于选项终止符后，避免被解析为浏览器启动参数。
+        if (isFirefox)
+            return '"' browserPath '" ' options ' "' StrReplace(url, '"', "%22") '"'
         return '"' browserPath '" ' options ' -- "' StrReplace(url, '"', "%22") '"'
     }
 
     static BrowserWindows(browserPath := "") {
         windows := []
-        for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1") {
-            try {
-                if (!DllCall("IsWindowVisible", "Ptr", hwnd))
-                    continue
-                if (browserPath != "" ? StrCompare(WinGetProcessPath(hwnd), browserPath, false) != 0
-                    : !RegExMatch(WinGetProcessName(hwnd), "i)^(chrome|msedge|chromium|brave|vivaldi|opera)\.exe$"))
-                    continue
-                windows.Push(hwnd)
+        for cls in ["Chrome_WidgetWin_1", "MozillaWindowClass"] {
+            for hwnd in WinGetList("ahk_class " cls) {
+                try {
+                    if (!DllCall("IsWindowVisible", "Ptr", hwnd))
+                        continue
+                    if (browserPath != "" ? StrCompare(WinGetProcessPath(hwnd), browserPath, false) != 0
+                        : !RegExMatch(WinGetProcessName(hwnd), "i)^(chrome|msedge|chromium|brave|vivaldi|opera|firefox)\.exe$"))
+                        continue
+                    windows.Push(hwnd)
+                }
             }
         }
         return windows

@@ -83,32 +83,7 @@ class BrowserGui {
     }
 
     _FeatureSet(action) {
-        action := BrowserActions.Action(action)
-        ; 按具体操作裁剪面板：打开网址接近 Excel 体量；同组跨操作也会重建。
-        if (action == "打开网址")
-            return Map("open", 1)
-        if (action == "标签页信息")
-            return Map("page", 1, "selector", 1) ; 元素匹配需要选择器
-        if (action == "当前标签页" || action == "切换标签页" || action == "关闭标签页")
-            return Map("tab", 1, "selector", 1)
-        group := "网页"
-        for g in BrowserActions.Groups {
-            for name in g.actions {
-                if (name == action) {
-                    group := g.name
-                    break 2
-                }
-            }
-        }
-        switch group {
-            case "元素信息": return Map("selector", 1, "elementRead", 1)
-            case "元素交互": return Map("selector", 1, "elementClick", 1)
-            case "修改元素值": return Map("selector", 1, "elementWrite", 1)
-            case "键鼠模拟": return Map("selector", 1, "input", 1, "tab", 1)
-            case "等待条件": return Map("selector", 1, "wait", 1)
-            case "页面工具": return Map("tool", 1, "tab", 1, "selector", 1)
-            default: return Map("open", 1)
-        }
+        return Map("open", 1, "page", 1, "tab", 1, "selector", 1, "elementClick", 1, "elementRead", 1, "elementWrite", 1, "wait", 1, "input", 1, "tool", 1)
     }
 
     _HasFeature(name) => this._features is Map && this._features.Has(name)
@@ -231,7 +206,7 @@ class BrowserGui {
             cdpRow := CmdEditorForm.StretchRow(this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
                 GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等")))
             cdpChecks := cdpRow.Add("WrapPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-            cdpChecks.Add("CheckBox").Name("UseCDP").Content(GetLang("CDP（浏览器开发者工具协议）")).VerticalAlignment("Center")
+            cdpChecks.Add("CheckBox").Name("UseCDP").Content(GetLang("CDP（浏览器开发者工具协议）")).IsChecked("True").IsEnabled("False").VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Margin("0,0,16,0")
             cdpChecks.Add("CheckBox").Name("PersistProfile").Content(GetLang("持久化目录")).VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").ToolTip(GetLang("勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录"))
@@ -341,8 +316,7 @@ class BrowserGui {
         }
 
         if (this._HasFeature("elementWrite")) {
-            this._Choice(this._Row(body, "写入对象", "ElementWriteKindRow"), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
-                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
+            this._Choice(CmdEditorForm.StretchRow(this._Row(body, "写入对象", "ElementWriteKindRow")), "ElementWriteKind", ["文本", "状态", "值"]).Grid_Column(1)
             writeText := CmdEditorForm.StretchRow(this._Row(body, "写入文本", "ElementWriteTextRow", "ElementWriteTextLabel", , "Top")).Add("Border").Grid_Column(1)
                 .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource InputStroke}").BorderThickness(1).CornerRadius(3)
                 .Add("Grid").Cols("*", "Auto")
@@ -352,9 +326,8 @@ class BrowserGui {
                 .ScrollViewer_VerticalScrollBarVisibility("Auto").Padding("1.5,0,1.5,3")
             CmdEditorForm.IconButton(writeText, "BtnEditElementWriteText", 0xE70F, "文本构造")
                 .Grid_Column(1).HorizontalAlignment("Right").VerticalAlignment("Top").Margin("0,3,3,0")
-            writeValue := this._Row(body, "写入状态", "ElementWriteValueRow", "ElementWriteValueLabel")
+            writeValue := CmdEditorForm.StretchRow(this._Row(body, "写入状态", "ElementWriteValueRow", "ElementWriteValueLabel"))
             CmdEditorForm.Combo(writeValue, "ElementWriteValue", true).Grid_Column(1)
-                .Width("{Binding ActualWidth, ElementName=ActionGroup}").HorizontalAlignment("Left")
             for option in [["ClearBefore", "清空输入框"], ["Checked", "勾选(取消则不勾)"]] {
                 row := this._Row(body, "打开模式", option[1] "Row")
                 row.Add("CheckBox").Name(option[1]).Grid_Column(1).Content(GetLang(option[2])).VerticalAlignment("Center")
@@ -1800,7 +1773,7 @@ class BrowserGui {
             this._ComboPush("Checked", "IsChecked", this.Data.Checked ? "True" : "False")
         }
         if (this._HasFeature("open")) {
-            this._ComboPush("UseCDP", "IsChecked", this.Data.UseCDP ? "True" : "False")
+            this._ComboPush("UseCDP", "IsChecked", "True")
             this._ComboPush("PersistProfile", "IsChecked", (this.Data.HasProp("PersistProfile") && this.Data.PersistProfile) ? "True" : "False")
             this._ComboPush("OpenMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.OpenMode, BrowserActions.OpenModes))
         }
@@ -1862,7 +1835,7 @@ class BrowserGui {
         data.ActionType := this._Action(this.ui)
         names := ["SaveVar"]
         if (this._HasFeature("open"))
-            names.Push("BrowserType", "BrowserPath", "OpenMode", "UseCDP", "PersistProfile")
+            names.Push("BrowserType", "BrowserPath", "OpenMode", "PersistProfile")
         if (this._HasFeature("open") || this._HasFeature("page"))
             names.Push("Url")
         if (this._HasFeature("page"))
@@ -1915,7 +1888,6 @@ class BrowserGui {
             data.TabMatchMode := BrowserActions.TabMatchModes[1]
         if (this._HasFeature("open")) {
             data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
-            data.UseCDP := state["UseCDP"] == "True"
             data.PersistProfile := state["PersistProfile"] == "True"
             data.BrowserType := BrowserActions._Choice(state["BrowserType"], this._browserNames)
             data.BrowserPath := state["BrowserPath"]

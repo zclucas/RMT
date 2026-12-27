@@ -50,6 +50,7 @@
             . this._ThankProject(10, 0, "&#xE9F5;", "ONNX Runtime", "跨平台机器学习模型推理引擎。", "https://github.com/microsoft/onnxruntime", "0,5,5,5")
             . this._ThankProject(10, 1, "&#xE737;", "AHK-XAML", "AutoHotkey 的 XAML/WPF 界面框架。", "https://github.com/owhs/ahk-xaml", "5,5,0,5")
             . this._ThankProject(11, 0, "&#xE8C1;", "Descolada/OCR", "使用 Windows 内置 OCR，需安装系统识别语言。", "https://github.com/Descolada/OCR", "0,5,5,0")
+            . this._ThankProject(11, 1, "&#xE774;", "CDP-for-CPP", "Chrome DevTools Protocol C++ 客户端库。", "https://github.com/ByteAshen/CDP-for-CPP", "5,5,0,0")
             . '</Grid>'
 
         cocreate := '<StackPanel>'

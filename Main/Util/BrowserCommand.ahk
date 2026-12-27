@@ -223,7 +223,7 @@ _ExecuteBrowserAction(tableItem, index, data, actionType, resolve, selType) {
 
             mode := BrowserActions.GetOpenMode(data)
             persistProfile := data.HasProp("PersistProfile") ? !!data.PersistProfile : false
-            BrowserUtil.OpenUrl(url, bType, bPath, mode == "无痕模式", hLess, uDir, hPort, timeoutMs, mode == "新窗口", data.UseCDP, persistProfile)
+            BrowserUtil.OpenUrl(url, bType, bPath, mode == "无痕模式", hLess, uDir, hPort, timeoutMs, mode == "新窗口", true, persistProfile)
             return url
 
         case "切换标签页":
