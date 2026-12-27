@@ -1,6 +1,8 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.2.2 已适配 RMT-Dev **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP **1.3F8.1** 适配 RMT **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+
+MCP 版本由 RMT 版本和末尾的修订号组成。可从 `initialize` 的 `serverInfo.version` 查看，也可用 `rmt_instruction_schema` 同时查询 `mcp_version` 和 `rmt_version`。配置文件继续记录 RMT 版本。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 

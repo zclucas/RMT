@@ -4,11 +4,26 @@
 
 ## 本轮基线
 
-- RMT 源码基线 `f19818db09b88d09792a926e147aa7d0c5019733`
-- MCP 源码基线 `a83a3f40cc5cf85fac8bc57f3b7d4fab9659f030`
-- 随包版本为 MCP 2.2.2，已核对至上述两个提交。下一轮从这里检查增量，表内保留各项回归重点。
+- RMT 源码基线 `61399c6fb754b595371db8d1ef88979dfebb950b`
+- MCP 源码基线 `6abf48ea278136a12605fb872d43df4f4a48dfb5`
+- 随包版本为 MCP 1.3F8.1。下一轮从上述两个提交检查增量，表内保留各项回归重点。
 
-## 最近一次验收 · MCP 2.2.2
+## 版本号规则
+
+MCP 版本为 `RMT_VERSION.修订号`。例如 RMT 1.3F8 的第一个修订为 `1.3F8.1`，下一个为 `1.3F8.2`。同版修改 `src/Directory.Build.props` 的 `McpRevision`。切换软件版本后用 `scripts/Sync-RmtCatalog.ps1` 更新目录，修订号自动回到 1。同步两仓库的说明，核对 DLL 和 EXE 产品版本、握手及指令查询。配置包仍写软件版本。
+
+## 最近一次验收 · MCP 1.3F8.1
+
+2026-12-27，RMT@61399c6f 与 MCP@6abf48e。配置包沿用软件版本 1.3F8。
+
+- **版本与构建**通过 36 个版本用例。另验证同版同步保留修订号、切换软件版本重置为 1、目标版本不符时阻止部署。
+- **共享协议与 `rmt_instruction_schema`** 核对握手、目录、单条查询及 DLL 和 EXE 的版本。RMT.dll 宿主验证 42 个编辑器入口和 2 个兼容搜索名，连续测试 61 轮共 615 次请求。
+- **AI 判断与 `validate_rmt`** 核对标签去除首尾空白后的重复项、大小写、空值与返回值。验证错误编辑不改写原配置，引用无效选项的宏无法打包。
+- **`generate_rmt_config`** 验证 spec 与 spec_json 互斥、错误 JSON 拒绝、配置名和宏内容回读。
+
+RMT 基线中 YOLO 仅变更监视器图标。复测 AI 判断与 YOLO 共 89 例通过。全量回归 56 组共 2,035 例，14 个工具调用 398 次，2,989 项检查通过。未执行实际宏或调用模型。
+
+## 上一轮验收 · MCP 2.2.2
 
 2026-12-27，RMT@f19818db 与 MCP@a83a3f4。完成原有 12 项及联动的生成、校验两个工具。此前已验收的运行与四个搜索入口参加全量回归。宏操作菜单调整（5686770b）仅涉及界面。
 
@@ -20,7 +35,7 @@
 
 定向回归 7 组共 334 例，14 个工具调用 394 次，840 项检查通过。全量回归 56 组共 2,027 例，2,902 项检查通过。RMT.dll 加载随包组件完成 31 次请求。用例含预期拒绝，未执行实际宏。
 
-## 上一轮验收 · MCP 2.2.1
+## 历史验收 · MCP 2.2.1
 
 2026-12-27 随包组件按 RMT `a5e1a4648ebcd2d037688b396d32baf814fe39a6` 验证，使用 MCP `974d90fc8a960e1c9fdbc264d0b1899dcdaec73a` 构建。运行及四个搜索入口均已完成。各组统计包含预期拒绝用例，旧名仅用于兼容。
 
@@ -110,7 +125,8 @@ python -B Scripts/CheckMcpChanges.py
 
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
-| rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举与示例 |
+| 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标 |
+| rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 单条生成、结构参数冲突和失败清理 |
 | generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 完整配置生成、旧名、工作目录与包内未引用配置清理 |
 | parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包 |
@@ -118,7 +134,7 @@ python -B Scripts/CheckMcpChanges.py
 | read_rmt_file | — | 工具 | Toml*.ahk | TOML、INI、编码和截断 |
 | write_rmt_file | — | 工具 | Toml*.ahk | 写入、覆盖、编码与路径边界 |
 | explain_rmt | — | 工具 | MacroTableStorage.ahk,MacroTableRuntime.ahk | 解读、嵌套命令、缺失引用 |
-| validate_rmt | — | 工具 | AiMacroValidation.ahk,CommandData.ahk,Configuration.cs | 工作区全量校验、序列号、分支引用和图形边 |
+| validate_rmt | — | 工具 | AiMacroValidation.ahk,CommandData.ahk,Configuration.cs | 工作区全量校验、序列号、分支引用、图形边和 AI 判断重复选项 |
 | edit_rmt_macro | — | 工具 | AiMacroEdit.ahk,MacroTables.cs,MacroTableStorage.ahk,MacroClipboardUtil.ahk | 增删改、排序、跨组移动与 ID 保持 |
 | pack_rmt | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk,ProfileExport.cs | 导出副本清理、校验、资源保留、重复打包与再导入 |
 | list_rmt_outputs | — | 工具 | — | 输出目录、文件名和大小 |

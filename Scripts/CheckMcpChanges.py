@@ -143,6 +143,14 @@ def changed_files(repo, base, target, *paths):
     return changes
 
 
+def app_version(rev):
+    text = source(ROOT, rev, "RMT.ahk")
+    match = re.search(r'(?m)^\s*global\s+RMT_VERSION\s*:=\s*"([^"]+)"', text)
+    if not match:
+        raise ValueError("无法读取 RMT.ahk 的 RMT_VERSION")
+    return match[1]
+
+
 def inspect_rmt(rows, owners, target, base):
     found = defaultdict(set)
     registries = registry(base), registry(target)
@@ -154,6 +162,10 @@ def inspect_rmt(rows, owners, target, base):
     for name in set().union(*registries[1]) - owners.keys():
         found[name].add("指令未登记")
     for path in sorted(changed_files(ROOT, base, target)):
+        if path == "RMT.ahk":
+            before, after = app_version(base), app_version(target)
+            if before != after:
+                found["版本与构建"].add(f"RMT_VERSION {before} → {after}")
         if path in SHARED:
             for name in set(changed_blocks(path, base, target, registries)):
                 found[owners.get(name, name)].add(path)
@@ -165,7 +177,7 @@ def inspect_rmt(rows, owners, target, base):
 
 def inspect_mcp(rows, owners, target, base, repo):
     found = defaultdict(set)
-    changes = changed_files(repo, base, target, "src")
+    changes = changed_files(repo, base, target, "src", "build.ps1", "scripts/Sync-RmtCatalog.ps1")
     # 也要查出手动维护清单时漏写的现有名称。
     changes.update(("src/RMTMcps.Core/tools.json", "src/RMTMcps.Core/instruction-guides.json"))
     for path in changes:
@@ -175,6 +187,8 @@ def inspect_mcp(rows, owners, target, base, repo):
             if filename == "tools.json":
                 old, new = ({t["name"]: t for t in data} for data in (old, new))
             if filename == "rmt-current.json":
+                if old.get("rmt_version") != new.get("rmt_version"):
+                    found["版本与构建"].add("目录版本变更 " + filename)
                 if any(old.get(k) != new.get(k) for k in ("choices", "enums", "config_version")):
                     found["rmt_instruction_schema"].add(filename)
                 old, new = old["commands"], new["commands"]
@@ -183,7 +197,7 @@ def inspect_mcp(rows, owners, target, base, repo):
                 if old.get(key) != new.get(key) or key not in owners:
                     action = "新增" if key not in old else "移除" if key not in new else "变更"
                     found[owners.get(key, key)].add(kind + action + " " + filename)
-        elif filename.endswith((".cs", ".json")) and filename != "AssemblyInfo.cs":
+        elif filename.endswith((".cs", ".json", ".props", ".csproj", ".ps1")) and filename != "AssemblyInfo.cs":
             matched = False
             for name, (_, fields) in rows.items():
                 if any(fnmatchcase(filename.lower(), p.lower()) for p in fields[3].split(",")):
