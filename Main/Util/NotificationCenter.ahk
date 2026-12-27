@@ -109,8 +109,9 @@ class RmtEventFeed {
             delay := Max(1000, Min(900000, Integer(data["nextCheckMs"])))
             for row in data["notifications"]
                 this.Receive(row)
-        } catch as err {
-            RMTLogNetwork("通知", err.Message, RMT_LV_WARN)
+        } catch {
+            ; 本轮未获取到活动时保留已有通知，按原计划继续轮询。
+            return
         } finally {
             this.busy := false
             if (this.Online())

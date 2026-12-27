@@ -43,10 +43,10 @@ class RmtUpdate {
             OnExit(cleanup)
             this.SyncHelp()
             SetTimer(timer, 140)
-        } catch as err {
+        } catch {
             if (stage != "")
                 try DirDelete(stage, true)
-            this.ReportCheckError(err.Message, !automatic, owner)
+            this.SetCheckResult()
         }
     }
 
@@ -73,13 +73,11 @@ class RmtUpdate {
             asset := scan.Manual ? latest : RmtRelease.Select(response.assets, current, arch, A_Is64bitOS, true,
                 CfgRead(SettingFile, SettingSection, "RmtSkippedStableVersion", ""),
                 CfgRead(SettingFile, SettingSection, "RmtSkippedPreviewVersion", ""))
-            this.CheckResult := IsObject(latest) ? latest : "current"
-            this.Available := asset
-            this.SyncHelp()
+            this.SetCheckResult(latest, asset)
             if (IsObject(asset))
                 this.ShowAvailable(scan.Owner)
-        } catch as err
-            this.ReportCheckError(err.Message, scan.Manual, scan.Owner)
+        } catch
+            this.SetCheckResult()
         finally
             try DirDelete(scan.Stage, true)
     }
@@ -109,8 +107,6 @@ class RmtUpdate {
             return Format(GetLang("有新版本 {}"), "RMTv" result.version.label)
         if (result == "current")
             return GetLang("已是最新版本")
-        if (result == "failed")
-            return GetLang("检查更新失败")
         return ""
     }
 
@@ -122,24 +118,24 @@ class RmtUpdate {
             {ControlName: "HelpUpdateStatus", PropertyName: "Visibility", Value: status != "" ? "Visible" : "Collapsed"}])
     }
 
-    static ReportCheckError(detail, show, owner) {
-        this.CheckResult := "failed"
+    ; 检查失败与没有新版共用同一状态，同时清除上次检查留下的更新提示。
+    static SetCheckResult(latest := "", asset := "") {
+        this.CheckResult := IsObject(latest) ? latest : "current"
+        this.Available := asset
         this.SyncHelp()
-        this.ReportError(detail, show, owner)
     }
 
     static ShowAvailable(owner) {
         this.Offering := true
         try this.Offer(RmtRelease.Version(RMT_VERSION), this.Available, A_PtrSize == 8 ? "x64" : "x86", owner)
         catch as err
-            this.ReportError(err.Message, true, owner)
+            this.ReportError(err.Message, owner)
         finally this.Offering := false
     }
 
-    static ReportError(detail, show, owner) {
+    static ReportError(detail, owner) {
         RMTLogSys(RMT_LV_WARN, "Update", detail)
-        if (show)
-            RmtDialog.Info(GetLang("检查或启动更新失败。") "`n" detail, GetLang("检查更新"), owner)
+        RmtDialog.Info(GetLang("检查或启动更新失败。") "`n" detail, GetLang("检查更新"), owner)
     }
 
     static NewStage() {

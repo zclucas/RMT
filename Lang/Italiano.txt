@@ -2710,7 +2710,6 @@ Excel 提权助手连接已断开=La connessione con l’assistente di Excel si 
 正在检查发行版本…=Ricerca delle versioni…
 已是最新版本=Già aggiornato
 有新版本 {}=Nuova versione {} disponibile
-检查更新失败=Verifica aggiornamenti non riuscita
 检查或启动更新失败。=Impossibile verificare o avviare l’aggiornamento.
 发现新的测试版 {}。是否更新？=L’anteprima {} è disponibile. Aggiornare?
 正式版 {} 已发布。是否从测试版更新？=È uscita la versione stabile {}. Aggiornare dall’anteprima?

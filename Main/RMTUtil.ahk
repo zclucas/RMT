@@ -560,8 +560,7 @@ ReportRMTStatus(trigger := "startup") {
         RMT_Http.BeginGetStatus(RMT_VERSION_DISPLAY, GetClientLanguageCode(), RmtPaths.Script())
         RMT_StatusPollFn := PollRMTServerStatus
         SetTimer(RMT_StatusPollFn, 200)
-    } catch as error
-        JoyDebugLog("启动上报失败：" error.Message, "init")
+    }
 }
 
 ; 轮询异步 GetStatus 结果
@@ -574,8 +573,7 @@ PollRMTServerStatus(*) {
     }
     try {
         st := Integer(RMT_Http.GetStatusState())
-    } catch as e {
-        try RMTLogDiag("网络", "读取状态码失败: " e.Message)
+    } catch {
         if (RMT_StatusPollFn != "")
             SetTimer(RMT_StatusPollFn, 0)
         return
@@ -584,16 +582,9 @@ PollRMTServerStatus(*) {
         return
     if (RMT_StatusPollFn != "")
         SetTimer(RMT_StatusPollFn, 0)
-    if (st = 2) {
-        try {
-            response := RMT_Http.TakeStatusResult()
-            if (response == "")
-                RMTLogNetwork("版本上报", "未收到服务器状态响应 " RMT_VERSION_DISPLAY, RMT_LV_WARN)
-            else
-                ApplyRMTServerRsp(response)
-        } catch as e
-            RMTLogNetwork("版本上报", "处理服务器状态失败 " e.Message, RMT_LV_WARN)
-    }
+    ; 离线或请求失败时返回空串，沿用本地赞助名单。
+    if (st = 2)
+        try ApplyRMTServerRsp(RMT_Http.TakeStatusResult())
 }
 
 ; 惰性取得 AI CLR 实例（初始化失败时可再试编译加载）

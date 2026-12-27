@@ -162,7 +162,8 @@ class SupportReminder {
                 return
             if (!MainSoftData.IsDataReport)
                 history := Map()
-            else if (!this.testRun && (history.Get("count", -1) == 0 || (!this.firstLetter && !history.Has("count"))))
+            ; 未取得有效记录时按没有新提交处理，不推进下次查询的起点。
+            else if (!this.testRun && history.Get("count", 0) == 0)
                 return
             this.signature := this.HistorySignature(history)
             if (!this.testRun && history.Has("count") && this.signature == CfgRead(SettingFile, "SupportReminder", "LastHistory"))
@@ -248,7 +249,7 @@ class SupportReminder {
             body.Add("TextBlock").Text(GetLang("感谢你的每一份陪伴。")).TextWrapping("Wrap").Margin("0,10,0,0").Foreground("{DynamicResource TextMain}")
         body.Add("TextBlock").Text(GetLang("—— RMT 开发团队")).TextAlignment("Right")
             .TextWrapping("Wrap").Margin("0,10,0,0").Foreground("{DynamicResource TextMain}")
-        showHistory := MainSoftData.IsDataReport && history.Get("count", -1) != 0
+        showHistory := MainSoftData.IsDataReport && history.Get("count", 0) > 0
         rows := showHistory ? this.VisibleCommits(history.Get("rows", [])) : []
         if (showHistory) {
             preview := this.Preview(rows)
@@ -470,8 +471,8 @@ class SupportReminder {
                 if (!handle && !FileExist(path))
                     throw OSError()
                 this.jobs.Push({handle: handle, path: path, key: key, source: source})
-            } catch as e
-                RMTLogNetwork("支持我们", source " " e.Message, RMT_LV_WARN)
+            } catch
+                continue
         }
         this.poll := ObjBindMethod(this, "PollHistory")
         SetTimer(this.poll, -100)
@@ -542,14 +543,11 @@ class SupportReminder {
                 result := JSON.parse(FileRead(job.path, "UTF-8"))
                 if (result["warning"] != "")
                     RMTLogUi("支持我们", result["warning"], RMT_LV_WARN)
-                if (result["error"] != "") {
-                    RMTLogNetwork("支持我们", result["error"], RMT_LV_WARN)
+                if (result["error"] != "")
                     CfgWrite(result["retry"], SettingFile, "SupportReminder", job.key)
-                }
                 if this.PreferHistory(result["history"], this.best)
                     this.best := result["history"]
-            } catch as e {
-                RMTLogNetwork("支持我们", e.Message, RMT_LV_WARN)
+            } catch {
                 CfgWrite(DateAdd(A_NowUTC, 10, "Minutes"), SettingFile, "SupportReminder", job.key)
             } finally {
                 this.CloseJob(job)

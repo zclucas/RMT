@@ -2711,7 +2711,6 @@ JSON转数组=JSON’dan diziye
 正在检查发行版本…=Sürümler denetleniyor…
 已是最新版本=Güncel
 有新版本 {}=Yeni sürüm {} mevcut
-检查更新失败=Güncelleme denetimi başarısız
 检查或启动更新失败。=Güncelleme denetlenemedi veya başlatılamadı.
 发现新的测试版 {}。是否更新？=Yeni önizleme sürümü {} mevcut. Güncellensin mi?
 正式版 {} 已发布。是否从测试版更新？=Kararlı sürüm {} yayımlandı. Önizleme sürümünden güncellensin mi?
