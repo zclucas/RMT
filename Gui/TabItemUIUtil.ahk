@@ -350,7 +350,8 @@ class ItemMacroEditors {
             return false
         editor := this.windows[key]
         ; Show 内部会让出消息循环，句柄就绪前也要拦住重入。
-        if (editor._itemOpening)
+        if (editor._itemOpening || (editor is MacroGraphGui && IsObject(editor.ui)
+            && !editor.ui.wpfHwnd && !editor.ui.HasOwnProp("_loadedOnce")))
             return true
         hwnd := IsObject(editor.ui) ? editor.ui.wpfHwnd : 0
         if (!hwnd || !DllCall("IsWindow", "Ptr", hwnd)) {
@@ -406,9 +407,12 @@ class ItemMacroEditors {
                 editor.ShowGui(macro, context)
             else
                 editor.ShowGui(macro, true, context)
+        } catch {
+            this.Release(editor)
+            throw
         } finally {
             editor._itemOpening := false
-            if (!IsObject(editor.ui) || !editor.ui.wpfHwnd || (!useGraph && editor._closed))
+            if (!IsObject(editor.ui) || (!useGraph && (!editor.ui.wpfHwnd || editor._closed)))
                 this.Release(editor)
         }
     }

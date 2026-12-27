@@ -34,7 +34,7 @@ class OperationGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -47,7 +47,7 @@ class OperationGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -150,7 +150,7 @@ class OperationGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map(
             "SizeToContent", "Height",
             "MinHeight", this._FitHeight()

@@ -171,8 +171,18 @@ class JSON {
 					S := StrReplace(S, "`b", "\b")
 					S := StrReplace(S, "`f", "\f")
 					; JSON 不允许 \v 或裸控制字符，其余控制字符统一写为 Unicode 转义。
-					while RegExMatch(S, "[\x01-\x1F]", &ctrl)
-						S := StrReplace(S, ctrl[0], Format("\u{:04X}", Ord(ctrl[0])))
+					if RegExMatch(S, "[\x01-\x1F]") {
+						; 只遍历原串一次，不依赖替换是否命中来终止循环。
+						escaped := "", start := 1
+						loop StrLen(S) {
+							code := NumGet(StrPtr(S), (A_Index - 1) * 2, "UShort")
+							if (code > 0x1F)
+								continue
+							escaped .= SubStr(S, start, A_Index - start) Format("\u{:04X}", code)
+							start := A_Index + 1
+						}
+						S := escaped SubStr(S, start)
+					}
 					S := StrReplace(S, '"', '\"')
 					return '"' S '"'
 				default:

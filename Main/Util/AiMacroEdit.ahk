@@ -58,6 +58,8 @@ class AiMacroEdit {
             || args.Get("expected_command", "") !== step.command)
             throw Error("宏或步骤已变化，请重新读取该步骤")
         info := AiMacroEdit.ParseCommand(step.command)
+        if (info.number == "")
+            throw Error("内联指令没有可预览的配置参数。启用或跳过用 set_macro_step_enabled，修改正文请先读取完整宏。")
         AiMacroEdit.CheckPanelBinding(step, info)
         record := AiMacroEdit.ReadData(info)
         changes := args.Get("changes", "")

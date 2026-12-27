@@ -85,10 +85,23 @@ class AiAgentTools {
             "rmt_type_text","键入 输入文字 打字 keyboard input typing text",
             "rmt_launch","打开 启动 open run","rmt_mouse_move","移动鼠标 鼠标移动",
             "rmt_mouse_click","点击鼠标 鼠标点击 单击 双击","rmt_find_image","找图 识图",
+            "read_file","读文件 读取文件 查看文件 文件读取 读取文本 读取文本文件 文件内容 文本文件 文件 file",
+            "write_file","写文件 写入文件 创建文件 新建文件 保存文件 文件写入 保存文本 写入文本 文本文件 文件 file",
+            "list_dir","目录 列目录 列出目录 文件夹 文件列表 列出文件 文件 目录列表 folder directory",
+            "run_macro","运行宏 执行宏 启动宏 宏运行 宏执行",
+            "macro_run_status","宏运行状态 宏执行状态 查询运行状态",
+            "validate_macro","检查宏 校验宏 验证宏 静态检查 宏校验 宏检查",
+            "list_instructions","直接指令 指令列表 指令参数 查询指令",
+            "rmt_read_excel","读取Excel 读Excel 读取表格 读表格 工作簿",
+            "rmt_write_excel","写入Excel 写Excel 写入表格 写表格 工作簿",
             "list_macros","宏列表 所有宏 列出宏 查看宏 触发键 备注 macro-editor",
             "read_macro","读取宏 查看宏 查询宏 宏内容 宏正文 宏详情 触发键 备注 macro-editor",
-            "read_macro_step","宏步骤 指令详情 步骤参数","add_macro","创建宏 新增宏 新建宏",
-            "update_macro","编辑宏 修改宏 更新宏","draw_image","生成图片 绘图 画图 drawing",
+            "read_macro_step","宏步骤 指令详情 步骤参数",
+            "set_macro_step_enabled","启用步骤 跳过步骤 禁用步骤",
+            "preview_macro_step_edit","预览步骤 修改步骤 参数预览",
+            "apply_macro_step_edit","应用预览 保存步骤","undo_macro_step_edit","撤销修改 撤销步骤",
+            "add_macro","创建宏 新增宏 新建宏",
+            "update_macro","编辑宏 修改宏 更新宏 修改热键 修改备注 修改触发类型","draw_image","生成图片 绘图 画图 drawing",
             "web_search","搜索引擎 联网搜索 网络搜索","web_fetch","网页 网址 URL")
         return keywords.Get(name,"")
     }
@@ -141,7 +154,36 @@ class AiAgentTools {
         if (entry.HasOwnProp("command")) {
             command := entry.command
             schema := AiAssist.DirectSchema(command, entry.spec)
-            fn := Map("name",name,"description",command " " entry.description,"parameters",schema)
+            description := entry.description
+            ; 原生指令只在命中后展开可覆盖字段，沿用执行端的字段与枚举来源。
+            if (entry.spec.fields == "data") {
+                try {
+                    defaults := AiDirectNative.Defaults(command)
+                    choices := Map()
+                    try choices := AiInstructionBuilder.Choices(command)
+                    ; 直接执行的限制比宏编辑严格，不能将禁止的选项提供给模型。
+                    if (command == "浏览器") {
+                        if (defaults.Has("JsCode"))
+                            defaults.Delete("JsCode")
+                        actions := []
+                        for action in choices.Get("ActionType",[])
+                            if (action != "执行JS" && !InStr(action,"脚本") && !InStr(action,"JavaScript"))
+                                actions.Push(action)
+                        choices["ActionType"] := actions
+                    } else if (command == "网络请求")
+                        choices["Method"] := ["GET","POST","PUT","DELETE"]
+                    else if (command == "运行")
+                        choices["Mode"] := ["不等待"]
+                    fields := Map()
+                    for key, value in defaults {
+                        fields[key] := choices.Has(key) && choices[key] is Array && choices[key].Length
+                            ? Map("enum", choices[key]) : Map()
+                    }
+                    schema["properties"]["data"] := Map("type","object","properties",fields,"additionalProperties",JSON.false)
+                    description := StrReplace(description, "先单独查询本指令取得defaults；", "需要默认值时用 list_instructions 查询；")
+                }
+            }
+            fn := Map("name",name,"description",command " " description,"parameters",schema)
         } else if (entry.HasOwnProp("mcp")) {
             ; 适配时不可改变 MCP 缓存中的原始 schema。
             schema := JSON.parse(JSON.stringify(AiMcp.schemas[entry.mcp]["inputSchema"],0), true)
@@ -252,7 +294,7 @@ class AiAgentTools {
             throw Error("该技能没有独立参考文件。")
         switch name {
             case "macro-editor":
-                body := "用 search_tools 加载所需工具。list_macros 定位页签。新增用 add_macro。修改已有宏先 read_macro，保留 item_id、原触发键和未修改的步骤。整宏写回用 mcp_build_macro 和完整 commands。"
+                body := "用 search_tools 加载所需工具。list_macros 定位页签。新增用 add_macro。修改已有宏先 read_macro，再用 update_macro 传 tab、index、item_id 和要改的字段，省略未修改字段。整宏写回用 mcp_build_macro 和完整 commands。"
                     . "单步修改用 read_macro_step、preview_macro_step_edit、apply_macro_step_edit，启用或跳过用 set_macro_step_enabled。修改后回读并 validate_macro。独立配置用 mcp_generate_rmt_config。生成配置不代表授权运行。"
             case "drawing":
                 body := AiAssist.DrawingGuide()

@@ -25,9 +25,8 @@ class MouseMoveGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         ShowMousePreviewButton(this.ui)
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -104,7 +103,7 @@ class MouseMoveGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -150,6 +149,7 @@ class MouseMoveGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -228,13 +228,17 @@ class MouseMoveGui {
     }
 
     UpdateCommandStr() {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        MoveMode := this._MoveMode()
-        this.ui.Update("PosLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值" : "坐标位置"))
-        this.ui.Update("CommandStrCon", "Text", FormatMoveInlineCmd(
-            this.ui.Query("PosXCon"), this.ui.Query("PosYCon"),
-            this.ui.Query("SpeedCon"), MoveMode, GetLang("移动")))
+        values := ui.Query("MouseMoveModeCombo>SelectedIndex", "PosXCon", "PosYCon", "SpeedCon")
+        if (this.ui != ui)
+            return
+        MoveMode := CmdEnumFromIndex(values.Get("MouseMoveModeCombo>SelectedIndex", ""), ["绝对移动", "相对移动"], "绝对移动")
+        ui.Update("PosLabel", "Text", GetLang(MoveMode == "相对移动" ? "偏移值" : "坐标位置"))
+        ui.Update("CommandStrCon", "Text", FormatMoveInlineCmd(
+            values.Get("PosXCon", ""), values.Get("PosYCon", ""),
+            values.Get("SpeedCon", ""), MoveMode, GetLang("移动")))
     }
 
     ToggleFunc(state) {

@@ -45,7 +45,7 @@ class TextOpsGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -58,7 +58,7 @@ class TextOpsGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -245,7 +245,7 @@ class TextOpsGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -708,7 +708,7 @@ class TextOpsGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
-        this.ConcatEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
+        this.ConcatEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", owner)
         CmdEditorForm.ApplyWindowSize(this.ConcatEditGui, title, 628, owner)
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ConcatEditGui.xaml := StrReplace(this.ConcatEditGui.xaml, '%resources%', '')

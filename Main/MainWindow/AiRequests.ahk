@@ -282,8 +282,18 @@
                     result := JSON.stringify(Map("ok",JSON.false,"error",err.Message),0)
             } else
                 result := AiAssist.ExecTool(name, args, MainSoftData.IsDataReport)
-            if (check.execute)
+            if (check.execute) {
                 this._aiToolGuard.Record(name, parsedArgs, result)
+                if (this._aiToolGuard.sourceRepeats >= 3 || this._aiToolGuard.rejectionRepeats >= 4) {
+                    if (this._aiToolGuard.sourceRepeats)
+                        result := '{"ok":false,"error":"连续检索返回相同原文，请使用已有资料或更换查询范围。"}'
+                    if (this._aiToolGuard.sourceRepeats >= 4 || this._aiToolGuard.rejectionRepeats >= 4) {
+                        this._AiClosePendingTools(t, calls, callIndex, result)
+                        this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                        return true
+                    }
+                }
+            }
             try RMTLogDiag("AI耗时", "工具完成 tool=" name " round=" (rnd + 1) " elapsed_ms=" (A_TickCount - toolStarted) " executed=" check.execute, RMT_LV_INFO)
             this._AiNoteToolResult(t, name, args, result)
             this._AiHistPushMap(t, Map("role", "tool", "content", result, "tool_call_id", cid))

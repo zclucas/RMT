@@ -32,7 +32,7 @@ class BrowserGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -59,7 +59,7 @@ class BrowserGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _PeekAction(cmd) {
@@ -419,7 +419,7 @@ class BrowserGui {
         CmdEditorForm.Footer(body)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -483,15 +483,20 @@ class BrowserGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
-        SetTimer(this._UpdateDragPreviewButton.Bind(this), -1)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
+        SetTimer(XamlWin.BindCurrent(this, "_UpdateDragPreviewButton"), -1)
         ; 初始条件行由批量更新动态插入，控件就绪后补挂选择事件。
         loop (this._HasFeature("wait") ? this._waitConditionCount : 0) {
-            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
-            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
-            this.ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
-            this.ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
+            ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
+            ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
+            ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
+            ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
         }
+        if (this.ui != ui)
+            return
         if (!this._playHotkeys.Length)
             this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
         if (!this._pickHotkeys.Length)
@@ -499,10 +504,23 @@ class BrowserGui {
     }
 
     _UpdateDragPreviewButton() {
-        if (IsObject(this.ui)) {
-            this.ui.Update("BtnCmdPreview", "Visibility", this._Action(this.ui) == "鼠标拖拽" ? "Visible" : "Collapsed")
-            this.ui.Update("BtnCmdPreview", "ToolTip", GetLang("预览目标点"))
+        ui := this.ui
+        if (!IsObject(ui) || ui._closeRequested)
+            return
+        if (ui.HasOwnProp("_queryWaiting") && ui._queryWaiting) {
+            SetTimer(XamlWin.BindCurrent(this, "_UpdateDragPreviewButton"), -16)
+            return
         }
+        try action := this._Action(ui)
+        catch as err {
+            if (this.ui != ui || ui._closeRequested)
+                return
+            throw
+        }
+        if (this.ui != ui || ui._closeRequested)
+            return
+        ui.BatchUpdate([{ControlName: "BtnCmdPreview", PropertyName: "Visibility", Value: action == "鼠标拖拽" ? "Visible" : "Collapsed"},
+            {ControlName: "BtnCmdPreview", PropertyName: "ToolTip", Value: GetLang("预览目标点")}])
     }
 
     OnDragPreview(*) {
@@ -907,7 +925,12 @@ class BrowserGui {
         if (this._batching || this._updatingFields || this._updatingActions || this._remounting
             || (this.HasOwnProp("_updatingMatchModes") && this._updatingMatchModes))
             return
-        action := this._Action(this.ui)
+        ui := this.ui
+        if (!IsObject(ui) || ui._closeRequested)
+            return
+        action := this._Action(ui)
+        if (this.ui != ui || ui._closeRequested)
+            return
         if (!this._CoversAction(action)) {
             if (IsObject(this.Data))
                 this.Data.ActionType := action
@@ -916,14 +939,18 @@ class BrowserGui {
         }
         this._updatingFields := true
         try {
-            MouseMovePreview.Clear(this.ui)
+            MouseMovePreview.Clear(ui)
             this._dragPreviewContext := ""
             browser := this._HasFeature("open")
-                ? BrowserActions._Choice(this.ui.Query("BrowserType"), this._browserNames) : "默认浏览器"
+                ? BrowserActions._Choice(ui.Query("BrowserType"), this._browserNames) : "默认浏览器"
+            if (this.ui != ui || ui._closeRequested)
+                return
             if ((BrowserActions.MatchesTab(action) && action != "鼠标拖拽")
                 && this._HasFeature("tab")
                 && (!this.HasOwnProp("_tabMatchAction") || this._tabMatchAction != action))
                 this._FillTabMatchModes(action)
+            if (this.ui != ui || ui._closeRequested)
+                return
             this._batching := true
             try this._UpdateFieldVisibilities(action, browser)
             finally this._flushBatch()
@@ -931,6 +958,9 @@ class BrowserGui {
     }
 
     _UpdateFieldVisibilities(action, browser, pageSource := "", pageField := "", initialData := "") {
+        ui := this.ui
+        if (!IsObject(ui))
+            return
         action := BrowserActions.Action(action)
         textLabels := Map(
             "输入", GetLang("输入内容"),
@@ -960,26 +990,26 @@ class BrowserGui {
             this._FillTabMatchModes(action)
         ; Init 的更新尚在批次中；首次布局读取配置，不能查询尚未回填的控件。
         matchMode := isMatching ? BrowserActions._Choice(IsObject(initialData) ? initialData.TabMatchMode
-            : this.ui.Query("TabMatchMode"), BrowserActions.MatchModes(action)) : ""
+            : ui.Query("TabMatchMode"), BrowserActions.MatchModes(action)) : ""
         if (isMatching && this._HasFeature("tab") && (IsObject(initialData) || !this.HasOwnProp("_tabValueMode") || this._tabValueMode != matchMode)) {
-            value := IsObject(initialData) ? initialData.TargetRef : this.ui.Query("TabMatchValue")
+            value := IsObject(initialData) ? initialData.TargetRef : ui.Query("TabMatchValue")
             this._tabValueMode := matchMode
             this._ComboPush("TabMatchValue", "ClearItems", "")
             for reference in GetGuiVarReferences(matchMode == "标签页ID" ? "tabId" : "customText")
                 this._ComboPush("TabMatchValue", "AddItem", reference)
             this._ComboPush("TabMatchValue", "Text", value)
         }
-        source := isInfo ? (pageSource != "" ? pageSource : BrowserActions._Choice(this.ui.Query("PageSource"), BrowserPageInfo.Sources)) : ""
+        source := isInfo ? (pageSource != "" ? pageSource : BrowserActions._Choice(ui.Query("PageSource"), BrowserPageInfo.Sources)) : ""
         isMouseCoord := action == "鼠标移动" || action == "鼠标点击" || action == "鼠标滚轮" || isInput
         elementMatch := action == "等待条件" || action == "鼠标拖拽" || (isInfo && source == "元素匹配") || (isMatching && matchMode == "元素匹配")
         hasSelector := BrowserActions.UsesSelector(action) || elementMatch
-        pointMode := IsObject(initialData) ? initialData.PointMode : isInput ? BrowserActions.PointMode(this.ui.Query("PointMode")) : "绝对移动"
+        pointMode := IsObject(initialData) ? initialData.PointMode : isInput ? BrowserActions.PointMode(ui.Query("PointMode")) : "绝对移动"
         hasPoint := action == "鼠标移动" || action == "鼠标拖拽"
         dragPointMode := action == "鼠标拖拽" ? pointMode : ""
         initializeOffset := !IsObject(initialData) && dragPointMode == "相对移动" && this._dragPointMode != dragPointMode
         this._dragPointMode := dragPointMode
         if (initializeOffset) {
-            x := Trim(this.ui.Query("EndX")), y := Trim(this.ui.Query("EndY"))
+            x := Trim(ui.Query("EndX")), y := Trim(ui.Query("EndY"))
             ; 首次进入相对拖拽时填充偏移，保留已保存或已填写的坐标。
             if ((x == "" || x == "0") && (y == "" || y == "0")) {
                 this._ComboPush("EndX", "Text", "200")
@@ -989,7 +1019,7 @@ class BrowserGui {
         rows := Map(
             "ActionTypeRow", !BrowserActions.IsElementClick(action) && action != "修改元素值" && action != "等待条件",
             "ElementClickRow", BrowserActions.IsElementClick(action),
-            "ClickHoldMsRow", BrowserActions.IsElementClick(action) && InStr(IsObject(initialData) ? BrowserActions.ClickType(initialData) : BrowserActions._Choice(this.ui.Query("ClickType"), WindowControl.InteractionTypes), "长按"),
+            "ClickHoldMsRow", BrowserActions.IsElementClick(action) && InStr(IsObject(initialData) ? BrowserActions.ClickType(initialData) : BrowserActions._Choice(ui.Query("ClickType"), WindowControl.InteractionTypes), "长按"),
             "BrowserRow", isOpen,
             "BrowserPathRow", isOpen && browser == "自定义路径",
             "CdpOptionRow", isOpen, "PageSourceRow", isInfo, "PageOutputs", isInfo,
@@ -1023,8 +1053,8 @@ class BrowserGui {
         this._ComboPush("BtnCmdPreview", "ToolTip", GetLang("预览目标点"))
         writing := action == "修改元素值"
         kind := !writing ? "text" : IsObject(initialData) ? initialData.WriteKind : this._WriteKind()
-        selector := IsObject(initialData) ? initialData.Selector : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? this.ui.Query("Selector") : ""
-        selectorType := IsObject(initialData) ? initialData.SelectorType : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? BrowserActions._Choice(this.ui.Query("SelectorType"), BrowserGui.SelectorTypes) : "CSS"
+        selector := IsObject(initialData) ? initialData.Selector : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? ui.Query("Selector") : ""
+        selectorType := IsObject(initialData) ? initialData.SelectorType : hasSelector && (writing || elementMatch || this._elementProfile is Map) ? BrowserActions._Choice(ui.Query("SelectorType"), BrowserGui.SelectorTypes) : "CSS"
         referenceType := elementMatch ? BrowserElementInfo.ReferenceType(selector) : ""
         if (hasSelector && this._HasFeature("selector")) {
             if (referenceType != "") {
@@ -1051,7 +1081,7 @@ class BrowserGui {
             this._ComboPush("ElementWriteValueLabel", "ToolTip", GetLang(kind == "state" ? "0/1 或 {变量}。" : "下拉填写选项序号，范围填写0～1比例，支持 {变量}。"))
             choiceKind := kind ":" subtype
             if (this._writeChoiceKind != choiceKind) {
-                value := IsObject(initialData) ? initialData.Text : this.ui.Query("ElementWriteValue")
+                value := IsObject(initialData) ? initialData.Text : ui.Query("ElementWriteValue")
                 if (subtype == "expand" && value == "")
                     value := "1"
                 this._ComboPush("ElementWriteValue", "ClearItems", "")
@@ -1082,13 +1112,13 @@ class BrowserGui {
         field := pageField
         if (isInfo && field == "") {
             hasCdpOutput := IsObject(initialData) ? (initialData.PageIdVar != "" || initialData.PageStateVar != "")
-                : (this.ui.Query("PageIdVar") != "" || this.ui.Query("PageStateVar") != "")
+                : (ui.Query("PageIdVar") != "" || ui.Query("PageStateVar") != "")
             field := hasCdpOutput ? "标签页ID" : ""
         } else if (action == "当前标签页")
             field := BrowserActions._Choice(IsObject(initialData) ? initialData.CurrentTabAction
-                : this.ui.Query("CurrentTabAction"), BrowserActions.CurrentTabActions)
+                : ui.Query("CurrentTabAction"), BrowserActions.CurrentTabActions)
         closeMode := action == "关闭标签页" ? BrowserActions._Choice(IsObject(initialData) ? initialData.TabCloseMode
-            : this.ui.Query("TabCloseMode"), BrowserActions.TabCloseModes) : "匹配标签页"
+            : ui.Query("TabCloseMode"), BrowserActions.TabCloseModes) : "匹配标签页"
         this._ComboPush("CdpNotice", "Visibility", BrowserActions.RequiresCDP(action, field, isInfo ? source : matchMode, closeMode) ? "Visible" : "Collapsed")
         if (this._HasFeature("open") || this._HasFeature("page"))
             this._ComboPush("UrlLabel", "Text", GetLang(isInfo && BrowserPageInfo.MatchesTitle(source) ? "标题" : "网址"))
@@ -1110,7 +1140,7 @@ class BrowserGui {
             this._ComboPush("EndCoordYLabel", "Text", GetLang(endLabel "Y"))
             this._ComboPush("EndSelectorLabel", "Text", GetLang(action == "鼠标拖拽" ? "终点元素" : "目标元素"))
             if (hasPoint && pointMode == "元素匹配") {
-                endSelector := IsObject(initialData) ? initialData.EndSelector : this.ui.Query("EndSelector")
+                endSelector := IsObject(initialData) ? initialData.EndSelector : ui.Query("EndSelector")
                 endType := BrowserElementInfo.ReferenceType(endSelector)
                 if (endType != "")
                     this._ComboPush("EndSelectorType", "SelectedIndex", BrowserActions.ChoiceIndex(endType, BrowserGui.SelectorTypes))
@@ -1174,7 +1204,7 @@ class BrowserGui {
         CmdEditorForm.Combo(row, this._WaitField("WaitValue", index), true).Grid_Column(4).Margin("-20,0,0,0")
         CmdEditorForm.DangerIconButton(row, "BtnDeleteWaitCondition_" index, 0xE74D, "删除").Grid_Column(6)
             .IsEnabled(canDelete ? "True" : "False")
-        return row.ToString()
+        return row.ToStringAndRelease()
     }
 
     _BindWaitConditionEvent(name, event, method, index) {
@@ -1315,7 +1345,12 @@ class BrowserGui {
     _RefreshBrowserWait(action, initialData, profile) {
         if (!this._HasFeature("wait"))
             return
-        waitType := IsObject(initialData) ? initialData.WaitType : GetLangKey(this.ui.Query("WaitType"))
+        ui := this.ui
+        if (!IsObject(ui))
+            return
+        waitType := action != "等待条件" ? "" : IsObject(initialData) ? initialData.WaitType : GetLangKey(ui.Query("WaitType"))
+        if (this.ui != ui)
+            return
         visible := action == "等待条件" && (waitType == "值满足条件" || waitType == "值不满足条件")
         this._ComboPush("WaitLogicRow", "Visibility", visible ? "Visible" : "Collapsed")
         this._ComboPush("WaitConditionPanel", "Visibility", visible ? "Visible" : "Collapsed")

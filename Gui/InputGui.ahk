@@ -34,7 +34,7 @@ class InputGui {
             this._flushBatch()
         }
         this.RefreshConVisable()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -46,7 +46,7 @@ class InputGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -124,7 +124,7 @@ class InputGui {
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -287,7 +287,7 @@ class InputGui {
             CmdEditorForm.TextBox(row, "OptionLabel_" i, 26).VerticalAlignment("Center")
             CmdEditorForm.DangerIconButton(row, name, 0xE74D, "删除").Grid_Column(2)
                 .IsEnabled(options.Length > 1 ? "True" : "False")
-            this._ComboPush("ChoiceRows", "AddXamlItem", row.ToString())
+            this._ComboPush("ChoiceRows", "AddXamlItem", row.ToStringAndRelease())
             this._ComboPush("OptionLabel_" i, "Text", option)
             if (this.ui.events.Has(name) && this.ui.events[name].Has("Click"))
                 this.ui.events[name]["Click"] := []

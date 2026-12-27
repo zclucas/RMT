@@ -49,8 +49,7 @@ class KeyCheckGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -139,7 +138,8 @@ class KeyCheckGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
+        this._keyGrid := ""
         ; 窗口随键盘宽度和内容高度调整。
         CmdEditorForm.ApplyWindowSize(this.ui, title, this._keyboardWidth + 48, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -466,7 +466,11 @@ class KeyCheckGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
+        this.ToggleFunc(true)
         KeyPickerHook.Attach(this, false)
     }
 

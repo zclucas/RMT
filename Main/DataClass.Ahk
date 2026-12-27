@@ -1715,10 +1715,9 @@ class SerialData {
     }
 
     Refresh() {
-        if (this.NumMap.Has(this.CurNum)) {
+        while (this.NumMap.Has(this.CurNum)) {
             this.NumMap.Delete(this.CurNum)
             this.CurNum++
-            this.Refresh()
         }
     }
 }

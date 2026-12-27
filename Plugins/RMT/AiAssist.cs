@@ -371,6 +371,25 @@ namespace RMT
             return ParseChatResult(body, token);
         }
 
+        private string LocalChatStream(string url, string secret, string payload, int seq, CancellationToken token)
+        {
+            try { return ChatCompletionStream(url, secret, payload, seq, token, true); }
+            catch (Exception ex)
+            {
+                // llama.cpp may abort while sampling a tool call. Retry the identical request once,
+                // only before publishing text. No tool has been dispatched at this point.
+                if (ex.Message.IndexOf("Unexpected empty grammar stack after accepting piece:", StringComparison.Ordinal) < 0)
+                    throw;
+                lock (_chatLock)
+                {
+                    if (_chatSeq != seq || _chatPartial.Length != 0)
+                        throw;
+                }
+                token.ThrowIfCancellationRequested();
+                return ChatCompletionStream(url, secret, payload, seq, token, true);
+            }
+        }
+
         private string ChatCompletionStream(string baseUrl, string apiKey, string payload, int seq, CancellationToken token, bool local = false)
         {
             baseUrl = NormalizeBaseUrl(baseUrl);
@@ -968,7 +987,7 @@ namespace RMT
                     string r = executable == null
                         ? ChatCompletionStream(baseUrl, apiKey, payload, seq, token)
                         : localRuntime.Invoke(executable, modelPath, projector, model, token,
-                            (url, secret) => ChatCompletionStream(url, secret, payload, seq, token, true));
+                            (url, secret) => LocalChatStream(url, secret, payload, seq, token));
                     lock (_chatLock)
                     {
                         if (seq != _chatSeq)

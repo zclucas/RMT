@@ -105,12 +105,14 @@ class AiMcp {
         }
     }
 
-    static Compile(commands) {
+    static Compile(commands, &received := false) {
+        received := false
         this.Ensure()
         config := MySoftData.CurSettingName
         name := "RMT_AI_" A_TickCount
         spec := Map("setting_name",name,"macros",[Map("module","Normal","commands",commands)])
         reply := this.Request("tools/call",Map("name","generate_rmt_config","arguments",Map("spec",spec)))
+        received := true
         if (reply.Get("isError",false))
             throw Error("MCP生成失败：" JSON.stringify(reply,0))
         generated := ""

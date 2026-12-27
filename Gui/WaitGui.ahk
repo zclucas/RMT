@@ -198,7 +198,7 @@ class WaitGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -227,7 +227,7 @@ class WaitGui {
     }
 
     _ShowWindow() {
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     OnWindowLoad(id, *) {
@@ -235,7 +235,8 @@ class WaitGui {
             return
         XamlWin.OnLoadTheme(this.ui)
         this.OnWaitConditionChange()
-        this._RebuildConditions(this._initialConditions)
+        if (IsObject(this.ui) && this.ui.id == id)
+            this._RebuildConditions(this._initialConditions)
     }
 
     OnWindowClosing(id, *) {
@@ -432,9 +433,10 @@ class WaitGui {
     OnWaitConditionChange(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui) || this._loading)
             return
+        ui := this.ui
         t := this._SelectedWaitType()
         ; 重填下拉列表时会短暂取消选中，等有效选项就绪后再刷新面板和快捷键。
-        if (t == "")
+        if (this.ui != ui || t == "")
             return
         show := this._PanelForWaitType(t)
         batch := []
@@ -444,7 +446,7 @@ class WaitGui {
         batch.Push({ControlName: "CommandTimeoutRow", PropertyName: "Visibility", Value: t == "等待时间" ? "Collapsed" : "Visible"})
         confirmation := t == "等待确定"
         if (confirmation)
-            this._confirmMode := GetLangKey(this.ui.Query("WaitConditionCon"))
+            this._confirmMode := GetLangKey(ui.Query("WaitConditionCon"))
         batch.Push({ControlName: "ConfirmExtra", PropertyName: "Visibility", Value: this._confirmMode != "继续" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "ConfirmPauseBtnRow", PropertyName: "Visibility", Value: this._confirmMode == "继续&终止&暂停" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "BtnCmdPlay", PropertyName: "Visibility", Value: confirmation ? "Visible" : "Collapsed"})
@@ -452,7 +454,11 @@ class WaitGui {
         hint := WaitConditionHint(t)
         if (hint != "")
             batch.Push({ControlName: "HintPanel", PropertyName: "Text", Value: GetLang(hint)})
-        this.ui.BatchUpdate(batch)
+        if (this.ui != ui)
+            return
+        ui.BatchUpdate(batch)
+        if (this.ui != ui)
+            return
         this._BindConfirmHotkey(confirmation)
         if (show == "RangePanel") {
             if (!this._areaHotkeys.Length && this.Hwnd())
@@ -461,12 +467,12 @@ class WaitGui {
             this._ClearAreaInteraction()
         }
         if (show == "KeyPanel")
-            this._RefreshKeyCheckModes(this.ui.Query("KeyCon"))
+            this._RefreshKeyCheckModes(ui.Query("KeyCon"))
         if (show == "ProcPanel")
             this.OnProcessTargetChange()
         if (show == "TimePanel") {
             range := t == "等待时间区间"
-            kind := GetLangKey(this.ui.Query("TimeKindCon"))
+            kind := GetLangKey(ui.Query("TimeKindCon"))
             this._FillTimeKinds(range, kind)
             this.OnTimeKindChange()
         }
@@ -1050,10 +1056,13 @@ class WaitGui {
         CmdEditorForm.Combo(row, "VarValue_" i, true).Grid_Column(4).Margin("-20,0,0,0")
         CmdEditorForm.DangerIconButton(row, "BtnDeleteVar_" i, 0xE74D, "删除").Grid_Column(6)
             .IsEnabled(canDelete ? "True" : "False")
-        return row.ToString()
+        return row.ToStringAndRelease()
     }
 
     _RebuildConditions(conditions) {
+        ui := this.ui
+        if (!IsObject(ui))
+            return
         this._conditionCount := conditions.Length
         this.ui.Update("VarRows", "ClearItems", "")
         for i, condition in conditions {
@@ -1063,8 +1072,13 @@ class WaitGui {
             this._QueueCombo(batch, "VarValue_" i, items, TranslateBuiltinVarReferences(condition.Value, true))
             batch.Push({ControlName: "VarCompare_" i, PropertyName: "SelectedIndex",
                 Value: CmdEnumIndex(condition.Operator, WaitGui.CompareKeys)})
-            this.ui.BatchUpdate(batch)
-            this._RefreshConditionValue(i, condition.Operator)
+            existsTest := condition.Operator == "变量存在" || condition.Operator == "变量不存在"
+            batch.Push({ControlName: "VarValue_" i, PropertyName: "Visibility", Value: existsTest ? "Collapsed" : "Visible"})
+            if (this.ui != ui)
+                return
+            ui.BatchUpdate(batch)
+            if (this.ui != ui)
+                return
             this._BindConditionEvent("VarCompare_" i, "SelectionChanged", this.OnConditionOperator.Bind(this, i))
             this._BindConditionEvent("BtnDeleteVar_" i, "Click", this.OnDeleteCondition.Bind(this, i))
         }
@@ -1103,10 +1117,18 @@ class WaitGui {
     }
 
     OnConditionOperator(i, *) {
-        operator := GetLangKey(this.ui.Query("VarCompare_" i))
+        ui := this.ui
+        if (!IsObject(ui))
+            return
+        values := ui.Query("VarCompare_" i, "VarName_" i, "VarValue_" i)
+        if (this.ui != ui || values.Count != 3)
+            return
+        operator := GetLangKey(values["VarCompare_" i])
         items := GetCompareGuiVarArr(operator)
         for name in ["VarName_" i, "VarValue_" i]
-            this._SetCombo(name, items, this.ui.Query(name))
+            this._SetCombo(name, items, values[name])
+        if (this.ui != ui)
+            return
         this._RefreshConditionValue(i, operator)
     }
 

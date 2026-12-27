@@ -77,19 +77,10 @@ class YoloGui {
         finally {
             this._flushBatch()
         }
-        if (!CmdEditorForm.Open(this.ui, XamlWin.Owner(this))) {
+        if (!XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))) {
             this._CloseWindow()
             return
         }
-        ; 行显隐必须在窗口真正建好之后推：改 ui.xaml 字符串只对下一次构造有效，
-        ; 而 _BuildAndShow 时还读不到任务类型。放在这里既有时机也有任务信息。
-        this._batching := true
-        try this._RefreshTargets(this.Data.Classes)
-        finally this._flushBatch()
-        this._HideUnusedRows()
-        YoloGui.OpenEditors[this] := true
-        this._mouseTimer := ObjBindMethod(this, "_UpdatePosition")
-        SetTimer(this._mouseTimer, 120)
     }
 
     Hwnd() {
@@ -102,7 +93,7 @@ class YoloGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -156,7 +147,7 @@ class YoloGui {
         }
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, 768, this.OwnerHwnd, Map("MinWidth", 640))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, "%resources%", "")
@@ -1347,7 +1338,20 @@ class YoloGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        ; 初始数据就绪后再创建分类行、更新显隐，关闭时不再启动追踪。
+        this._batching := true
+        try this._RefreshTargets(this.Data.Classes)
+        finally this._flushBatch()
+        if (this.ui != ui)
+            return
+        this._HideUnusedRows()
+        if (this.ui != ui)
+            return
+        YoloGui.OpenEditors[this] := true
+        this._mouseTimer := ObjBindMethod(this, "_UpdatePosition")
+        SetTimer(this._mouseTimer, 120)
     }
 
     OnWindowClosing(state, ctrl, event) {

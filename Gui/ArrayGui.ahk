@@ -35,7 +35,7 @@ class ArrayGui {
             this._flushBatch()
         }
         this.OnRefresh()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -48,7 +48,7 @@ class ArrayGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -198,7 +198,7 @@ class ArrayGui {
         ; === 创建 XAMLHost ===
         ; 默认 MinContentHeight=280 会把矮布局撑出大块底空白；这里按标题+两行+按钮留底
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -217,8 +217,9 @@ class ArrayGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
-        this.OnRefresh()
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        ui.RunEditorRefresh(XamlWin.BindCurrent(this, "OnRefresh"))
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -310,7 +311,10 @@ class ArrayGui {
     OnRefresh(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
+        ui := this.ui
         t := this._ArrayActionText()
+        if (this.ui != ui)
+            return
         IsCreate := t == GetLang("创建")
         IsClone := t == GetLang("克隆")
         IsDelete := t == GetLang("删除")
@@ -342,25 +346,31 @@ class ArrayGui {
 
         if (OnlyResVar || OnlyResArr) {
             this._SetDDL("SaveTypeCon", GetLangArr(["变量", "数组"]), OnlyResVar ? GetLang("变量") : GetLang("数组"))
-            this.ui.Update("SaveTypeCon", "IsEnabled", "False")
+            ui.Update("SaveTypeCon", "IsEnabled", "False")
         }
         else {
-            this.ui.Update("SaveTypeCon", "IsEnabled", "True")
+            ui.Update("SaveTypeCon", "IsEnabled", "True")
         }
+        if (this.ui != ui)
+            return
         this.OnRefreshDataType()
     }
 
     OnRefreshDataType(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        IsArgsVar := this.ui.Query("ArgsTypeCon") == GetLang("变量或值")
-        IsResVar := this.ui.Query("SaveTypeCon") == GetLang("变量")
+        ui := this.ui
+        values := ui.Query("ArgsTypeCon", "SaveTypeCon", "ArgsNameCon", "SaveNameCon")
+        if (this.ui != ui)
+            return
+        IsArgsVar := values.Get("ArgsTypeCon", "") == GetLang("变量或值")
+        IsResVar := values.Get("SaveTypeCon", "") == GetLang("变量")
         ArgsArr := IsArgsVar ? this.DLVariableArr : this.DLArrayArr
         ResArr := IsResVar ? GetGuiVarArr() : this.DLArrayArr
-        curArgs := this.ui.Query("ArgsNameCon")
+        curArgs := values.Get("ArgsNameCon", "")
         if (!IsArgsVar)
             curArgs := VariableSelectionName(curArgs)
-        curSave := this.ui.Query("SaveNameCon")
+        curSave := values.Get("SaveNameCon", "")
         this._SetCombo("ArgsNameCon", ArgsArr, curArgs)
         this._SetCombo("SaveNameCon", ResArr, curSave)
     }
@@ -415,7 +425,7 @@ class ArrayGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
-        this.InitEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
+        this.InitEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", owner)
         CmdEditorForm.ApplyWindowSize(this.InitEditGui, title, 568, owner)
         this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.InitEditGui.xaml := StrReplace(this.InitEditGui.xaml, '%resources%', '')

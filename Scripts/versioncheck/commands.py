@@ -57,7 +57,8 @@ def inventory(run):
         if menus[name] != sections[name] or menus[name] > 1:
             issues.append("重名或缺失")
         cls = classes.get("按键" if name == "手柄" else name)
-        if name in menu and not cls:
+        # 流程控制只用内联动作和层数，无独立配置类。仍需检查菜单、手册和执行器。
+        if name in menu and not cls and name != "流程控制":
             issues.append("无配置类")
         if name in menu and name not in handlers and name != "注释":
             issues.append("无执行器")
@@ -197,6 +198,15 @@ class Session:
                     found = schema[key]
                     if isinstance(found, dict):
                         found = [item for group in found.values() for item in group]
+                    # MCP 允许用搜索及兼容名生成多目标，原生表单将该模式单列为搜索Combo。
+                    if kind in ("搜索", "搜索All", "搜索Pro") and field == "SearchMode":
+                        combo = data["choices"]["搜索Combo"][field]
+                        check(expected == [0, 1] and combo == [2], "原生搜索模式分组异常")
+                        expected = expected + combo
+                        config = dict(SearchMode=2, SearchTargetArr=[dict(SearchType="屏幕文本", SearchText="样本")])
+                        out = self.explain(self.parse(self.call("generate_rmt_instruction", kind=kind, config=config)))
+                        check(len(out) == 1 and out[0]["type"] == "搜索Combo", out)
+                        verify_fields(dict(config=config), out[0])
                     diff = set(expected) ^ set(found)
                     check(not diff, f"枚举差异 {diff}")
                     return found

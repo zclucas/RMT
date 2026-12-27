@@ -44,9 +44,7 @@ class ExVariableGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
-        this.OnExtractSourceChange()
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -91,7 +89,7 @@ class ExVariableGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -199,7 +197,7 @@ class ExVariableGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, 680, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -222,7 +220,12 @@ class ExVariableGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
+        this.ToggleFunc(true)
+        ui.RunEditorRefresh(XamlWin.BindCurrent(this, "OnExtractSourceChange"))
     }
 
     OnWindowClosing(state, ctrl, event) {
@@ -356,19 +359,32 @@ class ExVariableGui {
     }
 
     OnExtractSourceChange(state := "", ctrl := "", event := "") {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        type := this._SelectedExtractSource()
+        try values := ui.Query("ExtractTypeCombo>SelectedIndex", ExVariableGui.AreaFields*)
+        catch as err {
+            if (this.ui != ui)
+                return
+            throw
+        }
+        if (this.ui != ui)
+            return
+        type := CmdEnumFromIndex(values.Get("ExtractTypeCombo>SelectedIndex", ""), CmdEnumExtractNames())
         isWin := type == "窗口"
         for name in ExVariableGui.AreaFields {
             items := VariableInputItems(GuiCoordinateCategory(name, !isWin))
-            this._SetCombo(name, items, this.ui.Query(name))
+            if (this.ui != ui)
+                return
+            this._SetCombo(name, items, values.Get(name, ""))
         }
-        this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
+        ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")
         hasArea := type != "剪切板"
         for row in ["AreaRow", "RetryRow"]
-            this.ui.Update(row, "Visibility", hasArea ? "Visible" : "Collapsed")
-        this.ui.BatchUpdate(CmdEditorF1Updates(hasArea ? "area" : ""))
+            ui.Update(row, "Visibility", hasArea ? "Visible" : "Collapsed")
+        ui.BatchUpdate(CmdEditorF1Updates(hasArea ? "area" : ""))
+        if (this.ui != ui)
+            return
         if (hasArea && this.Hwnd() && !this._f1Hotkeys.Length)
             this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd(), true)
         else if (!hasArea) {
@@ -518,6 +534,8 @@ class ExVariableGui {
     }
 
     _SyncPreviewArea(type) {
+        if (!IsObject(this.ui))
+            return
         this.ui.Update("BtnPreviewArea", "Tag", this.PreviewShowing ? "1" : "0")
         SetTimer(this.PreviewFollowAction, this.PreviewShowing && type == "窗口" ? 100 : 0)
         this.RefreshPreviewArea()

@@ -46,7 +46,7 @@ class PromptGui {
             try SafeGuiFromHwnd(this.disabledOwner).Opt("+Disabled")
         }
         try {
-            if (!CmdEditorForm.Open(this.ui, XamlWin.Owner(this)))
+            if (!XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this)))
                 this.Close()
         } catch as e {
             try RMTLogUi("提示窗", "打开失败: " e.Message, RMT_LV_WARN)
@@ -147,7 +147,7 @@ class PromptGui {
         buttons := main.Add("StackPanel").Grid_Row(2).VerticalAlignment("Center").HorizontalAlignment("Center")
         AddCmdOkBtn(buttons)
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, PromptGui.WindowWidth, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -469,10 +469,13 @@ class PromptGui {
     Refresh(state := "", *) {
         if (!IsObject(this.ui) || !this.ui.wpfHwnd)
             return
+        ui := this.ui
         data := this.data.Clone()
         ; 事件已携带受跟踪控件的快照，避免每次输入倒计时名称都阻塞查询。
         if (!IsObject(state) || !state.Has("Type") || !state.Has("CountDownMode"))
-            state := this.ui.Query("*")
+            state := ui.Query("*")
+        if (this.ui != ui)
+            return
         this.ReadChoices(data, state)
         changes := []
         for name in this.fields
@@ -481,6 +484,8 @@ class PromptGui {
             changes.Push({ControlName: "Label" name, PropertyName: "Text", Value: this.FieldCaption(name, data)})
         changes.Push({ControlName: "BtnCmdTargeter", PropertyName: "Visibility", Value: this.FieldVisible("Color", data) ? "Visible" : "Collapsed"})
         mode := this.PickMode(data)
+        if (this.ui != ui)
+            return
         if (mode != this._pickMode) {
             this.CancelPick()
             if (mode != "area" && this._previewShowing)
@@ -489,7 +494,8 @@ class PromptGui {
             changes.Push(CmdEditorF1Updates(mode)*)
         }
         changes.Push({ControlName: "RegionFields", PropertyName: "Visibility", Value: mode == "area" ? "Visible" : "Collapsed"})
-        this.ui.BatchUpdate(changes)
+        if (this.ui == ui)
+            ui.BatchUpdate(changes)
     }
 
     PickFlashColor(*) {

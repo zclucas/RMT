@@ -29,8 +29,10 @@
         t := Integer(t)
         if (t < 1)
             return
-        if (saveCurrent)
-            this._AiPersistSession(t)
+        if (saveCurrent && !this._AiPersistSession(t))
+            return
+        if (!saveCurrent && this._aiPersistDirty.Has(t))
+            this._aiPersistDirty.Delete(t)
         this._AiClearChatUi(t)
         if (!IsObject(this._aiHist))
             this._aiHist := Map()
@@ -55,8 +57,8 @@
         if (t < 1 || id == "")
             return
         ; 延迟保存尚未落盘时，重新打开当前会话也必须先保存再读取。
-        if (this._aiPersistDirty.Has(t))
-            this._AiPersistSession(t)
+        if (this._aiPersistDirty.Has(t) && !this._AiPersistSession(t))
+            return false
         sess := AiChatStore.Get(id)
         if (!IsObject(sess)) {
             Toast.Warning(GetLang("找不到该对话记录"))
@@ -93,6 +95,7 @@
             this._aiSeededTabs := Map()
         this._aiSeededTabs[t] := true
         this._AiQueueHistory(t, msgs)
+        return true
     }
 
     ; 只管理可见行。旧消息保留原记录引用，不切断模型上下文或工具调用链。
@@ -119,7 +122,7 @@
         }
     }
 
-    _AiAddRow(t, msg, prepend := false) {
+    _AiAddRow(t, msg, prepend := false, batch := "") {
         view := this._AiWindow(t)
         panel := "SideAiMsgs_" t
         if (!prepend && view.rows.Length >= view.limit) {
@@ -135,13 +138,16 @@
         id := "AiStream_Row_" this._AiNextLinkId()
         row := {host:id, msg:msg, bindings:[], page:"", active:true}
         xaml := '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="' id '" Tag="' id '"/>'
-        if (prepend) {
+        if (prepend)
             view.rows.InsertAt(1, row)
-            this.ui.Update(panel, "InsertXamlItem", "0|" xaml)
-        } else {
+        else
             view.rows.Push(row)
-            this.ui.Update(panel, "AddXamlItem", xaml)
-        }
+        prop := prepend ? "InsertXamlItem" : "AddXamlItem"
+        value := prepend ? "0|" xaml : xaml
+        if IsObject(batch)
+            batch.Push({ControlName:panel, PropertyName:prop, Value:value})
+        else
+            this.ui.Update(panel, prop, value)
         return row
     }
 
@@ -174,17 +180,53 @@
         if (!count)
             return
         ; 先占位，渲染期间收到的新回复始终排在历史后面。
-        job := {rows:[], next:1, prepend:prepend, checks:Map(), heavy:false, retries:0, started:A_TickCount}
+        job := {rows:[], next:1, pendingRows:true, prepend:prepend, checks:Map(), heavy:false, retries:0, started:A_TickCount}
         this._aiHistoryJobs[t] := job
+        batch := []
         first := view.older.Length - count + 1
         loop count {
             if (this._aiHistoryJobs.Get(t, 0) != job)
                 return
             msg := prepend ? view.older.Pop() : view.older.RemoveAt(first)
-            job.rows.Push(this._AiAddRow(t, msg, prepend))
+            job.rows.Push(this._AiAddRow(t, msg, prepend, batch))
         }
         if (this._aiHistoryJobs.Get(t, 0) != job)
             return
+        this._AiSendHistoryRows(t, view, job, batch)
+    }
+
+    _AiSendHistoryRows(t, view, job, batch, retrying := false) {
+        if (this.closed || this._aiHistoryJobs.Get(t, 0) != job)
+            return
+        ; 一页占位一次投递。超时可能已经生效，重试先按唯一标签撤销，再按原顺序插到新回复前。
+        if (retrying) {
+            retry := []
+            for row in job.rows
+                retry.Push({ControlName:"SideAiMsgs_" t, PropertyName:"RemoveItem", Value:row.host})
+            loop job.rows.Length {
+                i := job.prepend ? A_Index : job.rows.Length + 1 - A_Index
+                if (job.rows[i].active) {
+                    item := batch[i]
+                    retry.Push({ControlName:item.ControlName, PropertyName:"InsertXamlItem",
+                        Value:job.prepend ? item.Value : "0|" item.Value})
+                }
+            }
+            batch := retry
+        }
+        try this.ui.BatchUpdate(batch)
+        catch as err {
+            if (this.closed || this._aiHistoryJobs.Get(t, 0) != job)
+                return
+            if (err.What != "XAMLHost.SendCopyData" || retrying) {
+                this._aiHistoryJobs.Delete(t)
+                throw
+            }
+            SetTimer(this._AiSendHistoryRows.Bind(this, t, view, job, batch, true), -120)
+            return
+        }
+        if (this._aiHistoryJobs.Get(t, 0) != job)
+            return
+        job.DeleteProp("pendingRows")
         this._AiMoreButton(t, view)
         SetTimer(this.aiHistoryTick, -15)
     }
@@ -196,6 +238,8 @@
         }
         started := A_TickCount
         for t, job in this._aiHistoryJobs.Clone() {
+            if (job.HasOwnProp("pendingRows"))
+                continue
             if (job.next > job.rows.Length) {
                 ; 只在异步投递结束后集中核对一次，避免逐行 FlushAsync 等待布局。
                 if (this._AiCheckHistory(t, job) && this._aiHistoryJobs.Get(t, 0) == job) {
@@ -226,7 +270,7 @@
         if (!job.checks.Count)
             return true
         if ((this.ui.HasProp("_queryWaiting") && this.ui._queryWaiting)
-            || (A_TickCount - job.started < 1000 && HasMethod(this.ui, "HasPendingAsyncUpdates") && this.ui.HasPendingAsyncUpdates()))
+            || (A_TickCount - job.started < 150 && HasMethod(this.ui, "HasPendingAsyncUpdates") && this.ui.HasPendingAsyncUpdates()))
             return false
         names := []
         for key, check in job.checks {
@@ -270,18 +314,21 @@
 
     _AiPersistSession(t) {
         if (!IsObject(this._aiHist) || !this._aiHist.Has(t))
-            return
+            return true
         if (!this._aiPersistDirty.Has(t) && this.AiGetSessionId(t) != "")
-            return
+            return true
         msgs := this._aiHist[t]
         if (Type(msgs) != "Array" || msgs.Length < 1)
-            return
+            return true
         if (!IsObject(this._aiSessionId))
             this._aiSessionId := Map()
         curId := this._aiSessionId.Has(t) ? String(this._aiSessionId[t]) : ""
         newId := ""
         try newId := AiChatStore.Upsert(curId, msgs)
-        if (newId != "") {
+        if (newId == "") {
+            Toast.Warning(GetLang("写入失败：") GetLang("对话记录"))
+            return false
+        } else {
             this._aiSessionId[t] := newId
             if (this._aiPersistDirty.Has(t))
                 this._aiPersistDirty.Delete(t)
@@ -293,6 +340,7 @@
                     inst._RefreshList()
             }
         }
+        return true
     }
 
     _AiClearChatUi(t) {

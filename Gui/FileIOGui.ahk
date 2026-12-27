@@ -47,7 +47,7 @@ class FileIOGui {
         } finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -61,7 +61,7 @@ class FileIOGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -250,7 +250,7 @@ class FileIOGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -586,7 +586,7 @@ class FileIOGui {
             .ToolTip(GetLang("值应为数值或 {变量}。"))
         CmdEditorForm.DangerIconButton(row, "MarkDelete_" i, 0xE74D, "删除").Grid_Column(4)
             .HorizontalAlignment("Right").IsEnabled(onlyOne ? "False" : "True")
-        return row.ToString()
+        return row.ToStringAndRelease()
     }
 
     BuildMarkRows(rows) {
@@ -831,7 +831,7 @@ class FileIOGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         owner := (this.Hwnd() ? this.Hwnd() : this.OwnerHwnd)
-        this.ContentEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
+        this.ContentEditGui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", owner)
         this.ContentEditGui._batchEditorRefresh := true
         CmdEditorForm.ApplyWindowSize(this.ContentEditGui, title, 628, owner)
         this.ContentEditGui.xaml := StrReplace(this.ContentEditGui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')

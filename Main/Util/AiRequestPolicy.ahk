@@ -227,7 +227,7 @@ class AiModelAdapter {
         return args
     }
 
-    ; 中文比 ASCII 更容易耗尽上下文。只裁剪完整旧轮，保留系统提示、本轮及其全部工具回执。
+    ; 中文比 ASCII 更容易耗尽上下文。先裁剪完整旧轮，保留工具调用及其回执配对。
     static Cost(text) => (StrLen(text) + StrPut(text, "UTF-8") - 1) // 2
 
     History(messages, toolsJson) {
@@ -236,7 +236,7 @@ class AiModelAdapter {
             if (m is Map && m.Get("role", "") == "user")
                 turns.Push(i)
         }
-        if (turns.Length < 2)
+        if (!turns.Length || (turns.Length == 1 && (!this.runtime || turns[1] == messages.Length)))
             return messages
         budget := 56000 - AiModelAdapter.Cost(toolsJson)
         start := turns[1]
@@ -253,6 +253,8 @@ class AiModelAdapter {
             }
             if (budget < 0 && first <= messages.Length)
                 break
+            if (budget < 0 && this.runtime)
+                return this.FitToolResults(messages, toolsJson, start, candidate)
             first := candidate
             if (budget < 0)
                 break
@@ -261,6 +263,37 @@ class AiModelAdapter {
             return messages
         result := messages.Clone()
         result.RemoveAt(start, first - start)
+        return result
+    }
+
+    ; 长工具链可能单轮就超过本地上下文。只改发送副本，保留原文、参数与所有调用 ID。
+    ; 优先精简较早的长回执，最新结果仅在其自身过长时截取首尾。
+    FitToolResults(messages, toolsJson, start, current) {
+        result := messages.Clone()
+        if (current > start)
+            result.RemoveAt(start, current - start)
+        excess := AiModelAdapter.Cost(toolsJson) + AiModelAdapter.Cost(AiAssist._BuildMessagesJson(result)) - 56000
+        for i, msg in result {
+            if (excess <= 0)
+                break
+            if (msg.Get("role","") != "tool")
+                continue
+            body := msg.Get("content","")
+            length := StrLen(body)
+            if (length <= 512)
+                continue
+            keep := Max(384, length - Ceil((excess + 160) * length / AiModelAdapter.Cost(body)))
+            left := keep * 2 // 3, right := keep - left
+            if ((code := Ord(SubStr(body, left, 1))) >= 0xD800 && code <= 0xDBFF)
+                left--
+            if ((code := Ord(SubStr(body, -right, 1))) >= 0xDC00 && code <= 0xDFFF)
+                right--
+            content := SubStr(body, 1, left) "`n[本地上下文限制，回执中间省略 " (length - left - right)
+                . " 字符。需要原文时请缩小范围重查。]`n" SubStr(body, -right)
+            result[i] := msg.Clone()
+            result[i]["content"] := content
+            excess -= AiModelAdapter.Cost(body) - AiModelAdapter.Cost(content)
+        }
         return result
     }
 
@@ -282,6 +315,9 @@ class AiToolLoopGuard {
     __New() {
         this.failures := Map(), this.writes := Map(), this.blocks := Map()
         this.lastQuery := "", this.queryRepeats := 0
+        this.seenSources := Map(), this.seenSources.CaseSense := "On", this.sourceRepeats := 0
+        this.lastRejection := "", this.rejectionRepeats := 0
+        this.discovery := [], this.cycleWarned := false
     }
 
     ; 记录实际失败的调用。换了目标或修正了参数的请求可以重新校验。
@@ -332,9 +368,39 @@ class AiToolLoopGuard {
         return name "|" JSON.stringify(AiToolLoopGuard.Canonical(args), 0)
     }
 
+    ; 只追踪能力检索，不影响轮询、重复读取可变状态或执行动作。
+    InDiscoveryCycle(name, signature) {
+        if (!InStr("|search_tools|search_skills|read_skill|search_knowledge|", "|" name "|")) {
+            this.discovery := []
+            return false
+        }
+        recent := this.discovery
+        recent.Push(signature)
+        if (recent.Length > 12)
+            recent.RemoveAt(1)
+        for period in [2,3,4] {
+            if (recent.Length < 3 * period)
+                break
+            loop 2 * period {
+                pos := recent.Length - A_Index + 1
+                if (recent[pos] !== recent[pos - period])
+                    break
+                if (A_Index == 2 * period)
+                    return true
+            }
+        }
+        return false
+    }
+
     Check(name, args) {
         this.lastInvalid := ""
         signature := AiToolLoopGuard.Signature(name, args)
+        if (this.InDiscoveryCycle(name, signature)) {
+            stop := this.cycleWarned
+            this.cycleWarned := true
+            return {execute:false, stop:stop, result:'{"ok":false,"error":"同一组检索已重复多次，请使用现有结果或尝试其他检索。"}'}
+        }
+        this.cycleWarned := false
         key := AiToolLoopGuard.WriteKey(name, args)
         repeatedWrite := key != "" && this.writes.Has(key)
         repeatedQuery := this.lastQuery == signature && this.queryRepeats >= 2
@@ -360,6 +426,34 @@ class AiToolLoopGuard {
             obj := JSON.parse(result)
             failed := !(obj is Map) || (obj.Has("ok") && !obj["ok"]) || obj.Get("error", "") != ""
         }
+        ; 连续知识检索按来源、位置和原文去重。换序或重组旧片段没有增加信息。
+        ; 其他工具、失败或空结果结束本次比较，不改变检索参数或返回排序。
+        hits := !failed && name == "search_knowledge" ? obj.Get("results", []) : []
+        if (hits.Length) {
+            novel := false
+            for hit in hits {
+                key := JSON.stringify([hit.Get("path",""), hit.Get("offset",0), hit.Get("content","")],0)
+                if (!this.seenSources.Has(key)) {
+                    novel := true
+                    this.seenSources[key] := true
+                }
+            }
+            this.sourceRepeats := novel ? 1 : this.sourceRepeats + 1
+        } else {
+            this.seenSources.Clear()
+            this.sourceRepeats := 0
+        }
+        ; 同一步骤预览或同类写操作连续得到完全相同的拒绝时，不因无关字段变化无限重试。
+        rejection := ""
+        if (failed && name == "preview_macro_step_edit") {
+            target := args.Clone()
+            if (target.Has("changes"))
+                target.Delete("changes")
+            rejection := AiToolLoopGuard.Signature(name, target) "|" result
+        } else if (failed && AiToolLoopGuard.WriteKey(name, args) != "")
+            rejection := name "|" result
+        this.rejectionRepeats := rejection == "" ? 0 : (rejection == this.lastRejection ? this.rejectionRepeats + 1 : 1)
+        this.lastRejection := rejection
         if (failed) {
             this.failures[signature] := this.failures.Get(signature, 0) + 1
             return

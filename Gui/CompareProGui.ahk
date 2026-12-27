@@ -56,8 +56,7 @@ class CompareProGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -99,7 +98,7 @@ class CompareProGui {
         AddCmdOkBtn(btnRow, "BtnSure", "4,0")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("Height", 540))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', XamlFluentButtonStyle(true, "RmtFluentButton"))
@@ -362,6 +361,7 @@ class CompareProGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(state, ctrl, event) {

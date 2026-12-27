@@ -197,6 +197,17 @@ class AiMacroValidation {
         }
     }
 
+    static CheckKeyAction(action) {
+        if (IsInteger(action) && action >= 1 && action <= 3)
+            return
+        names := CmdEnumKeyActNames()
+        key := GetConfigKey(String(action), names)
+        for name in names
+            if (key == name)
+                return
+        throw Error("按键动作应为按下、松开或点击，不能使用未知动作：" action)
+    }
+
     Inline(info, location) {
         static minimum := Map("间隔", 2, "按键", 3, "手柄", 3, "移动", 3, "鼠标移动", 3,
             "变量", 3, "RMT指令", 2, "注释", 1)
@@ -207,7 +218,11 @@ class AiMacroValidation {
         parts := SplitCommand(info.clean)
         if (parts.Length < minimum[info.kind])
             this.Issue("error", "inline_fields", location, "旧格式指令缺少参数：" info.kind)
-        else if (info.kind == "间隔") {
+        else if (info.kind == "按键") {
+            try AiMacroValidation.CheckKeyAction(parts[3])
+            catch as e
+                this.Issue("error", "invalid_parameters", location, e.Message)
+        } else if (info.kind == "间隔") {
             values := StrSplit(parts[2], "~")
             try {
                 if (values.Length > 2)

@@ -107,12 +107,11 @@ class JoyGui {
                 try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
             }
             this.Init(cmd)
-            if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+            if (!XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))) {
                 this._CloseWindow()
                 return
             }
-            this.ToggleFunc(true)
-            this._JoyLog("open done hwnd=" this.Hwnd())
+            this._JoyLog("open queued")
         } catch {
             this._CloseWindow()
             throw
@@ -188,7 +187,7 @@ class JoyGui {
         AddCmdOkBtn(btnRow, "BtnOk")
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         ; 参数每行两项，窗口宽度按手柄与参数区的实际内容收紧。
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="640" MinWidth="640" Height="660" SizeToContent="WidthAndHeight"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -1397,6 +1396,7 @@ class JoyGui {
             return
         if (this.HasProp("_loading") && this._loading)
             return
+        ui := this.ui
         try {
             disp := IsObject(MySoftData) ? MySoftData.FormatCmdJoyDisplay(this.CommandStr) : this.CommandStr
             full := (this.CommandStr == "")
@@ -1404,10 +1404,10 @@ class JoyGui {
                 : Format("{}{}", GetLang("当前指令："), disp)
             xaml := this._CommandStrXaml(full)
             this._JoyLog("_ShowCommandStr len=" StrLen(xaml) " text=" full)
-            this._JoyLog("_ShowCommandStr ClearItems begin")
-            this.ui.Update("CommandStrCon", "ClearItems", "")
-            this._JoyLog("_ShowCommandStr AddXamlItem")
-            this.ui.Update("CommandStrCon", "AddXamlItem", xaml)
+            if (this.ui != ui || this._closed)
+                return
+            ui.BatchUpdate([{ControlName: "CommandStrCon", PropertyName: "ClearItems", Value: ""},
+                {ControlName: "CommandStrCon", PropertyName: "AddXamlItem", Value: xaml}])
             this._JoyLog("_ShowCommandStr done")
         } catch as e {
             this._JoyLog("_ShowCommandStr FAIL " e.Message " L" e.Line, RMT_LV_ERROR)
@@ -1608,13 +1608,19 @@ class JoyGui {
     OnWindowLoad(*) {
         if (!this._UiAlive())
             return
-        try XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        try XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui || this._closed)
+            return
+        this.ToggleFunc(true)
         ; 打开编辑器后保留手柄自动选择。JoyPickerHook 自己负责边沿检测，
         ; 因此按住按键不会重复写入编辑状态。
         this._JoyLog("load attach begin")
         try JoyPickerHook.Attach(this)
         catch as e
             this._JoyLog("load attach FAIL " e.Message " L" e.Line, RMT_LV_ERROR)
+        if (this.ui != ui || this._closed)
+            return
         this._JoyLog("load attach done")
         this._loading := false
         try this._ShowCommandStr()
@@ -1628,6 +1634,8 @@ class JoyGui {
         this._stickDrag := ""
         try SetTimer(this._stickTick, 0)
         try SetTimer(this._clickResetTimer, 0)
+        this._stickTick := ""
+        this._clickResetTimer := ""
         this._trigClick := ""
         this._ignoreClick := false
         try this.ToggleFunc(false)

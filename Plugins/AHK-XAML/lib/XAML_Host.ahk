@@ -502,7 +502,21 @@ class XAMLHost {
     }
 
     _RunEditorCallback(callback, state, control, event) {
-        return this.RunEditorRefresh(callback, state, control, event)
+        ; 定时回调可能晚于 WM_CLOSE，或同步查询期间收到关窗消息。
+        if (this._closeRequested || !this.wpfHwnd)
+            return
+        ; 同一窗口只允许一个在途查询。保留事件，让当前查询先取回结果。
+        if (this.HasOwnProp("_queryWaiting") && this._queryWaiting) {
+            SetTimer(ObjBindMethod(this, "_RunEditorCallback", callback, state, control, event), -16)
+            return
+        }
+        try return this.RunEditorRefresh(callback, state, control, event)
+        catch as err {
+            if ((this._closeRequested || !this.wpfHwnd)
+                && (err.What == "XAMLHost.SendCopyData" || err.What == "XAMLHost.Query"))
+                return
+            throw
+        }
     }
 
     ; 直接发送已拼装的多行指令（收集模式的产物）
@@ -3530,6 +3544,8 @@ class XAMLHost {
             instance._lastLoadedHwnd := loadedHwnd
             instance.wpfHwnd := loadedHwnd
             instance._loadedOnce := true
+            ; 刚收到建窗回执，复用健康检查窗口，避免连续开窗时在布局过程中同步探测。
+            XAMLHost._daemonHealthyTick := A_TickCount
             ; 句柄回来之前就请求过关窗（窗口刚建就被点掉）：这里补发一次
             if (instance.HasOwnProp("_pendingClose") && instance._pendingClose) {
                 instance._pendingClose := false
@@ -3596,7 +3612,12 @@ class XAMLHost {
                             cmds := instance.EndCollect()
                             if (initSent)
                                 cmds .= "`nWindow|InitialUpdateComplete|"
-                            instance._SendInitialBatch("Window|InitialBatch`n" initial cmds)
+                            ; 异步建窗交出句柄后可能立刻收到关闭请求。只取消已销毁窗口的首帧。
+                            try instance._SendInitialBatch("Window|InitialBatch`n" initial cmds)
+                            catch as err {
+                                if (err.What != "XAMLHost.SendCopyData" || (!instance._closeRequested && instance.wpfHwnd))
+                                    throw
+                            }
                         }
                     }
                 }
@@ -3712,8 +3733,14 @@ class XAMLHost {
     }
 
     _RunLoadedCallback(callback, state) {
-        try callback.Call(state, "Window", "LoadedHwnd")
-        finally {
+        try {
+            if (this.wpfHwnd && !this._closeRequested)
+                callback.Call(state, "Window", "LoadedHwnd")
+        } catch as err {
+            if ((this.wpfHwnd && !this._closeRequested)
+                || (err.What != "XAMLHost.SendCopyData" && err.What != "XAMLHost.Query"))
+                throw
+        } finally {
             this._pendingLoadedCallbacks -= 1
             if (!this._pendingLoadedCallbacks && this.wpfHwnd && !this._closeRequested)
                 this.Update("Window", "InitialUpdateComplete", "")

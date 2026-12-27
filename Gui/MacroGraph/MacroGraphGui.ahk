@@ -276,7 +276,8 @@ class MacroGraphGui {
 
         ; ---- 宿主 ----
         ownerHwnd := this.OwnerHwnd != "" ? this.OwnerHwnd : 0
-        this.ui := XAMLHost(win.ToString(), "", ownerHwnd)
+        this.ui := XAMLHost(win.ToStringAndRelease(), "", ownerHwnd)
+        this.ui.disposeOnClose := true
         this.ui.skipFontScale := true
         this.graph.Bind(this.ui)
         this._HookGraphIfProPaths()
@@ -316,15 +317,20 @@ class MacroGraphGui {
             this.ui.OnEvent("MG_BtnToTree", "Click", (*) => this._OnSwitchToTree())
         this.ui.OnEvent("Window", "PreviewKeyDown", this._OnKeyDown.Bind(this))
         sid := this._sessionId
-        this.ui.OnEvent("Window", "Closed", (*) => this.OnWindowClosed(sid))
+        this.ui.OnEvent("Window", "Closed", XamlWin.BindCurrent(this, "OnWindowClosed", sid))
 
         ; 为所有内联编辑 TextBox 绑定回车事件（输入完成后刷新节点数据）
         this._BindTextBoxEnterEvents()
 
-        if (!XamlWin.Open(this.ui))
+        ; 在首批更新中启用画布交互。逐节点跨进程发送会拖慢开窗，且关闭后计时器可能访问旧图。
+        this.graph.EnableDrag(this.ui, true)
+        this._ThickenConnections()
+        this.ui.Update(this.graph.id, "SetCanvasMode", "Select")
+        ; 首次打开异步投递。已有窗口重建仍等待新窗口就绪，避免双缓冲期间产生第三个窗口。
+        this._openingTick := A_TickCount
+        if !(IsObject(oldUi) ? XamlWin.Open(this.ui) : XamlWin.OpenNoWait(this.ui))
             return
         MacroGraphGui.openInstances[this._sessionId] := this
-        this._ApplyTheme()
         this._oldUi := oldUi
         SetTimer(this._readyTimer, 50)
     }
@@ -356,28 +362,35 @@ class MacroGraphGui {
     }
 
     _EnableWhenReady() {
-        if (this.ui == "" || !this.ui.wpfHwnd)
+        if (!IsObject(this.ui) || !this.ui.wpfHwnd) {
+            if (A_TickCount - this._openingTick > 10000) {
+                this._CloseUI()
+                try RMTLogUi("图形编辑", "等待节点编辑器窗口超时", RMT_LV_WARN)
+            }
             return
+        }
         SetTimer(this._readyTimer, 0)
-        this._ApplyTheme()
-        this.graph.EnableDrag(this.ui, true)
-        this._ThickenConnections()    ; 加粗连线，增大命中区域便于单击选中
+        ui := this.ui
         for id in this.order {
+            if (this.ui != ui)
+                return
             if (this._IsExpandedIfPro(id))
                 this._UpdateIfProBranchPaths(id)
         }
-        ; 启用画布"框选"模式：左键在空白处拖拽即可框选多个节点（C# 引擎已实现，默认 Pan 不生效）
-        this.ui.Update(this.graph.id, "SetCanvasMode", "Select")
+        if (this.ui != ui || !ui.wpfHwnd)
+            return
         ; 将窗口激活置前（避免显示在主界面下方）
         try {
-            WinShow("ahk_id " this.ui.wpfHwnd)
-            WinActivate("ahk_id " this.ui.wpfHwnd)
+            WinShow("ahk_id " ui.wpfHwnd)
+            if (this.ui == ui && ui.wpfHwnd)
+                WinActivate("ahk_id " ui.wpfHwnd)
         }
         ; 新窗口就绪后再关闭旧窗口（双缓冲，消除闪缩）
-        if (this._oldUi != "") {
-            try this._oldUi.Update("Window", "Close", "")
-            try this._oldUi.Dispose()
+        if (this.ui == ui && IsObject(this._oldUi)) {
+            old := this._oldUi
             this._oldUi := ""
+            try old.Update("Window", "Close", "")
+            try old.Dispose()
         }
     }
 

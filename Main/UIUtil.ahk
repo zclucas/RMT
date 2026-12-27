@@ -545,6 +545,8 @@ BindCmdEditorChrome(ui, helpRoute := "", playAction := "", playHotkey := "!l", t
         return
     ; 所有指令编辑器（含动态卡片）的类型切换共用事件级刷新合并。
     ui._batchEditorRefresh := true
+    ; 指令编辑器每次新建宿主，关闭后释放事件表与宿主注册项。
+    ui.disposeOnClose := true
     hash := "#指令手册"
     helpRoute := Trim(helpRoute)
     if (helpRoute != "")
@@ -905,7 +907,8 @@ class CmdEditorForm {
         caption := this.Label(parent, text)
         if (IsObject(props))
             caption.Apply(props)
-        return caption.ToString()
+        try return caption.ToString()
+        finally parent.ReleaseTree()
     }
 
     static TextBox(parent, name, height := 28) {
@@ -1049,7 +1052,7 @@ class CmdEditorForm {
     static ComboItemXml(value) {
         item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation").Content(value)
         this.DecorateComboItem(item)
-        return item.ToString()
+        return item.ToStringAndRelease()
     }
 
     ; 等待变量与控件值条件共用固定高度、居中添加按钮和稳定的滚动条列。
@@ -1117,7 +1120,7 @@ class CmdEditorForm {
         for option in this.WindowBindingOptions {
             item := XAML_Generator("ComboBoxItem").Content(GetLang(option[1])).TextSearch_Text("{}" option[2])
             this.DecorateComboItem(item)
-            items .= item.ToString()
+            items .= item.ToStringAndRelease()
         }
         return items
     }
@@ -1816,7 +1819,12 @@ class RmtFormLabel extends XAMLElement {
                     .Value(caption).Add("Setter").Property("Visibility").Value(selected == glyph ? "Visible" : "Collapsed")
             }
         }
-        shell._CollectXaml(parts, indent)
+        try shell._CollectXaml(parts, indent)
+        finally {
+            ; 文字节点借用原标签的子项，释放临时布局前先断开，保留原树可重复序列化。
+            text._Children := []
+            shell.ReleaseTree()
+        }
     }
 
     _Glyph() {

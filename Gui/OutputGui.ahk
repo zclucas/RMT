@@ -33,11 +33,7 @@ class OutputGui {
         finally {
             this._flushBatch()
         }
-        ui := this.ui
-        CmdEditorForm.Open(ui, XamlWin.Owner(this))
-        if (this.ui != ui)
-            return
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -50,7 +46,7 @@ class OutputGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -134,7 +130,7 @@ class OutputGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -154,6 +150,7 @@ class OutputGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(*) {
@@ -214,7 +211,7 @@ class OutputGui {
         panel.Add("TextBlock").Text(Chr(glyphs[key != "" ? key : GetLangKey(label)])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
             .FontSize(16).Margin("0,0,6,0").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         panel.Add("TextBlock").Text(label).VerticalAlignment("Center")
-        return item.ToString()
+        return item.ToStringAndRelease()
     }
 
     ; 可编辑 ComboBox：候选项 + 当前文本

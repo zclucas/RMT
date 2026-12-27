@@ -68,11 +68,10 @@ class SearchComboGui {
             try SafeGuiFromHwnd(this.OwnerHwnd).Opt("+Disabled")
         }
         this.Init(cmd)
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+        if (!XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))) {
             this._CloseWindow()
             return
         }
-        this.ToggleFunc(true)
     }
 
     _BuildAndShow() {
@@ -239,7 +238,7 @@ class SearchComboGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, Max(1100, 600 + 400 * XAMLHost.GetUiScale()), this.OwnerHwnd, Map("MinWidth", Max(1000, 600 + 400 * XAMLHost.GetUiScale()), "Height", 680, "SizeToContent", ""))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -281,15 +280,17 @@ class SearchComboGui {
 
     _SetCombo(comboName, items, text) {
         text := GetVariableComboText(items, text)
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        this.ui.Update(comboName, "ClearItems", "")
+        updates := [{ControlName: comboName, PropertyName: "ClearItems", Value: ""}]
         for it in items {
-            if (it == "")
-                continue
-            this.ui.Update(comboName, "AddItem", it)
+            if (it != "")
+                updates.Push({ControlName: comboName, PropertyName: "AddItem", Value: it})
         }
-        this.ui.Update(comboName, "Text", text)
+        updates.Push({ControlName: comboName, PropertyName: "Text", Value: text})
+        if (this.ui == ui)
+            ui.BatchUpdate(updates)
     }
 
     ; 目标控件名前缀
@@ -1542,6 +1543,7 @@ class SearchComboGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(state, ctrl, event) {

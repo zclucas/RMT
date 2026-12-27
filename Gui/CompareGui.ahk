@@ -45,8 +45,7 @@ class CompareGui {
         }
         this.Init(cmd)
         this.OnRefresh()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -131,7 +130,7 @@ class CompareGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map(
             "SizeToContent", "Height",
             "MinHeight", this._FitHeight()
@@ -323,14 +322,18 @@ class CompareGui {
     ; ---------------- 数据读写辅助 ----------------
 
     _SetCombo(comboName, items, text) {
+        ui := this.ui
+        if (!IsObject(ui))
+            return
         text := GetVariableComboText(items, text)
-        this.ui.Update(comboName, "ClearItems", "")
+        updates := [{ControlName: comboName, PropertyName: "ClearItems", Value: ""}]
         for it in items {
-            if (it == "")
-                continue
-            this.ui.BatchUpdate([CmdEditorForm.ComboItemUpdate(comboName, it)])
+            if (it != "")
+                updates.Push(CmdEditorForm.ComboItemUpdate(comboName, it))
         }
-        this.ui.Update(comboName, "Text", text)
+        updates.Push({ControlName: comboName, PropertyName: "Text", Value: text})
+        if (this.ui == ui)
+            ui.BatchUpdate(updates)
     }
 
     ; 非编辑 ComboBox 按文本匹配设置 SelectedIndex（等价原生 DropDownList.Text 赋值）
@@ -416,25 +419,55 @@ class CompareGui {
     }
 
     _OnCompareTypeChange(i, *) {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        items := GetCompareGuiVarArr(ComboIndexToCompareType(this._CompareIndex(i)))
-        for name in ["NameCon_" i, "VariableCon_" i]
-            this._SetCombo(name, items, this.ui.Query(name))
-        this.OnRefresh()
+        ; 只刷新变动行，避免初始化每个下拉框都重新查询全部条件。
+        key := "CompareTypeCon_" i ">SelectedIndex"
+        values := ui.Query(key, "NameCon_" i, "VariableCon_" i)
+        if (this.ui != ui || !values.Has(key))
+            return
+        index := values[key]
+        ct := ComboIndexToCompareType(IsNumber(index) && index >= 0 ? Integer(index) : 0)
+        items := GetCompareGuiVarArr(ct)
+        for name in ["NameCon_" i, "VariableCon_" i] {
+            if (!values.Has(name) || this.ui != ui)
+                return
+            this._SetCombo(name, items, values[name])
+        }
+        existsTest := IsCompareExistVar(ct)
+        ui.Update("VariableCon_" i, "IsEnabled", existsTest ? "False" : "True")
+        ui.Update("VariableCon_" i, "Visibility", existsTest ? "Collapsed" : "Visible")
     }
 
     OnRefresh(*) {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        loop this.Data.ToggleArr.Length {
-            i := A_Index
-            this.ui.Update("NameCon_" i, "IsEnabled", "True")
-            this.ui.Update("CompareTypeCon_" i, "IsEnabled", "True")
-            enableVari := !IsCompareExistVar(ComboIndexToCompareType(this._CompareIndex(i)))
-            this.ui.Update("VariableCon_" i, "IsEnabled", enableVari ? "True" : "False")
-            this.ui.Update("VariableCon_" i, "Visibility", enableVari ? "Visible" : "Collapsed")
+        keys := []
+        loop this.Data.ToggleArr.Length
+            keys.Push("CompareTypeCon_" A_Index ">SelectedIndex")
+        if (!keys.Length)
+            return
+        try values := ui.Query(keys*)
+        catch as err {
+            if (this.ui != ui || ui._closeRequested)
+                return
+            throw
         }
+        if (this.ui != ui || ui._closeRequested)
+            return
+        updates := []
+        for row, key in keys {
+            i := row
+            v := keys.Length == 1 ? values : values.Get(key, "")
+            existsTest := IsCompareExistVar(ComboIndexToCompareType(IsNumber(v) && v >= 0 ? Integer(v) : 0))
+            updates.Push({ControlName: "NameCon_" i, PropertyName: "IsEnabled", Value: "True"})
+            updates.Push({ControlName: "CompareTypeCon_" i, PropertyName: "IsEnabled", Value: "True"})
+            updates.Push({ControlName: "VariableCon_" i, PropertyName: "IsEnabled", Value: existsTest ? "False" : "True"})
+            updates.Push({ControlName: "VariableCon_" i, PropertyName: "Visibility", Value: existsTest ? "Collapsed" : "Visible"})
+        }
+        ui.BatchUpdate(updates)
     }
 
     OnClickSureBtn(state, ctrl, event) {
@@ -536,6 +569,7 @@ class CompareGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(state, ctrl, event) {

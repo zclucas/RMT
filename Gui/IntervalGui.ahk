@@ -30,7 +30,7 @@ class IntervalGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -43,7 +43,7 @@ class IntervalGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -115,7 +115,7 @@ class IntervalGui {
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         ; 默认 MinContentHeight=280 会把矮布局撑出底空白；固定/随机切换靠 SizeToContent
         ; 单列表单两侧各留 16 DIP。宿主缩放标签列，200 DIP 输入列保持原宽。
         width := 32 + Ceil(CmdEditorForm.LabelWidth() * XAMLHost.GetUiScale()) + CmdEditorForm.FieldWidth

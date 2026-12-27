@@ -42,8 +42,7 @@ class ScreenShotGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -57,7 +56,7 @@ class ScreenShotGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -157,7 +156,7 @@ class ScreenShotGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -178,6 +177,7 @@ class ScreenShotGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
         this._syncing := false
     }
 
@@ -316,13 +316,18 @@ class ScreenShotGui {
     OnChangeType(state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui) || (this._syncing && state != ""))
             return
-        isWin := this._ShotType() == "窗口抓图"
-        isCustom := this._ShotType() == "自定义截图"
+        ui := this.ui
+        values := ui.Query("ScreenShotTypeCombo>SelectedIndex", "StartPosX", "StartPosY", "EndPosX", "EndPosY")
+        if (this.ui != ui)
+            return
+        shot := CmdEnumFromIndex(values.Get("ScreenShotTypeCombo>SelectedIndex", ""), CmdEnumShotNames())
+        isWin := shot == "窗口抓图"
+        isCustom := shot == "自定义截图"
         this._ComboPush("ShotTypeLabel", "ToolTip", isCustom ? GetLang("该类型只进入截图状态，需要运行时手动框选范围。") : "")
         this._ComboPush("ShotAreaRow", "Visibility", isCustom ? "Collapsed" : "Visible")
         for name in ["StartPosX", "StartPosY", "EndPosX", "EndPosY"] {
             items := GetGuiVarReferences(GuiCoordinateCategory(name, !isWin))
-            value := this._syncing ? TranslateBuiltinVarReferences(this.Data.%name%, true) : this.ui.Query(name)
+            value := this._syncing ? TranslateBuiltinVarReferences(this.Data.%name%, true) : values.Get(name, "")
             this._SetCombo(name, items, value)
         }
         this._ComboPush("WinInfoRow", "Visibility", isWin ? "Visible" : "Collapsed")

@@ -62,7 +62,7 @@ class FlowControlGui {
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, 420, this.OwnerHwnd, Map(
             "SizeToContent", "Height",
             "MinHeight", titleHeight + 112
@@ -77,7 +77,7 @@ class FlowControlGui {
         this.ui.OnEvent("ActionCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionChanged"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _PopulateActionCombo() {

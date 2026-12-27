@@ -23,7 +23,7 @@ class ClassifierCommandGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -47,7 +47,7 @@ class ClassifierCommandGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -94,7 +94,7 @@ class ClassifierCommandGui {
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         FeedbackDiagnostics.BindEditor(this.ui, this, this._feedbackFields)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", height + 140))
@@ -578,7 +578,7 @@ class ControlInfoGui extends WindowControlGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     CmdKey := "控件信息"
@@ -792,7 +792,7 @@ class ControlOperationGui extends WindowControlGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     CmdKey := "控件操作"
@@ -826,15 +826,22 @@ class ControlOperationGui extends WindowControlGui {
     _PlayAction() => XamlWin.BindCurrent(this, "TriggerMacro")
 
     OnWindowLoad(state, ctrl, event) {
+        ui := this.ui
         super.OnWindowLoad(state, ctrl, event)
+        if (this.ui != ui || !IsObject(ui))
+            return
         this._RefreshConditionFields()
         ; 初始条件行由批量更新动态插入，控件就绪后补挂选择事件。
         loop this._waitConditionCount {
-            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
-            this.ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
-            this.ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
-            this.ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
+            if (this.ui != ui)
+                return
+            ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "SelectionChanged")
+            ui.BindEventBatched(this._WaitField("WaitLeft", A_Index), "LostKeyboardFocus")
+            ui.BindEventBatched(this._WaitField("WaitOperator", A_Index), "SelectionChanged")
+            ui.BindEventBatched("BtnDeleteWaitCondition_" A_Index, "Click")
         }
+        if (this.ui != ui)
+            return
         if (!this._playHotkeys.Length && this.Hwnd())
             this._playHotkeys := WinHotkey.Register(["!l"], this._PlayAction(), this.Hwnd(), true)
         if (!this._targetRefreshTimer) {
@@ -999,7 +1006,10 @@ class ControlOperationGui extends WindowControlGui {
         this._ComboPush("CommandTimeoutRow", "Visibility", this.HasTimeoutFields ? "Visible" : "Collapsed")
         this._ComboPush("WaitTypeRow", "Visibility", this.HasTimeoutFields ? "Visible" : "Collapsed")
         this._ComboPush("ClickTypeRow", "Visibility", action == "点击控件" ? "Visible" : "Collapsed")
+        ui := this.ui
         this._RefreshClickFields()
+        if (!IsObject(ui) || this.ui != ui)
+            return
         super._UpdateChoice(action)
         this._RefreshWriteFields(action)
         this._RefreshConditionFields()
@@ -1010,8 +1020,16 @@ class ControlOperationGui extends WindowControlGui {
             action := WindowControl.NormalizeAction(this.Data.ActionType)
             kind := this.Data.ClickType
         } else {
-            action := this._ChoiceValue(this.ui.Query("ActionType"))
-            kind := this._SelectedOperationValue("ClickType", WindowControl.InteractionTypes, "左键单击")
+            ui := this.ui
+            if (!IsObject(ui) || ui._closeRequested)
+                return
+            values := ui.Query("ActionType", "ClickType>SelectedIndex")
+            if (this.ui != ui || ui._closeRequested)
+                return
+            action := this._ChoiceValue(values.Get("ActionType", ""))
+            index := values.Get("ClickType>SelectedIndex", "")
+            choices := WindowControl.InteractionTypes
+            kind := IsInteger(index) && index >= 0 && index < choices.Length ? choices[Integer(index) + 1] : "左键单击"
         }
         this._ComboPush("ClickHoldMsRow", "Visibility", action == "点击控件" && InStr(kind, "长按") ? "Visible" : "Collapsed")
         if (!this._batching)
@@ -1031,7 +1049,7 @@ class ControlOperationGui extends WindowControlGui {
         CmdEditorForm.Combo(row, this._WaitField("WaitValue", index), true).Grid_Column(4).Margin("-20,0,0,0")
         CmdEditorForm.DangerIconButton(row, "BtnDeleteWaitCondition_" index, 0xE74D, "删除").Grid_Column(6)
             .IsEnabled(canDelete ? "True" : "False")
-        return row.ToString()
+        return row.ToStringAndRelease()
     }
 
     _BindWaitConditionEvent(name, event, method, index) {
@@ -1131,10 +1149,13 @@ class ControlOperationGui extends WindowControlGui {
     }
 
     _RefreshConditionFields(*) {
+        ui := this.ui
+        if (!IsObject(ui) || ui._closeRequested)
+            return
         if (this._batching)
             this._ApplyConditionFields()
         else
-            this.ui.RunEditorRefresh(() => (this._ApplyConditionFields(), this._FitToContent()))
+            ui.RunEditorRefresh(() => (this._ApplyConditionFields(), this._FitToContent()))
     }
 
     _ApplyConditionFields() {
@@ -1144,8 +1165,16 @@ class ControlOperationGui extends WindowControlGui {
             this._ComboPush("WaitValueHintRow", "Visibility", "Collapsed")
             return
         }
-        action := this._ChoiceValue(this.ui.Query("ActionType"))
-        waitType := this._SelectedOperationValue("WaitType", WindowControl.WaitTypes, "等待出现")
+        ui := this.ui
+        if (!IsObject(ui))
+            return
+        values := ui.Query("ActionType", "WaitType>SelectedIndex")
+        if (this.ui != ui)
+            return
+        action := this._ChoiceValue(values.Get("ActionType", ""))
+        index := values.Get("WaitType>SelectedIndex", "")
+        waitType := IsInteger(index) && index >= 0 && index < WindowControl.WaitTypes.Length
+            ? WindowControl.WaitTypes[Integer(index) + 1] : "等待出现"
         visible := action == "等待控件出现" && (waitType == "值满足条件" || waitType == "值不满足条件")
         this._ComboPush("WaitConditionPanel", "Visibility", visible ? "Visible" : "Collapsed")
         this._ComboPush("WaitLogicRow", "Visibility", visible ? "Visible" : "Collapsed")
@@ -1564,7 +1593,7 @@ class AiDecisionGui extends ClassifierCommandGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _PlayAction() => XamlWin.BindCurrent(this, "TriggerMacro")
@@ -1790,7 +1819,7 @@ class AiDecisionGui extends ClassifierCommandGui {
                 this._Placeholder(row, "OptionLabel_" i, GetLang(AiDecisionGui.OptionExamples[i]))
             CmdEditorForm.DangerIconButton(row, name, 0xE74D, "删除").Grid_Column(5)
                 .IsEnabled(options.Length > 2 ? "True" : "False")
-            this._ComboPush("ChoiceRows", "AddXamlItem", row.ToString())
+            this._ComboPush("ChoiceRows", "AddXamlItem", row.ToStringAndRelease())
             this._ComboPush("OptionLabel_" i, "Text", option.Label)
             this._ComboPush("OptionValue_" i, "Text", option.Value)
             if (this.ui.events.Has(name) && this.ui.events[name].Has("Click"))

@@ -46,9 +46,7 @@ class TimeGui {
         }
         this.Init(cmd)
         this.OnModeChange()
-        this._ShowWindow()
-        if (!this._closed)
-            this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -176,7 +174,7 @@ class TimeGui {
         AddCmdOkBtn(btnRow)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, 608, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -189,10 +187,6 @@ class TimeGui {
         this.ui.OnEvent("TimeModeCon", "SelectionChanged", ObjBindMethod(this, "OnModeChange"))
         this.ui.OnEvent("WaitUnitCon", "SelectionChanged", ObjBindMethod(this, "OnWaitTypeChange"))
         this.ui.OnEvent("WinKindCon", "SelectionChanged", ObjBindMethod(this, "OnWinTypeChange"))
-    }
-
-    _ShowWindow() {
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
     }
 
     ToggleFunc(state) {
@@ -213,6 +207,7 @@ class TimeGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
     }
 
     OnWindowClosing(state, ctrl, event) {

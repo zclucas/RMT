@@ -22,6 +22,7 @@ class HotkeySettingGui {
         {Field: "KillMacroHotkey", Label: "终止宏", OnlyTrigger: false, Default: "!k"},
         {Field: "VoiceInputHotkey", Label: "按住说话", OnlyTrigger: true, Default: ""},
         {Field: "ToolRecordMacroHotKey", Label: "指令录制", OnlyTrigger: false, Default: "!r"},
+        {Field: "Pet2Hotkey", Label: "桌宠2", OnlyTrigger: true, Default: ""},
         {Field: "L2dMascotHotkey", Label: "桌宠", OnlyTrigger: true, Default: ""},
         {Field: "ToolCheckHotkey", Label: "鼠标信息", OnlyTrigger: false, Default: "!o"},
         {Field: "DebugRunHotkey", Label: "播放/继续", OnlyTrigger: true, Default: "f5"},

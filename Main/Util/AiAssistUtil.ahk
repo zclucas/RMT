@@ -508,6 +508,19 @@ class AiAssist {
             if (field != "")
                 props[field] := field == "data" ? Map("type", "object", "additionalProperties", JSON.true) : Map()
         }
+        for field in ["x","y","end_x","end_y","speed","count","row","column","end_row","end_column","timeout_ms","interval_ms","limit"]
+            if (props.Has(field))
+                props[field] := Map("type","integer")
+        for field in ["path","button","filter","selector","text","question","source","ocr_engine","backend","fallback_text","target","editor_token"]
+            if (props.Has(field))
+                props[field] := Map("type","string")
+        for field in ["color_match","regex","open"]
+            if (props.Has(field))
+                props[field] := Map("type","boolean")
+        if (command == "变量监视")
+            props["names"] := Map("type","array","items",Map("type","string"))
+        if (command == "Excel写入")
+            props["values"] := Map("type","array","items",Map("type","array","items",Map()))
         ; 这些直接指令的字段类型来自其公开契约，避免模型把字符串填成对象后重试。
         if (command == "YOLO训练") {
             props["model"] := Map("type", "string")
@@ -552,16 +565,16 @@ class AiAssist {
             tools.Push(AiAssist._ToolDef("macro_run_status", "检查run_macro返回的run_id。运行后优先wait_ms=10000~30000等待结束，避免短间隔反复轮询耗尽工具轮次。idle不表示业务成功，仍需验证实际结果。", '[{"name":"run_id","type":"string","req":true},{"name":"wait_ms","type":"integer","desc":"最多等待毫秒数0~30000，推荐30000"}]'))
         }
         if (AiAssist.CanReadFile()) {
-            tools.Push(AiAssist._ToolDef("read_file", "读取本地文本文件正文，用于阅读、分析或提取内容。用户要求打开文件时应使用运行指令，本工具不会打开文件。", '[{"name":"path","type":"string","desc":"绝对路径或相对工作目录的路径"},{"name":"max_chars","type":"integer","desc":"最多返回字符数，默认 20000"}]'))
+            tools.Push(AiAssist._ToolDef("read_file", "读取本地文本文件正文，用于阅读、分析或提取内容。用户要求打开文件时应使用运行指令，本工具不会打开文件。", '[{"name":"path","type":"string","desc":"绝对路径或相对工作目录的路径"},{"name":"max_chars","type":"integer","desc":"最多返回字符数，默认 20000，上限 80000"},{"name":"offset","type":"integer","desc":"从0开始的字符偏移量，负数从末尾算起"}]'))
             tools.Push(AiAssist._ToolDef("list_dir", "列出任意本地目录下的文件和子目录。", '[{"name":"path","type":"string","desc":"目录路径，默认AIWorkSpace；软件目录内的其他位置请显式传路径","req":false}]'))
-            tools.Push(AiAssist._ToolDef("list_macros", "分页列出当前配置的宏。返回页签、宏序号、触发键、备注及指令摘要。", '[{"name":"tab","type":"integer","desc":"页签序号；省略时遍历所有宏页签"},{"name":"offset","type":"integer","desc":"跳过的条数，下一页用返回的 next_offset"},{"name":"limit","type":"integer","desc":"每页条数，默认 30，最多 80"}]'))
+            tools.Push(AiAssist._ToolDef("list_macros", "分页列出当前配置的宏。返回页签、宏序号、触发键、触发类型、禁用状态、备注及指令摘要。", '[{"name":"tab","type":"integer","desc":"页签序号；省略时遍历所有宏页签"},{"name":"offset","type":"integer","desc":"跳过的条数，下一页用返回的 next_offset"},{"name":"limit","type":"integer","desc":"每页条数，默认 30，最多 80"}]'))
             tools.Push(AiAssist._ToolDef("read_macro", "读取宏的触发设置、原始指令串和开始前、正常结束后及终止时的宏。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"}]'))
             tools.Push(AiAssist._ToolDef("read_macro_step", "读取宏步骤的生效参数；根级步骤用command_index，嵌套配置可用调试状态里的command_serial定位。嵌套读取返回根步骤与父容器链，不执行或修改。", '[{"name":"tab","type":"integer","desc":"页签序号，1-based"},{"name":"index","type":"integer","desc":"宏序号，1-based"},{"name":"command_index","type":"integer","desc":"根级步骤序号，1-based；只传command_serial时可省略"},{"name":"command_serial","type":"string","desc":"可选：当前宏内的真实配置序列号，如数组2；支持循环/条件分支嵌套，不接受无关配置"},{"name":"phase","type":"string","desc":"body（默认）、pre（执行前）、post（正常结束后）或 stop（被终止时）"}]'))
             tools.Push(AiAssist._ToolDef("validate_macro", "运行前静态检查指定宏及其钩子、分支和调用。返回问题位置，不运行宏。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"可传 read_macro 返回的宏 ID 以核对目标"}]'))
         }
         if (AiAssist.CanWrite()) {
             tools.Push(AiAssist._ToolDef("create_instruction", "仅在用户要求生成可复用配置时使用。MCP不可用或生成不理想后，按instruction_schema字段生成并保存一条原生指令，返回真实序列码；不运行宏。", '[{"name":"kind","type":"string","desc":"原生指令类型","req":true},{"name":"config_name","type":"string","desc":"instruction_schema返回的当前配置名","req":true},{"name":"data","type":"object","desc":"按defaults覆盖的原生参数对象","req":true}]'))
-            tools.Push(AiAssist._ToolDef("update_macro", "使用内置MCP生成并就地修改已有宏，保存后保持宏ID及列表顺序。优先调用mcp_build_macro；MCP不可用才回退原生。macro或commands整体替换正文。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号"},{"name":"item_id","type":"string","desc":"read_macro 返回的宏 ID","req":true},{"name":"trigger_key","type":"string","desc":"用户指定的触发键，如Alt+B；未要求修改时沿用read_macro返回的原值"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"完整指令串，如 按键_LButton_点击_50,间隔_100"},{"name":"commands","type":"array","desc":"按执行顺序排列的指令对象数组。key的count为该步点击次数；move使用主屏幕实际坐标。"},{"name":"loop_count","type":"string","desc":"循环次数"},{"name":"forbid","type":"boolean","desc":"是否禁用"},{"name":"trigger_type","type":"integer","desc":"1按下 2松开 3松止 4开关 5长按 6双击"}]'))
+            tools.Push(AiAssist._ToolDef("update_macro", "先 read_macro 再就地修改已有宏，保持ID及顺序。只传需要修改的字段。macro或commands整体替换正文。", '[{"name":"tab","type":"integer","desc":"页签序号","req":true},{"name":"index","type":"integer","desc":"宏序号","req":true},{"name":"item_id","type":"string","desc":"read_macro 返回的宏 ID","req":true},{"name":"trigger_key","type":"string","desc":"用户指定的触发键，如Alt+B；未要求修改时沿用read_macro返回的原值"},{"name":"remark","type":"string","desc":"备注"},{"name":"macro","type":"string","desc":"完整指令串，如 按键_LButton_点击_50,间隔_100"},{"name":"commands","type":"array","desc":"按执行顺序排列的指令对象数组。key的count为该步点击次数；move使用主屏幕实际坐标。"},{"name":"loop_count","type":"string","desc":"循环次数"},{"name":"forbid","type":"boolean","desc":"是否禁用"},{"name":"trigger_type","type":"integer","desc":"1按下启动 2松开启动 3松止（按住运行松开停止） 4开关（再按停止） 5长按启动 6双击启动"}]'))
             mcpTool := JSON.parse(tools[tools.Length],true)
             mcpTool["function"]["name"] := "mcp_build_macro"
             mcpTool["function"]["parameters"]["properties"].Delete("macro")
@@ -581,14 +594,14 @@ class AiAssist {
     }
 
     static _KnowledgeTool() {
-        return AiAssist._ToolDef("search_knowledge", "检索用户自定义知识库、RMT知识库和用户手册。返回相关原文及来源，无需联网。", '[{"name":"query","type":"string","desc":"简短关键词，如触发方式、VIIPER、数组、AI模型","req":true}]')
+        return AiAssist._ToolDef("search_knowledge", "检索用户自定义知识库、RMT知识库和用户手册。返回相关原文及来源，无需联网。", '[{"name":"query","type":"string","desc":"简短关键词，如触发方式、VIIPER、数组、AI模型","req":true},{"name":"limit","type":"integer","desc":"结果数1~5，默认3"},{"name":"max_chars","type":"integer","desc":"每段160~1400字，默认600，需要更多上下文时增大"}]')
     }
 
     static _CommandToolSchema() {
         step := {type:"object",additionalProperties:JSON.true,properties:Map("type",{type:"string"},"config",{type:"object",additionalProperties:JSON.true}),required:["type"]}
-        props := Map("type",{type:"string",description:"指令类型，复杂指令先查询MCP rmt_instruction_schema的example"},
+        props := Map("type",{type:"string",description:"快捷类型：key 用 key 键名和 action 点击/按下/松开；interval 用 ms；move 用 x,y；output 用 text 和 mode（默认软件弹窗，输入文本用发送内容或粘贴内容）。复杂类型先查 rmt_instruction_schema。"},
             "config",{type:"object",additionalProperties:JSON.true,description:"只覆盖原生字段；不要把targets/body等顶层字段包进config"},
-            "key",{type:"string"},"count",{type:"integer"},"action",{type:"string"},"duration",{type:"integer"},"interval",{type:"integer"},
+            "key",{type:"string"},"count",{type:"integer"},"action",{type:"string"},"duration",{type:"integer",description:"按住毫秒数"},"interval",{type:"integer",description:"重复间隔毫秒数"},
             "x",{type:"integer"},"y",{type:"integer"},"speed",{type:"integer"},"ms",{type:"integer"},
             "mode",{type:["integer","string"]},"text",{type:"string"},"disabled",{type:"boolean"},"debug",{type:"boolean"})
         for name in ["body","true_commands","false_commands","loop_commands","body_commands","end_commands","default_commands"]
@@ -766,7 +779,7 @@ class AiAssist {
                 case "write_file":
                     return AiAssist._ToolWriteFile(args)
                 case "search_knowledge":
-                    return AiKnowledge.Search(args.Get("query", ""))
+                    return AiKnowledge.Search(args.Get("query", ""), false, args.Get("limit", 3), args.Get("max_chars", 600))
                 case "read_file":
                     return AiAssist._ToolReadFile(args)
                 case "list_dir":
@@ -847,7 +860,8 @@ class AiAssist {
                 item := tableItem.Items[idx]
                 preview := SubStr(item.Macro, 1, 80) (StrLen(item.Macro) > 80 ? "…" : "")
                 macros.Push(Map("tab", tableItem.Index, "index", idx, "item_id", item.ID,
-                    "trigger_key", item.TK, "remark", SubStr(item.Remark, 1, 120), "preview", preview))
+                    "trigger_key", item.TK, "trigger_type", Integer(item.TriggerType), "forbid", item.Forbid ? JSON.true : JSON.false,
+                    "remark", SubStr(item.Remark, 1, 120), "preview", preview))
             }
             total += count
         }
@@ -994,8 +1008,15 @@ class AiAssist {
         this.compileBackend := "existing", this.compileError := ""
         if (args.Has("macro") && args.Has("commands"))
             throw Error("macro 与 commands 不能同时提交。")
-        if (args.Has("macro") && Trim(String(args["macro"])) != "")
-            return Trim(String(args["macro"]))
+        if (args.Has("macro") && Trim(String(args["macro"])) != "") {
+            raw := Trim(String(args["macro"]))
+            for command in SplitMacro(raw) {
+                parts := SplitCommand(Trim(StrReplace(command, "🚫", "")))
+                if (parts.Length && parts[1] == "按键")
+                    AiMacroValidation.CheckKeyAction(parts.Length >= 3 ? parts[3] : "")
+            }
+            return raw
+        }
         if (!args.Has("commands"))
             return ""
         arr := args["commands"]
@@ -1056,10 +1077,13 @@ class AiAssist {
             }
         }
         try {
-            macro := AiMcp.Compile(prepared)
+            macro := AiMcp.Compile(prepared, &received)
             this.compileBackend := "mcp"
             return macro
         } catch as e {
+            ; MCP 已明确拒绝参数或返回了无效配置，禁止原生回退绕过校验。
+            if (received)
+                throw
             this.compileBackend := "native", this.compileError := e.Message
         }
         parts := []
@@ -1073,6 +1097,7 @@ class AiAssist {
             } else if (typ = "key") {
                 key := cmd.Has("key") ? String(cmd["key"]) : "a"
                 act := cmd.Has("action") ? String(cmd["action"]) : "点击"
+                AiMacroValidation.CheckKeyAction(act)
                 dur := cmd.Has("duration") ? Integer(cmd["duration"]) : 100
                 line := "按键_" key "_" act "_" dur
                 if (cmd.Has("count") || cmd.Has("interval"))
@@ -1367,12 +1392,20 @@ class AiAssist {
         catch {
             raw := FileRead(full)
         }
-        truncated := false
-        if (StrLen(raw) > maxChars) {
-            raw := SubStr(raw, 1, maxChars)
-            truncated := true
-        }
-        return '{"ok":true,"path":"' AiAssist._JsonEsc(full) '","truncated":' (truncated ? "true" : "false")
+        ; 含 NUL 的二进制内容不能交给文本转义函数，否则回执可能损坏。
+        total := StrLen(raw)
+        if (total && DllCall("kernel32\lstrlenW", "Ptr", StrPtr(raw), "Int") != total)
+            return '{"ok":false,"error":"binary_file","detail":"read_file accepts text only. Use a tool for the file format."}'
+        offset := Integer(args.Get("offset", 0))
+        offset := offset < 0 ? Max(0,total + offset) : Min(total,offset)
+        if (offset && offset < total && (code := Ord(SubStr(raw, offset + 1, 1))) >= 0xDC00 && code <= 0xDFFF)
+            offset--
+        content := raw
+        raw := SubStr(content, offset + 1, maxChars)
+        if (raw != "" && (code := Ord(SubStr(raw, -1))) >= 0xD800 && code <= 0xDBFF)
+            raw := StrLen(raw) == 1 ? SubStr(content, offset + 1, 2) : SubStr(raw, 1, -1)
+        next := offset + StrLen(raw)
+        return '{"ok":true,"path":"' AiAssist._JsonEsc(full) '","total_chars":' total ',"offset":' offset ',"next_offset":' next ',"truncated":' (next < total ? "true" : "false")
             . ',"content":"' AiAssist._JsonEsc(raw) '"}'
     }
 
@@ -1380,7 +1413,10 @@ class AiAssist {
         if (!AiAssist.CanReadFile())
             throw Error(GetLang("当前权限不能读文件"))
         raw := args.Has("path") ? String(args["path"]) : ""
-        full := (Trim(raw) == "") ? AiAssist.AiWorkspaceRoot() : AiAssist._ResolveUserPath(raw, true)
+        full := (Trim(raw) == "" || Trim(raw) == "." || RmtPaths.Separators(Trim(raw)) == ".\")
+            ? AiAssist.AiWorkspaceRoot() : AiAssist._ResolveUserPath(raw, true)
+        if (!DirExist(full) && Trim(raw) != "")
+            full := AiAssist._ResolveOutputPath(raw, true)
         if (!DirExist(full))
             throw Error(GetLang("目录不存在") "：" full)
         names := []
@@ -1528,7 +1564,7 @@ class AiChatStore {
         return RmtPaths.Join(dir, "AiChatHistory.json")
     }
 
-    static LoadAll() {
+    static LoadAll(forWrite := false) {
         path := AiChatStore.FilePath()
         if (!FileExist(path))
             return []
@@ -1541,36 +1577,37 @@ class AiChatStore {
                 return obj.sessions
             if (Type(obj) = "Array")
                 return obj
+            throw ValueError("Invalid chat history")
         } catch as e {
             try RMTLogDiag("AI助手", "解析会话列表失败: " e.Message)
+            if (forWrite)
+                throw
         }
         return []
     }
 
     static SaveAll(sessions) {
         if (Type(sessions) != "Array")
-            sessions := []
+            throw TypeError("AiChatStore.SaveAll")
         ; 按 updated 降序，截断数量
         AiChatStore._SortByUpdated(sessions)
         while (sessions.Length > AiChatStore.MaxSessions)
             sessions.Pop()
         path := AiChatStore.FilePath()
-        tmp := path ".tmp"
+        tmp := path "." DllCall("GetCurrentProcessId") "." Random(10000000, 99999999) ".tmp"
         try {
-            payload := Map("sessions", sessions)
-            raw := JSON.stringify(payload, 0)
-            f := FileOpen(tmp, "w", "UTF-8")
-            f.Write(raw)
-            f.Close()
-            if (FileExist(path))
-                FileDelete(path)
-            FileMove(tmp, path)
-        } catch as e {
-            try RMTLogUi("AI助手", "保存会话失败: " e.Message, RMT_LV_WARN)
+            raw := JSON.stringify(Map("sessions", sessions), 0)
+            f := FileOpen(tmp, "w", "UTF-8-RAW")
             try {
-                if (FileExist(tmp))
-                    FileDelete(tmp)
-            }
+                if (f.Write(raw) != StrPut(raw, "UTF-8") - 1)
+                    throw Error("Incomplete chat history")
+            } finally f.Close()
+            if !DllCall("MoveFileExW", "Str", tmp, "Str", path, "UInt", 1)
+                throw OSError(A_LastError, "MoveFileExW", path)
+        } catch as e {
+            try FileDelete(tmp)
+            try RMTLogUi("AI助手", "保存会话失败: " e.Message, RMT_LV_WARN)
+            throw
         }
     }
 
@@ -1593,7 +1630,7 @@ class AiChatStore {
         id := String(id)
         if (id == "")
             return false
-        sessions := AiChatStore.LoadAll()
+        sessions := AiChatStore.LoadAll(true)
         out := []
         found := false
         for s in sessions {
@@ -1614,7 +1651,7 @@ class AiChatStore {
         msgs := AiChatStore._NormalizeMessages(messages)
         if (msgs.Length < 1)
             return String(id)
-        sessions := AiChatStore.LoadAll()
+        sessions := AiChatStore.LoadAll(true)
         title := AiChatStore._TitleFromMessages(msgs)
         updated := A_Now
         id := Trim(String(id))

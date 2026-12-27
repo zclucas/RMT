@@ -23,7 +23,7 @@ class ProcessManageGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -47,7 +47,7 @@ class ProcessManageGui {
         finally {
             this._flushBatch()
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     OnCancelClick(state, ctrl, event) {
@@ -133,7 +133,7 @@ class ProcessManageGui {
         AddCmdOkBtn(btnRow)
 
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
-        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", height + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"',
@@ -325,7 +325,8 @@ class ProcessManageGui {
     }
 
     _SetTargetIcons() {
-        if (!this._targetIconPaths.Length)
+        ui := this.ui
+        if (!IsObject(ui) || !this._targetIconPaths.Length)
             return
         icons := Map()
         icons.CaseSense := false
@@ -334,6 +335,8 @@ class ProcessManageGui {
         ; 等候窗口建好后同步传入 HICON，WPF 读取完即可释放提取的图标。
         try {
             for index, path in this._targetIconPaths {
+                if (this.ui != ui)
+                    return
                 if (path != "" && !icons.Has(path)) {
                     icon := 0
                     DllCall("shell32\ExtractIconExW", "Str", path, "Int", 0, "Ptr", 0, "Ptr*", &icon, "UInt", 1, "UInt")
@@ -345,7 +348,8 @@ class ProcessManageGui {
                 if (icon)
                     updates.Push({ControlName: "TargetProcessIcon" index, PropertyName: "Source", Value: "HICON:" icon})
             }
-            this.ui.BatchUpdate(updates)
+            if (this.ui == ui)
+                ui.BatchUpdate(updates)
         } finally {
             for path, icon in icons
                 if (icon)
@@ -354,16 +358,21 @@ class ProcessManageGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "Preview"), this.Hwnd(), true)
         ; 开窗后再枚举进程/提图标，避免 ShowGui 卡住
         if (this._matchMode == "进程名" || this._matchMode == "PID") {
             this._batching := true
             try this._FillTargets(true)
             finally this._flushBatch()
-            this._SetTargetIcons()
+            if (this.ui == ui)
+                this._SetTargetIcons()
         }
-        this._RefreshWindowPick()
+        if (this.ui == ui)
+            this._RefreshWindowPick()
     }
 
     _FitToContent() {

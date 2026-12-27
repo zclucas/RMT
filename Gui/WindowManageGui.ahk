@@ -77,7 +77,7 @@ class WindowManageGui {
         CmdEditorForm.NormalizeComboItem(&propertyName, &value)
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -193,7 +193,7 @@ class WindowManageGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         ; 变量下拉仍延后灌；高度按内容定，避免固定 400 底部留白
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
@@ -312,9 +312,13 @@ class WindowManageGui {
         if (this._syncing) {
             actionKey := this.Data.ActionType
         } else {
-            group := GetLangKey(this.ui.Query("ActionTypeCon"))
+            ui := this.ui
+            values := ui.Query("ActionTypeCon", "WindowModeCon")
+            if (this.ui != ui)
+                return
+            group := GetLangKey(values.Get("ActionTypeCon", ""))
             groupChanged := this._modeGroup != group
-            actionKey := groupChanged ? WindowGroupActions(group)[1] : WindowActionFromMode(group, this.ui.Query("WindowModeCon"))
+            actionKey := groupChanged ? WindowGroupActions(group)[1] : WindowActionFromMode(group, values.Get("WindowModeCon", ""))
             ; 回填模式也会触发 SelectionChanged，当前动作已渲染时跳过。
             if (!groupChanged && actionKey == this._resultAction)
                 return
@@ -345,9 +349,15 @@ class WindowManageGui {
         if (!this._syncing && this.CmdKey == "窗口信息" && ((this._resultAction == "匹配窗口列表") != (actionKey == "匹配窗口列表")))
             this._FillMatchModes(actionKey)
         if (!this._syncing && this._resultAction != actionKey) {
-            Loop 7 {
-                name := "InfoResultCon" A_Index
-                value := this.ui.Query(name)
+            ui := this.ui
+            names := []
+            loop 7
+                names.Push("InfoResultCon" A_Index)
+            values := ui.Query(names*)
+            if (this.ui != ui)
+                return
+            for name in names {
+                value := values.Get(name, "")
                 nextValue := WindowNextResultName(value, this._resultAction, actionKey, A_Index)
                 if (A_Index == 1)
                     resultText := nextValue

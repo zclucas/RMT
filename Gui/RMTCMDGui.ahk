@@ -84,8 +84,7 @@ class RMTCMDGui {
             this._flushBatch()
         }
         this.OnCmdChange()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -98,7 +97,7 @@ class RMTCMDGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -155,7 +154,7 @@ class RMTCMDGui {
         this._BuildForm(shell)
 
         template := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(template, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, 408, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 140))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"',
@@ -174,6 +173,7 @@ class RMTCMDGui {
     OnWindowLoad(id, *) {
         if (IsObject(this.ui) && this.ui.id == id) {
             XamlWin.OnLoadTheme(this.ui)
+            this.ToggleFunc(true)
         }
     }
 
@@ -260,7 +260,7 @@ class RMTCMDGui {
     _ChoiceItemXml(label) {
         item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
             .Tag("{}" label).Content(label)
-        return this._DecorateChoice(item, label).ToString()
+        return this._DecorateChoice(item, label).ToStringAndRelease()
     }
 
     _CommandCategory(command) {
@@ -383,10 +383,13 @@ class RMTCMDGui {
 
     ; 操作类型变更处理：刷新参数行可见性
     OnCmdChange(state := "", ctrl := "", event := "") {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
         if (ctrl == "CmdTypeCombo" && !this._batching) {
-            command := GetConfigKey(this.ui.Query("CmdTypeCombo"), this._commandKeys)
+            command := GetConfigKey(ui.Query("CmdTypeCombo"), this._commandKeys)
+            if (this.ui != ui)
+                return
             category := this._CommandCategory(command)
             if (category != "") {
                 this._cmdType := command
@@ -395,14 +398,14 @@ class RMTCMDGui {
         }
         CmdStr := this._cmdType
         IsShowMenuDL := (CmdStr == "显示轮盘" || CmdStr == GetLang("显示轮盘"))
-        this.ui.Update("MenuRow", "Visibility", IsShowMenuDL ? "Visible" : "Collapsed")
+        ui.Update("MenuRow", "Visibility", IsShowMenuDL ? "Visible" : "Collapsed")
 
         ; 禁用模块/启用模块：显示目标模块参数行（页签固定为宏表）
         IsShowFoldParam := (CmdStr == "禁用模块" || CmdStr == GetLang("禁用模块")
             || CmdStr == "启用模块" || CmdStr == GetLang("启用模块")
             || CmdStr == "取消禁用模块")
         vis := IsShowFoldParam ? "Visible" : "Collapsed"
-        this.ui.Update("FoldRow", "Visibility", vis)
+        ui.Update("FoldRow", "Visibility", vis)
         this._FitToContent()
     }
 

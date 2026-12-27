@@ -23,6 +23,18 @@ class KeyPickerHook {
     static MouseKeys := ["WheelUp", "WheelDown", "WheelLeft", "WheelRight", "XButton1", "XButton2"]
 
     static Attach(host, skipF1 := false) {
+        ; 注册键盘、鼠标和空格热键期间不能被关窗回调拆到一半。
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (IsObject(host.ui))
+                KeyPickerHook._Attach(host, skipF1)
+        } finally {
+            Critical(previousCritical)
+        }
+    }
+
+    static _Attach(host, skipF1) {
         KeyPickerHook.Detach(host)
         host._kpSkipF1 := skipF1
         host._kpEditableFocus := false

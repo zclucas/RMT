@@ -45,11 +45,7 @@ class SubMacroGui {
         } finally {
             this._flushBatch()
         }
-        ui := this.ui
-        CmdEditorForm.Open(ui, XamlWin.Owner(this))
-        if (this.ui != ui)
-            return
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     Hwnd() {
@@ -62,7 +58,7 @@ class SubMacroGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -129,7 +125,7 @@ class SubMacroGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd, Map("MinHeight", 1))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -149,6 +145,7 @@ class SubMacroGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
         this._syncing := false
     }
 
@@ -415,10 +412,10 @@ class SubMacroGui {
         this._groupIDs := SubMacroGui.GroupIDs()
         this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("Serial") ? this.Data.Serial : "")
         for id in this._groupIDs
-            this._ComboPush("GroupCombo", "AddXamlItem", SubMacroGui.ChoiceItem(id, "", true).ToString())
+            this._ComboPush("GroupCombo", "AddXamlItem", SubMacroGui.ChoiceItem(id, "", true).ToStringAndRelease())
         this._ComboPush("GroupCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(this._groupIDs, this._groupID)))
         for key in SubMacroGui.CallKeys()
-            this._ComboPush("CallTypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(key).ToString())
+            this._ComboPush("CallTypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(key).ToStringAndRelease())
         callIndex := SubMacroGui.CallIndex(GetLangKey(this.Data.CallType))
         this._ComboPush("CallTypeCombo", "SelectedIndex", String(callIndex))
         this._ApplyCallOptions(SubMacroGui.CallKey(callIndex), this.Data.MacroType, true)
@@ -508,7 +505,7 @@ class SubMacroGui {
             this._macroTypes := types
             this._ComboPush("TypeCombo", "ClearItems", "")
             for macroType in types
-                this._ComboPush("TypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToString())
+                this._ComboPush("TypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToStringAndRelease())
             this._ComboPush("TypeCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(types, selectedType)))
         }
         this._SetModuleType(selectedType)

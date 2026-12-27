@@ -216,8 +216,8 @@ class AiHistoryGui {
             Toast.Info(GetLang("正在等待上一条回复…"))
             return
         }
-        MyMainWin.AiLoadSession(this.tabIdx, id)
-        this.OnCloseClick("", "", "")
+        if (MyMainWin.AiLoadSession(this.tabIdx, id))
+            this.OnCloseClick("", "", "")
     }
 
     OnDelClick(id, state, ctrl, event) {
@@ -229,7 +229,12 @@ class AiHistoryGui {
         SetTimer(() => (this._skipRow := false), -200)
         if (!RmtDialog.Confirm(GetLang("确定删除这条对话记录？"), GetLang("对话记录")))
             return
-        AiChatStore.Delete(id)
+        deleted := false
+        try deleted := AiChatStore.Delete(id)
+        if (!deleted) {
+            Toast.Warning(GetLang("写入失败：") GetLang("对话记录"))
+            return
+        }
         try {
             if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin.AiGetSessionId(this.tabIdx) = id)
                 MyMainWin.AiNewChat(this.tabIdx, false, false)

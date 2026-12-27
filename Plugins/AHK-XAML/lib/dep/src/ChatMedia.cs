@@ -14,12 +14,16 @@ using System.Windows.Threading;
 public partial class AhkWpfEngine
 {
     // 窄小窗口中给历史和工具栏留出空间，长文本在输入框内部滚动。
+    private static readonly DependencyProperty ChatInputFitProperty =
+        DependencyProperty.RegisterAttached("ChatInputFit", typeof(bool), typeof(AhkWpfEngine), new PropertyMetadata(false));
+
     private void FitChatInput(Grid wrap, string tab)
     {
         var header = win.FindName("AiHeader_" + tab) as FrameworkElement;
         var foot = win.FindName("SideAiFoot_" + tab) as FrameworkElement;
         var inner = win.FindName("AiInputInner_" + tab) as Grid;
-        if (header == null || foot == null || inner == null) return;
+        if (header == null || foot == null || inner == null || (bool)inner.GetValue(ChatInputFitProperty)) return;
+        inner.SetValue(ChatInputFitProperty, true);
         Action fit = () => {
             if (!wrap.IsVisible || !foot.IsVisible || inner.ActualHeight <= 0) return;
             double chrome = foot.ActualHeight - inner.ActualHeight;

@@ -45,8 +45,7 @@ class LoopGui {
         }
         this.Init(cmd)
         this.OnRefresh()
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
     _BuildAndShow() {
@@ -120,7 +119,7 @@ class LoopGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', "")
@@ -276,14 +275,18 @@ class LoopGui {
     ; ---------------- 数据读写辅助 ----------------
 
     _SetCombo(comboName, items, text) {
+        ui := this.ui
+        if (!IsObject(ui))
+            return
         text := GetVariableComboText(items, text)
-        this.ui.Update(comboName, "ClearItems", "")
+        updates := [{ControlName: comboName, PropertyName: "ClearItems", Value: ""}]
         for it in items {
-            if (it == "")
-                continue
-            this.ui.BatchUpdate([CmdEditorForm.ComboItemUpdate(comboName, it)])
+            if (it != "")
+                updates.Push(CmdEditorForm.ComboItemUpdate(comboName, it))
         }
-        this.ui.Update(comboName, "Text", text)
+        updates.Push({ControlName: comboName, PropertyName: "Text", Value: text})
+        if (this.ui == ui)
+            ui.BatchUpdate(updates)
     }
 
     ; Query 在窗口未加载（wpfHwnd 为 0）时返回空串（§4.2）：一律 IsNumber 保护再算术
@@ -341,21 +344,52 @@ class LoopGui {
     }
 
     _OnCompareTypeChange(i, *) {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        items := GetCompareGuiVarArr(ComboIndexToCompareType(this._CompareIndex(i)))
-        for name in ["NameCon_" i, "VariableCon_" i]
-            this._SetCombo(name, items, this.ui.Query(name))
-        this.OnRefresh()
+        ; 只刷新变动行，避免初始化每个下拉框都重新查询全部条件。
+        key := "CompareTypeCon_" i ">SelectedIndex"
+        values := ui.Query(key, "NameCon_" i, "VariableCon_" i)
+        if (this.ui != ui || !values.Has(key))
+            return
+        index := values[key]
+        ct := ComboIndexToCompareType(IsNumber(index) && index >= 0 ? Integer(index) : 0)
+        items := GetCompareGuiVarArr(ct)
+        for name in ["NameCon_" i, "VariableCon_" i] {
+            if (!values.Has(name) || this.ui != ui)
+                return
+            this._SetCombo(name, items, values[name])
+        }
+        existsTest := IsCompareExistVar(ct)
+        ui.Update("VariableCon_" i, "Visibility", existsTest ? "Collapsed" : "Visible")
     }
 
     OnRefresh(*) {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        for i in this._activeRows {
-            existsTest := IsCompareExistVar(ComboIndexToCompareType(this._CompareIndex(i)))
-            this.ui.Update("VariableCon_" i, "Visibility", existsTest ? "Collapsed" : "Visible")
+        keys := []
+        rows := this._activeRows.Clone()
+        for i in rows
+            keys.Push("CompareTypeCon_" i ">SelectedIndex")
+        if (!keys.Length)
+            return
+        try values := ui.Query(keys*)
+        catch as err {
+            if (this.ui != ui || ui._closeRequested)
+                return
+            throw
         }
+        if (this.ui != ui || ui._closeRequested)
+            return
+        updates := []
+        for row, key in keys {
+            i := rows[row]
+            v := keys.Length == 1 ? values : values.Get(key, "")
+            existsTest := IsCompareExistVar(ComboIndexToCompareType(IsNumber(v) && v >= 0 ? Integer(v) : 0))
+            updates.Push({ControlName: "VariableCon_" i, PropertyName: "Visibility", Value: existsTest ? "Collapsed" : "Visible"})
+        }
+        ui.BatchUpdate(updates)
     }
 
     OnEditMacroBtnClick(*) {
@@ -441,6 +475,7 @@ class LoopGui {
 
     OnWindowLoad(state, ctrl, event) {
         XamlWin.OnLoadTheme(this.ui)
+        this.ToggleFunc(true)
         this._Bind("BtnAddCondi", "Click", ObjBindMethod(this, "OnAddCondi"))
         this._BindRowEvents()
         this.OnRefresh()

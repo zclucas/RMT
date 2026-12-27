@@ -95,10 +95,15 @@ Cfg_Load(file, forWrite := false) {
         }
         try {
             t := Toml().read(content)
-            if (TomlUtil_Valid(t))
-                Cfg_Flatten(t.tomap(), root, "")
+            if (!TomlUtil_Valid(t))
+                throw ValueError("Invalid TOML", "Cfg_Load", file)
+            Cfg_Flatten(t.tomap(), root, "")
         } catch as e {
             try RMTLogConfig("ConfigUtil", Format("解析配置 {1} 失败: {2}", file, e.Message), RMT_LV_ERROR)
+            ; 失败结果不能冒充有效缓存，否则下一次写入会覆盖原文件。
+            if (forWrite)
+                throw
+            return Cfg_Cache.Has(file) ? Cfg_Cache[file].Root : Map()
         }
     }
     Cfg_Cache[file] := {Stamp: stamp, Root: root}

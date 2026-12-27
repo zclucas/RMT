@@ -38,9 +38,16 @@ class JoyPickerHook {
         try GI_EnsureWrapper()
         catch as e
             JoyPickerLog("Attach GI_EnsureWrapper FAIL " e.Message)
-        try SetTimer(host._joyTick, 0)
-        try SetTimer(host._joyFlush, 0)
-        SetTimer(host._joyTick, 30)
+        ; 初始化驱动时可能关窗或重开，不能恢复已由 Detach 撤销的计时器。
+        previousCritical := A_IsCritical
+        Critical("On")
+        try {
+            if (host._joyEpoch != epoch || host._closed || !IsObject(host._joyTick))
+                return
+            SetTimer(host._joyTick, 30)
+        } finally {
+            Critical(previousCritical)
+        }
         JoyPickerLog("Attach done timer=30 epoch=" epoch)
     }
 

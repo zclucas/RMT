@@ -462,13 +462,16 @@
         this.CurItemID := 0
     }
 
-    ; 共享复制可能让不同节点指向同一个区块，不能只比较节点 ID。
+    ; 共享复制可能让不同节点指向同一条分支指令，不能只比较节点 ID。
     _WouldNestBlock(parent, commands) {
         ancestors := Map()
         tree := this.MacroTreeViewCon
         while (parent) {
-            if (this._IsBlockItem(parent))
-                ancestors[GetLangCmd(GetCmdStr(CmdStripCurPos(StrSplit(tree.GetText(parent), "_", , 2)[1])), 2)] := true
+            head := StrSplit(tree.GetText(parent), "_", , 2)[1]
+            serial := GetLangCmd(GetCmdStr(CmdStripCurPos(head)), 2)
+            key := GetCommandKey(GetCmdOnlyText(serial))
+            if (RegExMatch(serial, "\d+$") && (key == "区块注释" || key == "循环" || key == "如果Pro" || this._IsTrueFalseCommand(key)))
+                ancestors[serial] := true
             parent := tree.GetParent(parent)
         }
         if (!ancestors.Count)
@@ -482,7 +485,7 @@
             if (seen.Has(serial) || !RegExMatch(serial, "\d+$"))
                 continue
             seen[serial] := true
-            key := GetCmdOnlyText(serial)
+            key := GetCommandKey(GetCmdOnlyText(serial))
             if (key != "区块注释" && key != "循环" && key != "如果Pro" && !this._IsTrueFalseCommand(key))
                 continue
             data := GetMacroCMDData(serial)

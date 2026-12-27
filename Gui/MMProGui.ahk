@@ -46,9 +46,8 @@ class MMProGui {
             this._flushBatch()
         
         }
-        CmdEditorForm.Open(this.ui, XamlWin.Owner(this))
         ShowMousePreviewButton(this.ui)
-        this.ToggleFunc(true)
+        XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
         
     }
 
@@ -62,7 +61,7 @@ class MMProGui {
     _ComboPush(comboName, propertyName, value) {
         if (this._batching)
             this._batch.Push({ControlName: comboName, PropertyName: propertyName, Value: value})
-        else
+        else if (IsObject(this.ui))
             this.ui.Update(comboName, propertyName, value)
     }
 
@@ -226,7 +225,7 @@ class MMProGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
         CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -283,8 +282,11 @@ class MMProGui {
     }
 
     OnWindowLoad(id, *) {
+        if (!IsObject(this.ui) || this.ui.id != id)
+            return
+        XamlWin.OnLoadTheme(this.ui)
         if (IsObject(this.ui) && this.ui.id == id)
-            XamlWin.OnLoadTheme(this.ui)
+            this.ToggleFunc(true)
     }
 
     OnWindowClosing(id, *) {
@@ -337,8 +339,9 @@ class MMProGui {
     }
 
     _ObjectValue() => CmdEnumFromIndex(this._SelIndex("MouseObjectCombo"), ["左键", "右键", "中键", "滚轮", "光标"], "光标")
-    _ActionItems() {
-        obj := this._ObjectValue()
+    _ActionItems(obj := "") {
+        if (obj == "")
+            obj := this._ObjectValue()
         return obj == "光标" ? ["移动"] : obj == "滚轮" ? ["向上滚动", "向下滚动", "向左滚动", "向右滚动"]
             : ["点击", "按下", "松开", "拖拽", "A到B拖拽"]
     }
@@ -424,15 +427,19 @@ class MMProGui {
     OnRefChange(state := "", ctrl := "", event := "") {
         if (this._syncing || !IsObject(this.ui))
             return
-        isWin := this._RefMode() == "窗口"
-        this._RefreshCoordinateItems()
+        ui := this.ui
+        operation := this._OperationType()
+        if (this.ui != ui)
+            return
+        isWin := operation != "屏幕"
         this.ui.Update("WinInfoRow", "Visibility", isWin ? "Visible" : "Hidden")
         this.ui.Update("WinInfoLabel", "Visibility", isWin ? "Visible" : "Hidden")
-        tip := this._OperationType() == "后台窗口" ? GetLang("后台坐标按目标窗口客户区计算。")
+        tip := operation == "后台窗口" ? GetLang("后台坐标按目标窗口客户区计算。")
             : isWin ? GetLang(MouseUsesClient(this.Data) ? "前台窗口坐标按客户区计算。" : "前台窗口坐标沿用旧窗口外框。") : ""
         this.ui.Update("CoordinateHelp", "Text", tip)
         this.OnTypeChange()
-        MouseMovePreview.Clear(this.ui)
+        if (this.ui == ui)
+            MouseMovePreview.Clear(ui)
     }
 
     ; §20 窗口信息编辑：复用 FrontInfoGui 选窗（标题/类名）
@@ -511,53 +518,65 @@ class MMProGui {
     OnTypeChange(state := "", ctrl := "", event := "") {
         if (this._syncing || !IsObject(this.ui))
             return
-        action := this._TypeValue()
-        isCursor := this._ObjectValue() == "光标"
-        isDrag := action == "拖拽" || action == "A到B拖拽"
-        if ((isCursor || isDrag) && this._MoveMode() == "不移动")
-            this.ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
-        this.ui.Update("NoMoveModeItem", "IsEnabled", isCursor || isDrag ? "False" : "True")
-        this.ui.Update("NoMoveModeItem", "Visibility", isCursor || isDrag ? "Collapsed" : "Visible")
-        ; A 到 B 拖拽需要两个绝对坐标；普通拖拽需要位移。
-        if (action == "A到B拖拽" && this._MoveMode() != "绝对移动")
-            this.ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
-        else if (action == "拖拽" && this._MoveMode() == "不移动")
-            this.ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
-        isRel := this._MoveMode() == "相对移动"
-        noMove := this._MoveMode() == "不移动"
+        ; 合并读取，避免连续跨进程查询期间窗口被关闭或重开。
+        ui := this.ui
+        try values := ui.Query("MouseObjectCombo>SelectedIndex", "ActionTypeCombo>SelectedIndex",
+            "MouseMoveModeCombo>SelectedIndex", "RefCombo>SelectedIndex", "ScrollCountCon", "ClickCountCon",
+            "PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY")
+        catch as err {
+            if (this.ui != ui)
+                return
+            throw
+        }
+        if (this.ui != ui)
+            return
+        obj := CmdEnumFromIndex(values.Get("MouseObjectCombo>SelectedIndex", ""), ["左键", "右键", "中键", "滚轮", "光标"], "光标")
+        action := CmdEnumFromIndex(values.Get("ActionTypeCombo>SelectedIndex", ""), this._ActionItems(obj))
+        mode := CmdEnumFromIndex(values.Get("MouseMoveModeCombo>SelectedIndex", ""), ["绝对移动", "相对移动", "不移动"], "绝对移动")
+        operation := CmdEnumFromIndex(values.Get("RefCombo>SelectedIndex", ""), MouseOperationTypes(), "屏幕")
         isABDrag := action == "A到B拖拽"
-        this._RefreshCoordinateItems()
-        this.ui.Update("EndPosRow", "Visibility", isABDrag ? "Visible" : "Collapsed")
+        needsMove := obj == "光标" || action == "拖拽" || isABDrag
+        if ((needsMove && mode == "不移动") || (isABDrag && mode != "绝对移动")) {
+            ui.Update("MouseMoveModeCombo", "SelectedIndex", "0")
+            mode := "绝对移动"
+        }
+        ui.Update("NoMoveModeItem", "IsEnabled", needsMove ? "False" : "True")
+        ui.Update("NoMoveModeItem", "Visibility", needsMove ? "Collapsed" : "Visible")
+        isRel := mode == "相对移动"
+        noMove := mode == "不移动"
+        this._RefreshCoordinateItems(false, values, mode == "绝对移动" && operation == "屏幕")
+        ui.Update("EndPosRow", "Visibility", isABDrag ? "Visible" : "Collapsed")
         for name in ["SpeedLabelHost", "SpeedCon", "PosRow"]
-            this.ui.Update(name, "Visibility", noMove ? "Collapsed" : "Visible")
-        legacyWheel := this._OperationType() == "后台窗口" && this._ObjectValue() == "滚轮" && this.Data.HasOwnProp("LegacyWheelAxes") && this.Data.LegacyWheelAxes
-        this.ui.Update("ScrollCountRow", "Visibility", this._ObjectValue() == "滚轮" && !legacyWheel ? "Visible" : "Collapsed")
-        scrollCount := this.ui.Query("ScrollCountCon")
-        showScrollInterval := this._ObjectValue() == "滚轮" && !legacyWheel && (!IsNumber(scrollCount) || scrollCount > 1)
+            ui.Update(name, "Visibility", noMove ? "Collapsed" : "Visible")
+        legacyWheel := operation == "后台窗口" && obj == "滚轮" && this.Data.HasOwnProp("LegacyWheelAxes") && this.Data.LegacyWheelAxes
+        ui.Update("ScrollCountRow", "Visibility", obj == "滚轮" && !legacyWheel ? "Visible" : "Collapsed")
+        scrollCount := values.Get("ScrollCountCon", "")
+        showScrollInterval := obj == "滚轮" && !legacyWheel && (!IsNumber(scrollCount) || scrollCount > 1)
         for control in ["ScrollIntervalLabel", "ScrollIntervalCon"]
-            this.ui.Update(control, "Visibility", showScrollInterval ? "Visible" : "Collapsed")
-        this.ui.Update("LegacyWheelRow", "Visibility", legacyWheel ? "Visible" : "Collapsed")
-        this.ui.Update("ActionTypeCombo", "IsEnabled", legacyWheel ? "False" : "True")
-        count := this.ui.Query("ClickCountCon")
+            ui.Update(control, "Visibility", showScrollInterval ? "Visible" : "Collapsed")
+        ui.Update("LegacyWheelRow", "Visibility", legacyWheel ? "Visible" : "Collapsed")
+        ui.Update("ActionTypeCombo", "IsEnabled", legacyWheel ? "False" : "True")
+        count := values.Get("ClickCountCon", "")
         showInterval := action == "点击" && (!IsNumber(count) || count > 1)
         for control in ["ClickIntervalRow", "ClickIntervalLabel", "ClickIntervalCon"]
-            this.ui.Update(control, "Visibility", showInterval ? "Visible" : "Collapsed")
-        this.ui.Update("ClickCountRow", "Visibility", action == "点击" ? "Visible" : "Collapsed")
+            ui.Update(control, "Visibility", showInterval ? "Visible" : "Collapsed")
+        ui.Update("ClickCountRow", "Visibility", action == "点击" ? "Visible" : "Collapsed")
         if (!isABDrag)
             this._posTarget := "PosVar"
-        this.ui.Update("PosXLabel", "Text", GetLang(isRel ? "偏移值" : (isABDrag ? "起始点" : "目标点")))
+        ui.Update("PosXLabel", "Text", GetLang(isRel ? "偏移值" : (isABDrag ? "起始点" : "目标点")))
         if (noMove)
-            MouseMovePreview.Clear(this.ui)
+            MouseMovePreview.Clear(ui)
     }
 
-    _RefreshCoordinateItems(initial := false) {
-        useScreen := this._MoveMode() == "绝对移动" && this._RefMode() != "窗口"
+    _RefreshCoordinateItems(initial := false, values := "", useScreen := false) {
+        if (!IsObject(values))
+            useScreen := this._MoveMode() == "绝对移动" && this._RefMode() != "窗口"
         if (this._screenCoordinateItems == useScreen)
             return
         this._screenCoordinateItems := useScreen
         for name in ["PosVarX", "PosVarY", "EndPosVarX", "EndPosVarY"] {
             items := VariableInputItems(GuiCoordinateCategory(name, useScreen))
-            value := initial ? GetLang(this.Data.HasOwnProp(name) ? this.Data.%name% : 200) : this.ui.Query(name)
+            value := initial ? GetLang(this.Data.HasOwnProp(name) ? this.Data.%name% : 200) : (IsObject(values) ? values[name] : this.ui.Query(name))
             this._SetCombo(name, items, value)
         }
     }
@@ -565,8 +584,11 @@ class MMProGui {
     _RefreshActionItems(action := "") {
         if (!IsObject(this.ui))
             return
+        ui := this.ui
         modeKey := this._ObjectValue()
-        items := this._ActionItems()
+        if (this.ui != ui)
+            return
+        items := this._ActionItems(modeKey)
         if (action == "" && modeKey == "滚轮")
             action := "向下滚动"
         idx := CmdEnumIndex(action, items, 0)
@@ -582,7 +604,7 @@ class MMProGui {
             for it in GetLangArr(items) {
                 item := XAML_Generator("ComboBoxItem").SetProp("xmlns", "http://schemas.microsoft.com/winfx/2006/xaml/presentation")
                     .Content(it).SetProp("ContentTemplate", "{DynamicResource MouseActionTemplate}")
-                this.ui.Update("ActionTypeCombo", "AddXamlItem", item.ToString())
+                this.ui.Update("ActionTypeCombo", "AddXamlItem", item.ToStringAndRelease())
             }
             this.ui.Update("ActionTypeCombo", "SelectedIndex", String(idx))
         } finally {

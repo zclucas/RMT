@@ -375,6 +375,12 @@ class XAMLElement {
         this._Children.Length := 0
     }
 
+    ; 一次性窗口生成字符串后不再使用构建树，即使序列化失败也解除循环引用。
+    ToStringAndRelease() {
+        try return this.ToString()
+        finally this.ReleaseTree()
+    }
+
     ; Generate XAML string recursively
     ToString(indent := "") {
         if (this.HasOwnProp("_BeforeSerialize"))

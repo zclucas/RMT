@@ -55,11 +55,10 @@ class KeyGui {
             for name in ["TypeBox","HoldTimeBox","KeyCountBox","PerIntervalBox"]
                 try this.ui.Update(name,"Visibility","Collapsed")
         }
-        if (!XamlWin.Open(this.ui, "", XamlWin.Owner(this))) {
+        if (!XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))) {
             this._CloseWindow()
             return
         }
-        this.ToggleFunc(true)
     }
 
     _BuildAndShow() {
@@ -181,7 +180,8 @@ class KeyGui {
 
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
-        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
+        this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
+        this._keyGrid := ""
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="' (this._keyboardWidth + 48) '" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
@@ -454,11 +454,6 @@ class KeyGui {
         return CmdEnumFromIndex(v, this._KeyTypeNames(), "点击")
     }
 
-    _KeyTypeText() {
-        ; 建窗前静态下拉候选项尚不可查询，选中索引已在初始化队列中。
-        return GetLang(this._KeyTypeIndex())
-    }
-
     _SetKeyType(text) {
         items := GetLangArr(this._KeyTypeNames())
         idx := 1
@@ -576,7 +571,8 @@ class KeyGui {
             action(keys)
             return
         }
-        this.UpdateCommandStr()
+        if (!IsObject(this.UpdateCommandStr()))
+            return
         valid := this.CheckIfValid()
         if (!valid)
             return
@@ -607,15 +603,15 @@ class KeyGui {
     }
 
     Refresh() {
-        this.KeyStr := this.GetTriggerKey()
-        this.UpdateCommandStr()
-
-        isShowClickParams := !this.TrackPicker && this._KeyTypeIndex() == "点击"
-        isShowInterval := isShowClickParams && this.ui.Query("KeyCountCon") != 1
-
-        this.ui.Update("HoldTimeBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
-        this.ui.Update("KeyCountBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
-        this.ui.Update("PerIntervalBox", "Visibility", isShowInterval ? "Visible" : "Collapsed")
+        ui := this.ui
+        state := this.UpdateCommandStr()
+        if (!IsObject(state) || this.ui != ui)
+            return
+        isShowClickParams := !this.TrackPicker && state.click
+        isShowInterval := isShowClickParams && state.repeat
+        ui.Update("HoldTimeBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
+        ui.Update("KeyCountBox", "Visibility", isShowClickParams ? "Visible" : "Collapsed")
+        ui.Update("PerIntervalBox", "Visibility", isShowInterval ? "Visible" : "Collapsed")
     }
 
     ReadWindowData() {
@@ -638,26 +634,34 @@ class KeyGui {
     }
 
     UpdateCommandStr() {
-        if (this._targetWindow)
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        hasHoldTime := this._KeyTypeIndex() == "点击"
-        hasCount := hasHoldTime && this.ui.Query("KeyCountCon") != 1
-        hasInterval := hasCount && this.ui.Query("PerIntervalCon") != 0
-
-        CommandStr := GetLang("按键")
-        CommandStr .= "_" this.KeyStr
-        CommandStr .= "_" this._KeyTypeText()
-        if (hasHoldTime) {
-            CommandStr .= "_" this.ui.Query("HoldTimeCon")
+        ; 一次读取同一帧的按键参数。查询返回前可能已关闭或重开编辑器。
+        try values := ui.Query("KeyTypeCon>SelectedIndex", "HoldTimeCon", "KeyCountCon", "PerIntervalCon")
+        catch as err {
+            if (this.ui != ui || this._closed)
+                return
+            throw
         }
-        if (hasCount) {
-            CommandStr .= "_" this.ui.Query("KeyCountCon")
+        if (this.ui != ui || this._closed)
+            return
+        this.KeyStr := this.GetTriggerKey()
+        action := CmdEnumFromIndex(values["KeyTypeCon>SelectedIndex"], this._KeyTypeNames(), "点击")
+        click := action == "点击"
+        repeated := click && values["KeyCountCon"] != 1
+        if (!this._targetWindow) {
+            cmd := GetLang("按键") "_" this.KeyStr "_" GetLang(action)
+            if (click)
+                cmd .= "_" values["HoldTimeCon"]
+            if (repeated) {
+                cmd .= "_" values["KeyCountCon"]
+                if (values["PerIntervalCon"] != 0)
+                    cmd .= "_" values["PerIntervalCon"]
+            }
+            this.CommandStr := cmd
         }
-        if (hasInterval) {
-            CommandStr .= "_" this.ui.Query("PerIntervalCon")
-        }
-
-        this.CommandStr := CommandStr
+        return {click:click, repeat:repeated}
     }
 
     CheckIfValid() {
@@ -702,7 +706,8 @@ class KeyGui {
         if (!valid)
             return
 
-        this.UpdateCommandStr()
+        if (!IsObject(this.UpdateCommandStr()))
+            return
         if (!this._targetWindow) {
             RunEditorMacroPreview(this.CommandStr)
             return
@@ -727,9 +732,13 @@ class KeyGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
         if this.TrackPicker
             return KeyPickerHook.Attach(this,false)
+        this.ToggleFunc(true)
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
         KeyPickerHook.Attach(this, true)
     }

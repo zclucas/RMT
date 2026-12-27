@@ -27,15 +27,19 @@ ULONGLONG idleStart;
 ARGB *output;
 int width,offsetY;
 constexpr int cell=300,anchorX=150,anchorY=284;
-constexpr int idleColumns=6,idleRows=3,idleStep=160;
-std::array<std::unique_ptr<Bitmap>,idleColumns*idleRows> idleFrames;
-bool loadIdle(const std::filesystem::path &root){
-    Bitmap sheet((root/L"RMT_idle_Pink.png").c_str());
-    if(sheet.GetWidth()!=cell*idleColumns || sheet.GetHeight()!=cell*idleRows)return false;
-    for(int i=0;i<(int)idleFrames.size();i++){
-        idleFrames[i].reset(sheet.Clone(i%idleColumns*cell,i/idleColumns*cell,cell,cell,PixelFormat32bppPARGB));
-        if(!idleFrames[i] || idleFrames[i]->GetLastStatus()!=Ok)return false;
+constexpr int columns=6,idleStep=160,purseStep=100;
+using Frames=std::vector<std::unique_ptr<Bitmap>>;
+Frames idleFrames,purseFrames;
+ULONGLONG purseAt;
+bool loadFrames(const std::filesystem::path &path,int rows,Frames &frames){
+    Bitmap sheet(path.c_str());
+    if(sheet.GetLastStatus()!=Ok || sheet.GetWidth()!=cell*columns || sheet.GetHeight()!=cell*rows)return false;
+    Frames loaded(columns*rows);
+    for(int i=0;i<columns*rows;i++){
+        loaded[i].reset(sheet.Clone(i%columns*cell,i/columns*cell,cell,cell,PixelFormat32bppPARGB));
+        if(!loaded[i] || loaded[i]->GetLastStatus()!=Ok)return false;
     }
+    frames.swap(loaded);
     return true;
 }
 float approach(float from,float to,float dt){return from+(to-from)*(1-expf(-dt*24));}
@@ -87,8 +91,15 @@ struct ScaledFrame {
 } currentFrame;
 
 void character(ULONGLONG now){
-    size_t pos=((now-idleStart)/idleStep)%idleFrames.size();
-    currentFrame.render(idleFrames[pos].get());
+    // 在完整待机循环的边界切换，两个动作共用脚底锚点。
+    if(!purseFrames.empty() && now>=purseAt+purseFrames.size()*purseStep){
+        idleStart=now;
+        purseAt=now+(6+now%7)*idleFrames.size()*idleStep;
+    }
+    if(!purseFrames.empty() && now>=purseAt)
+        currentFrame.render(purseFrames[(now-purseAt)/purseStep].get());
+    else
+        currentFrame.render(idleFrames[((now-idleStart)/idleStep)%idleFrames.size()].get());
     memcpy(output+offsetY*width,currentFrame.pixels.data(),currentFrame.pixels.size()*sizeof(ARGB));
 }
 
@@ -588,7 +599,8 @@ void controller(Graphics &g,DWORD now){
 }
 }
 extern "C" void desk_close(){
-    for(auto &frame:idleFrames)frame.reset();
+    idleFrames.clear();
+    purseFrames.clear();
     currentFrame=ScaledFrame{};
     keyboard.reset();
     delete canvas;
@@ -620,8 +632,13 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     canvas=new Bitmap(size,size+padTop,size*4,PixelFormat32bppPARGB,pixels);
     if(canvas->GetLastStatus()!=Ok)return 0;
     auto root=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet2";
-    if(!peripheral && !loadIdle(root)){desk_close();return 0;}
-    idleStart=GetTickCount64();
+    if(!peripheral){
+        if(!loadFrames(root/L"RMT_idle_Pink.png",3,idleFrames)){desk_close();return 0;}
+        // 附加动作缺失时仍可正常待机。
+        loadFrames(root/L"RMT_EmptyPurse_30_Pink.png",5,purseFrames);
+        idleStart=GetTickCount64();
+        purseAt=idleStart+2*idleFrames.size()*idleStep;
+    }
     return 1;
 }
 extern "C" void desk_command(const char *cmd,const char *name,float x,float){
@@ -641,7 +658,6 @@ extern "C" void desk_command(const char *cmd,const char *name,float x,float){
             mouseX=mouseCenter;
             mouseY=240;
             mode=m;
-            idleStart=GetTickCount64();
             ZeroMemory(pressed,sizeof pressed);
         }
         applyColors(rgb,fields==10?extra:nullptr);

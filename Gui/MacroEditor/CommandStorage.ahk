@@ -47,6 +47,8 @@
                     Data.CompareTypeArr.RemoveAt(ItemNumber)
                     Data.VariableArr.RemoveAt(ItemNumber)
                     Data.LogicTypeArr.RemoveAt(ItemNumber)
+                    if (Data.HasOwnProp("ControlTypeArr") && Data.ControlTypeArr is Array && Data.ControlTypeArr.Length >= ItemNumber)
+                        Data.ControlTypeArr.RemoveAt(ItemNumber)
                     Data.MacroArr.RemoveAt(ItemNumber)
                 }
                 else {

@@ -5,7 +5,9 @@
 class AiKnowledge {
     static Root() => RmtPaths.Script("Docs\Knowledge")
 
-    static Search(query, customOnly := false) {
+    static Search(query, customOnly := false, limit := 3, maxChars := 600) {
+        limit := Min(5, Max(1, Integer(limit)))
+        maxChars := Min(1400, Max(160, Integer(maxChars)))
         query := Trim(SubStr(query, 1, 160))
         if (query == "")
             return JSON.stringify(Map("ok", JSON.false, "error", "请提供知识库检索关键词。"))
@@ -59,7 +61,8 @@ class AiKnowledge {
                 if (more == "")
                     break
                 excerpt .= more
-                score := InStr(excerpt, query) ? 12 : 0
+                anchor := InStr(excerpt, query)
+                score := anchor ? 12 : 0
                 if (subject != "" && InStr(excerpt, subject)) {
                     score += 12
                     if (RegExMatch(excerpt, "im)^## +\d+ +" subject "[ \t]*\r?$"))
@@ -71,6 +74,8 @@ class AiKnowledge {
                         found := InStr(excerpt, term, false, found)
                         if (!found)
                             break
+                        if (!anchor)
+                            anchor := found
                         score += StrLen(term) > 2 ? 3 : 1
                         found += StrLen(term)
                     }
@@ -80,13 +85,22 @@ class AiKnowledge {
                         score += 3
                     if (InStr(path, "\Manual\") || InStr(path, "\Web\") && !InStr(path, "\Knowledge\"))
                         score += 2
-                    hit := Map("path", source, "offset", offset - 1, "score", score, "content", excerpt)
                     at := 1
                     while (at <= hits.Length && hits[at]["score"] >= score)
                         at++
-                    hits.InsertAt(at, hit)
-                    if (hits.Length > 5)
-                        hits.Pop()
+                    ; 先按原文打分，仅裁剪最终候选。偏移量仍指向返回片段的首字符。
+                    if (at <= limit) {
+                        start := Max(1, Min(anchor - maxChars // 3, StrLen(excerpt) - maxChars + 1))
+                        if (start > 1 && (code := Ord(SubStr(excerpt, start, 1))) >= 0xDC00 && code <= 0xDFFF)
+                            start--
+                        part := SubStr(excerpt, start, maxChars)
+                        if ((code := Ord(SubStr(part, -1))) >= 0xD800 && code <= 0xDBFF)
+                            part := SubStr(part, 1, -1)
+                        hit := Map("path", source, "offset", offset + start - 2, "score", score, "content", part)
+                        hits.InsertAt(at, hit)
+                        if (hits.Length > limit)
+                            hits.Pop()
+                    }
                 }
                 if (stream.AtEOF)
                     break
