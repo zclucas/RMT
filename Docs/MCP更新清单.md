@@ -131,7 +131,7 @@ python -B Scripts/CheckMcpChanges.py
 | 文件读写 | — | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径 |
 | Excel | — | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 工作表、行列范围和条件标记 |
 | 网络请求 | — | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | URL、Header、Body、超时与响应 |
-| 浏览器 | — | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式 |
+| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换 |
 | 文本处理 | — | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出 |
 | 数组 | — | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值 |
 | RMT指令 | — | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 指令类别、动作与模块定位 |
