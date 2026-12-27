@@ -162,19 +162,16 @@
             names.Push(this.branchCtxMenuName)
             names.Push(this.blankCtxMenuName)
         }
-        fs := XAMLHost.PopupFontSize()
+        scale := (IsObject(MainSoftData) && MainSoftData.HasProp("UiScale") && IsNumber(MainSoftData.UiScale) && Number(MainSoftData.UiScale) > 0)
+            ? Number(MainSoftData.UiScale) / 100
+            : 1
+        fs := XAMLHost.FormatFontSize(XAMLHost.GetDesignFontSize() * scale)
         ff := (MainSoftData.HasProp("FontType") && MainSoftData.FontType != "") ? MainSoftData.FontType : "微软雅黑"
-        oldSkip := this.ui.HasProp("skipFontScale") ? this.ui.skipFontScale : false
-        this.ui.skipFontScale := true
-        try {
-            for name in names {
-                if (name == "")
-                    continue
-                try this.ui.Update(name, "FontSize", String(fs))
-                try this.ui.Update(name, "FontFamily", ff)
-            }
-        } finally {
-            this.ui.skipFontScale := oldSkip
+        for name in names {
+            if (name == "")
+                continue
+            try this.ui.Update(name, "FontSize", String(fs))
+            try this.ui.Update(name, "FontFamily", ff)
         }
     }
 
