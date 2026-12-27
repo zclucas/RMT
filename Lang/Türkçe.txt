@@ -4772,3 +4772,5 @@ stderr编码=stderr kodlaması
 OCR 引擎切换失败=OCR motoru değiştirilemedi
 工作目录=Çalışma dizini
 选择文件夹=Klasör seç
+持久化目录=Kalıcı profil
+勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录=Çalıştırmalar arasında oturum durumunu, çerezleri ve site verilerini korumak için sabit bir CDP veri dizini kullanır

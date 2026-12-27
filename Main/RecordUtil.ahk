@@ -660,10 +660,10 @@ OnFinishRecordMacro() {
         choice := RmtDialog.Choose(
             GetLang("录制完成！请选择如何处理录制的指令："),
             GetLang("录制完成"),
-            [GetLang("覆盖"), GetLang("追加到末尾"), GetLang("仅复制"), GetLang("取消")],
+            [GetLang("覆盖"), GetLang("追加到末尾"), GetLang("仅复制")],
             editor.Hwnd()
         )
-        if (!choice || choice == 4 || MainSoftData.MacroEditGui != editor)
+        if (!choice || MainSoftData.MacroEditGui != editor)
             return
 
         if (choice == 3) {

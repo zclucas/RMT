@@ -195,12 +195,15 @@ class BrowserUtil {
         return true
     }
 
-    static OpenUrl(url, browserType := "Chrome", browserPath := "", incognito := false, headless := 0, userDataDir := "", port := 9222, timeoutMs := 5000, newWindow := false, useCDP := false) {
+    static OpenUrl(url, browserType := "Chrome", browserPath := "", incognito := false, headless := 0, userDataDir := "", port := 9222, timeoutMs := 5000, newWindow := false, useCDP := false, persistProfile := false) {
         browserPath := this.ResolveBrowserPath(browserType, browserPath)
         command := this.OpenUrlCommand(url, "自定义路径", browserPath, incognito, newWindow)
         if (!useCDP) {
             Run(command)
             return true
+        }
+        if (persistProfile && userDataDir == "" && !incognito) {
+            userDataDir := this.PersistentProfileDir(browserPath)
         }
         if ((headless || userDataDir != "") && this.TryLaunchConnection(browserPath, userDataDir, headless, port)) {
             this.OpenConnectedUrl(url, incognito ? 1 : (newWindow ? 2 : 0), timeoutMs)
@@ -286,6 +289,14 @@ class BrowserUtil {
     }
 
     static CDPStateDir() => RmtPaths.Cache("BrowserCDP")
+
+    static PersistentProfileDir(browserPath) {
+        SplitPath(browserPath, , , , &baseName)
+        dstRoot := RmtPaths.Cache("BrowserProfiles\" StrLower(baseName))
+        if (!DirExist(dstRoot))
+            DirCreate(dstRoot)
+        return dstRoot
+    }
 
     static ProcessStamp(pid) {
         handle := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", pid, "Ptr")

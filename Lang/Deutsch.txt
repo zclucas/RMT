@@ -4771,3 +4771,5 @@ stderr编码=stderr-Kodierung
 OCR 引擎切换失败=OCR-Engine-Wechsel fehlgeschlagen
 工作目录=Arbeitsverzeichnis
 选择文件夹=Ordner auswählen
+持久化目录=Persistentes Profil
+勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录=Verwendet ein festes CDP-Datenverzeichnis, um Anmeldestatus, Cookies und Websitedaten dauerhaft zu speichern
