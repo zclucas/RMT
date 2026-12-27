@@ -23,7 +23,7 @@ class BrowserActions {
     static PointModes := ["相对移动", "绝对移动-屏幕", "绝对移动-窗口", "元素匹配"]
     static PointMode(value) => this._Choice(value, ["相对移动", "绝对移动-屏幕", "绝对移动-窗口", "元素匹配", "绝对移动"], "目标点方式")
     static OpenModes := ["默认", "新窗口", "无痕模式"]
-    static BrowserTypes := ["默认浏览器", "Chrome", "Edge", "Brave", "Vivaldi", "Opera", "Chromium", "自定义路径"]
+    static BrowserTypes := ["默认浏览器", "Chrome", "Edge", "Firefox", "Brave", "Vivaldi", "Opera", "Chromium", "自定义路径"]
     static CurrentTabActions := ["刷新", "后退", "前进", "关闭", "清空缓存"]
     static TabMatchModes := ["标签页ID", "网址", "标题", "正则表达式-网址", "正则表达式-标题", "元素匹配"]
     static CloseTabMatchModes := ["当前标签页", "标签页ID", "网址", "标题", "正则表达式-网址", "正则表达式-标题", "元素匹配"]

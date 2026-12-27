@@ -1,4 +1,5 @@
 #include "RMT_Browser.h"
+#include "FirefoxBiDi.hpp"
 
 #include <cdp/CDP.hpp>
 #include <string>
@@ -22,6 +23,8 @@ static int g_port = 9222;
 static std::string g_browserEndpoint;
 static std::string g_launchKey;
 static std::string g_privateContextId;
+static bool g_useFirefox = false;
+static bidi::Session g_firefox;
 
 static void SetLastError(const std::string& err, int code = -1) {
     g_lastError = err;
@@ -120,6 +123,7 @@ static bool EnsureActivePage() {
 
 BROWSER_API int Browser_GetConnectionPort() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) return g_firefox.IsConnected() ? g_firefox.Port() : 0;
     return g_browser && g_browser->isConnected() && !g_browser->version().empty() ? g_port : 0;
 }
 
@@ -193,11 +197,26 @@ static int LaunchBrowser(const char* browserType, const char* browserPath, int h
         }
         g_activePage = nullptr;
         g_browser = nullptr;
+        g_firefox.Disconnect();
+        g_useFirefox = bidi::IsFirefoxPathOrType(browserType, browserPath);
         g_launchKey.clear();
         g_port = requestedPort;
         g_host = "127.0.0.1";
         g_browserEndpoint.clear();
         g_privateContextId.clear();
+        if (g_useFirefox) {
+            std::string exe = (browserPath && browserPath[0] != '\0') ? browserPath : "";
+            std::string profile = (userDataDir && userDataDir[0] != '\0') ? userDataDir : "";
+            if (!g_firefox.Launch(exe, headless, profile, g_port, false)) {
+                SetLastError("Launch Firefox BiDi failed: " + g_firefox.LastError(), -5);
+                return -5;
+            }
+            g_launchKey = key;
+            g_port = g_firefox.Port();
+            launched = true;
+            SetLastError("", 0);
+            return 0;
+        }
         cdp::ChromeLaunchOptions opts;
         // Browser windows outlive individual worker connections.
         opts.killOnDestruct = false;
@@ -260,7 +279,9 @@ BROWSER_API int Browser_Launch(const char* browserType, const char* browserPath,
     std::lock_guard<std::mutex> lock(g_browserMutex);
     bool launched = false;
     const int result = LaunchBrowser(browserType, browserPath, headless, userDataDir, port, false, launched);
-    return result ? result : (AttachToFirstPage(true) ? 0 : -4);
+    if (result) return result;
+    if (g_useFirefox) return g_firefox.EnsureActiveContext() ? 0 : -4;
+    return AttachToFirstPage(true) ? 0 : -4;
 }
 
 static int OpenUrlInBrowser(const char* url, int incognito, int timeoutMs, bool launched) {
@@ -268,6 +289,22 @@ static int OpenUrlInBrowser(const char* url, int incognito, int timeoutMs, bool 
         if (!url || !*url) {
             SetLastError("URL cannot be empty", -6);
             return -6;
+        }
+        if (g_useFirefox) {
+            std::string ctxId;
+            if (incognito == 2 || (!launched && incognito == 0)) {
+                if (!g_firefox.NewTab(url, incognito == 2, ctxId)) {
+                    SetLastError(g_firefox.LastError(), -1);
+                    return -1;
+                }
+            } else {
+                if (!g_firefox.Navigate(url)) {
+                    SetLastError(g_firefox.LastError(), -1);
+                    return -1;
+                }
+            }
+            SetLastError("", 0);
+            return 0;
         }
         cdp::quick::QuickContext* context = nullptr;
         if (incognito == 1) {
@@ -339,6 +376,12 @@ static int OpenUrlInBrowser(const char* url, int incognito, int timeoutMs, bool 
 
 BROWSER_API int Browser_Navigate(const char* url, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!url || !*url) { SetLastError("URL cannot be empty", -6); return -6; }
+        if (!g_firefox.Navigate(url)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!url || url[0] == '\0') {
@@ -362,6 +405,11 @@ BROWSER_API int Browser_Navigate(const char* url, int timeoutMs) {
 
 BROWSER_API int Browser_Reload(int ignoreCache) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.Reload(ignoreCache != 0)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!g_activePage->reload(ignoreCache != 0)) {
@@ -378,6 +426,11 @@ BROWSER_API int Browser_Reload(int ignoreCache) {
 
 BROWSER_API int Browser_ClearCacheAndReload() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.Reload(true)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         auto response = g_activePage->client().Network.clearBrowserCache();
@@ -399,6 +452,11 @@ BROWSER_API int Browser_ClearCacheAndReload() {
 
 BROWSER_API int Browser_GoBack() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.GoBack()) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!g_activePage->back()) {
@@ -415,6 +473,11 @@ BROWSER_API int Browser_GoBack() {
 
 BROWSER_API int Browser_GoForward() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.GoForward()) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!g_activePage->forward()) {
@@ -431,6 +494,11 @@ BROWSER_API int Browser_GoForward() {
 
 BROWSER_API int Browser_CloseTab() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.CloseTab()) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (g_activePage) {
             g_activePage->close();
@@ -452,6 +520,12 @@ BROWSER_API int Browser_CloseTab() {
 
 BROWSER_API int Browser_CloseBrowser() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        g_firefox.CloseBrowser();
+        g_useFirefox = false;
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         g_activePage = nullptr;
         if (g_browser) {
@@ -489,6 +563,11 @@ BROWSER_API int Browser_OpenConnectedUrl(const char* url, int openMode, int time
 
 BROWSER_API int Browser_GetTabs(char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        CopyToOut(g_firefox.GetTabsJson(), outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureBrowserConnected()) return -5;
 
@@ -552,6 +631,12 @@ static cdp::quick::QuickPage* FindTab(const std::string& ref) {
 
 BROWSER_API int Browser_SwitchTab(const char* targetRef) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!targetRef || !*targetRef) { SetLastError("targetRef cannot be empty", -6); return -6; }
+        if (!g_firefox.SwitchTab(targetRef)) { SetLastError(g_firefox.LastError(), -4); return -4; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!targetRef || !*targetRef) {
             SetLastError("Target reference cannot be empty", -6);
@@ -572,6 +657,12 @@ BROWSER_API int Browser_SwitchTab(const char* targetRef) {
 
 BROWSER_API int Browser_GetActiveTabId(char* outTargetId, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.EnsureActiveContext()) { SetLastError(g_firefox.LastError(), -4); return -4; }
+        CopyToOut(g_firefox.ActiveContext(), outTargetId, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         CopyToOut(g_activePage->targetId(), outTargetId, maxLen);
@@ -703,6 +794,18 @@ BROWSER_API int Browser_CloseTabByRef(const char* targetRef) {
 
 BROWSER_API int Browser_WaitElement(const char* selector, const char* selectorType, const char* condition, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string cond = condition ? condition : "appear";
+        std::string q = BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css");
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs > 0 ? timeoutMs : 5000);
+        for (;;) {
+            std::string js = "(() => { const el = " + q + "; if ('" + bidi::JsonEscape(cond) + "' === 'disappear') return !el ? 'OK' : 'WAIT'; if ('" + bidi::JsonEscape(cond) + "' === 'visible') return (el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0) ? 'OK' : 'WAIT'; return el ? 'OK' : 'WAIT'; })()";
+            std::string val;
+            if (g_firefox.Evaluate(js, val) && val == "OK") { SetLastError("", 0); return 0; }
+            if (std::chrono::steady_clock::now() >= deadline) { SetLastError("Wait element timeout", -2); return -2; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -754,6 +857,18 @@ BROWSER_API int Browser_WaitElement(const char* selector, const char* selectorTy
 
 BROWSER_API int Browser_WaitText(const char* selector, const char* selectorType, const char* expectedText, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string q = BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css");
+        std::string exp = bidi::JsonEscape(expectedText ? expectedText : "");
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs > 0 ? timeoutMs : 5000);
+        for (;;) {
+            std::string js = "(() => { const el = " + q + "; return (el && String(el.innerText ?? el.textContent ?? '').includes('" + exp + "')) ? 'OK' : 'WAIT'; })()";
+            std::string val;
+            if (g_firefox.Evaluate(js, val) && val == "OK") { SetLastError("", 0); return 0; }
+            if (std::chrono::steady_clock::now() >= deadline) { SetLastError("Wait text timeout", -2); return -2; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!expectedText) {
@@ -806,6 +921,17 @@ BROWSER_API int Browser_WaitText(const char* selector, const char* selectorType,
 
 BROWSER_API int Browser_WaitPageLoad(const char* loadState, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string st = loadState ? loadState : "load";
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs > 0 ? timeoutMs : 5000);
+        for (;;) {
+            std::string js = "(() => { const s = document.readyState; if ('" + bidi::JsonEscape(st) + "' === 'domcontentloaded') return (s === 'interactive' || s === 'complete') ? 'OK' : 'WAIT'; return s === 'complete' ? 'OK' : 'WAIT'; })()";
+            std::string val;
+            if (g_firefox.Evaluate(js, val) && val == "OK") { SetLastError("", 0); return 0; }
+            if (std::chrono::steady_clock::now() >= deadline) { SetLastError("Wait page load timeout", -2); return -2; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
     try {
         if (!EnsureActivePage()) return -1;
         int totalTimeout = (timeoutMs > 0) ? timeoutMs : 30000;
@@ -856,6 +982,12 @@ BROWSER_API int Browser_WaitPageLoad(const char* loadState, int timeoutMs) {
 
 BROWSER_API int Browser_Click(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; if (!el) return 'ERR'; el.click(); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -891,6 +1023,12 @@ BROWSER_API int Browser_Click(const char* selector, const char* selectorType, in
 
 BROWSER_API int Browser_DoubleClick(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; if (!el) return 'ERR'; el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true, cancelable:true})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -926,6 +1064,12 @@ BROWSER_API int Browser_DoubleClick(const char* selector, const char* selectorTy
 
 BROWSER_API int Browser_RightClick(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; if (!el) return 'ERR'; el.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, button:2})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -952,6 +1096,14 @@ BROWSER_API int Browser_RightClick(const char* selector, const char* selectorTyp
 
 BROWSER_API int Browser_Type(const char* selector, const char* selectorType, const char* text, int clearBefore, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.focus(); " + (clearBefore ? "el.value='';" : "")
+            + "el.value += '" + bidi::JsonEscape(text ? text : "") + "'; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1000,6 +1152,13 @@ BROWSER_API int Browser_Type(const char* selector, const char* selectorType, con
 
 BROWSER_API int Browser_Clear(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.focus(); el.value=''; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1035,6 +1194,13 @@ BROWSER_API int Browser_Clear(const char* selector, const char* selectorType, in
 
 BROWSER_API int Browser_Select(const char* selector, const char* selectorType, const char* value, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.value='" + bidi::JsonEscape(value ? value : "") + "'; el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1077,6 +1243,13 @@ BROWSER_API int Browser_Select(const char* selector, const char* selectorType, c
 
 BROWSER_API int Browser_Check(const char* selector, const char* selectorType, int checked, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.checked=" + (checked ? "true" : "false") + "; el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1112,6 +1285,13 @@ BROWSER_API int Browser_Check(const char* selector, const char* selectorType, in
 
 BROWSER_API int Browser_ScrollTo(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.scrollIntoView({block:'center', inline:'center'}); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1147,6 +1327,13 @@ BROWSER_API int Browser_ScrollTo(const char* selector, const char* selectorType,
 
 BROWSER_API int Browser_Hover(const char* selector, const char* selectorType, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css")
+            + "; if (!el) return 'ERR'; el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mouseenter', {bubbles:false})); return 'OK'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val) || val == "ERR") { SetLastError(val == "ERR" ? "Element not found" : g_firefox.LastError(), val == "ERR" ? -3 : -1); return val == "ERR" ? -3 : -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1182,6 +1369,19 @@ BROWSER_API int Browser_Hover(const char* selector, const char* selectorType, in
 
 BROWSER_API int Browser_GetElementCount(const char* selector, const char* selectorType, int* outCount) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!outCount) { SetLastError("outCount cannot be null", -6); return -6; }
+        std::string sType = selectorType ? selectorType : "css";
+        std::transform(sType.begin(), sType.end(), sType.begin(), ::tolower);
+        std::string sel = bidi::JsonEscape(selector ? selector : "");
+        std::string js = (sType == "xpath")
+            ? "(() => { const r = document.evaluate('" + sel + "', document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); return String(r.snapshotLength); })()"
+            : "(() => { return String(document.querySelectorAll('" + sel + "').length); })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        try { *outCount = std::stoi(val); } catch (...) { *outCount = 0; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!outCount) return -6;
@@ -1217,6 +1417,14 @@ BROWSER_API int Browser_GetElementCount(const char* selector, const char* select
 
 BROWSER_API int Browser_GetElementState(const char* selector, const char* selectorType, char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string q = BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css");
+        std::string js = "(() => { const el = " + q + "; if (!el) return JSON.stringify({exists:false}); const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return JSON.stringify({exists:true, visible:(r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none'), enabled:!el.disabled, checked:!!el.checked, value:String(el.value ?? ''), tag:el.tagName, x:r.x, y:r.y, width:r.width, height:r.height}); })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0') {
@@ -1246,6 +1454,11 @@ BROWSER_API int Browser_GetElementState(const char* selector, const char* select
 
 BROWSER_API int Browser_MouseMove(double x, double y) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.MouseMove(x, y)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         auto response = g_activePage->client().sendCommand("Input.dispatchMouseEvent",
@@ -1266,6 +1479,10 @@ BROWSER_API int Browser_MouseMove(double x, double y) {
 // Separate press/release lets the AHK runner cancel a hold and release in finally.
 BROWSER_API int Browser_ElementMouseEvent(double x, double y, const char* button, int pressed, int clickCount) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.MouseClick(x, y, button ? button : "left")) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         const std::string btn = button ? button : "left";
@@ -1292,6 +1509,11 @@ BROWSER_API int Browser_ElementMouseEvent(double x, double y, const char* button
 
 BROWSER_API int Browser_MouseClick(double x, double y, const char* button) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.MouseClick(x, y, button ? button : "left")) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         cdp::highlevel::Mouse mouse(g_activePage->client().connection());
@@ -1313,6 +1535,11 @@ BROWSER_API int Browser_MouseClick(double x, double y, const char* button) {
 
 BROWSER_API int Browser_MouseWheel(double deltaX, double deltaY) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.MouseWheel(deltaX, deltaY)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         cdp::highlevel::Mouse mouse(g_activePage->client().connection());
@@ -1327,6 +1554,12 @@ BROWSER_API int Browser_MouseWheel(double deltaX, double deltaY) {
 
 BROWSER_API int Browser_KeyPress(const char* key, int modifiers) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!key || !*key) { SetLastError("key cannot be empty", -6); return -6; }
+        if (!g_firefox.KeyPress(key)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!key || key[0] == '\0') {
@@ -1375,6 +1608,14 @@ BROWSER_API int Browser_DispatchInput(const char* method, const char* parameters
 
 BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!script || !*script) { SetLastError("script cannot be empty", -6); return -6; }
+        std::string val;
+        if (!g_firefox.Evaluate(script, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!script || script[0] == '\0') {
@@ -1434,6 +1675,14 @@ BROWSER_API int Browser_Evaluate(const char* script, char* outResult, int maxLen
 
 BROWSER_API int Browser_GetText(const char* selector, const char* selectorType, char* outResult, int maxLen, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; return el ? (el.innerText ?? el.textContent ?? '') : ''; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string sel = selector ? selector : "";
@@ -1462,6 +1711,14 @@ BROWSER_API int Browser_GetText(const char* selector, const char* selectorType, 
 
 BROWSER_API int Browser_GetAttribute(const char* selector, const char* selectorType, const char* attrName, char* outResult, int maxLen, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; return el ? String(el.getAttribute('" + bidi::JsonEscape(attrName ? attrName : "") + "') ?? '') : ''; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!selector || selector[0] == '\0' || !attrName || attrName[0] == '\0') {
@@ -1496,6 +1753,15 @@ BROWSER_API int Browser_GetAttribute(const char* selector, const char* selectorT
 
 BROWSER_API int Browser_GetHtml(const char* selector, const char* selectorType, int outerHtml, char* outResult, int maxLen, int timeoutMs) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string prop = outerHtml ? "outerHTML" : "innerHTML";
+        std::string js = "(() => { const el = " + BuildElementQueryJs(selector ? selector : "", selectorType ? selectorType : "css") + "; return el ? String(el." + prop + " ?? '') : ''; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string sel = selector ? selector : "";
@@ -1522,6 +1788,13 @@ BROWSER_API int Browser_GetHtml(const char* selector, const char* selectorType, 
 
 BROWSER_API int Browser_GetUrl(char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string val;
+        if (!g_firefox.GetUrl(val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string u = g_activePage->url();
@@ -1536,6 +1809,13 @@ BROWSER_API int Browser_GetUrl(char* outResult, int maxLen) {
 
 BROWSER_API int Browser_GetTitle(char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string val;
+        if (!g_firefox.GetTitle(val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string t = g_activePage->title();
@@ -1550,6 +1830,12 @@ BROWSER_API int Browser_GetTitle(char* outResult, int maxLen) {
 
 BROWSER_API int Browser_CaptureScreenshot(const char* filePath, int fullPage) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!filePath || !*filePath) { SetLastError("filePath cannot be empty", -6); return -6; }
+        if (!g_firefox.CaptureScreenshot(filePath)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!filePath || filePath[0] == '\0') {
@@ -1581,6 +1867,13 @@ BROWSER_API int Browser_CaptureScreenshot(const char* filePath, int fullPage) {
 
 BROWSER_API int Browser_GetCookie(const char* name, char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string js = "(() => { const m = document.cookie.match(new RegExp('(?:^|; )' + '" + bidi::JsonEscape(name ? name : "") + "'.replace(/([.$?*|{}()\\[\\]\\\\\\/+^])/g,'\\\\$1') + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0); return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string n = name ? name : "";
@@ -1596,6 +1889,13 @@ BROWSER_API int Browser_GetCookie(const char* name, char* outResult, int maxLen)
 
 BROWSER_API int Browser_GetCookies(char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string json;
+        if (!g_firefox.GetCookies(json)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(json, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         auto response = g_activePage->client().Network.getCookies();
@@ -1662,6 +1962,15 @@ BROWSER_API int Browser_SetCookies(const char* cookiesJson) {
 
 BROWSER_API int Browser_SetCookie(const char* name, const char* value, const char* domain, const char* path) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!name || !*name) { SetLastError("cookie name cannot be empty", -6); return -6; }
+        if (!g_firefox.SetCookie(name, value ? value : "", domain ? domain : "", path ? path : "/")) {
+            SetLastError(g_firefox.LastError(), -1);
+            return -1;
+        }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!name || name[0] == '\0') {
@@ -1687,6 +1996,11 @@ BROWSER_API int Browser_SetCookie(const char* name, const char* value, const cha
 
 BROWSER_API int Browser_ClearCookies() {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        if (!g_firefox.ClearCookies()) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!g_activePage->deleteAllCookies()) {
@@ -1703,6 +2017,15 @@ BROWSER_API int Browser_ClearCookies() {
 
 BROWSER_API int Browser_GetStorage(const char* storageType, const char* key, char* outResult, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string st = (storageType && std::string(storageType) == "session") ? "sessionStorage" : "localStorage";
+        std::string js = "(() => { return String(" + st + ".getItem('" + bidi::JsonEscape(key ? key : "") + "') ?? ''); })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        CopyToOut(val, outResult, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         std::string sType = storageType ? storageType : "local";
@@ -1728,6 +2051,14 @@ BROWSER_API int Browser_GetStorage(const char* storageType, const char* key, cha
 
 BROWSER_API int Browser_SetStorage(const char* storageType, const char* key, const char* value) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string st = (storageType && std::string(storageType) == "session") ? "sessionStorage" : "localStorage";
+        std::string js = "(() => { " + st + ".setItem('" + bidi::JsonEscape(key ? key : "") + "', '" + bidi::JsonEscape(value ? value : "") + "'); return 'ok'; })()";
+        std::string val;
+        if (!g_firefox.Evaluate(js, val)) { SetLastError(g_firefox.LastError(), -1); return -1; }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureActivePage()) return -1;
         if (!key || key[0] == '\0') {
