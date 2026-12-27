@@ -156,7 +156,7 @@ class AiRequestPolicy {
     }
 
     static RequestProfile(text, hasAttachments := false, localRequest := false, imagesOnly := false) {
-        if (localRequest && !this.WantsWeb(text)) {
+        if (!this.WantsWeb(text)) {
             if (!hasAttachments && RegExMatch(Trim(text), "i)^(?:请帮我|请给我|给我|帮我|请)?\s*(?:生图|画(?!面|质|笔|布)|绘制|画出|生成.{0,35}(?:图片|图像|插画|海报|图标|头像|壁纸|一张图|一幅画)|draw\b|generate (?:an? )?(?:image|picture|illustration)\b)")
                 && !RegExMatch(text,"i)宏|指令|脚本|代码|怎么|如何|能否|[？?]|然后|保存到|打开|执行|运行|提示词"))
                 return "drawing"
@@ -769,7 +769,7 @@ class AiModelAdapter {
         }
         ; 消息和工具已编码，避免对图片和嵌套 schema 再解析一遍。
         body := SubStr(JSON.stringify(options, 0), 1, -1)
-        body .= ',"messages":' AiAssist._BuildMessagesJson(this.History(messages, toolsJson), true)
+        body .= ',"messages":' AiAssist._BuildMessagesJson(this.History(messages, toolsJson), "local")
         if (toolsJson != "")
             body .= ',"tools":' toolsJson ',"tool_choice":"' (requireTool ? "required" : "auto") '"'
         return body "}"

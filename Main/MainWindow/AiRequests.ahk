@@ -41,11 +41,13 @@
         this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
         attachments := this._AiAttachList(t)
         imagesOnly := attachments.Length > 0
+        ; 只授权本轮附件栏中的图片，聊天文本中的 rmtfile 链接不能触发上传。
+        this._aiRequestImages := []
         for attachment in attachments {
-            if (!this._AiIsImageFile(attachment["path"])) {
+            if (this._AiIsImageFile(attachment["path"]))
+                this._aiRequestImages.Push(attachment["path"])
+            else
                 imagesOnly := false
-                break
-            }
         }
         this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, attachments.Length > 0, AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl), imagesOnly)
         this._aiToolGuard := AiToolLoopGuard()

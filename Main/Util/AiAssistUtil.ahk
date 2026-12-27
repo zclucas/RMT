@@ -301,7 +301,7 @@ class AiAssist {
             projector := AiLocalModels.ProjectorFor(model, body)
             return String(ai.LocalChatRequest(AiLocalModels.Executable(), AiLocalModels.ModelPath(model), projector, model, body))
         }
-        return String(ai.ChatCompletion(baseUrl, apiKey, model, AiAssist._BuildMessagesJson(messages)))
+        return String(ai.ChatCompletion(baseUrl, apiKey, model, AiAssist._BuildMessagesJson(messages, "cloud")))
     }
 
     ; 异步对话：不阻塞 AHK。随后用 ChatState / TakeChat 取结果。
@@ -334,7 +334,7 @@ class AiAssist {
         }
         ai := GetRmtAi()
         ; 工具是指令与 MCP 适配的必要部分；失败交给调用方报告，不能静默降级为纯聊天。
-        messagesJson := AiAssist._BuildMessagesJson(messages)
+        messagesJson := AiAssist._BuildMessagesJson(messages, "cloud")
         if (requireTool)
             ai.BeginRequiredToolChat(baseUrl, apiKey, model, messagesJson, toolsJson)
         else
@@ -1805,7 +1805,7 @@ class AiAssist {
         return '{"ok":true,"path":"' AiAssist._JsonEsc(full) '","entries":"' AiAssist._JsonEsc(list) '"}'
     }
 
-    ; 只为本地推理编码本轮图片，避免历史记录、远端请求和文本预算携带 Base64。
+    ; 只在构造实际请求时编码本轮图片，历史记录和文本预算不携带 Base64。
     static LocalImage(path, limit) {
         if (RegExMatch(path, "i)\.webp$")) {
             try return String(GetRmtAi().VisionFrame(path, limit))
@@ -1840,9 +1840,9 @@ class AiAssist {
         }
     }
 
-    static _BuildMessagesJson(messages, localVision := false) {
+    static _BuildMessagesJson(messages, imageTarget := "") {
         latest := 0
-        if (localVision) {
+        if (imageTarget != "") {
             for i, msg in messages {
                 if (msg is Map && msg.Get("role", "") == "user")
                     latest := i
@@ -1874,7 +1874,8 @@ class AiAssist {
                 parts := [{type:"text", text:content}]
                 paths := m["localImages"]
                 for path in paths {
-                    parts.Push({type:"text", text:path})
+                    if (imageTarget == "local")
+                        parts.Push({type:"text", text:path})
                     parts.Push({type:"image_url", image_url:{url:this.LocalImage(path, paths.Length > 4 ? 512 : 896)}})
                 }
                 body := JSON.stringify(parts, 0)

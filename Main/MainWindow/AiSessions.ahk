@@ -260,8 +260,14 @@
             i := start
             while (i <= arr.Length) {
                 m := arr[i]
-                if (Type(m) = "Map")
-                    msgs.Push(this._AiApiMessage(m))
+                if (Type(m) = "Map") {
+                    msg := this._AiApiMessage(m)
+                    if (this.HasOwnProp("_aiTaskHistoryStart") && i == this._aiTaskHistoryStart
+                        && this.HasOwnProp("_aiRequestImages") && this._aiRequestImages.Length
+                        && this._aiTaskProfile != "file_open" && msg["role"] == "user")
+                        msg["localImages"] := this._aiRequestImages
+                    msgs.Push(msg)
+                }
                 i++
             }
         }
@@ -274,15 +280,6 @@
         if (role = "user")
             content := this._AiExpandAttachForApi(content)
         out := Map("role", role, "content", content)
-        if (role == "user" && InStr(m.Get("content", ""), "rmtfile:") && (!this.HasOwnProp("_aiTaskProfile") || this._aiTaskProfile != "file_open")) {
-            paths := []
-            for path in this._AiExtractFilePaths(m["content"]) {
-                if (this._AiIsImageFile(path) && FileExist(path))
-                    paths.Push(path)
-            }
-            if (paths.Length)
-                out["localImages"] := paths
-        }
         if (m.Has("tool_calls"))
             out["tool_calls"] := m["tool_calls"]
         if (m.Has("tool_call_id"))
@@ -320,6 +317,8 @@
             return "`n`n[文件不存在] " path
         SplitPath(path, &name, , &ext)
         ext := StrLower(ext)
+        if (this._AiIsImageFile(path) && this.HasOwnProp("_aiTaskProfile") && this._aiTaskProfile == "vision")
+            return ""
         if (this._AiIsImageFile(path))
             return "`n`n[图片] " name " 路径: " path
         ; 音视频附件不能作为 UTF-8 文本发送，避免乱码和虚构的转写。
