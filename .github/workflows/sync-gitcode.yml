@@ -7,7 +7,7 @@ on:
   delete:
   # 补偿由 GITHUB_TOKEN 操作或漏发事件造成的镜像遗漏。
   schedule:
-    - cron: '17 4 * * *'
+    - cron: '0 16 * * *'
   release:
     types: [published, edited]
   workflow_dispatch:
