@@ -290,9 +290,11 @@ class SubMacroGui {
                         continue
                     number++
                     group := IsObject(fold) ? MySoftData.MacroGroups.Get(fold.GroupID, "") : ""
+                    foldTitle := IsObject(fold) ? (Trim(fold.Remark) != "" ? fold.Remark : fold.ID) : ""
+                    groupTitle := (group != "" && foldTitle != "") ? group " · " foldTitle : (group != "" ? group : foldTitle)
                     title := Trim(item.Remark) != "" ? item.Remark : item.ID
                     targets.Push({ID: item.ID, TableSymbol: tableItem.ID, Number: number, Label: title,
-                        GroupID: IsObject(fold) ? fold.GroupID : "", Group: group, Detail: ""})
+                        GroupID: item.FoldID, Group: groupTitle, Detail: ""})
                 }
             }
             return targets
@@ -515,10 +517,8 @@ class SubMacroGui {
             this._ComboPush(row, "Visibility", showTarget ? "Visible" : "Collapsed")
 
         hint := ""
-        switch callKey {
-            case "插入到当前宏": hint := GetLang("调用：运行指定宏后，再执行后续指令")
-            case "触发": hint := GetLang("触发：运行指定宏，指定宏和当前宏同时执行")
-        }
+        if (callKey == "触发")
+            hint := GetLang("触发：运行指定宏，指定宏和当前宏同时执行")
         this._ComboPush("InsertRow", "Visibility", callKey == "插入到当前宏" ? "Visible" : "Collapsed")
         this._ComboPush("CallHint", "Text", hint)
         this._ComboPush("CallHint", "Visibility", hint == "" ? "Collapsed" : "Visible")

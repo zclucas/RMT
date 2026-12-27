@@ -590,6 +590,10 @@ OnRunFile(tableItem, cmd, index) {
     optFlag := runOpt.Has(optName) ? runOpt[optName] : ""
     showWindow := CmdEnumIndex(optName, CmdEnumRunOptionNames())
     runAsAdmin := Data.HasOwnProp("RunAsAdmin") && Data.RunAsAdmin
+    workingDir := Data.HasOwnProp("WorkingDir") ? Data.WorkingDir : ""
+    if (workingDir != "")
+        GetSmartReplaceVarText(tableItem, index, &workingDir)
+    workingDir := Trim(workingDir)
     envVars := (Data.HasOwnProp("EnvVars") && IsObject(Data.EnvVars)) ? Data.EnvVars : []
     stdinSrc := (Data.HasOwnProp("StdInSrc") && Data.StdInSrc = "file") ? "file" : "text"
     stdinFile := ""
@@ -605,20 +609,20 @@ OnRunFile(tableItem, cmd, index) {
     switch modeZh {
         case "不等待":
             if (runAsAdmin)
-                Run("*RunAs " target, , optFlag)
+                Run("*RunAs " target, workingDir, optFlag)
             else
-                Run(target, , optFlag)
+                Run(target, workingDir, optFlag)
 
         case "等待+返回值":
             item := tableItem.Items[index]
-            exitCode := _RunWaitInterruptible(target, optFlag, item, envVars, runAsAdmin)
+            exitCode := _RunWaitInterruptible(target, optFlag, item, envVars, runAsAdmin, workingDir)
             if (!item.Killed)
                 MySetGlobalVariable([Data.SaveNameArr[1]], [exitCode], false)
 
         case "不等待+输入":
             stdinText := Data.HasOwnProp("StdIn") ? Data.StdIn : ""
             GetSmartReplaceVarText(tableItem, index, &stdinText)
-            _RunCommandNoWait(target, showWindow, Data.Encoding.In, stdinText, tableItem.Items[index], envVars, stdinFile)
+            _RunCommandNoWait(target, showWindow, Data.Encoding.In, stdinText, tableItem.Items[index], envVars, stdinFile, workingDir)
 
         case "等待+输入输出":
             stdout := ""
@@ -626,13 +630,13 @@ OnRunFile(tableItem, cmd, index) {
             stdinText := Data.HasOwnProp("StdIn") ? Data.StdIn : ""
             GetSmartReplaceVarText(tableItem, index, &stdinText)
             item := tableItem.Items[index]
-            exitCode := _RunCommand(target, showWindow, Data.Encoding, stdinText, &stdout, &stderr, item, envVars, stdinFile)
+            exitCode := _RunCommand(target, showWindow, Data.Encoding, stdinText, &stdout, &stderr, item, envVars, stdinFile, workingDir)
             if (!item.Killed)
                 MySetGlobalVariable(Data.SaveNameArr, [exitCode, stdout, stderr], false)
     }
 }
 
-_RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false) {
+_RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false, workingDir := "") {
     static CREATE_UNICODE_ENVIRONMENT := 0x00000400
     ; 直接启动的进程保留原始句柄，避免短命进程在按 PID 取句柄前退出。
     if (target == "")
@@ -656,14 +660,15 @@ _RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false)
         envBlock := _BuildUnicodeEnvBlock(envVars)
         creationFlags := IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0
         envPtr := IsObject(envBlock) ? envBlock.Ptr : 0
+        cwdPtr := workingDir != "" ? StrPtr(workingDir) : 0
         if DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Ptr", commandLine, "Ptr", 0, "Ptr", 0,
-            "Int", 0, "UInt", creationFlags, "Ptr", envPtr, "Ptr", 0, "Ptr", si, "Ptr", pi, "Int") {
+            "Int", 0, "UInt", creationFlags, "Ptr", envPtr, "Ptr", cwdPtr, "Ptr", si, "Ptr", pi, "Int") {
             hProcess := NumGet(pi, 0, "Ptr")
             DllCall("Kernel32\CloseHandle", "Ptr", NumGet(pi, A_PtrSize, "Ptr"))
         }
     }
-    if (!hProcess && !_RunWaitOpenShell(action, verb, showWindow, &hProcess))
-        return RunWait(runAsAdmin ? ("*RunAs " target) : target, , optFlag)
+    if (!hProcess && !_RunWaitOpenShell(action, verb, showWindow, &hProcess, workingDir))
+        return RunWait(runAsAdmin ? ("*RunAs " target) : target, workingDir, optFlag)
     if (!hProcess)
         return 0
     try {
@@ -681,7 +686,7 @@ _RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false)
     } finally DllCall("Kernel32\CloseHandle", "Ptr", hProcess)
 }
 
-_RunWaitOpenShell(action, verb, showWindow, &hProcess) {
+_RunWaitOpenShell(action, verb, showWindow, &hProcess, workingDir := "") {
     file := action
     params := ""
     if RegExMatch(action, '^"([^"]+)" ?(.*)$', &match) {
@@ -705,7 +710,7 @@ _RunWaitOpenShell(action, verb, showWindow, &hProcess) {
         mask |= 0x0C ; SEE_MASK_INVOKEIDLIST
     NumPut("UInt", info.Size, "UInt", mask, info)
     NumPut("Ptr", verb == "" ? 0 : StrPtr(verb), "Ptr", StrPtr(file),
-        "Ptr", params == "" ? 0 : StrPtr(params), info, 8 + A_PtrSize)
+        "Ptr", params == "" ? 0 : StrPtr(params), "Ptr", workingDir == "" ? 0 : StrPtr(workingDir), info, 8 + A_PtrSize)
     NumPut("Int", showWindow, info, 8 + 5 * A_PtrSize)
     if !DllCall("Shell32\ShellExecuteExW", "Ptr", info, "Int")
         return false
@@ -713,7 +718,7 @@ _RunWaitOpenShell(action, verb, showWindow, &hProcess) {
     return true
 }
 
-_RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars := "", stdinFile := "") {
+_RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars := "", stdinFile := "", workingDir := "") {
     static STARTF_USESHOWWINDOW := 0x00000001
     static STARTF_USESTDHANDLES := 0x00000100
     static CREATE_NO_WINDOW := 0x08000000
@@ -768,7 +773,7 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars :=
             , "Int", 1
             , "UInt", creationFlags
             , "Ptr", envPtr
-            , "Str", RmtPaths.Working()
+            , "Str", workingDir != "" ? workingDir : RmtPaths.Working()
             , "Ptr", si.Ptr
             , "Ptr", pi.Ptr
             , "Int")
@@ -802,7 +807,7 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars :=
     }
 }
 
-_RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item, envVars := "", stdinFile := "") {
+_RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item, envVars := "", stdinFile := "", workingDir := "") {
     static STARTF_USESHOWWINDOW := 0x00000001
     static STARTF_USESTDHANDLES := 0x00000100
     static CREATE_NO_WINDOW := 0x08000000
@@ -848,7 +853,7 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
         envBlock := _BuildUnicodeEnvBlock(envVars)
         creationFlags := (showWindow ? 0 : CREATE_NO_WINDOW) | (IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0)
         envPtr := IsObject(envBlock) ? envBlock.Ptr : 0
-        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", envPtr, "Str", RmtPaths.Working(), "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
+        if !DllCall("Kernel32\CreateProcessW", "Ptr", 0, "Str", commandLine, "Ptr", 0, "Ptr", 0, "Int", 1, "UInt", creationFlags, "Ptr", envPtr, "Str", workingDir != "" ? workingDir : RmtPaths.Working(), "Ptr", si.Ptr, "Ptr", pi.Ptr, "Int")
             throw Error("CreateProcessW failed. LastError=" A_LastError)
         hProcess := NumGet(pi, 0, "Ptr")
         hThread := NumGet(pi, A_PtrSize, "Ptr")
