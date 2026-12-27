@@ -15,6 +15,27 @@ CATALOG = "Gui/MacroEditor/CommandCatalog.ahk"
 MACRO = "Main/Util/MacroUtil.ahk"
 SHARED = {"Main/DataClass.Ahk", "Main/Shared/CommandDataDefaults.ahk",
           "Main/Util/CmdEnumUtil.ahk", "Main/Util/LangUtil.ahk", "Main/Shared/VariableResolution.ahk", MACRO}
+# 模型请求和聊天共用宿主文件。仅选择涉及指令参数、提示和工具输入的函数。
+AI_METHODS = {
+    "Main/Util/AiMcp.ahk": {"ConfigToolSchema": ("generate_rmt_config",)},
+    "Main/Util/AiRequestPolicy.ahk": {
+        "DecisionPrompt": ("AI判断",),
+        "IsStandalone": ("翻译",), "Count": ("翻译",),
+        "TranslationPayload": ("翻译",), "TranslationPrompt": ("翻译",),
+        "Translation": ("翻译",), "TranslateMessages": ("翻译",), "Script": ("翻译",),
+        "Apply": ("AI判断", "翻译"), "ApplyOptions": ("AI判断", "翻译"),
+        "Content": ("AI判断", "翻译"),
+        "AdaptTool": ("共享协议", "generate_rmt_config"),
+        "NormalizeArguments": ("共享协议", "generate_rmt_config"),
+        "ConfigHint": ("generate_rmt_config",), "IsStandaloneConfig": ("generate_rmt_config",),
+        "McpReadTool": ("共享协议",), "McpFastName": ("共享协议",),
+        "AllowsTool": ("共享协议",), "AllowsCall": ("共享协议",),
+    },
+    "Main/Util/AiAssistUtil.ahk": {
+        "BuildToolsJson": ("共享协议",), "_EncodeTools": ("共享协议",),
+        "_ConstrainMcpTool": ("共享协议",), "ExecTool": ("共享协议",),
+    },
+}
 PENDING = {"待核对", "待更新", "待新增", "待移除"}
 TOOLS = "工具"
 
@@ -71,12 +92,32 @@ def registry(rev):
     return classes, files, handlers, editors, menu
 
 
+def ai_scopes(path, lines):
+    """宿主方法按所在类的一层缩进定位，保留新旧两侧以识别删除和迁移。"""
+    scopes = []
+    active = ()
+    owner = ""
+    for line in lines:
+        if line and not line[0].isspace():
+            active = ()
+            match = re.match(r"^class\s+(\w+)", line)
+            owner = match[1] if match else ""
+        method = re.match(r"^(?:    |\t)(?:static\s+)?(\w+)\s*\(", line)
+        if method:
+            active = AI_METHODS[path].get(method[1], ())
+            if method[1] == "__New" and path.endswith("AiRequestPolicy.ahk"):
+                active = ("共享协议", "generate_rmt_config", "AI判断", "翻译") if owner == "AiModelAdapter" else ()
+        scopes.append(active)
+    return scopes
+
+
 def changed_blocks(path, base, target, registries):
     """对照新旧两侧的改动行，精确定位数据类、执行函数与默认字段分支。"""
     diff = git(ROOT, "diff", "--no-ext-diff", "-U0", base, *([target] if target else []), "--", path)
     hunks = re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.M)
     for side, rev in enumerate((base, target)):
         lines = source(ROOT, rev, path).splitlines()
+        ai = ai_scopes(path, lines) if path in AI_METHODS else None
         classes, _, handlers, _, _ = registries[side]
         scopes = defaultdict(set)
         for name, cls in classes.items():
@@ -94,6 +135,9 @@ def changed_blocks(path, base, target, registries):
                 continue
             for n in range(int(line)-1, int(line)-1+int(count or 1)):
                 if not lines[n].strip() or lines[n].lstrip().startswith(";"):
+                    continue
+                if ai is not None:
+                    yield from ai[n]
                     continue
                 for current in reversed(lines[:n+1]):
                     case = re.match(r'^\s+case\s+(.+?):', current)
@@ -166,7 +210,7 @@ def inspect_rmt(rows, owners, target, base):
             before, after = app_version(base), app_version(target)
             if before != after:
                 found["版本与构建"].add(f"RMT_VERSION {before} → {after}")
-        if path in SHARED:
+        if path in SHARED or path in AI_METHODS:
             for name in set(changed_blocks(path, base, target, registries)):
                 found[owners.get(name, name)].add(path)
         for name, (_, fields) in rows.items():
