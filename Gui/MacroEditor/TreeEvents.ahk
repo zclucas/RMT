@@ -17,88 +17,113 @@
 
 
     _OnHotkey(key) {
-        ; 去掉 ~ / $ 前缀后再比较（$ 用于防止 Send 再次触发自身热键）
-        rawKey := key
-        key := LTrim(key, "~$")
-        if (!this._sideMode && key = "^s") {
-            MacroEditGui.SaveHotkey(this)
-            return
-        }
-        ; Alt+F4 和标题栏关闭按钮共用清理逻辑。
-        if (StrLower(key) == "!f4") {
-            this.OnCancelClick("", "", "")
-            return
-        }
-        ; 窗口热键会拦截编辑键，输入框聚焦时将按键交还给 WPF。
-        if (this._tlVisible && !this._sideMode && IsObject(this.ui)
-            && (key=="Delete" || key=="^c" || key=="^v" || key=="^z" || key=="^+z")
-            && this.ui.Query("Window>FocusTimeline")=="1") {
-            ; Ctrl+Shift+Z 仅供树和文本模式使用，时间轴由控件处理 Ctrl+Y。
-            if (key!="^+z")
-                this.ui.Update("MacroTimeline","TL_KEY",key)
-            return
-        }
-        if (this._PassEditKeyToTextInput(key)) {
-            Send(key == "Delete" ? "{Delete}" : key)
-            return
-        }
-        if (this._sideMode && !this._sideActive) {
-            if (IsSet(MyMainWin) && IsObject(MyMainWin) && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
-                return
-            if (IsSet(MyMainWin) && IsObject(MyMainWin) && IsObject(MyMainWin._sideTree)) {
-                ed := MyMainWin._sideTree.ActiveEditor()
-                if (IsObject(ed) && ed != this) {
-                    ed._OnHotkey(rawKey)
-                    return
-                }
-            }
-            return
-        }
-        if (this._sideMode && IsSet(MyMainWin) && IsObject(MyMainWin) && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
-            return
-        for binding, method in this._DebugBindings() {
-            if (key = LTrim(binding, "~$")) {
-                this.MenuHandler(this.%method%())
-                return
-            }
-        }
-        if this._tlVisible && this.DebugItemID
-            return
-        if (key == "Delete") {
-            this.OnDeleteCmd()
-        }
-        else if (key == "^c") {
-            ; 逻辑树模式：复制选中指令；文本模式：交还编辑框原生复制
-            ; 非透传（无 ~）会吞掉按键，避免树控件收到 Ctrl+C 后响铃
-            if (!this.MacroTreeViewCon.Visible)
-                Send("^c")
-            else if (this.CurItemID)
-                this.ContentMenuHandler(GetLang("复制"))
-        }
-        else if (key == "^v") {
-            if (!this.MacroTreeViewCon.Visible)
-                Send("^v")
-            else
-                ; 空树/无选中时也允许粘贴到根层
-                this.ContentMenuHandler(GetLang("粘贴"))
-        }
-        else if (key == "^+z") {
-            if (!this.MacroTreeViewCon.Visible)
-                Send("^+z")
-            else
-                this.Redo()
-        }
-        else if (key == "^z") {
-            ; 文本模式：交还编辑框原生撤销；逻辑树模式：走快照撤销栈
-            if (!this.MacroTreeViewCon.Visible)
-                Send("^z")
-            else
-                this.Undo()
-        }
-    }
+         rawKey := key
+         key := LTrim(key, "~$")
+
+         ; ---- 頂層全域熱鍵 ----
+         if (!this._sideMode) {
+             if (key = "^s") {
+                 MacroEditGui.SaveHotkey(this)
+                 return
+             }
+             lowerKey := StrLower(key)
+             if (lowerKey == "!f4") {
+                 ; Alt+F4 和標題欄關閉按鈕共用清理邏輯
+                 this.OnCancelClick("", "", "")
+                 return
+             }
+         }
+
+         ; 編輯鍵集合：時間軸聚焦判斷與後續樹編輯共用同一份清單
+         isEditKey := false
+         switch key {
+             case "Delete", "^c", "^+c", "^x", "^v", "^z", "^+z", "^y":
+                 isEditKey := true
+         }
+
+         ; 窗口熱鍵會攔截編輯鍵，輸入框聚焦時將按鍵交還給 WPF
+         if (this._tlVisible && !this._sideMode && IsObject(this.ui)
+             && isEditKey && this.ui.Query("Window>FocusTimeline") == "1") {
+             ; Ctrl+Shift+Z 僅供樹和文本模式使用，時間軸由控件處理 Ctrl+Y
+             if (key != "^+z")
+                 this.ui.Update("MacroTimeline", "TL_KEY", key)
+             return
+         }
+
+         if (this._PassEditKeyToTextInput(key)) {
+             Send(key == "Delete" ? "{Delete}" : key)
+             return
+         }
+
+         ; ---- sideMode 分支 ----
+         if (this._sideMode) {
+             hasMain := IsSet(MyMainWin) && IsObject(MyMainWin)
+
+             if (!this._sideActive) {
+                 if (hasMain && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
+                     return
+                 if (hasMain && IsObject(MyMainWin._sideTree)) {
+                     ed := MyMainWin._sideTree.ActiveEditor()
+                     if (IsObject(ed) && ed != this) {
+                         ed._OnHotkey(rawKey)
+                         return
+                     }
+                 }
+                 return
+             }
+             if (hasMain && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
+                 return
+         }
+
+         ; ---- 調試綁定 ----
+         for binding, method in this._DebugBindings() {
+             if (key = LTrim(binding, "~$")) {
+                 this.MenuHandler(this.%method%())
+                 return
+             }
+         }
+
+         if (this._tlVisible && this.DebugItemID)
+             return
+
+         ; ---- Delete 優先 ----
+         if (key == "Delete") {
+             this.OnDeleteCmd()
+             return
+         }
+         if (!isEditKey)
+             return
+
+         ; ---- 非邏輯樹：透傳原生編輯框 ----
+         if (!this.MacroTreeViewCon.Visible) {
+             Send(key)
+             return
+         }
+
+         ; ---- 邏輯樹：走自訂命令 ----
+         switch key {
+             case "^+c":
+                 if (MainSoftData.SharedCopy && this.CurItemID)
+                     this.ContentMenuHandler("SharedCopy")
+             case "^c":
+                 ; 邏輯樹模式：複製選中指令；非透傳（無 ~）會吞掉按鍵，避免樹控件響鈴
+                 if (this.CurItemID)
+                     this.ContentMenuHandler(GetLang("复制"))
+             case "^x":
+                 if (this.CurItemID)
+                     this.ContentMenuHandler(GetLang("剪切"))
+             case "^v":
+                 ; 空樹/無選中時也允許貼上到根層
+                 this.ContentMenuHandler(GetLang("粘贴"))
+             case "^+z", "^y":
+                 this.Redo()
+             case "^z":
+                 this.Undo()
+         }
+     }
 
     _PassEditKeyToTextInput(key) {
-        if (key != "^c" && key != "^v" && key != "^z" && key != "^+z" && key != "Delete")
+        if (key != "^c" && key != "^+c" && key != "^x" && key != "^v" && key != "^z" && key != "^+z" && key != "^y" && key != "Delete")
             return false
         return IsObject(this.ui) && this.ui.Query("Window>FocusEditable") == "1"
     }
@@ -523,11 +548,17 @@
         hasShift := InStr(mods, "Shift")
         if (key == "Delete" && !hasCtrl)
             this.OnDeleteCmd()
+        else if (hasCtrl && hasShift && (key == "C" || key == "c")) {
+            if (MainSoftData.SharedCopy)
+                this.ContentMenuHandler("SharedCopy")
+        }
         else if (hasCtrl && (key == "C" || key == "c"))
             this.ContentMenuHandler(GetLang("复制"))
+        else if (hasCtrl && (key == "X" || key == "x"))
+            this.ContentMenuHandler(GetLang("剪切"))
         else if (hasCtrl && (key == "V" || key == "v"))
             this.ContentMenuHandler(GetLang("粘贴"))
-        else if (hasCtrl && hasShift && (key == "Z" || key == "z"))
+        else if (hasCtrl && ((hasShift && (key == "Z" || key == "z")) || key == "Y" || key == "y"))
             this.Redo()
         else if (hasCtrl && (key == "Z" || key == "z"))
             this.Undo()

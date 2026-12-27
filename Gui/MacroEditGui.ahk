@@ -649,9 +649,12 @@ class MacroEditGui {
                 try {
                     parsed := JSON.parse(trimmed, , false)
                     if (IsObject(parsed)) {
-                        cmdList := ObjAccess(parsed, ["指令列表", "CommandList", "commandList", "MacroList"])
-                        if (cmdList != "")
-                            return cmdList
+                        for _, k in ["指令列表", "CommandList", "commandList", "MacroList"] {
+                            if (parsed is Map && parsed.Has(k))
+                                return parsed[k]
+                            if (parsed.HasOwnProp(k))
+                                return parsed.%k%
+                        }
                     }
                 }
             }
