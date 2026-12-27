@@ -355,7 +355,7 @@ CmdEnumNorm(cmd, Data) {
             Data.CheckType := CurrentJoyCheck(Data.CheckType)
             if (!CommandHasAnalogKeys(Data))
                 Data.StateType := CurrentCommandChoice(Data.StateType, CmdEnumStateNames())
-        case "运行", "运行Pro":
+        case "运行":
             CmdEnumSet(Data, "Mode", CmdEnumRunModeNames())
             CmdEnumSet(Data, "Option", CmdEnumRunOptionNames(), 0)
         case "Timing":

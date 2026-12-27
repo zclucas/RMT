@@ -39,6 +39,7 @@ class FolderPackager {
                     throw Error(GetLang("来源配置已变化，请重新选择。"))
                 Compat_ValidateProfile(stage)
                 Compat_UpgradeDir(stage)
+                Compat_CleanProfileDir(stage)
                 Compat_WriteVersion(stage, Compat_CurrentVersion())
                 Compat_ValidateProfile(stage)
                 return this.PackFolder(stage, outputFile, report, false, configOnly, false)

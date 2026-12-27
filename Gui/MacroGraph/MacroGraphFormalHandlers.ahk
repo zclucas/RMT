@@ -2031,7 +2031,7 @@ class MacroGraphFormalHandlersMixin {
             this._RefreshFormalExVariableVisibility(id)
         else if (d.type == GetLang("运算"))
             this._RefreshFormalOperationVisibility(id)
-        else if (d.type == GetLang("运行Pro"))
+        else if (d.type == GetLang("运行"))
             this._RefreshFormalRunVisibility(id)
         else if (this._IsFileIOType(d.type))
             this._RefreshFormalFileIOVisibility(id)
@@ -2545,7 +2545,7 @@ class MacroGraphFormalHandlersMixin {
                         return this._Prop(d, "updateName" A_Index, "Result" A_Index) " = " SubStr(this._Prop(d, "expression" A_Index), 1, 20)
                 }
                 return GetLang("运算")
-            case "运行", "运行Pro":
+            case "运行":
                 p := this._Prop(d, "target")
                 return StrLen(p) > 28 ? SubStr(p, 1, 28) "..." : p
             case "文本处理":
