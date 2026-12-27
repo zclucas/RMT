@@ -76,7 +76,7 @@ BuildRmtDll(rmtDir := "", dllPath := "") {
     }
 
     refs := ""
-    for name in ["System.dll", "System.Core.dll", "System.Net.Http.dll", "System.Management.dll", "System.Runtime.Serialization.dll"] {
+    for name in ["System.dll", "System.Core.dll", "System.Net.Http.dll", "System.Management.dll", "System.Runtime.Serialization.dll", "System.Xaml.dll"] {
         p := RmtPaths.Join(fwLib, name)
         if (FileExist(p))
             refs .= ' /reference:"' p '"'

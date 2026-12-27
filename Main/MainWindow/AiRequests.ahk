@@ -39,9 +39,17 @@
         this._aiMcpContext := ""
         this._aiDirectStarted := false
         this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
-        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, this._AiAttachList(t).Length > 0, AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl))
+        attachments := this._AiAttachList(t)
+        imagesOnly := attachments.Length > 0
+        for attachment in attachments {
+            if (!this._AiIsImageFile(attachment["path"])) {
+                imagesOnly := false
+                break
+            }
+        }
+        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, attachments.Length > 0, AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl), imagesOnly)
         this._aiToolGuard := AiToolLoopGuard()
-        this._aiNeedsExecute := AiRequestPolicy.RequiresExecution(text)
+        this._aiNeedsExecute := this._aiTaskProfile != "vision" && this._aiTaskProfile != "drawing" && AiRequestPolicy.RequiresExecution(text)
         this._aiTaskStarted := A_TickCount
         this._AiClearToolNotes(t)
         this._AiSetSendMode(t, true)
@@ -75,9 +83,13 @@
                 this._AiFinishChat(t, AiAssist.PermissionText("完全访问"), "")
                 return
             }
-            this._aiKnowledgeContext := AiKnowledge.Context(this._aiRequestText, this._aiHist[t], this._aiTaskProfile)
-            if (AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl))
-                this._aiMcpContext := AiMcp.Prepare(this._aiTaskProfile)
+            if (this._aiTaskProfile == "drawing" && !AiAssist.CanWriteFile()) {
+                this._AiFinishChat(t, AiAssist.PermissionText("工作区"), "")
+                return
+            }
+            if (this._aiTaskProfile != "vision" && this._aiTaskProfile != "drawing")
+                this._aiKnowledgeContext := AiKnowledge.Context(this._aiRequestText, this._aiHist[t], this._aiTaskProfile)
+            this._aiMcpContext := AiMcp.Prepare(this._aiTaskProfile)
             if (this._AiExecuteKnownRequest(t))
                 return
             if (this._AiCancelRequested(t))
@@ -180,7 +192,12 @@
         this._aiRequestStarted[t] := A_TickCount
         this._aiThinkNextPulse := 0
         profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
-        AiAssist.BeginChat(messages, , , , profile, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb)
+        allowWeb := this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb
+        ; 空回复重试只整理已有结果，不能让补充提示再次触发执行。
+        if (this._AiEmptyRetried(t))
+            profile := "chat"
+        this._aiToolRequired := AiAssist.RequiresTool(profile, messages, allowWeb, this._aiNeedsExecute)
+        AiAssist.BeginChat(messages, , , , profile, allowWeb, this._aiToolRequired)
     }
 
     _AiErrText(e) {
@@ -273,18 +290,25 @@
         payload := AiAssist.ParseToolPayload(reply)
         calls := (IsObject(payload) && payload.Has("calls") && Type(payload["calls"]) = "Array") ? payload["calls"] : []
         if (calls.Length < 1) {
-            profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
-            if (AiAssist.localRequest && AiAssist.LocalToolChoice(profile, this._AiBuildApiMessages(t), this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) != "auto") {
+            if (this._aiToolRequired) {
                 this._AiFinishChat(t, GetLang("模型未返回所需工具调用，任务尚未完成，请重试。"), "")
                 return true
             }
             return false
+        }
+        if (this._AiEmptyRetried(t)) {
+            this._AiFinishChat(t, "", "")
+            return true
         }
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         rnd := this._aiToolRound.Has(t) ? Integer(this._aiToolRound[t]) : 0
         if (this._AiCancelRequested(t))
             return false
+        if (this._aiTaskProfile == "drawing" && (calls.Length != 1 || calls[1].Get("name","") != "draw_image")) {
+            this._AiFinishChat(t, GetLang("模型未返回所需工具调用，任务尚未完成，请重试。"), "")
+            return true
+        }
         if (rnd >= 64) {
             this._aiToolRound[t] := 0
             this._AiFinishChat(t, GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"), "")
@@ -387,6 +411,18 @@
         }
         if (this._AiCancelRequested(t))
             return false
+        ; 图片只展示工具实际生成的文件，不依赖模型再次抄写路径。
+        if (profile == "drawing") {
+            packet := JSON.parse(result)
+            if (packet.Get("ok", false) && FileExist(packet["path"])) {
+                this._AiFinishChat(t, "![" GetLang("图片") "](" RmtPaths.ChatLink(packet["path"]) ")", "")
+                return true
+            }
+            if (rnd >= 1) {
+                this._AiFinishChat(t, "", packet.Get("error", GetLang("工具失败")))
+                return true
+            }
+        }
         this._AiShowThinking(t, false, GetLang("正在根据工具结果继续思考"))
         try {
             msgs := this._AiBuildApiMessages(t)

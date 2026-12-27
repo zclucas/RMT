@@ -138,7 +138,7 @@ python -B Scripts/CheckMcpChanges.py
 | 控件操作 | — | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略 |
 | AI判断 | — | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题和选项类型、否定条件、编号范围与结果回读 |
 | YOLO | — | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略 |
-| 翻译 | — | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标和自定义语言、简繁文本长度、远程超时、全局引擎及术语表的保存边界 |
+| 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标和自定义语言、简繁文本长度、远程超时、全局引擎及术语表的保存边界；本地短文本繁转简按 Windows 字形映射限制候选字。核对 80 字边界、术语表、混合文本和远程请求，配置字段不变 |
 | 进程管理 | — | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果 |
 | 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
 | 图形节点 | — | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出 |
@@ -165,7 +165,7 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变 |
-| 共享协议 | — | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主模型切换、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
+| 共享协议 | 待更新 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主模型切换、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理；按任务选择工具并校验流式调用结束标志。draw_image 仅供本地宿主使用，复测模型切换、配置生成与断流拒绝 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类

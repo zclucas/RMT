@@ -292,19 +292,158 @@
         this._AiAppendMsg(t, false, welcome)
     }
 
-    _AiAppendMsg(t, isUser, text, host := "", follow := true) {
+    _AiNeedsPaging(text) {
+        if (StrLen(text) > 6000)
+            return true
+        if (RegExMatch(text, "[`r\x{85}\x{2028}\x{2029}]"))
+            text := this._AiNormalizeNewlines(text, false)
+        StrReplace(text, "`n", "", , &breaks)
+        StrReplace(text, "](", "", , &linkCount)
+        return breaks >= 96 || linkCount > 24
+    }
+
+    ; 页分隔只用于显示，历史、复制全文和发送内容始终保留原文。
+    _AiPages(text, isUser) {
+        if (!this._AiNeedsPaging(text))
+            return []
+        pages := [], page := "", fence := "", lines := 0, links := 0
+        raw := this._AiNormalizeNewlines(text, false)
+        tick := Chr(96) Chr(96) Chr(96)
+        for line in StrSplit(raw, "`n") {
+            marker := SubStr(Trim(line), 1, 3)
+            count := 0
+            StrReplace(line, "](", "", , &count)
+            if (page != "" && (StrLen(page) + StrLen(line) > 6000 || lines >= 96 || links + count > 24)) {
+                pages.Push(page)
+                page := fence != "" ? fence "`n" : ""
+                lines := 0, links := 0
+            }
+            if (!isUser && (marker == tick || marker == "~~~")) {
+                if (fence == "")
+                    fence := marker
+                else if (fence == marker)
+                    fence := ""
+            }
+            ; 单行长文本不切开代理对或本地附件链接。
+            pos := 1
+            while (StrLen(line) - pos + 1 > 6000 || count > 24) {
+                end := Min(pos + 6000, StrLen(line) + 1)
+                if (end <= StrLen(line) && Ord(SubStr(line, end - 1, 2)) > 0xFFFF)
+                    end--
+                part := SubStr(line, pos, end - pos)
+                ; 用户可在同一行连续粘贴多张图片，单页也只创建有限数量的卡片。
+                if (count > 24) {
+                    cursor := 1
+                    loop 25 {
+                        if (!RegExMatch(part, "!?\[[^\[\]]*\]\(", &link, cursor))
+                            break
+                        if (A_Index == 25) {
+                            part := SubStr(part, 1, link.Pos - 1)
+                            end := pos + StrLen(part)
+                            break
+                        }
+                        cursor := link.Pos + link.Len
+                    }
+                }
+                if (end > StrLen(line))
+                    break
+                open := InStr(part, "[", , -1)
+                if (open && RegExMatch(SubStr(part, open), "^\[[^\]]*(?:\]\([^)]*)?$")) {
+                    if (open > 1 && SubStr(part, open - 1, 1) == "!")
+                        open--
+                    if (open > 1)
+                        end := pos + open - 1
+                } else if (SubStr(line, end - 1, 2) == "![")
+                    end--
+                piece := SubStr(line, pos, end - pos)
+                StrReplace(piece, "](", "", , &used)
+                count -= used
+                pages.Push(page piece)
+                page := fence != "" ? fence "`n" : ""
+                pos := end
+            }
+            page .= SubStr(line, pos) "`n"
+            lines++, links += count
+        }
+        ; 最后一行恰好填满一页时，结尾的换行不能单独产生空白页。
+        if (page != "" && page != "`n")
+            pages.Push(SubStr(page, 1, -1))
+        return pages.Length > 1 ? pages : []
+    }
+
+    _AiStartPages(t, isUser, text, host, pages) {
+        if (!this.HasProp("_aiPagesByName"))
+            this._aiPagesByName := Map()
+        id := "AiStream_Pages_" this._AiNextLinkId()
+        ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"'
+        xaml := '<StackPanel ' ns '><StackPanel Orientation="Horizontal" Margin="0,4,0,6">'
+            . '<Button Name="' id '_Prev" Content="‹" ToolTip="' this._XmlEsc(GetLang("上一页")) '" MinWidth="28" Padding="4,0"/>'
+            . '<TextBlock Name="' id '_Count" VerticalAlignment="Center" Margin="8,0" Foreground="{DynamicResource TextSub}"/>'
+            . '<Button Name="' id '_Next" Content="›" ToolTip="' this._XmlEsc(GetLang("下一页")) '" MinWidth="28" Padding="4,0"/>'
+            . '<Button Name="' id '_Copy" Content="' this._XmlEsc(GetLang("全部复制")) '" Margin="8,0,0,0" Padding="8,0"/>'
+            . '</StackPanel><Border Name="' id '"/></StackPanel>'
+        this.ui.Update(host, "AddXamlItem", xaml)
+        this._aiPagesByName[id] := {tab:t, pages:pages, user:isUser, index:0, original:text, bindings:[]}
+        this._Bind(id "_Prev", "Click", ObjBindMethod(this, "OnAiPage", id, -1))
+        this._Bind(id "_Next", "Click", ObjBindMethod(this, "OnAiPage", id, 1))
+        this._Bind(id "_Copy", "Click", ObjBindMethod(this, "OnAiPage", id, 0))
+        this.OnAiPage(id, 1)
+    }
+
+    OnAiPage(id, delta, *) {
+        if (!this._aiPagesByName.Has(id))
+            return
+        state := this._aiPagesByName[id]
+        if (delta == 0) {
+            A_Clipboard := state.user ? this._AiPlainAttachLabel(state.original) : state.original
+            Toast.Success(GetLang("已复制"))
+            return
+        }
+        index := state.index + delta
+        if (index < 1 || index > state.pages.Length)
+            return
+        this._AiReleaseBindings(state.bindings)
+        state.index := index
+        this.ui.Update(id "_Prev", "IsEnabled", index > 1 ? "True" : "False")
+        this.ui.Update(id "_Next", "IsEnabled", index < state.pages.Length ? "True" : "False")
+        this.ui.Update(id "_Count", "Text", index " / " state.pages.Length)
+        this._AiAppendMsg(state.tab, state.user, state.pages[index], id, false, state)
+    }
+
+    _AiReleaseBindings(names) {
+        for name in names {
+            if (this.ui.events.Has(name))
+                this.ui.events.Delete(name)
+            if (this.HasProp("_aiCopyAllText") && this._aiCopyAllText.Has(name))
+                this._aiCopyAllText.Delete(name)
+            if (this.HasProp("_aiUserExpanded") && this._aiUserExpanded.Has(name))
+                this._aiUserExpanded.Delete(name)
+        }
+        names.Length := 0
+    }
+
+    _AiAppendMsg(t, isUser, text, host := "", follow := true, pageState := 0, streamState := 0) {
         stick := false
         if (follow)
             try stick := this._AiIsStickBottom(t)
         if (host == "")
             host := "SideAiMsgs_" t
+        if (!IsObject(pageState) && !IsObject(streamState)) {
+            pages := this._AiPages(text, isUser)
+            if (pages.Length) {
+                this._AiStartPages(t, isUser, text, host, pages)
+                if (stick)
+                    this._AiScrollToEndSoon(t)
+                return
+            }
+        }
         this._aiPendingLinks := []
         this._aiPendingFileActs := []
         this._aiPendingCopyAll := []
         this._aiPendingUserCards := []
         rendered := false
         try {
-            xaml := this._AiMsgXaml(isUser, text)
+            xaml := this._AiMsgXaml(isUser, text, pageState)
             rootName := this._aiRenderedMsgName
             this.ui.Update(host, "AddXamlItem", xaml)
             rendered := this.ui.Query(rootName ">Tag") == "AiMessageReady"
@@ -322,6 +461,17 @@
             if (!rendered)
                 Toast.Warning(GetLang("回复显示失败，请打开对话记录查看。"))
         }
+        if (!this.HasProp("_aiMessageBindings"))
+            this._aiMessageBindings := Map()
+        if (!this._aiMessageBindings.Has(t))
+            this._aiMessageBindings[t] := []
+        bindings := IsObject(pageState) ? pageState.bindings
+            : IsObject(streamState) ? streamState.bindings : this._aiMessageBindings[t]
+        for names in [this._aiPendingLinks, this._aiPendingCopyAll, this._aiPendingUserCards]
+            for name in names
+                bindings.Push(name)
+        for act in this._aiPendingFileActs
+            bindings.Push(act.name)
         for name in this._aiPendingLinks
             this._Bind(name, "Click", ObjBindMethod(this, "OnAiNavClick", name))
         for act in this._aiPendingFileActs
@@ -337,10 +487,8 @@
     ; 已结束的段落只渲染一次；末尾纯文本持续追加，媒体不会在收尾时重建。
     _AiStreamBoundary(text, start := 1) {
         pos := start, fence := "", tick := Chr(96) Chr(96) Chr(96)
-        for line in StrSplit(SubStr(text, start), "`n") {
-            end := pos + StrLen(line)
-            if (end > StrLen(text))
-                break ; 最后一行尚未结束。
+        while (end := InStr(text, "`n", , pos)) {
+            line := SubStr(text, pos, end - pos)
             trimmed := Trim(line, " `t`r")
             if (SubStr(trimmed, 1, 3) == tick || SubStr(trimmed, 1, 3) == "~~~") {
                 marker := SubStr(trimmed, 1, 3)
@@ -353,7 +501,7 @@
                     return end
                 ; 完整的本地附件链接所在行可即时定稿，夹带的前后文字保留顺序。
                 if (!RegExMatch(trimmed, "^(\||>|[-*+]\s|\d+[.)]\s)")
-                    && RegExMatch(line, "!?\[[^\]]*\]\(([^)]+)\)", &m) && this._AiLocalMediaPath(m[1]) != "")
+                    && RegExMatch(line, "!?\[[^\[\]\r\n]*\]\(([^)\r\n]+)\)", &m) && this._AiLocalMediaPath(m[1]) != "")
                     return end
             }
             pos := end + 1
@@ -383,37 +531,50 @@
             this._aiStream := Map()
         stream := this._aiStream.Has(t) ? this._aiStream[t] : ""
         ; 同一份正文也可能还有未处理的完整段落，继续按批处理。
-        if (IsObject(stream) && stream.text == partial && !this._AiStreamBoundary(partial, stream.committed + 1))
+        if (IsObject(stream) && stream.text == partial && !stream.backlog)
             return
         stick := this._AiIsStickBottom(t)
         if (this.closed || !this._AiIsBusy(t) || this._AiCancelRequested(t))
             return
         if (!IsObject(stream)) {
             name := "AiStream_" this._AiNextLinkId()
-            stream := {host: name, panel: name "_Parts", text: "", committed: 0, tailText: ""}
+            stream := {host: name, panel: name "_Parts", text: "", committed: 0, tailText: "", backlog: false, paged: false, parts: 0, bindings: []}
             this.ui.Update("SideAiMsgs_" t, "AddXamlItem", '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="' name '"><StackPanel Name="' stream.panel '"/></Border>')
             this._aiStream[t] := stream
             this._AiNewStreamTail(stream)
         }
         if (SubStr(partial, 1, stream.committed) != SubStr(stream.text, 1, stream.committed)) {
             ; 模型回退已定稿部分时重置整条；正常追加不会进入这里。
+            this._AiReleaseBindings(stream.bindings)
             this.ui.Update(stream.panel, "ClearItems", "")
-            stream.committed := 0
+            stream.committed := 0, stream.parts := 0, stream.paged := false
             this._AiNewStreamTail(stream)
+        }
+        ; 超长流只更新尾部预览，不让 TextBox 随每个 token 重排数万字。
+        if (stream.paged || stream.parts >= 24 || this._AiNeedsPaging(partial)) {
+            stream.paged := true, stream.backlog := false, stream.text := partial
+            start := Max(stream.committed + 1, StrLen(partial) - 3999)
+            if (start > stream.committed + 1 && Ord(SubStr(partial, start - 1, 2)) > 0xFFFF)
+                start++
+            this.ui.Update(stream.body, "Text", (start > stream.committed + 1 ? "…" : "") SubStr(partial, start))
+            if (stick)
+                this._AiScrollToEndSoon(t)
+            return
         }
         started := A_TickCount
         loop 2 {
             boundary := this._AiStreamBoundary(partial, stream.committed + 1)
+            stream.backlog := !!boundary
             if (!boundary)
                 break
             piece := SubStr(partial, stream.committed + 1, boundary - stream.committed)
             if (Trim(piece) != "")
-                this._AiAppendMsg(t, false, piece, stream.tail, false)
+                this._AiAppendMsg(t, false, piece, stream.tail, false, 0, stream)
             else
                 this.ui.Update(stream.tail, "Visibility", "Collapsed")
             if (!this._aiStream.Has(t) || this._aiStream[t] != stream)
                 return
-            stream.committed := boundary
+            stream.committed := boundary, stream.parts++
             this._AiNewStreamTail(stream)
             if (A_TickCount - started >= 12)
                 break
@@ -430,23 +591,35 @@
 
     _AiCommitReply(t, text) {
         stream := (this.HasProp("_aiStream") && Type(this._aiStream) == "Map" && this._aiStream.Has(t)) ? this._aiStream[t] : ""
-        if (IsObject(stream) && text == Trim(stream.text) && Trim(SubStr(stream.text, stream.committed + 1)) == "") {
+        replace := IsObject(stream) && (stream.paged || this._AiNeedsPaging(text)
+            || SubStr(text, 1, stream.committed) != SubStr(stream.text, 1, stream.committed))
+        ; 回退或合并回复时，旧的图片菜单和导航链接已经离开可视树。
+        if (replace)
+            this._AiReleaseBindings(stream.bindings)
+        else if (IsObject(stream)) {
+            for name in stream.bindings
+                this._aiMessageBindings[t].Push(name)
+        }
+        if (replace) {
+            ; 收尾时把分散的长回复合并为完整页面，翻页和复制均覆盖全文。
+            this._AiAppendMsg(t, false, text, stream.host)
+        } else if (IsObject(stream) && text == Trim(stream.text) && Trim(SubStr(stream.text, stream.committed + 1)) == "") {
             ; 接口收尾会 Trim 正文，末尾空行被移除不应重建已定稿媒体。
             this.ui.Update(stream.tail, "Visibility", "Collapsed")
-        } else if (IsObject(stream) && SubStr(text, 1, stream.committed) == SubStr(stream.text, 1, stream.committed)) {
+        } else if (IsObject(stream)) {
             tail := SubStr(text, stream.committed + 1)
             if (Trim(tail) != "")
                 this._AiAppendMsg(t, false, tail, stream.tail)
             else
                 this.ui.Update(stream.tail, "Visibility", "Collapsed")
         } else
-            this._AiAppendMsg(t, false, text, IsObject(stream) ? stream.host : "")
+            this._AiAppendMsg(t, false, text)
         if (this.HasProp("_aiStream") && Type(this._aiStream) == "Map" && this._aiStream.Has(t))
             this._aiStream.Delete(t)
     }
 
     ; Cursor 风格回合：用户有边框卡片；助手正文铺开。不再标「你 / 助手」。
-    _AiMsgXaml(isUser, text) {
+    _AiMsgXaml(isUser, text, pageState := 0) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         fg := "{DynamicResource TextMain}"
         this._aiMsgFilePaths := this._AiExtractFilePaths(text)
@@ -459,7 +632,8 @@
             card := "AiUserMsg_" this._AiNextLinkId()
             this._aiRenderedMsgName := card
             rtbName := ' Name="' card '_Body"'
-            if (this._AiUserNeedsClip(text)) {
+            clip := !IsObject(pageState) && this._AiUserNeedsClip(text)
+            if (clip) {
                 rtbHit := ' IsHitTestVisible="False"'
                 if (!this.HasProp("_aiPendingUserCards") || Type(this._aiPendingUserCards) != "Array")
                     this._aiPendingUserCards := []
@@ -470,14 +644,13 @@
         rtb := '<RichTextBox' rtbName ' Style="{DynamicResource RmtAiMsgBox}"'
             . rtbHit
             . ' FontSize="' fs '" FontFamily="' ff '" Foreground="' fg '">'
-            . this._AiMsgContextMenuXaml(isUser, text)
+            . this._AiMsgContextMenuXaml(isUser, IsObject(pageState) ? pageState.original : text)
             . '<FlowDocument PagePadding="0" TextAlignment="Left" FontSize="' fs '" FontFamily="' ff '">'
             . body
             . '</FlowDocument></RichTextBox>'
         if (isUser) {
             pad := AiSettingGui.ContentPadL
             r := this._AiInputRadius()
-            clip := this._AiUserNeedsClip(text)
             extra := clip
                 ? ' MaxHeight="' this._AiUserPreviewH() '" ClipToBounds="True" Cursor="Hand" ToolTip="' this._XmlEsc(GetLang("点击展开")) '"'
                 : ""
@@ -499,7 +672,7 @@
         if (this._aiUserExpanded.Has(name) && this._aiUserExpanded[name])
             return
         this._aiUserExpanded[name] := true
-        try this.ui.Update(name, "MaxHeight", "10000")
+        try this.ui.Update(name, "MaxHeight", "Infinity")
         try this.ui.Update(name, "Cursor", "Arrow")
         try this.ui.Update(name, "ToolTip", "")
         try this.ui.Update(name "_Body", "IsHitTestVisible", "True")

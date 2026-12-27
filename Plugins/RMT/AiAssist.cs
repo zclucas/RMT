@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace RMT
 {
@@ -24,6 +26,161 @@ namespace RMT
         {
             artifactDirectory = Path.GetFullPath(directory);
         }
+        // Only accept filled paths, never markup, external resources or executable drawing scripts.
+        private static Brush ImageBrush(string color)
+        {
+            if (!Regex.IsMatch(color, @"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?::#[0-9a-fA-F]{6})?$"))
+                throw new FormatException("Expected #RRGGBB, #AARRGGBB or #RRGGBB:#RRGGBB");
+            var parts = color.Split(':');
+            Color first = (Color)ColorConverter.ConvertFromString(parts[0]);
+            if (parts.Length == 1) return new SolidColorBrush(first);
+            return new LinearGradientBrush(first, (Color)ColorConverter.ConvertFromString(parts[1]), 90);
+        }
+
+        private static Geometry ImageShape(string shape)
+        {
+            if (Regex.IsMatch(shape, @"^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$"))
+                return Geometry.Parse(shape);
+            var parts = Regex.Split(shape, @"[,\s]+");
+            if (parts.Length >= 4 && parts.Length <= 65)
+            {
+                var values = new double[parts.Length - 1];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (!Double.TryParse(parts[i + 1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out values[i]) || !(Math.Abs(values[i]) <= 16384))
+                        throw new FormatException("Invalid coordinate");
+                }
+                if (parts[0] == "pair" && values.Length == 4)
+                {
+                    if (values[2] <= values[3] || values[3] <= 0)
+                        throw new FormatException("Use one pair per two circles, centered on the symmetry axis. Offset must exceed radius.");
+                    var twins = new GeometryGroup { FillRule = FillRule.Nonzero };
+                    foreach (int sign in new[] { -1, 1 })
+                        twins.Children.Add(new EllipseGeometry(new System.Windows.Point(values[0] + sign * values[2], values[1]), values[3], values[3]));
+                    return twins;
+                }
+                if (parts[0] == "arc" && values.Length == 4)
+                {
+                    // Center of the chord, half-width and signed depth. Positive depth bends down.
+                    values = new[] { values[0] - values[2], values[1], values[0], values[1] + 2 * values[3],
+                        values[0] + values[2], values[1] };
+                    parts[0] = "curve";
+                }
+                if ((parts[0] == "line" && values.Length == 4) || (parts[0] == "curve" && values.Length == 6))
+                {
+                    var stroke = new StreamGeometry();
+                    using (var ctx = stroke.Open())
+                    {
+                        ctx.BeginFigure(new System.Windows.Point(values[0], values[1]), false, false);
+                        var point = new System.Windows.Point(values[2], values[3]);
+                        if (values.Length == 4) ctx.LineTo(point, true, false);
+                        else ctx.QuadraticBezierTo(point, new System.Windows.Point(values[4], values[5]), true, false);
+                    }
+                    return stroke.GetWidenedPathGeometry(new Pen(Brushes.Black, 5) {
+                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+                }
+                if (parts[0] == "polygon" && values.Length >= 6 && values.Length % 2 == 0)
+                {
+                    var polygon = new StreamGeometry();
+                    using (var ctx = polygon.Open())
+                    {
+                        ctx.BeginFigure(new System.Windows.Point(values[0], values[1]), true, true);
+                        for (int j = 2; j < values.Length; j += 2)
+                            ctx.LineTo(new System.Windows.Point(values[j], values[j + 1]), true, false);
+                    }
+                    return polygon;
+                }
+                if (parts[0] == "rect" && values.Length == 4)
+                    return new RectangleGeometry(new System.Windows.Rect(values[0], values[1], values[2], values[3]));
+                if ((parts[0] == "circle" && values.Length == 3) || (parts[0] == "ellipse" && values.Length == 4))
+                    return new EllipseGeometry(new System.Windows.Point(values[0], values[1]), values[2], values[values.Length - 1]);
+            }
+            throw new FormatException("Expected circle cx cy r, pair cx cy offset r, arc cx cy halfwidth depth, ellipse cx cy rx ry, rect x y w h, polygon x1 y1 ..., line x1 y1 x2 y2, curve x1 y1 cx cy x2 y2 or a path starting with M");
+        }
+
+        public string DrawImage(int width, int height, string background, string layersJson)
+        {
+            if (width < 64 || height < 64 || width > 2048 || height > 2048 || layersJson.Length > 32768)
+                throw new ArgumentException("Expected 64–2048 pixels per side and at most 32768 characters");
+            var layers = ParseJsonDocument(layersJson).SelectNodes("/root[@type='array']/item");
+            if (layers.Count < 1 || layers.Count > 12) throw new ArgumentException("Expected 1–12 layers");
+            var visual = new DrawingVisual();
+            var canvas = new System.Windows.Rect(0, 0, width, height);
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(ImageBrush(background), null, canvas);
+                bool foreground = false;
+                double hiddenArea = 0, visibleArea = 0;
+                for (int i = 0; i < layers.Count; i++)
+                {
+                    var item = layers[i];
+                    if (item.Attributes["type"].Value != "string")
+                        throw new FormatException("Expected a string for each layer");
+                    string layer = item.InnerText.Trim();
+                    if (layer.StartsWith("line ", StringComparison.Ordinal) || layer.StartsWith("curve ", StringComparison.Ordinal))
+                        layer = "#000000 " + layer;
+                    int split = layer.IndexOf(' ');
+                    // Some models repeat the background as the first layer.
+                    if (i == 0 && split < 0 && layers.Count > 1) {
+                        if (layer != background) dc.DrawRectangle(ImageBrush(layer), null, canvas);
+                        background = layer;
+                        continue;
+                    }
+                    if (split < 1)
+                        throw new FormatException("Expected a color followed by a shape");
+                    Geometry shape = ImageShape(layer.Substring(split + 1).Trim());
+                    var bounds = shape.Bounds;
+                    if (bounds.IsEmpty || !bounds.IntersectsWith(canvas) || bounds.Width <= 0 || bounds.Height <= 0 || bounds.Width > 16384 || bounds.Height > 16384)
+                        throw new FormatException("Path outside canvas");
+                    string color = layer.Substring(0, split);
+                    if (!foreground && String.Equals(color, background, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // A repeated background is harmless if a later layer actually draws the subject.
+                        if (!bounds.Contains(canvas)) hiddenArea = Math.Max(hiddenArea, bounds.Width * bounds.Height);
+                        continue;
+                    }
+                    visibleArea += bounds.Width * bounds.Height;
+                    dc.DrawGeometry(ImageBrush(color), null, shape);
+                    foreground = true;
+                }
+                if (!foreground || visibleArea < hiddenArea * 0.25)
+                    throw new FormatException("First shape is invisible. Use a different color from the background.");
+            }
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            string directory = artifactDirectory;
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".png");
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            {
+                try { encoder.Save(stream); }
+                catch { stream.Close(); File.Delete(path); throw; }
+            }
+            return path;
+        }
+
+        // Use the installed Windows codec for WebP. Only send the first frame.
+        public string VisionFrame(string path, int limit)
+        {
+            using (var stream = File.OpenRead(path))
+            {
+                var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnDemand).Frames[0];
+                double scale = Math.Min(1.0, (double)limit / Math.Max(frame.PixelWidth, frame.PixelHeight));
+                BitmapSource source = frame;
+                if (scale < 1) source = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(source));
+                using (var output = new MemoryStream())
+                {
+                    encoder.Save(output);
+                    return "data:image/png;base64," + Convert.ToBase64String(output.ToArray());
+                }
+            }
+        }
+
         private readonly LocalAiRuntime localRuntime = new LocalAiRuntime();
         private readonly object _chatLock = new object();
         private readonly object connectionLock = new object();
@@ -33,7 +190,8 @@ namespace RMT
         private int _chatState;      // 0=idle 1=running 2=ready 3=error
         private string _chatResult = "";
         private string _chatError = "";
-        private string _chatPartial = "";
+        private readonly StringBuilder _chatPartial = new StringBuilder();
+        private string _chatSnapshot = "";
         private int _chatSeq;
         private CancellationTokenSource _chatCts;
 
@@ -155,6 +313,13 @@ namespace RMT
                 if (generic.IndexOf("|" + value + "|", StringComparison.Ordinal) < 0)
                     terms.Add(value);
             }
+            // 中文没有空格分词。没有英文关键词时，用相邻汉字排除完全无关的结果。
+            if (terms.Count == 0) {
+                string topic = Regex.Replace(query, "今天|今日|最新|实时|官网|官方网站|是什么|怎么样|有哪些|一下", " ");
+                foreach (Match part in Regex.Matches(topic, @"[\u3400-\u9fff]{2,}"))
+                    for (int i = 0; i + 1 < part.Length; i++)
+                        terms.Add(part.Value.Substring(i, 2));
+            }
             foreach (System.Xml.XmlNode item in doc.SelectNodes("/rss/channel/item"))
             {
                 string title = item["title"] == null ? "" : item["title"].InnerText;
@@ -208,43 +373,36 @@ namespace RMT
 
         public string ChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson)
         {
-            return ChatCompletionCore(baseUrl, apiKey, model, messagesJson, temperature, toolsJson, false, CancellationToken.None);
+            return ChatCompletionCore(baseUrl, apiKey, CloudPayload(model, messagesJson, temperature, toolsJson), CancellationToken.None);
         }
 
-        private string ChatCompletionCore(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson, bool local, CancellationToken token)
+        private static string CloudPayload(string model, string messagesJson, double temperature, string toolsJson, bool requireTool = false)
+        {
+            if (string.IsNullOrEmpty(model) || string.IsNullOrEmpty(messagesJson))
+                throw new ArgumentException("模型和 messages 不能为空");
+            string payload = "{\"model\":\"" + JsonEsc(model) + "\",\"messages\":" + messagesJson;
+            if (!Regex.IsMatch(model, @"^(?:openai/)?(?:o[134](?:-|$)|gpt-5(?:[.-]|$))", RegexOptions.IgnoreCase))
+                payload += ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(toolsJson))
+                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"" + (requireTool ? "required" : "auto") + "\"";
+            return payload + "}";
+        }
+
+        private string ChatCompletionCore(string baseUrl, string apiKey, string payload, CancellationToken token)
         {
             baseUrl = NormalizeBaseUrl(baseUrl);
-            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(model))
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey))
                 throw new Exception("请先在 AI 设置中填写 API Key、API URL 与模型");
-            if (string.IsNullOrEmpty(messagesJson))
-                throw new Exception("messages 不能为空");
-
-            string payload = "{\"model\":\"" + JsonEsc(model)
-                + "\",\"messages\":" + messagesJson
-                + CompletionOptions(model, temperature, toolsJson, local);
-            if (!string.IsNullOrEmpty(toolsJson))
-                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"auto\"";
-            payload += "}";
-
             string body = RequestCore("POST", baseUrl + "/chat/completions", apiKey, payload, token);
-            return ParseChatResult(body);
+            return ParseChatResult(body, token);
         }
 
-        private string ChatCompletionStream(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson, int seq, CancellationToken token, bool local = false)
+        private string ChatCompletionStream(string baseUrl, string apiKey, string payload, int seq, CancellationToken token, bool local = false)
         {
             baseUrl = NormalizeBaseUrl(baseUrl);
-            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(model))
+            if (string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(apiKey))
                 throw new Exception("请先在 AI 设置中填写 API Key、API URL 与模型");
-            if (string.IsNullOrEmpty(messagesJson))
-                throw new Exception("messages 不能为空");
-
-            string payload = "{\"model\":\"" + JsonEsc(model)
-                + "\",\"messages\":" + messagesJson
-                + CompletionOptions(model, temperature, toolsJson, local)
-                + ",\"stream\":true";
-            if (!string.IsNullOrEmpty(toolsJson))
-                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"auto\"";
-            payload += "}";
+            string streaming = "{\"stream\":true," + payload.Substring(1);
 
             try
             {
@@ -252,18 +410,30 @@ namespace RMT
                 {
                     req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey ?? "");
                     try { req.Headers.Accept.ParseAdd("text/event-stream"); } catch { }
-                    req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                    req.Content = new StringContent(streaming, Encoding.UTF8, "application/json");
 
-                    using (HttpResponseMessage resp = HttpClientFor(baseUrl).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token)
-                        .ConfigureAwait(false).GetAwaiter().GetResult())
+                    using (HttpResponseMessage resp = SendChatHeaders(req, baseUrl, local, token))
+                    using (token.Register(() => resp.Dispose()))
                     {
                     int code = (int)resp.StatusCode;
                     if (code < 200 || code >= 300)
                     {
                         string errText = "";
-                        try { errText = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult() ?? ""; } catch { }
-                        if (code == 400 || code == 404 || code == 422)
-                            return ChatCompletionCore(baseUrl, apiKey, model, messagesJson, temperature, toolsJson, local, token);
+                        try {
+                            var error = resp.Content.ReadAsStringAsync();
+                            if (error.Wait(5000, token)) errText = error.GetAwaiter().GetResult() ?? "";
+                        } catch { token.ThrowIfCancellationRequested(); }
+                        // 只在接口明确拒绝 tool_choice 时重试一次，保留工具和上层的回执校验。
+                        const string requiredTail = ",\"tool_choice\":\"required\"}";
+                        if ((code == 400 || code == 422) && payload.EndsWith(requiredTail, StringComparison.Ordinal)
+                            && Regex.IsMatch(errText, @"tool[_ ]choice", RegexOptions.IgnoreCase))
+                        {
+                            string compatible = payload.Substring(0, payload.Length - requiredTail.Length) + "}";
+                            return ChatCompletionStream(baseUrl, apiKey, compatible, seq, token, local);
+                        }
+                        // The bundled server supports SSE. Replaying an invalid local prompt only doubles the wait.
+                        if (!local && (code == 400 || code == 404 || code == 422))
+                            return ChatCompletionCore(baseUrl, apiKey, payload, token);
                         string snippet = ErrorSnippet(errText);
                         throw new Exception("API 请求失败 HTTP " + code + (snippet.Length > 0 ? "\n" + snippet : ""));
                     }
@@ -276,9 +446,11 @@ namespace RMT
                         var reasoning = new StringBuilder();
                         var tools = new Dictionary<int, ToolAcc>();
                         var media = new MediaReply { Token = token };
-                        bool sawReply = false;
+                        bool sawReply = false, completed = false;
+                        string finishReason = null;
+                        var idle = System.Diagnostics.Stopwatch.StartNew();
                         string line;
-                        while ((line = ReadStreamLine(reader, token)) != null)
+                        while ((line = ReadStreamLine(reader, token, local ? 120000 - (int)idle.ElapsedMilliseconds : 120000)) != null)
                         {
                             token.ThrowIfCancellationRequested();
                             if (CurrentSeq() != seq)
@@ -288,17 +460,26 @@ namespace RMT
                                 continue;
                             if (line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                                 line = line.Substring(5).Trim();
-                            if (line == "[DONE]")
-                                break;
+                            if (line == "[DONE]") { completed = true; break; }
                             if (!line.StartsWith("{"))
                                 continue;
                             if (line.IndexOf("\"chat.completion.chunk\"") < 0
                                 && line.IndexOf("\"message\"") >= 0
                                 && line.IndexOf("\"choices\"") >= 0)
                                 return ParseChatResult(line, token);
-                            if (ApplyStreamChunk(line, content, reasoning, tools, seq, media))
+                            if (ApplyStreamChunk(line, content, reasoning, tools, seq, media, ref finishReason))
+                            {
                                 sawReply = true;
+                                idle.Restart();
+                            }
                         }
+                        token.ThrowIfCancellationRequested();
+                        // Some cloud endpoints finish with a reason instead of a [DONE] event.
+                        // A clean socket EOF alone does not confirm that the final tool call arrived.
+                        if (!completed && (local || String.IsNullOrWhiteSpace(finishReason)))
+                            throw new IOException(local ? "本地模型响应中断，请重试。" : "模型响应中断，请重试。");
+                        if (tools.Count > 0 && (finishReason == "length" || finishReason == "content_filter"))
+                            throw new IOException("模型工具调用未完成，请重试。");
                         if (!sawReply)
                             throw new Exception("无法解析模型回复，请检查接口是否兼容 OpenAI Chat Completions");
                         return BuildStreamResult(content, reasoning, tools, media);
@@ -306,6 +487,7 @@ namespace RMT
                     }
                 }
             }
+            catch (TimeoutException) { throw; }
             catch (Exception ex)
             {
                 if (ex.Message != null && ex.Message.StartsWith("API 请求失败"))
@@ -320,27 +502,42 @@ namespace RMT
                 return _chatSeq;
         }
 
-        private void PublishPartial(int seq, string text)
+        private static HttpResponseMessage SendChatHeaders(HttpRequestMessage request, string url, bool local, CancellationToken token)
         {
-            lock (_chatLock)
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                if (seq == _chatSeq)
-                    _chatPartial = text ?? "";
+                if (local) deadline.CancelAfter(TimeSpan.FromMinutes(3));
+                try {
+                    return HttpClientFor(url).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                        .ConfigureAwait(false).GetAwaiter().GetResult();
+                } catch (OperationCanceledException) {
+                    if (local && !token.IsCancellationRequested)
+                        throw new TimeoutException("本地模型未能及时开始响应，请缩短输入或换用较小模型。");
+                    throw;
+                }
             }
         }
 
-        private bool ApplyStreamChunk(string json, StringBuilder content, StringBuilder reasoning, Dictionary<int, ToolAcc> tools, int seq, MediaReply media)
+        private bool ApplyStreamChunk(string json, StringBuilder content, StringBuilder reasoning, Dictionary<int, ToolAcc> tools, int seq, MediaReply media, ref string finishReason)
         {
             var doc = ParseJsonDocument(json);
             ThrowProviderError(doc);
-            var delta = doc.SelectSingleNode("/root/choices/item[1]/delta[@type='object']");
+            var choice = doc.SelectSingleNode("/root/choices/item[1]");
+            if (choice == null)
+                return false;
+            finishReason = ReadJsonString(choice, "finish_reason") ?? finishReason;
+            var delta = choice.SelectSingleNode("delta[@type='object']");
             if (delta == null)
                 return false;
             string piece = ReadReplyContent(delta, media);
             if (!string.IsNullOrEmpty(piece))
             {
                 content.Append(piece);
-                PublishPartial(seq, content.ToString());
+                lock (_chatLock)
+                {
+                    if (seq == _chatSeq)
+                        _chatPartial.Append(piece);
+                }
             }
             reasoning.Append(ReadJsonString(delta, "reasoning_content")
                 ?? ReadJsonString(delta, "reasoning") ?? ReadJsonString(delta, "thinking"));
@@ -564,10 +761,10 @@ namespace RMT
             return message.Length > 180 ? message.Substring(0, 180) : message;
         }
 
-        private static string ReadStreamLine(StreamReader reader, CancellationToken token)
+        private static string ReadStreamLine(StreamReader reader, CancellationToken token, int remainingMs)
         {
             Task<string> read = reader.ReadLineAsync();
-            if (!read.Wait(120000, token))
+            if (remainingMs <= 0 || !read.Wait(remainingMs, token))
                 throw new TimeoutException("模型响应流超时，请重试");
             return read.GetAwaiter().GetResult();
         }
@@ -600,6 +797,12 @@ namespace RMT
             }
         }
 
+        private static string ToolArguments(System.Xml.XmlNode function)
+        {
+            var obj = function.SelectSingleNode("arguments[@type='object']");
+            return obj == null ? ReadJsonString(function, "arguments") : JsonNode(obj);
+        }
+
         private static void AccToolNodes(Dictionary<int, ToolAcc> map, System.Xml.XmlNodeList nodes)
         {
             // Decode every array entry; regex over the whole array loses parallel calls.
@@ -607,8 +810,11 @@ namespace RMT
             {
                 int idx;
                 var indexNode = node.SelectSingleNode("index");
-                if (indexNode == null || !int.TryParse(indexNode.InnerText, out idx))
-                    continue;
+                // 单个无索引调用按 0 处理。并行分片无法可靠归属时拒绝执行。
+                if (indexNode == null && nodes.Count == 1 && (map.Count == 0 || (map.Count == 1 && map.ContainsKey(0))))
+                    idx = 0;
+                else if (indexNode == null || !int.TryParse(indexNode.InnerText, out idx))
+                    throw new InvalidDataException("Missing tool call index");
                 ToolAcc acc;
                 if (!map.TryGetValue(idx, out acc))
                 {
@@ -617,10 +823,10 @@ namespace RMT
                 }
                 var id = node.SelectSingleNode("id");
                 var name = node.SelectSingleNode("function/name");
-                var args = node.SelectSingleNode("function/arguments");
+                var function = node.SelectSingleNode("function");
                 if (id != null && id.InnerText.Length > 0) acc.Id = id.InnerText;
                 if (name != null && name.InnerText.Length > 0) acc.Name = name.InnerText;
-                if (args != null) acc.Args.Append(args.InnerText);
+                if (function != null) acc.Args.Append(ToolArguments(function));
                 var extra = node.SelectSingleNode("extra_content[@type='object']");
                 if (extra != null) acc.ExtraContent = JsonNode(extra);
             }
@@ -683,18 +889,25 @@ namespace RMT
 
         public void BeginChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, string toolsJson)
         {
-            BeginChatCore(baseUrl, apiKey, model, messagesJson, toolsJson, null, null, null);
+            BeginChatCore(baseUrl, apiKey, model, CloudPayload(model, messagesJson, 0.4, toolsJson), null, null, null);
         }
 
-        public void BeginLocalChatCompletion(string executable, string modelPath, string projector, string model, string messagesJson, string toolsJson)
+        // COM 调用保持不同方法名，避免重载歧义。
+        public void BeginRequiredToolChat(string baseUrl, string apiKey, string model, string messagesJson, string toolsJson)
         {
-            BeginChatCore("", "", model, messagesJson, toolsJson, executable, modelPath, projector);
+            BeginChatCore(baseUrl, apiKey, model, CloudPayload(model, messagesJson, 0.4, toolsJson, true), null, null, null);
         }
 
-        public string LocalChatCompletion(string executable, string modelPath, string projector, string model, string messagesJson)
+        // The policy layer supplies one complete local request, independent of streaming.
+        public void BeginLocalChatRequest(string executable, string modelPath, string projector, string model, string payload)
+        {
+            BeginChatCore("", "", model, payload, executable, modelPath, projector);
+        }
+
+        public string LocalChatRequest(string executable, string modelPath, string projector, string model, string payload)
         {
             return localRuntime.Invoke(executable, modelPath, projector, model, CancellationToken.None,
-                (url, secret) => ChatCompletionCore(url, secret, model, messagesJson, 0.4, "", true, CancellationToken.None));
+                (url, secret) => ChatCompletionCore(url, secret, payload, CancellationToken.None));
         }
 
         public bool VerifyLocalRuntimeArchive(string path, string sha256)
@@ -758,10 +971,12 @@ namespace RMT
             localRuntime.Stop();
         }
 
-        private void BeginChatCore(string baseUrl, string apiKey, string model, string messagesJson, string toolsJson,
+        private void BeginChatCore(string baseUrl, string apiKey, string model, string payload,
             string executable, string modelPath, string projector)
         {
             int seq;
+            var cts = new CancellationTokenSource();
+            CancellationTokenSource previous;
             lock (_chatLock)
             {
                 // 始终开新请求：递增 seq 使旧 Task 结果被丢弃，避免 state==1 时静默 return 导致无回复
@@ -769,36 +984,24 @@ namespace RMT
                 _chatState = 1;
                 _chatResult = "";
                 _chatError = "";
-                _chatPartial = "";
+                _chatPartial.Clear();
+                _chatSnapshot = "";
                 _chatSeq++;
                 seq = _chatSeq;
+                previous = _chatCts;
+                _chatCts = cts;
             }
-
-            string b = baseUrl;
-            string k = apiKey;
-            string m = model;
-            string j = messagesJson;
-            string t = toolsJson ?? "";
-            double temp = 0.4;
-            CancellationTokenSource cts;
-            lock (_chatLock)
-            {
-                if (_chatCts != null)
-                {
-                    try { _chatCts.Cancel(); } catch { }
-                }
-                _chatCts = new CancellationTokenSource();
-                cts = _chatCts;
-            }
+            CancelPrevious(previous);
             CancellationToken token = cts.Token;
             Task.Run(() =>
             {
                 try
                 {
+                    if (CurrentSeq() != seq) return;
                     string r = executable == null
-                        ? ChatCompletionStream(b, k, m, j, temp, t, seq, token)
-                        : localRuntime.Invoke(executable, modelPath, projector, m, token,
-                            (url, secret) => ChatCompletionStream(url, secret, m, j, temp, t, seq, token, true));
+                        ? ChatCompletionStream(baseUrl, apiKey, payload, seq, token)
+                        : localRuntime.Invoke(executable, modelPath, projector, model, token,
+                            (url, secret) => ChatCompletionStream(url, secret, payload, seq, token, true));
                     lock (_chatLock)
                     {
                         if (seq != _chatSeq)
@@ -835,21 +1038,29 @@ namespace RMT
             });
         }
 
+        // Network cancellation may synchronously close a stream. Never run those callbacks on the UI thread.
+        private static void CancelPrevious(CancellationTokenSource previous)
+        {
+            if (previous == null) return;
+            Task.Run(() => { try { previous.Cancel(); } catch (AggregateException) { } });
+        }
+
         /// <summary>取消进行中的对话请求。休眠/暂停/终止宏不要调用这个。</summary>
         public void CancelChat()
         {
+            CancellationTokenSource previous;
             lock (_chatLock)
             {
                 _chatSeq++;
                 _chatState = 0;
                 _chatResult = "";
                 _chatError = "";
-                _chatPartial = "";
-                if (_chatCts != null)
-                {
-                    try { _chatCts.Cancel(); } catch { }
-                }
+                _chatPartial.Clear();
+                _chatSnapshot = "";
+                previous = _chatCts;
+                _chatCts = null;
             }
+            CancelPrevious(previous);
         }
 
         /// <summary>0=空闲 1=进行中 2=成功 3=失败</summary>
@@ -870,7 +1081,8 @@ namespace RMT
                 _chatState = 0;
                 _chatResult = "";
                 _chatError = "";
-                _chatPartial = "";
+                _chatPartial.Clear();
+                _chatSnapshot = "";
                 if (st == 3)
                     throw new Exception(err);
                 return r;
@@ -881,7 +1093,11 @@ namespace RMT
         public string PeekChatPartial()
         {
             lock (_chatLock)
-                return _chatPartial ?? "";
+            {
+                if (_chatSnapshot.Length != _chatPartial.Length)
+                    _chatSnapshot = _chatPartial.ToString();
+                return _chatSnapshot;
+            }
         }
 
         /// <summary>
@@ -926,23 +1142,6 @@ namespace RMT
         }
 
         // COM 只显示最外层 Message；保留根因，否则 TLS/DNS/代理失败只剩“发送请求时出错”。
-        private static string CompletionOptions(string model, double temperature, string toolsJson, bool local)
-        {
-            // Reasoning endpoints may reject non-default sampling. Omit the field
-            // for these named families, including OpenAI-compatible proxy routes.
-            bool reasoning = !local && Regex.IsMatch(model ?? "", @"^(?:openai/)?(?:o[134](?:-|$)|gpt-5(?:[.-]|$))", RegexOptions.IgnoreCase);
-            string options = reasoning ? "" : ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (local) {
-                int budget = model == "Qwen3.5-4B" ? 3072 : 4096;
-                // Chat and tool calls respond immediately; macro judgments keep their
-                // separate reasoning policy. Real tool schemas and verification remain mandatory.
-                bool useThinking = false;
-                options += ",\"max_tokens\":" + budget + ",\"top_p\":0.9,\"top_k\":20,\"min_p\":0,\"chat_template_kwargs\":{\"enable_thinking\":" + (useThinking ? "true" : "false") + "}";
-                if (!String.IsNullOrEmpty(toolsJson)) options += ",\"parallel_tool_calls\":false";
-            }
-            return options;
-        }
-
         private static Exception RequestFailure(Exception error)
         {
             if (error is OperationCanceledException)
@@ -1019,7 +1218,7 @@ namespace RMT
                 string id = ReadJsonString(node, "id") ?? ("call_" + calls.Length);
                 calls.Append("{\"id\":\"").Append(JsonEsc(id))
                     .Append("\",\"name\":\"").Append(JsonEsc(name))
-                    .Append("\",\"arguments\":\"").Append(JsonEsc(ReadJsonString(function, "arguments") ?? ""))
+                    .Append("\",\"arguments\":\"").Append(JsonEsc(ToolArguments(function) ?? ""))
                     .Append("\"");
                 var extra = node.SelectSingleNode("extra_content[@type='object']");
                 if (extra != null) calls.Append(",\"extra_content\":").Append(JsonNode(extra));

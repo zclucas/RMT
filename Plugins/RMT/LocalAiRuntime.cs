@@ -19,7 +19,7 @@ namespace RMT
         private readonly Queue<string> diagnostics = new Queue<string>();
         private Process process;
         private IntPtr job;
-        private string identity = "", endpoint = "", key = "";
+        private string identity = "", activeProjector = "", endpoint = "", key = "";
         private volatile bool ready;
         internal bool Loading { get { return process != null && !ready; } }
 
@@ -35,10 +35,12 @@ namespace RMT
             gate.Wait(token);
             try
             {
-                string wanted = Path.GetFullPath(modelPath) + "|" + projector + "|" + model;
-                bool alive;
-                lock (sync) alive = process != null && !process.HasExited;
-                if (!alive || identity != wanted || !ready)
+                string wanted = Path.GetFullPath(modelPath) + "|" + model;
+                bool reusable;
+                lock (sync)
+                    reusable = process != null && !process.HasExited && ready && identity == wanted
+                        && (String.IsNullOrEmpty(projector) || projector == activeProjector);
+                if (!reusable)
                 {
                     Stop();
                     if (!File.Exists(executable) || !File.Exists(modelPath))
@@ -56,11 +58,21 @@ namespace RMT
                             && detail.IndexOf("unable to allocate Vulkan", StringComparison.OrdinalIgnoreCase) < 0)
                             throw;
                         token.ThrowIfCancellationRequested();
+                        // Avoid paging an entire multi-shard model after a GPU allocation failure.
+                        long bytes = ModelBytes(modelPath) + (String.IsNullOrEmpty(projector) ? 0 : new FileInfo(projector).Length);
+                        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+                        if (GlobalMemoryStatusEx(ref memory) && memory.AvailablePhysical < (ulong)bytes + 1024UL * 1024 * 1024)
+                            throw new InvalidOperationException("显存不足，剩余内存无法安全加载模型。请释放内存或改用较小模型。");
                         Start(executable, modelPath, projector, model, wanted, token, true);
                     }
                 }
                 token.ThrowIfCancellationRequested();
-                return action(endpoint, key);
+                try { return action(endpoint, key); }
+                catch (TimeoutException) {
+                    // A stalled single-slot server must not block every later request.
+                    if (!token.IsCancellationRequested) Stop();
+                    throw;
+                }
             }
             finally { gate.Release(); }
         }
@@ -74,15 +86,21 @@ namespace RMT
             try { port = ((IPEndPoint)listener.LocalEndpoint).Port; }
             finally { listener.Stop(); }
             string secret = Guid.NewGuid().ToString("N");
+            bool sparse = model == "Qwen4-35B-A3B";
+            var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+            bool lowMemory = sparse && GlobalMemoryStatusEx(ref status) && status.AvailablePhysical < (ulong)ModelBytes(modelPath);
             var args = new List<string> {
                 "--model", modelPath, "--alias", model, "--host", "127.0.0.1", "--port", port.ToString(),
                 "--api-key", secret, "--ctx-size", "32768", "--parallel", "1", "--n-gpu-layers", cpuFallback ? "0" : "auto",
-                "--fit", "on", "--fit-target", "1024", "--batch-size", "512", "--ubatch-size", model == "Qwen4-35B-A3B" ? "512" : "128",
-                "--jinja", "--reasoning", "auto", "--reasoning-budget", "512",
-                "--n-predict", "4096", "--no-webui", "--no-context-shift"
+                "--fit", "on", "--fit-target", "1024", "--batch-size", "512", "--ubatch-size", sparse && !lowMemory ? "512" : "128",
+                "--jinja", "--reasoning", "auto", "--reasoning-budget", "96",
+                "--n-predict", "4096", "--no-webui", "--no-context-shift",
+                // Keep the active slot's prompt reuse, but bound cached sessions (upstream default is 8 GiB).
+                "--cache-ram", lowMemory ? "0" : "512", "--threads-http", "2", "--poll", "0", "--poll-batch", "0"
             };
-            if (!cpuFallback && model == "Qwen4-35B-A3B")
-                ConfigureHybridGpu(executable, modelPath, args, token);
+            // Avoid copying or warming all experts when the weights exceed available RAM.
+            if (lowMemory) args.AddRange(new[] { "--no-repack", "--lazy-mode", "on", "--no-warmup" });
+            if (sparse && !cpuFallback) ConfigureHybridGpu(executable, modelPath, args, token);
             if (cpuFallback) { args.Add("--device"); args.Add("none"); args.Add("--no-op-offload"); }
             if (!String.IsNullOrEmpty(projector)) {
                 args.Add("--mmproj"); args.Add(projector);
@@ -111,14 +129,15 @@ namespace RMT
                 child.Start();
                 process = child;
                 identity = wanted;
+                activeProjector = projector;
                 endpoint = "http://127.0.0.1:" + port + "/v1";
                 key = secret;
                 ready = false;
                 job = CreateKillJob(child);
             }
-            child.BeginOutputReadLine(); child.BeginErrorReadLine();
             try
             {
+                child.BeginOutputReadLine(); child.BeginErrorReadLine();
                 using (var handler = new HttpClientHandler { UseProxy = false })
                 using (var health = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(2) })
                 {
@@ -192,20 +211,30 @@ namespace RMT
                 args.Add("--device"); args.Add(device);
                 // CPU experts avoid allocating their entire sparse weight set in scarce VRAM.
                 // Leave full-GPU loading available when dedicated memory can hold the model.
-                long bytes = new FileInfo(modelPath).Length;
-                string file = Path.GetFileName(modelPath);
-                var shard = System.Text.RegularExpressions.Regex.Match(file, @"^(.*)-\d{5}-of-(\d{5})\.gguf$");
-                if (shard.Success) {
-                    bytes = 0;
-                    int count = Int32.Parse(shard.Groups[2].Value);
-                    for (int i = 1; i <= count; i++)
-                        bytes += new FileInfo(Path.Combine(Path.GetDirectoryName(modelPath), shard.Groups[1].Value
-                            + "-" + i.ToString("D5") + "-of-" + count.ToString("D5") + ".gguf")).Length;
-                }
+                long bytes = ModelBytes(modelPath);
                 if (memory < (ulong)bytes + 1024UL * 1024 * 1024) args.Add("--cpu-moe");
             }
             catch (OperationCanceledException) { throw; }
             catch { /* Unknown hardware keeps the existing runtime auto-fit behaviour. */ }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MemoryStatus {
+            public uint Length, Load;
+            public ulong TotalPhysical, AvailablePhysical, TotalPage, AvailablePage, TotalVirtual, AvailableVirtual, Extended;
+        }
+        [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+        private static long ModelBytes(string modelPath)
+        {
+            var shard = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(modelPath), @"^(.+)-\d{5}-of-(\d{5})\.gguf$");
+            if (!shard.Success) return new FileInfo(modelPath).Length;
+            long bytes = 0;
+            int count = Int32.Parse(shard.Groups[2].Value);
+            for (int i = 1; i <= count; i++)
+                bytes += new FileInfo(Path.Combine(Path.GetDirectoryName(modelPath), shard.Groups[1].Value
+                    + "-" + i.ToString("D5") + "-of-" + count.ToString("D5") + ".gguf")).Length;
+            return bytes;
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -266,7 +295,7 @@ namespace RMT
                     process = null;
                 }
                 if (job != IntPtr.Zero) { CloseHandle(job); job = IntPtr.Zero; }
-                identity = endpoint = key = "";
+                identity = activeProjector = endpoint = key = "";
             }
         }
 

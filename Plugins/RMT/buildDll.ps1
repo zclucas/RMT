@@ -79,7 +79,8 @@ $refNames = @(
     "System.Core.dll",
     "System.Net.Http.dll",
     "System.Management.dll",
-    "System.Runtime.Serialization.dll"
+    "System.Runtime.Serialization.dll",
+    "System.Xaml.dll"
 )
 $refArgs = @()
 foreach ($name in $refNames) {

@@ -214,13 +214,13 @@ class AiLocalModels {
     }
 
     static ProjectorFor(model, messagesJson) {
-        ; 已有投影模型时持续复用；不会在工具返回文本后反复卸载、重载大模型。
+        ; 纯文本冷启动不加载视觉权重。已启动的视觉实例可直接接受文本请求。
+        if (!InStr(messagesJson, '"image_url"'))
+            return ""
         path := this.ProjectorPath(model)
-        if (this.Complete(path, this.Models[model].projectorBytes))
-            return path
-        if (InStr(messagesJson, '"image_url"'))
+        if (!this.Complete(path, this.Models[model].projectorBytes))
             throw Error(GetLang("本地视觉模型未下载。"))
-        return ""
+        return path
     }
 
     static Connection(model, messagesJson, cancelled := () => false) {

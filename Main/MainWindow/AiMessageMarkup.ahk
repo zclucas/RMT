@@ -17,12 +17,13 @@
         fs := this._AiChatBodyFontSize()
         lh := this._AiUserPreviewLineH()
         out := ""
-        for line in StrSplit(raw, "`n")
-            out .= '<Paragraph Margin="0,0,0,0" LineHeight="' lh '" LineStackingStrategy="BlockLineHeight"'
-                . ' FontSize="' fs '" Foreground="' fg '">' this._AiInlineXaml(line, fg) '</Paragraph>'
-        if (out == "")
-            out .= '<Paragraph Margin="0,0,0,0" LineHeight="' lh '" LineStackingStrategy="BlockLineHeight"'
-                . ' FontSize="' fs '" Foreground="' fg '">' this._AiMdRun("", ' Foreground="' fg '"') '</Paragraph>'
+        for line in StrSplit(raw, "`n") {
+            inline := this._AiInlineXaml(line, fg)
+            ; 文字沿用固定行高，含媒体的行让 WPF 按缩略图或播放器高度排版。
+            strategy := InStr(inline, "<InlineUIContainer") ? "MaxHeight" : "BlockLineHeight"
+            out .= '<Paragraph Margin="0,0,0,0" LineHeight="' lh '" LineStackingStrategy="' strategy '"'
+                . ' FontSize="' fs '" Foreground="' fg '">' inline '</Paragraph>'
+        }
         return out
     }
 
@@ -40,11 +41,12 @@
                 continue
             }
             tline := Trim(line)
-            if (SubStr(tline, 1, 3) == fence) {
+            marker := SubStr(tline, 1, 3)
+            if (marker == fence || marker == "~~~") {
                 lang := Trim(SubStr(tline, 4))
                 body := ""
                 i++
-                while (i <= n && SubStr(Trim(lines[i]), 1, 3) != fence) {
+                while (i <= n && SubStr(Trim(lines[i]), 1, 3) != marker) {
                     body .= (body == "" ? "" : "`n") lines[i]
                     i++
                 }
@@ -54,12 +56,22 @@
             }
             if (this._AiLooksTable(line) && i < n && this._AiLooksTableSep(lines[i + 1])) {
                 rows := []
+                first := i, cols := 0
                 while (i <= n && this._AiLooksTable(lines[i])) {
                     if (!this._AiLooksTableSep(lines[i]))
                         rows.Push(this._AiTableCells(lines[i]))
                     i++
                 }
-                blocks.Push(Map("type", "table", "rows", rows))
+                for row in rows
+                    cols := Max(cols, row.Length)
+                ; 防止稀疏宽表产生数万个空控件。保留原始分隔符和换行。
+                if (cols > 20 || cols * rows.Length > 320) {
+                    body := lines[first]
+                    loop i - first - 1
+                        body .= "`n" lines[first + A_Index]
+                    blocks.Push(Map("type", "code", "lang", "", "text", body))
+                } else
+                    blocks.Push(Map("type", "table", "rows", rows))
                 continue
             }
             if (RegExMatch(line, "^(#{1,3})\s+(.+)$", &mh)) {
@@ -93,13 +105,14 @@
                 continue
             }
             if (RegExMatch(line, "^\d+[.)]\s+(.+)$", &mo)) {
+                number := Integer(SubStr(RegExReplace(line, "[.)].*$", ""), 1, 9))
                 items := [mo[1]]
                 i++
                 while (i <= n && RegExMatch(lines[i], "^\d+[.)]\s+(.+)$", &mo2)) {
                     items.Push(mo2[1])
                     i++
                 }
-                blocks.Push(Map("type", "ol", "items", items))
+                blocks.Push(Map("type", "ol", "items", items, "start", number))
                 continue
             }
             para := line
@@ -132,7 +145,7 @@
             return true
         tline := Trim(line)
         fence := Chr(96) Chr(96) Chr(96)
-        if (SubStr(tline, 1, 3) == fence)
+        if (SubStr(tline, 1, 3) == fence || SubStr(tline, 1, 3) == "~~~")
             return true
         if (RegExMatch(line, "^(#{1,3})\s+"))
             return true
@@ -193,7 +206,7 @@
         }
         if (tp == "ul" || tp == "ol") {
             out := ""
-            idx := 1
+            idx := blk.Get("start", 1)
             for it in blk["items"] {
                 mark := tp == "ol" ? (idx ". ") : "• "
                 out .= '<Paragraph Margin="0,1,0,1" FontSize="' this._AiChatBodyFontSize() '" Foreground="' fg '">'
@@ -261,7 +274,10 @@
         len := StrLen(s)
         tick := Chr(96)
         while (i <= len) {
-            if (RegExMatch(SubStr(s, i), 'i)^https?://[^\s<>"\[\]]+', &url)) {
+            ; 极密集的标记按原文保留余下内容，限制单行创建的 WPF 对象数量。
+            if (A_Index > 192)
+                return out this._AiMdRun(SubStr(s, i), ' Foreground="' fg '"')
+            if (RegExMatch(s, 'i)\Ghttps?://[^\s<>"\[\]]+', &url, i)) {
                 target := RTrim(url[0], "。，、；;！？!）),.")
                 out .= this._AiFileLinkXaml(target, target)
                 i += StrLen(target)
@@ -329,14 +345,11 @@
                     continue
                 }
             }
-            j := i + 1
-            while (j <= len) {
-                c := SubStr(s, j, 1)
-                t2 := SubStr(s, j, 2)
-                if (RegExMatch(SubStr(s, j, 8), "i)^https?://") || t2 == "**" || t2 == "~~" || c == tick || c == "*" || c == "_" || c == "[" || SubStr(s, j, 2) == "![")
-                    break
-                j++
-            }
+            ; 单次搜索下一处标记，避免长段落逐字复制和正则匹配。
+            next := i + (Ord(two) > 0xFFFF ? 2 : 1)
+            j := RegExMatch(s, "i)https?://|~~|[\x60*]|(?<![a-z0-9])_|!?\[[^\[\]\r\n]*\]\(", , next)
+            if (!j)
+                j := len + 1
             out .= this._AiMdRun(SubStr(s, i, j - i), ' Foreground="' fg '"')
             i := j
         }
@@ -403,7 +416,7 @@
     _AiExtractFilePaths(text) {
         paths := []
         pos := 1
-        while (RegExMatch(text, "!?\[([^\]]*)\]\(([^)]+)\)", &m, pos)) {
+        while (RegExMatch(text, "!?\[([^\[\]\r\n]*)\]\(([^)\r\n]+)\)", &m, pos)) {
             path := this._AiLocalMediaPath(m[2])
             if (path != "")
                 paths.Push(path)
@@ -444,14 +457,14 @@
         mDir := "AiFileDir_" id
         mCopy := "AiFileCopy_" id
         allPaths := (this.HasProp("_aiMsgFilePaths") && Type(this._aiMsgFilePaths) = "Array")
-            ? this._aiMsgFilePaths.Clone() : [path]
+            ? this._aiMsgFilePaths : [path]
         if (!allPaths.Length)
             allPaths := [path]
         this._aiPendingFileActs.Push({name: btn, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mOpen, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mCopy, act: "copy", path: path, paths: allPaths})
-        image := preview && RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|tiff?|ico)$") && FileExist(path)
+        image := preview && this._AiIsImageFile(path) && FileExist(path)
         if (label == "")
             label := fileName
         caption := label

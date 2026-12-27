@@ -107,21 +107,7 @@
         visible := []
         for m in messages {
             if (m.Has("role") && m.Has("content") && (m["role"] == "user" || m["role"] == "assistant") && Trim(m["content"]) != "")
-            {
-                if (m["role"] == "user")
-                    visible.Push(m)
-                else {
-                    start := 1
-                    while (boundary := this._AiStreamBoundary(m["content"], start)) {
-                        piece := SubStr(m["content"], start, boundary - start + 1)
-                        if (Trim(piece) != "")
-                            visible.Push(Map("role", "assistant", "content", piece))
-                        start := boundary + 1
-                    }
-                    if (Trim(SubStr(m["content"], start)) != "")
-                        visible.Push(Map("role", "assistant", "content", SubStr(m["content"], start)))
-                }
-            }
+                visible.Push(m)
         }
         if (!visible.Length)
             return
@@ -207,10 +193,21 @@
     }
 
     _AiClearChatUi(t) {
+        if (this.HasProp("_aiMessageBindings") && this._aiMessageBindings.Has(t))
+            this._AiReleaseBindings(this._aiMessageBindings.Delete(t))
+        if (this.HasProp("_aiPagesByName")) {
+            for id, state in this._aiPagesByName.Clone() {
+                if (state.tab != t)
+                    continue
+                state.bindings.Push(id "_Prev", id "_Next", id "_Copy")
+                this._AiReleaseBindings(state.bindings)
+                this._aiPagesByName.Delete(id)
+            }
+        }
         if (this._aiHistoryJobs.Has(t))
             this._aiHistoryJobs.Delete(t)
         if (this._aiStream.Has(t))
-            this._aiStream.Delete(t)
+            this._AiReleaseBindings(this._aiStream.Delete(t).bindings)
         if (this._aiPersistDirty.Has(t))
             this._aiPersistDirty.Delete(t)
         if (this._aiScrollTab == t) {
@@ -233,7 +230,8 @@
                 selectedIndex := idx
         }
         systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex, this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : "")
-        if (this.HasOwnProp("_aiRequestText"))
+        ; 纯问答不带工具，不重复附加原文和工具参数说明。
+        if (this.HasOwnProp("_aiRequestText") && (!this.HasOwnProp("_aiTaskProfile") || !InStr("|chat|vision|drawing|", "|" this._aiTaskProfile "|")))
             systemPrompt .= AiAssist.RequestContext(this._aiRequestText)
         if (this.HasOwnProp("_aiKnowledgeContext"))
             systemPrompt .= this._aiKnowledgeContext
@@ -279,7 +277,7 @@
         if (role == "user" && InStr(m.Get("content", ""), "rmtfile:") && (!this.HasOwnProp("_aiTaskProfile") || this._aiTaskProfile != "file_open")) {
             paths := []
             for path in this._AiExtractFilePaths(m["content"]) {
-                if (RegExMatch(path, "i)\.(png|jpe?g|bmp)$") && FileExist(path))
+                if (this._AiIsImageFile(path) && FileExist(path))
                     paths.Push(path)
             }
             if (paths.Length)
@@ -322,8 +320,11 @@
             return "`n`n[文件不存在] " path
         SplitPath(path, &name, , &ext)
         ext := StrLower(ext)
-        if (RegExMatch(ext, "i)^(png|jpe?g|gif|bmp|webp|ico)$"))
+        if (this._AiIsImageFile(path))
             return "`n`n[图片] " name " 路径: " path
+        ; 音视频附件不能作为 UTF-8 文本发送，避免乱码和虚构的转写。
+        if (RegExMatch(ext, "i)^(wav|mp3|m4a|aac|ogg|opus|flac|wma|mp4|mkv|webm|mov|avi|wmv|m4v)$"))
+            return "`n`n[音视频附件，仅提供路径，未解码音视频内容] " path
         maxChars := 24000
         raw := ""
         try {

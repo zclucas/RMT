@@ -325,7 +325,7 @@
     _AiIsImageFile(path) {
         SplitPath(path, , , &ext)
         ext := StrLower(ext)
-        return (ext = "png" || ext = "jpg" || ext = "jpeg" || ext = "gif" || ext = "bmp" || ext = "webp")
+        return (ext = "png" || ext = "jpg" || ext = "jpeg" || ext = "gif" || ext = "bmp" || ext = "webp" || ext = "ico" || ext = "tif" || ext = "tiff")
     }
 
     _AiAddAttach(t, kind, path) {
@@ -501,7 +501,8 @@
             return ""
         out := ""
         for a in list {
-            name := a["name"]
+            ; 文件名中的方括号会截断 Markdown 附件标签，真实路径仍由 ChatLink 编码。
+            name := StrReplace(StrReplace(a["name"], "[", "［"), "]", "］")
             path := a["path"]
             out .= (out == "" ? "" : " ") "[" name "](" RmtPaths.ChatLink(path) ")"
         }
