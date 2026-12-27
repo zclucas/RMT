@@ -62,6 +62,11 @@
 - 新增指令编辑器直接写 `class XxxGui {`，不要 `extends CommentGui`。
 - `Main/MacroGraph/MacroGraphGui.ahk` 里的 `this.CommentGui := CommentGui()` 是真正的注释指令实例，属于正常用法。
 
+### MCP 增量登记
+
+- 修改指令（含新增、改名、移除）、配置字段、枚举、执行语义、导入导出或 MCP 工具时，同步更新 [MCP 更新清单](Docs/MCP更新清单.md)。例如修改鼠标指令后，将「鼠标」标为「待更新」，写清变化及需验证的参数。纯界面改动注明判断依据。不要改动无关行。
+- 提交相关变更前运行 `python -B Scripts/CheckMcpChanges.py --check` 核对漏标。共享文件按实际影响补标，不将其他人的未提交改动写入本次清单。更新 MCP 时先对照基线和待办，再运行 `python -B Scripts/CheckMcpChanges.py --test` 做定向验证。未处理项保留到下次，不能提前移动基线。
+
 ## Git 与仓库维护
 
 ### 提交前校验
