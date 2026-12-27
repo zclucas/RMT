@@ -4,11 +4,23 @@
 
 ## 本轮基线
 
-- RMT 源码基线 `d90a3bcc7c460d568149706ceca53723523f54d5`
-- MCP 源码基线 `ad3cd6fdf442a9ef03232332f2bfff080a56344f`
-- 全量基线对应 MCP 2.2.0（随包提交 `ce91305d`）。本次分批适配后还有新登记的浏览器、配置清理等变更，暂不前移全局基线。以下各行按最后一次验收提交追踪后续差异。
+- RMT 源码基线 `f19818db09b88d09792a926e147aa7d0c5019733`
+- MCP 源码基线 `a83a3f40cc5cf85fac8bc57f3b7d4fab9659f030`
+- 随包版本为 MCP 2.2.2，已核对至上述两个提交。下一轮从这里检查增量，表内保留各项回归重点。
 
-## 最近一次验收 · MCP 2.2.1
+## 最近一次验收 · MCP 2.2.2
+
+2026-12-27，RMT@f19818db 与 MCP@a83a3f4。完成原有 12 项及联动的生成、校验两个工具。此前已验收的运行与四个搜索入口参加全量回归。宏操作菜单调整（5686770b）仅涉及界面。
+
+- **浏览器**（71440d2a）110 例通过。覆盖 PersistProfile 默认关闭、CDP、无痕模式、自定义目录、局部编辑和无效输入。仅验证配置和回读，未启动浏览器或验证真实登录状态。
+- **共享协议**（5ee0bd58）覆盖控件信息 30 例、控件操作 43 例、YOLO 43 例、翻译 45 例。核对非活动字段的默认值省略、自定义值保留、停用字段移除及全局设置边界。
+- **图形节点**（5ee0bd58）35 例、图形开始节点 28 例通过。新节点使用运行并保留输入和工作目录，旧运行Pro 配置可回读。覆盖游离节点、错误连线和环路。
+- **导入导出与迁移**（5ee0bd58）通过 `generate_rmt_config`、`pack_rmt` 追踪 5 个入口及 15 个依赖字段。混合样例导出移除 6 条未引用配置，重打包移除 0 条。逐文件比对工作区，保留旧 INI 和扩展数据。
+- **解析与校验**通过 `parse_rmt`、`list_rmt_files`、`export_rmt_file` 核对包内文件、引用和 Base64 字节。`validate_rmt` 仍检查整个工作区，打包会拒绝仍被引用的错误配置。
+
+定向回归 7 组共 334 例，14 个工具调用 394 次，840 项检查通过。全量回归 56 组共 2,027 例，2,902 项检查通过。RMT.dll 加载随包组件完成 31 次请求。用例含预期拒绝，未执行实际宏。
+
+## 上一轮验收 · MCP 2.2.1
 
 2026-12-27 随包组件按 RMT `a5e1a4648ebcd2d037688b396d32baf814fe39a6` 验证，使用 MCP `974d90fc8a960e1c9fdbc264d0b1899dcdaec73a` 构建。运行及四个搜索入口均已完成。各组统计包含预期拒绝用例，旧名仅用于兼容。
 
@@ -48,10 +60,10 @@ python -B Scripts/CheckMcpChanges.py
 | 间隔 | — | 间隔 | IntervalGui.ahk | 固定、随机上下限及变量 |
 | 按键 | — | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口 |
 | 手柄 | — | 手柄,按键 | JoyGui.ahk,JoyNameUtil.ahk | 按钮与模拟轴 |
-| 搜索 | 已验证 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | RMT@a5e1a464 MCP@974d90f 显式模式、窗口、OCR、重试和结果变量 55 例通过 |
-| 搜索Pro | 已验证 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | RMT@a5e1a464 MCP@974d90f 统一新包名称，旧序列号和原文件回读 56 例通过 |
-| 搜索All | 已验证 | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | RMT@a5e1a464 MCP@974d90f 模式 1、结果数组、排序和旧包缺省模式 55 例通过 |
-| 搜索Combo | 已验证 | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | RMT@a5e1a464 MCP@974d90f 非空目标、满足数、各目标 OCR 和取样 68 例通过 |
+| 搜索 | — | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量 |
+| 搜索Pro | — | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读 |
+| 搜索All | — | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式 |
+| 搜索Combo | — | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | 非空目标、满足数、各目标 OCR 和取样 |
 | 移动 | — | 移动,鼠标移动 | MouseMoveGui.ahk,MouseMoveUtil.ahk | 绝对与相对坐标 |
 | 鼠标 | — | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮 |
 | 增量移动 | — | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔 |
@@ -60,18 +72,18 @@ python -B Scripts/CheckMcpChanges.py
 | 输出 | — | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义 |
 | 提示 | — | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 提示类型、时长、倒计时结束分支 |
 | 循环 | — | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件 |
-| 宏操作 | 仅界面 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | RMT@5686770b 调整菜单分组和提示，未改写 Serial、FoldID 和调用类型 |
+| 宏操作 | — | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型 |
 | 变量 | — | 变量 | VariableGui.ahk,VariableAssignment.ahk | 赋值、随机数、作用域和多行数组 |
 | 变量提取 | — | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量 |
 | 如果 | — | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支 |
 | 如果Pro | — | 如果Pro,流程控制 | ComparePro*Gui.ahk,CompareUtil.ahk | 分支顺序、默认分支和比较符 |
 | 流程控制 | — | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量 |
 | 运算 | — | 运算 | Operation*Gui.ahk,ExpressUtil.ahk,Expression.cs | 表达式和结果数组 |
-| 运行 | 已验证 | 运行,运行Pro | RunGui.ahk,RunOptions.cs | RMT@a5e1a464 MCP@974d90f 四种模式及旧名 170 例通过，覆盖 WorkingDir、输入和环境变量 |
+| 运行 | — | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量 |
 | 文件读写 | — | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径 |
 | Excel | — | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 工作表、行列范围和条件标记 |
 | 网络请求 | — | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | URL、Header、Body、超时与响应 |
-| 浏览器 | 待更新 | 浏览器 | Browser*.ahk | 动作、选择器、标签页与结果变量；71440d2a 增加 PersistProfile，核对目录与登录状态是否保留 |
+| 浏览器 | — | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式 |
 | 文本处理 | — | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出 |
 | 数组 | — | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值 |
 | RMT指令 | — | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 指令类别、动作与模块定位 |
@@ -83,14 +95,14 @@ python -B Scripts/CheckMcpChanges.py
 | 注释 | — | 注释 | CommentGui.ahk | 多行内容、摘要和分隔符 |
 | 区块注释 | — | 区块注释,流程控制 | BlockCommentGui.ahk | 区块标题、颜色和可执行主体 |
 | 抓图 | — | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置 |
-| 控件信息 | 待核对 | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk | 控件选择器和坐标结果；5ee0bd58 核对压缩保存中非活动字段的省略 |
-| 控件操作 | 待核对 | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk | 点击、写入、等待和错误结果；5ee0bd58 核对压缩保存中非活动字段的省略 |
+| 控件信息 | — | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 选择器、坐标结果及非活动默认值省略 |
+| 控件操作 | — | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略 |
 | AI判断 | — | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题、选项与结果 |
-| YOLO | 待核对 | YOLO | YoloGui.ahk,YoloUtil.ahk | 模型、目标、置信度、坐标和分支；5ee0bd58 核对压缩保存中非活动字段的省略 |
-| 翻译 | 待核对 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk | 来源、引擎、语言和术语表；5ee0bd58 核对压缩保存中非活动字段的省略 |
+| YOLO | — | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略 |
+| 翻译 | — | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、语言、超时与全局引擎及术语表的保存边界 |
 | 进程管理 | — | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果 |
 | 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
-| 图形节点 | 待核对 | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs | RMT@2459126c 仅移除搜索模式文字，未改节点 ID、边或嵌套命令；5ee0bd58 移除旧运行节点入口，核对既有节点与输入输出绑定 |
+| 图形节点 | — | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出 |
 
 ## MCP 工具与配置流程
 
@@ -100,20 +112,20 @@ python -B Scripts/CheckMcpChanges.py
 |---|---|---|---|---|
 | rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举与示例 |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 单条生成、结构参数冲突和失败清理 |
-| generate_rmt_config | 已验证 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs | RMT@a5e1a464 MCP@974d90f 完整配置生成、旧名与工作目录回读通过，工具链共 366 次调用 |
-| parse_rmt | 待核对 | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置和损坏包；5ee0bd58 核对清理后的包能否导入 |
-| list_rmt_files | 待核对 | 工具 | FolderPackager.ahk | 解包目录、文件数量和相对路径；5ee0bd58 核对清理后文件清单 |
+| generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 完整配置生成、旧名、工作目录与包内未引用配置清理 |
+| parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包 |
+| list_rmt_files | — | 工具 | FolderPackager.ahk | 解包目录、清理后文件清单、数量和相对路径 |
 | read_rmt_file | — | 工具 | Toml*.ahk | TOML、INI、编码和截断 |
 | write_rmt_file | — | 工具 | Toml*.ahk | 写入、覆盖、编码与路径边界 |
 | explain_rmt | — | 工具 | MacroTableStorage.ahk,MacroTableRuntime.ahk | 解读、嵌套命令、缺失引用 |
-| validate_rmt | — | 工具 | AiMacroValidation.ahk,CommandData.ahk | 静态校验、序列号和图形边 |
+| validate_rmt | — | 工具 | AiMacroValidation.ahk,CommandData.ahk,Configuration.cs | 工作区全量校验、序列号、分支引用和图形边 |
 | edit_rmt_macro | — | 工具 | AiMacroEdit.ahk,MacroTables.cs,MacroTableStorage.ahk,MacroClipboardUtil.ahk | 增删改、排序、跨组移动与 ID 保持 |
-| pack_rmt | 待核对 | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | 校验后打包、资源及再次导入；5ee0bd58 核对打包时对未引用配置的处理 |
+| pack_rmt | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk,ProfileExport.cs | 导出副本清理、校验、资源保留、重复打包与再导入 |
 | list_rmt_outputs | — | 工具 | — | 输出目录、文件名和大小 |
-| export_rmt_file | 待核对 | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | 导出与 Base64 字节一致性；5ee0bd58 核对导出包中的配置引用 |
+| export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
-| 导入导出与迁移 | 待核对 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk | 导入旧包、升级、合并、导出及回读；5ee0bd58 导出前清理未引用配置，核对引用收集和旧包兼容 |
-| 共享协议 | 待核对 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk | MCP@974d90f 运行、搜索和旧名往返已通过。另核对 5ee0bd58 在 CompactCommandData 中对未声明默认值的处理 |
+| 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变 |
+| 共享协议 | — | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主调用、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类

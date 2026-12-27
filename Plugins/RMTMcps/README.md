@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.2.1 已适配 RMT-Dev **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP 2.2.2 已适配 RMT-Dev **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -40,8 +40,8 @@ YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文�
 | `explain_rmt` | 配置可读摘要（触发键、指令中文描述等） |
 | `validate_rmt` | 校验合法性，返回分级问题清单 |
 | `edit_rmt_macro` | 结构化增/删/改宏，或宏内单条指令，并自动复校验 |
-| `generate_rmt_config` | 按 JSON 规格生成并打包 `.rmt` |
-| `pack_rmt` | 已编辑工作区重新打包为 `.rmt` |
+| `generate_rmt_config` | 按 JSON 规格生成配置并导出清理后的 `.rmt` |
+| `pack_rmt` | 清理导出副本、校验并重新打包，原工作区不变 |
 | `list_rmt_outputs` | 列出 `output` 下已有 `.rmt` |
 | `export_rmt_file` | 将 output 中文件导出为 base64（大包/沙盒发送） |
 | `cleanup_rmt_workspace` | 清理：`workspace_id` / `all` / `expired` |
@@ -139,6 +139,9 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 
 - 可选 `kind`：留空列出 editor_kinds、kinds 和 aliases。editor_kinds 为编辑器入口，kinds 还包含兼容名称及内部类型；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
 - 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
+- 浏览器打开网址时用 `UseCDP`（默认 1）和 `PersistProfile`（默认 0），均支持布尔值或 0/1。启用 CDP、选择持久化且非无痕模式时，RMT 会复用目录。显式 `UserDataDir` 优先。生成配置只保存选项，不读取浏览器数据。完整指令也可使用 `use_cdp`、`persist_profile`、`user_data_dir` 和 `open_mode`。
+- 控件、YOLO、翻译和图形节点保存时会省略未启用的默认参数。控件旧字段 `ClickPoint`、YOLO 的 `Device` 和 `MaxDet`、翻译的 `Engine`、`Device` 和 `GlossaryItems` 不写入指令。旧图形节点仍可读取运行Pro，新建节点统一生成运行。
+- `generate_rmt_config` 和 `pack_rmt` 返回 `removed_configs`。导出时从宏、前后置、停止宏和定时配置追踪嵌套分支和图形节点，只清理包中未引用的 TOML 指令配置。工作区、旧 INI 和其他资源保持原样。`validate_rmt` 仍检查原工作区全部配置。
 - 默认画面范围为 1920×1080 的通用快照，实际屏幕或窗口范围请显式填写；YOLO 模型名、翻译引擎、OCR 引擎及浏览器环境由 RMT 全局配置提供。
 
 ### RMT 1.3F7 提示指令
