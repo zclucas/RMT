@@ -4,7 +4,7 @@
 
 ## 本轮基线
 
-- RMT 源码基线 `61399c6fb754b595371db8d1ef88979dfebb950b`
+- RMT 源码基线 `fc9875269038901301b4cb3cd64a2d8ed3b0a555`
 - MCP 源码基线 `6abf48ea278136a12605fb872d43df4f4a48dfb5`
 - 随包版本为 MCP 1.3F8.1。下一轮从上述两个提交检查增量，表内保留各项回归重点。
 
@@ -13,6 +13,17 @@
 MCP 版本为 `RMT_VERSION.修订号`。例如 RMT 1.3F8 的第一个修订为 `1.3F8.1`，下一个为 `1.3F8.2`。同版修改 `src/Directory.Build.props` 的 `McpRevision`。切换软件版本后用 `scripts/Sync-RmtCatalog.ps1` 更新目录，修订号自动回到 1。同步两仓库的说明，核对 DLL 和 EXE 产品版本、握手及指令查询。配置包仍写软件版本。
 
 ## 最近一次验收 · MCP 1.3F8.1
+
+2026-12-27，RMT@fc987526 与 MCP@6abf48e。宿主按模型调整工具参数，随包 MCP 版本不变。
+
+- **AI 判断**通过 46 例。核对本地与远程提示、否定条件、星期编号、“其他”选项、整数编号范围和返回值。
+- **翻译**通过 45 例。核对本地简繁转换的 1、80、81 字边界、混合文本、术语表、远程请求及超时字段回读。
+- **YOLO** 仅界面变更（RMT@61399c6f），监视器改用 PNG 图标。43 例通过，识别参数与分支未变。
+- **共享协议与 `generate_rmt_config`** 在 35B、4B、9B 间切换，核对原始工具定义不变、`spec` 和 `spec_json` 互斥、错误 JSON 拒绝及宏内容回读。宿主保留原配置名。中文名按现有规则生成文件名，核对 `name_adjusted` 与包内中文标题。
+
+定向回归 134 例，14 个工具调用 398 次，660 项检查通过。暂存源码与随包组件在隔离目录完成 226 项断言，含 29 次宿主请求。未执行宏或调用实际模型。
+
+### 版本与配置校验
 
 2026-12-27，RMT@61399c6f 与 MCP@6abf48e。配置包沿用软件版本 1.3F8。
 
@@ -112,9 +123,9 @@ python -B Scripts/CheckMcpChanges.py
 | 抓图 | — | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置 |
 | 控件信息 | — | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 选择器、坐标结果及非活动默认值省略 |
 | 控件操作 | — | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略 |
-| AI判断 | 待更新 | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题、选项与结果。本地与远程提示词分流，核对否定条件、星期编号、其他选项及 choice 的整数范围和结果回读 |
-| YOLO | 待核对 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略。工作区仅将监视器图标 rabbitYolo.ico 换为 PNG，未改识别、分支或配置字段。提交后补记仅界面及对应提交号 |
-| 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、语言、超时与全局引擎及术语表的保存边界。本地翻译请求按目标语言分流，核对无术语表时 1 至 80 个纯汉字的简繁转换、超长及混合文本、术语表与远程请求 |
+| AI判断 | — | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题、选项、编号范围和结果回读 |
+| YOLO | — | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略 |
+| 翻译 | — | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标语言、简繁转换边界、超时与全局引擎及术语表的保存边界 |
 | 进程管理 | — | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果 |
 | 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
 | 图形节点 | — | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出 |
@@ -128,7 +139,7 @@ python -B Scripts/CheckMcpChanges.py
 | 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标 |
 | rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 单条生成、结构参数冲突和失败清理 |
-| generate_rmt_config | 待更新 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 完整配置生成、旧名、工作目录与包内未引用配置清理。核对本地模型的 spec 对象与 Qwen4-35B-A3B 的 spec_json 字符串，验证互斥、非法 JSON 拒绝、setting_name 原样保留及 macros 回读 |
+| generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | spec 与 spec_json 互斥、配置名映射、宏回读、旧名、工作目录与未引用配置清理 |
 | parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包 |
 | list_rmt_files | — | 工具 | FolderPackager.ahk | 解包目录、清理后文件清单、数量和相对路径 |
 | read_rmt_file | — | 工具 | Toml*.ahk | TOML、INI、编码和截断 |
@@ -141,7 +152,7 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变 |
-| 共享协议 | 待更新 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主调用、旧名、命令构建、字段压缩及未声明默认值的处理。模型专用工具参数适配从 AiMcp 移至 AiRequestPolicy 的模型适配器，核对原始 schema 不被改写、不同模型切换及调用前参数还原 |
+| 共享协议 | — | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主模型切换、原始工具定义、参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类
