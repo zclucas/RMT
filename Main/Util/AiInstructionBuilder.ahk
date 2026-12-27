@@ -19,7 +19,7 @@ class AiInstructionBuilder {
         if (MainSoftData.IsSuspend || ParseBoolInt(item.Forbid) || GetItemFoldForbidState(table,index))
             throw Error("软件休眠或该宏已禁用，请先由用户确认运行状态。")
         if (!WorkPoolEnabled())
-            throw Error("配置执行需要工作进程就绪；单次任务请使用execute_instruction。")
+            throw Error("配置执行需要工作进程就绪；单次任务请使用 search_tools 加载操作工具。")
         if (item.HasOwnProp("Stopping") || item.ColorState || MyWorkPool.HasItemWork(table.ID,item.ID))
             throw Error("该宏正在执行、暂停或停止，请先检查运行状态。")
         validation := JSON.parse(AiMacroValidation.Run(args))
@@ -283,6 +283,6 @@ class AiInstructionBuilder {
             throw e
         }
         return JSON.stringify(Map("ok",JSON.true,"backend","native","config_name",config,"command",serial,"data",data,
-            "executed",JSON.false,"guidance","指令参数已保存。用返回的command加入用户指定宏，随后validate_macro；只有用户要求运行配置时才run_macro。单次任务仍用execute_instruction。"),0)
+            "executed",JSON.false,"guidance","指令参数已保存。用返回的command加入用户指定宏，随后validate_macro；只有用户要求运行配置时才run_macro。单次任务仍用 search_tools 加载操作工具。"),0)
     }
 }

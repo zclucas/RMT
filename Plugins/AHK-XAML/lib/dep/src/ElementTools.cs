@@ -66,6 +66,14 @@ public partial class AhkWpfEngine
     {
         var visited = new System.Collections.Generic.HashSet<object>();
         UnregisterNamesRecursiveInternal(d, visited);
+        // 一次清理整棵子树的事件索引，避免字典继续持有已移除的控件。
+        var keys = _boundEventCtrls.Where(pair => visited.Contains(pair.Value))
+                                   .Select(pair => pair.Key).ToArray();
+        foreach (var key in keys)
+        {
+            _boundEvents.Remove(key);
+            _boundEventCtrls.Remove(key);
+        }
     }
 
     private void UnregisterNamesRecursiveInternal(DependencyObject d, System.Collections.Generic.HashSet<object> visited)
@@ -79,13 +87,10 @@ public partial class AhkWpfEngine
                 if (ns != null) { ns.UnregisterName(fe.Name); }
                 else { win.UnregisterName(fe.Name); }
             } catch { }
-            try {
-                var keys = _boundEvents.Where(k => k.StartsWith(fe.Name + ":")).ToList();
-                foreach (var key in keys) {
-                    _boundEvents.Remove(key);
-                }
-            } catch { }
         }
+        if (fe != null && (fe is RichTextBox || fe.Name.StartsWith("Ai", StringComparison.Ordinal))
+            && fe.ReadLocalValue(FrameworkElement.ContextMenuProperty) is ContextMenu)
+            UnregisterNamesRecursiveInternal(fe.ContextMenu, visited);
         var fce = d as FrameworkContentElement;
         if (fce != null && !string.IsNullOrEmpty(fce.Name))
         {
@@ -93,12 +98,6 @@ public partial class AhkWpfEngine
                 var ns = NameScope.GetNameScope(win);
                 if (ns != null) { ns.UnregisterName(fce.Name); }
                 else { win.UnregisterName(fce.Name); }
-            } catch { }
-            try {
-                var keys = _boundEvents.Where(k => k.StartsWith(fce.Name + ":")).ToList();
-                foreach (var key in keys) {
-                    _boundEvents.Remove(key);
-                }
             } catch { }
         }
         foreach (object child in LogicalTreeHelper.GetChildren(d))

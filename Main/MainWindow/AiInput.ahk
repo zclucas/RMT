@@ -75,8 +75,7 @@
         files := FileSelect("M3", , GetLang("选择附件"))
         if (!IsObject(files))
             return
-        for path in files
-            this._AiAddAttach(t, this._AiIsImageFile(path) ? "image" : "file", path)
+        this._AiAddFiles(t, files)
     }
 
     _AiNormalizeNewlines(text, forTextBox := true) {
@@ -180,11 +179,7 @@
                     files.Push(StrGet(buf, len, "UTF-16"))
             }
         } finally DllCall("CloseClipboard")
-        for path in files {
-            attr := FileExist(path)
-            if (attr && !InStr(attr, "D"))
-                this._AiAddAttach(t, this._AiIsImageFile(path) ? "image" : "file", path)
-        }
+        this._AiAddFiles(t, files)
         return files.Length > 0
     }
 
@@ -283,14 +278,25 @@
     ; 拖入文件：顶部芯片（仅文件名，下划线，整块删除）
     OnAiInputFileDrop(t, state, ctrl, event) {
         files := this._AiParseDropFiles(state)
-        if (files.Length < 1)
-            return
+        this._AiAddFiles(t, files)
+    }
+
+    _AiAddFiles(t, files) {
+        list := this._AiAttachList(t)
+        before := list.Length
         for path in files {
             path := Trim(path)
-            if (path == "" || !FileExist(path))
+            attr := FileExist(path)
+            if (!attr || InStr(attr, "D"))
                 continue
-            this._AiAddAttach(t, this._AiIsImageFile(path) ? "image" : "file", path)
+            if (list.Length >= 12) {
+                Toast.Warning(GetLang("最多可添加 12 个附件"))
+                break
+            }
+            this._AiAddAttach(t, this._AiIsImageFile(path) ? "image" : "file", path, false)
         }
+        if (list.Length != before)
+            this._AiRefreshAttachBar(t)
     }
 
     _AiParseDropFiles(state) {
@@ -328,7 +334,7 @@
         return (ext = "png" || ext = "jpg" || ext = "jpeg" || ext = "gif" || ext = "bmp" || ext = "webp" || ext = "ico" || ext = "tif" || ext = "tiff")
     }
 
-    _AiAddAttach(t, kind, path) {
+    _AiAddAttach(t, kind, path, refresh := true) {
         list := this._AiAttachList(t)
         for a in list {
             if (a["path"] = path)
@@ -343,7 +349,8 @@
         if (name == "")
             name := path
         list.Push(Map("id", this._aiAttachSeq, "kind", kind, "path", path, "name", name))
-        this._AiRefreshAttachBar(t)
+        if (refresh)
+            this._AiRefreshAttachBar(t)
     }
 
     _AiRemoveAttach(t, id) {
@@ -353,6 +360,7 @@
             if (Integer(a["id"]) != Integer(id))
                 out.Push(a)
         }
+        this._AiReleaseBindings(["AiAttOpen_" t "_" id, "AiAttDel_" t "_" id])
         this._aiAttach[t] := out
         this._AiRefreshAttachBar(t)
     }
@@ -360,6 +368,8 @@
     _AiClearAttach(t) {
         if (!IsObject(this._aiAttach))
             this._aiAttach := Map()
+        for a in this._AiAttachList(t)
+            this._AiReleaseBindings(["AiAttOpen_" t "_" a["id"], "AiAttDel_" t "_" a["id"]])
         this._aiAttach[t] := []
         this._AiRefreshAttachBar(t)
     }
@@ -368,12 +378,12 @@
         list := this._AiAttachList(t)
         try this.ui.Update("AiAttachBar_" t, "ClearItems", "")
         if (list.Length < 1) {
-            try this.ui.Update("AiAttachBar_" t, "Visibility", "Collapsed")
+            try this.ui.Update("AiAttachScroll_" t, "Visibility", "Collapsed")
             this._AiSyncPlaceholder(t)
             this._FitAiInput(t)
             return
         }
-        try this.ui.Update("AiAttachBar_" t, "Visibility", "Visible")
+        try this.ui.Update("AiAttachScroll_" t, "Visibility", "Visible")
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         for a in list {
             id := a["id"]
@@ -396,15 +406,18 @@
 
     _AiFileChipXaml(t, id, name, ns) {
         return this._AiChipWrapXaml(t, id, ns
-            , '<TextBlock Name="AiAttOpen_' t '_' id '" Text="' this._XmlEsc(name) '" TextDecorations="Underline"'
+            , '<TextBlock Name="AiAttOpen_' t '_' id '" Text="' this._AiXamlLiteral(name) '" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip="' this._AiXamlLiteral(name) '" TextDecorations="Underline"'
             . ' Cursor="Hand" VerticalAlignment="Center" Margin="4,2,4,2" Foreground="{DynamicResource Accent}" FontSize="' this._AiChatBodyFontSize() '"/>')
     }
 
     _AiImageChipXaml(t, id, path, ns) {
-        src := RmtPaths.FileUri(path)
+        SplitPath(path, , , &ext)
         return this._AiChipWrapXaml(t, id, ns
-            , '<Image Name="AiAttOpen_' t '_' id '" Source="' this._XmlEsc(src) '" Width="32" Height="32"'
-            . ' Margin="2" Stretch="UniformToFill" Cursor="Hand"/>')
+            , '<Grid Name="AiAttOpen_' t '_' id '" ToolTip="' this._AiXamlLiteral(path) '" Width="32" Height="32"'
+            . ' Margin="2" Cursor="Hand" Background="Transparent">'
+            . '<TextBlock Text="' this._AiXamlLiteral(StrUpper(ext)) '" FontSize="10" Foreground="{DynamicResource TextSub}"'
+            . ' HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . '<Image Tag="' this._AiXamlLiteral("RmtChatImage|" path) '" Width="32" Height="32" Stretch="UniformToFill"/></Grid>')
     }
 
     _AiChipWrapXaml(t, id, ns, inner) {
@@ -550,7 +563,7 @@
         try this.ui.Update("AiInput_" t, "MinHeight", String(minH))
         try this.ui.Update("AiInputInner_" t, "MinHeight", String(minH))
         try this.ui.Update("AiInput_" t, "MaxHeight", String(maxH-2))
-        try this.ui.Update("AiInputInner_" t, "MaxHeight", String(maxH-2))
+        ; 外层 Grid 由窗口按可用高度限制，文本框自身保留行数上限。
         if (IsObject(this._aiPendingCaret) && this._aiPendingCaret.Has(t)) {
             try this.ui.Update("AiInput_" t, "CaretIndex", String(this._aiPendingCaret[t]))
             this._aiPendingCaret.Delete(t)

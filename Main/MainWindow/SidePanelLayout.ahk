@@ -16,6 +16,7 @@
         this._BindLive("AiInputHost_" t, "Drop", ObjBindMethod(this, "OnAiInputFileDrop", t))
         this._BindLive("AiSend_" t, "Click", ObjBindMethod(this, "OnAiSendClick", t))
         this._BindLive("AiMic_" t, "Click", ObjBindMethod(this, "OnAiMicClick", t))
+        this._BindLive("AiMore_" t, "Click", ObjBindMethod(this, "OnAiMore", t))
         this._BindLive("AiAttach_" t, "Click", ObjBindMethod(this, "OnAiAttachClick", t))
         this._BindLive("AiAccess_" t, "SelectionChanged", ObjBindMethod(this, "OnAiAccessChanged", t))
         this._BindLive("SideAiToolNewChat_" t, "Click", ObjBindMethod(this, "OnSideAiToolNewChat", t))
@@ -64,6 +65,7 @@
             return
         }
         this._BindAiPanel(idx)
+        try this.ui.Update("AiWrap_" idx, "FitChatInput", String(idx))
         ; 首次展开时注册输入框拖放目标。
         try this.ui.Update("AiInput_" idx, "EnableDropTarget", "RmtAiFile")
         try this.ui.Update("AiInputHost_" idx, "EnableDropTarget", "RmtAiFile")

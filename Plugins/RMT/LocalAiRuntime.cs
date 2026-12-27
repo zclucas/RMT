@@ -195,9 +195,9 @@ namespace RMT
                         probe.WaitForExit();
                     } finally { if (!probe.HasExited) probe.Kill(); }
                 }
-                string device = ""; int deviceCount = 0; ulong memory = selected.Value;
+                string device = ""; int deviceCount = 0; ulong memory = selected.Value, freeMiB = 0;
                 foreach (string line in output.ToString().Split('\n')) {
-                    var match = System.Text.RegularExpressions.Regex.Match(line, @"^\s*(Vulkan\d+):\s*(.*?)\s*\((\d+)\s*MiB,");
+                    var match = System.Text.RegularExpressions.Regex.Match(line, @"^\s*(Vulkan\d+):\s*(.*?)\s*\((\d+)\s*MiB,(?:\s*(\d+)\s*MiB free)?");
                     if (!match.Success) continue;
                     deviceCount++;
                     if (String.Equals(match.Groups[2].Value.Trim(), selected.Key, StringComparison.OrdinalIgnoreCase))
@@ -205,6 +205,7 @@ namespace RMT
                         device = match.Groups[1].Value;
                         // DXGI's SIZE_T memory field is truncated in a 32-bit host.
                         memory = UInt64.Parse(match.Groups[3].Value) * 1024 * 1024;
+                        UInt64.TryParse(match.Groups[4].Value, out freeMiB);
                     }
                 }
                 if (deviceCount < 2 || device.Length == 0) return;
@@ -212,7 +213,12 @@ namespace RMT
                 // CPU experts avoid allocating their entire sparse weight set in scarce VRAM.
                 // Leave full-GPU loading available when dedicated memory can hold the model.
                 long bytes = ModelBytes(modelPath);
-                if (memory < (ulong)bytes + 1024UL * 1024 * 1024) args.Add("--cpu-moe");
+                if (memory < (ulong)bytes + 1024UL * 1024 * 1024) {
+                    args.Add("--cpu-moe");
+                    // Larger prompt batches reduce repeated expert reads on hybrid systems.
+                    // Keep the conservative default if the device cannot report its free budget.
+                    if (freeMiB >= 12 * 1024) args[args.IndexOf("--ubatch-size") + 1] = "512";
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch { /* Unknown hardware keeps the existing runtime auto-fit behaviour. */ }

@@ -37,12 +37,55 @@ try {
     table := {ID:item.ID, Index:0, Items:[item], Folds:[]}
     switch A_Args[1] {
         case "files":
-            for q in ["YOLO如何匹配所有？","Excel目标标记怎么用？","文件管理如何获取文件列表？"] {
-                if (AiRequestPolicy.RequestProfile(q) != "knowledge" || AiKnowledge.Query(q,[]) == "")
-                    throw Error("knowledge " q)
+            agent := AiAgentTools()
+            tools := agent.Definitions()
+            if (JSON.parse(tools).Length != 4 || InStr(tools, "draw_image"))
+                throw Error("initial tools")
+            agent.Discover("search_tools",Map("query","draw_image"))
+            if (!InStr(agent.Definitions(), "draw_image"))
+                throw Error("tool discovery")
+            matches := agent.Discover("search_tools",Map("query","宏 查询 列表"))
+            if (!InStr(matches,"list_macros"))
+                throw Error("multi-term tool search")
+            agent.Discover("search_tools", Map("query","rmt_wait"))
+            raw := '{"condition":"duration","ms":100}'
+            ; 查到工具不代表它已经出现在上次请求中。
+            for phase in ["pending","available","malformed","wrongType","revoked"] {
+                if (phase == "available")
+                    agent.Definitions()
+                if (phase == "revoked")
+                    MainSoftData.AiAccessMode := "只读"
+                name := "rmt_wait"
+                args := phase == "malformed" ? '{"condition":' : phase == "wrongType" ? '{"condition":"duration","ms":"100"}' : raw
+                rejected := false
+                try parsed := agent.Resolve(&name, &args)
+                catch
+                    rejected := true
+                if (rejected != (phase != "available"))
+                    throw Error("tool availability " phase)
+                if (!rejected && (name != "execute_instruction" || parsed["command"] != "等待" || parsed["parameters"]["ms"] != 100))
+                    throw Error("tool argument mapping")
             }
-            if (AiRequestPolicy.RequestProfile("请分析这些图片并训练YOLO",true,true) != "")
-                throw Error("attachment profile")
+            if (JSON.parse(agent.Definitions()).Length != 4)
+                throw Error("stale tools")
+            guard := AiToolLoopGuard()
+            missing := Map("tab",1,"index",1)
+            loop 2
+                guard.Record("read_macro_step",missing,'{"ok":false}')
+            if (guard.Check("read_macro_step", missing).execute
+                || !guard.Check("read_macro_step",Map("tab",1,"index",1,"command_index",1)).execute)
+                throw Error("corrected arguments blocked")
+            loop 2
+                guard.Record("read_macro",missing,'{"ok":true}')
+            if (guard.Check("read_macro",missing).execute || !guard.Check("read_macro",Map("tab",1,"index",2)).execute)
+                throw Error("repeated read")
+            loop 4
+                if (guard.Invalid("bad","{") != (A_Index == 4))
+                    throw Error("invalid tool loop")
+            MainSoftData.AiAccessMode := "完全访问"
+            if (!InStr(agent.Discover("search_skills",Map("query","宏编辑")),"macro-editor")
+                || !InStr(agent.Discover("read_skill",Map("name","macro-editor")),"read_macro_step"))
+                throw Error("skill discovery")
             img := tmpRoot "\sample.png"
             bmp := Gdip_CreateBitmap(1200,600)
             Gdip_SaveBitmapToFile(bmp,img)
@@ -54,15 +97,15 @@ try {
             expected := ""
             for url in [AiLocalModels.Endpoint, "https://example.invalid/v1"] {
                 adapter := AiModelAdapter("test-model-" A_Index, url)
-                packet := JSON.parse(adapter.ChatPayload([msg,msg], "", false, "vision"))
+                packet := JSON.parse(adapter.ChatPayload([msg,msg], tools))
                 payload := packet["messages"]
                 if (payload[1]["content"] != "test" || payload[2]["content"].Length != 3
                     || !InStr(payload[2]["content"][3]["image_url"]["url"], "data:image/png;base64,"))
                     throw Error("images")
-                tools := AiAssist.BuildToolsJson("drawing")
-                draw := JSON.parse(adapter.ChatPayload([Map("role","user","content","画一张图")],tools,true,"drawing"))
-                if (draw["tools"][1]["function"]["name"] != "draw_image" || draw["tool_choice"] != "required")
-                    throw Error("drawing tool")
+                input := "不要执行，解释等待3秒"
+                draw := JSON.parse(adapter.ChatPayload([Map("role","user","content",input)],tools))
+                if (draw["messages"][1]["content"] !== input || draw["tool_choice"] != "auto")
+                    throw Error("model driven chat")
                 actual := JSON.stringify([payload,draw["tools"]],0)
                 if (expected != "" && expected != actual)
                     throw Error("inconsistent model request")

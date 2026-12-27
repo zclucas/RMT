@@ -147,7 +147,7 @@ python -B Scripts/CheckMcpChanges.py
 | 控件操作 | 待核对 | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略；同文件仅调整 AI 判断的 F1 框选，核对控件拾取仍走独立选择器 |
 | AI判断 | 待更新 | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题和选项类型、否定条件、编号范围与结果回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
 | YOLO | 待更新 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
-| 翻译 | 待核对 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标和自定义语言、本地繁转简字形映射与 80 字边界、混合文本、远程超时、全局引擎及术语表的保存边界 |
+| 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 聊天不改写原文，独立翻译指令核对来源、目标和自定义语言、本地繁转简字形映射与 80 字边界、混合文本、远程超时、全局引擎及术语表的保存边界 |
 | 进程管理 | — | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果 |
 | 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
 | 图形节点 | — | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出 |
@@ -159,9 +159,9 @@ python -B Scripts/CheckMcpChanges.py
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
 | 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标 |
-| rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
-| generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 单条生成、结构参数冲突和失败清理 |
-| generate_rmt_config | 待核对 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理 |
+| rmt_instruction_schema | 待核对 | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
+| generate_rmt_instruction | 待核对 | 工具 | AiInstructionBuilder.ahk | 回执改用 search_tools 引导查找直接操作，核对单条生成、结构参数冲突和失败清理 |
+| generate_rmt_config | 待核对 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 检索加载配置工具后验证 spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理 |
 | parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包 |
 | list_rmt_files | — | 工具 | FolderPackager.ahk | 解包目录、清理后文件清单、数量和相对路径 |
 | read_rmt_file | — | 工具 | Toml*.ahk | TOML、INI、编码和截断 |
@@ -174,10 +174,12 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变 |
-| 共享协议 | 待核对 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 任务选工具、宿主绘图、模型切换、当轮多图顺序、仅打开附件时不发送图片、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
+| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类
+
+- 若小兔对话窗口仅调整历史显示、长文排版及附件预览，不改变模型上下文、MCP 工具参数和执行语义。
 
 - 若小兔（仅界面）调整下载页三款模型的内存和显存建议，模型加载策略、MCP 参数和执行语义不变。
 

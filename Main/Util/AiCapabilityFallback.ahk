@@ -85,7 +85,7 @@ class AiCapabilityFallback {
             }
             result["files"] := files
             result["capability"] := capability
-            result["guidance"] := "按stdout、stderr和实际输出文件核验；进程退出不等于业务成功。已有指令继续通过execute_instruction执行。"
+            result["guidance"] := "按stdout、stderr和实际输出文件核验；进程退出不等于业务成功。已有指令继续通过 search_tools 加载后执行。"
             RMTLogDiag("AI补充实现", capability "：exit=" result["exit_code"])
             return JSON.stringify(result, 0)
         } finally {

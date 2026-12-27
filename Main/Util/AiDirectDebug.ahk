@@ -156,7 +156,7 @@ class AiDirectDebug {
                 if (!IsObject(ed)) {
                     if (name == "调试操作")
                         throw Error("没有活动的现有指令编辑器；请先打开待调试的条目。")
-                    return Map("available", JSON.false, "guidance", "请先在侧栏打开需要调试的现有条目；直接桌面操作仍使用execute_instruction。")
+                    return Map("available", JSON.false, "guidance", "请先在侧栏打开需要调试的现有条目；直接桌面操作仍使用 search_tools 加载操作工具。")
                 }
                 state := this.State(ed)
                 if (name == "调试状态")

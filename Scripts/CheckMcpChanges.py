@@ -23,10 +23,18 @@ def protocol_methods(*names):
 
 
 AI_METHODS = {
-    "Main/Util/AiMcp.ahk": {"ConfigToolSchema": ("generate_rmt_config",)},
+    "Main/Util/AiMcp.ahk": {
+        **protocol_methods("Prepare", "Describe", "Call", "Ensure"),
+        "ConfigToolSchema": ("generate_rmt_config",),
+    },
+    "Main/Util/AiAgentTools.ahk": protocol_methods(
+        "Core", "Definitions", "RefreshAccess", "ToolName", "Aliases", "LocalCatalog", "IndexTools",
+        "Load", "Matches", "Discover", "Resolve", "IndexSkills", "ReadSkill"),
+    "Main/Util/AiKnowledge.ahk": protocol_methods("Query", "Context", "Search"),
     "Main/Util/AiRequestPolicy.ahk": {
         **protocol_methods("RequestProfile", "TaskProfile", "TaskDetailProfile", "IsFileOpenRequest",
-                           "ChatPayload", "History", "McpReadTool", "McpFastName", "AllowsTool", "AllowsCall"),
+                           "ChatPayload", "History", "McpReadTool", "McpFastName", "AllowsTool", "AllowsCall",
+                           "Signature", "Invalid", "Check", "Record"),
         "DecisionPrompt": ("AI判断",),
         "SimplifiedGrammar": ("翻译",),
         "IsStandalone": ("翻译",), "Count": ("翻译",),
@@ -41,8 +49,11 @@ AI_METHODS = {
         "ConfigHint": ("generate_rmt_config",), "IsStandaloneConfig": ("generate_rmt_config",),
     },
     "Main/Util/AiAssistUtil.ahk": protocol_methods(
-        "BuildToolsJson", "_EncodeTools", "_ConstrainMcpTool", "ExecTool", "_ToolDef", "_BuildMessagesJson"),
-    "Main/MainWindow/AiRequests.ahk": protocol_methods("_AiSendTabInput"),
+        "BuildToolsJson", "_EncodeTools", "_ConstrainMcpTool", "ExecTool", "_ToolDef", "_BuildMessagesJson",
+        "CatalogTools", "DirectSchema", "ParseArguments", "BuildSystemPrompt", "ToolRequiredPermission",
+        "DirectRequest", "KnownToolRequest", "RequiresTool", "BeginChat", "_ToolReadMacroStep",
+        "_ToolReadMacro", "_ToolUpdateMacro", "_ToolAddMacro", "_MacroFromArgs"),
+    "Main/MainWindow/AiRequests.ahk": protocol_methods("_AiSendTabInput", "_AiBeginRequest", "_AiRunToolsAndResumeChat"),
     "Main/MainWindow/AiSessions.ahk": protocol_methods("_AiBuildApiMessages", "_AiApiMessage"),
     "Plugins/RMT/AiAssist.cs": protocol_methods(
         "ChatRequest", "BeginChatRequest", "ChatCompletionStream", "ReadStreamLine", "ApplyStreamChunk", "AccToolNodes", "ToolArguments",

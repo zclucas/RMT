@@ -1518,6 +1518,11 @@ public partial class AhkWpfEngine
             if (fe != null)
             {
                 InitChatMediaElement(fe);
+                // Detached chat menus are outside the logical tree. Register once
+                // rather than walking the entire history for every menu binding.
+                if ((fe is RichTextBox || fe.Name.StartsWith("Ai", StringComparison.Ordinal))
+                    && fe.ReadLocalValue(FrameworkElement.ContextMenuProperty) is ContextMenu)
+                    registerNames(fe.ContextMenu);
                 if (!string.IsNullOrEmpty(fe.Name))
                 {
                     try {
@@ -2602,6 +2607,8 @@ public partial class AhkWpfEngine
                             regNames(element);
                             if (insertIdx < 0) insertIdx = 0;
                             if (insertIdx > ((ItemsControl)ctrl).Items.Count) insertIdx = ((ItemsControl)ctrl).Items.Count;
+                            if (insertIdx == 0 && parts[0].StartsWith("SideAiMsgs_", StringComparison.Ordinal))
+                                AnchorOlderChatRow((ItemsControl)ctrl, element as FrameworkElement);
                             MutableItems((ItemsControl)ctrl).Insert(insertIdx, element);
                             // 与 AddXamlItem 一致：插入的子树按当前档位补一次缩放。
                             var insertedElement = element as FrameworkElement;
@@ -5191,6 +5198,8 @@ public partial class AhkWpfEngine
                     string dragFormat = parts.Length > 2 ? parts[2] : "DragItem";
                     EnableGenericDragSource((UIElement)ctrl, parts[0], dragFormat);
                 }
+                else if (parts[1] == "FitChatInput" && ctrl is Grid && parts.Length > 2)
+                    FitChatInput((Grid)ctrl, parts[2]);
                 else if (parts[1] == "EnableDropTarget" && ctrl is UIElement)
                 {
                     string dropFormat = parts.Length > 2 ? parts[2] : "DragItem";

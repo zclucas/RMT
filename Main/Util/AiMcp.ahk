@@ -8,41 +8,14 @@ class AiMcp {
     static cancelled := false
     static exitBound := false
     static root := ""
-    static preparedProfile := ""
-    static preparedTools := []
-
     static IsReadTool(name) => AiRequestPolicy.McpReadTool(name)
     static FastName(name) => AiRequestPolicy.McpFastName(name)
-
-    ; 每轮只预备一次真实MCP schema，直接暴露给模型，省去发现工具的模型往返。
-    static Prepare(profile) {
-        this.preparedProfile := profile, this.preparedTools := []
-        if (profile != "macro" && profile != "config" && profile != "inspect")
-            return ""
-        try {
-            this.Ensure(2000)
-            this.preparedProfile := profile
-            names := (profile == "macro" || profile == "config") ? ["generate_rmt_config", "generate_rmt_instruction", "rmt_instruction_schema"]
-                : ["parse_rmt", "explain_rmt", "validate_rmt", "read_rmt_file", "list_rmt_files", "rmt_instruction_schema"]
-            for name in names {
-                if (!this.schemas.Has(name) || (!this.IsReadTool(name) && !AiAssist.CanWrite()))
-                    continue
-                schema := this.schemas[name]
-                this.preparedTools.Push(JSON.stringify(Map("type", "function", "function", Map("name", "mcp_" name,
-                    "description", schema.Get("description", ""), "parameters", schema["inputSchema"])), 0))
-            }
-            return "`n本轮内置MCP已就绪，真实schema已通过mcp_*工具直接提供，第一优先使用，无需重复mcp_tools或再次查同一schema。mcp_*直接传该工具参数，不包name/arguments。修改当前宏仍用mcp_build_macro写回并核对；读取当前宏用read_macro，不猜ID。"
-        } catch as err {
-            return "`n本轮MCP预备未成功：" err.Message "。可使用已有原生工具完成支持的任务；不要重复等待或声称已调用MCP。"
-        }
-    }
 
     static Stop(*) {
         this.cancelled := true
         if (IsObject(this.client))
             try this.client.Stop()
         this.client := "", this.path := "", this.schemas := Map()
-        this.preparedProfile := "", this.preparedTools := []
     }
 
     static BundledPath() => RmtPaths.App("Plugins\RMTMcps\RMTMcps.Core.dll")
@@ -129,27 +102,6 @@ class AiMcp {
                 throw Error("MCP请求超时；请改用原生指令生成。")
             }
             Sleep(20)
-        }
-    }
-
-    static Describe(args := 0) {
-        try {
-            this.Ensure()
-            name := args is Map ? args.Get("name", "") : ""
-            tools := Map()
-            if (name != "") {
-                if (!this.schemas.Has(name))
-                    return JSON.stringify(Map("ok",JSON.false,"available",JSON.true,"error","未知MCP工具：" name),0)
-                tools[name] := this.schemas[name]
-            } else {
-                for toolName, schema in this.schemas
-                    tools[toolName] := Map("name",toolName,"description",StrSplit(schema.Get("description",""),"`n")[1])
-            }
-            return JSON.stringify(Map("ok",JSON.true,"available",JSON.true,"tools",tools,
-                "schema_lookup","传name查询指定工具的完整schema；mcp_call前先查询对应工具。",
-                "guidance","编写当前宏优先mcp_build_macro：自动使用本服务生成、校验并写回目标，保持宏ID及顺序。mcp_call操作独立工作区，不会自动更新当前宏。提示使用type=prompt，config.Type指定软件弹窗、软件气泡、倒计时等，config.Text填写内容。倒计时结束宏用顶层end_commands数组。不可用时才使用原生生成。"),0)
-        } catch as e {
-            return JSON.stringify(Map("ok",JSON.true,"available",JSON.false,"reason",e.Message,"fallback_tools",["instruction_schema","create_instruction"]),0)
         }
     }
 
@@ -269,7 +221,7 @@ class AiMcp {
             throw Error("MCP生成配置需要写入权限。")
         this.Ensure()
         if (!this.schemas.Has(name))
-            throw Error("MCP工具不存在，请先mcp_tools查询实际schema。")
+            throw Error("MCP工具不存在，请重新调用 search_tools。")
         parameters := args.Get("arguments",Map())
         if (Type(parameters) != "Map")
             throw Error("arguments必须是JSON对象。")
@@ -277,7 +229,7 @@ class AiMcp {
             return AiKnowledge.Search(parameters.Get("query", ""))
         if (name == "parse_rmt" && RegExMatch(parameters.Get("source", ""), "i)^https?://")
             && (!MainSoftData.IsDataReport || !allowWeb))
-            throw Error("读取网络配置需要开启在线功能，并在本条请求中明确要求联网。可直接解析本地.rmt文件。")
+            throw Error("读取网络配置需要开启在线功能。可直接解析本地.rmt文件。")
         result := this.Request("tools/call",Map("name",name,"arguments",parameters),30000,!this.IsReadTool(name))
         if (name == "generate_rmt_config" || name == "pack_rmt")
             result := this.HostFileResult(result)

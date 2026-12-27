@@ -450,8 +450,9 @@
             this._aiPendingFileActs := []
         ; 消息里的外部共享链接仅在点击时访问，避免渲染回复时自动连接远程主机。
         preview := !web && (!RmtPaths.IsUnc(path) || RmtPaths.Contains(RmtPaths.App(), path))
-        if (preview && RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$"))
-            return this._AiAudioCardXaml(label != "" ? label : fileName, path, id)
+        video := RegExMatch(ext, "i)^(mp4|m4v|wmv|mov|avi|mkv|webm)$")
+        if (preview && (video || RegExMatch(ext, "i)^(mp3|wav|ogg|flac|m4a|aac|wma|opus)$")))
+            return this._AiMediaCardXaml(label != "" ? label : fileName, path, id, video)
         btn := "AiFile_" id
         mOpen := "AiFileOpen_" id
         mDir := "AiFileDir_" id
@@ -464,7 +465,7 @@
         this._aiPendingFileActs.Push({name: mOpen, act: "open", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mDir, act: "folder", path: path, paths: allPaths})
         this._aiPendingFileActs.Push({name: mCopy, act: "copy", path: path, paths: allPaths})
-        image := preview && this._AiIsImageFile(path) && FileExist(path)
+        image := preview && this._AiIsImageFile(path)
         if (label == "")
             label := fileName
         caption := label
@@ -490,16 +491,20 @@
             . '</Button></InlineUIContainer>' lineBreak
     }
 
-    _AiAudioCardXaml(label, path, id) {
+    _AiMediaCardXaml(label, path, id, video) {
+        tag := video ? "RmtChatVideo|" : "RmtChatAudio|"
+        open := "AiMediaOpen_" id
+        this._aiPendingFileActs.Push({name: open, act: "open", path: path, paths: [path]})
         folder := "AiAudioFolder_" id
         this._aiPendingFileActs.Push({name: folder, act: "folder", path: path, paths: [path]})
         return '<LineBreak/><InlineUIContainer BaselineAlignment="Center">'
-            . '<Border Name="AiAudio_' id '" Tag="' this._AiXamlLiteral("RmtChatAudio|" path) '"'
+            . '<Border Name="AiAudio_' id '" Tag="' this._AiXamlLiteral(tag path) '"'
             . ' Width="260" MaxWidth="260" Padding="8,6" Margin="0,4,0,4" CornerRadius="4"'
             . ' Background="{DynamicResource ListAltBg}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
             . ' ToolTip="' this._AiXamlLiteral(path) '">'
-            . '<Border.ContextMenu><ContextMenu><MenuItem Name="' folder '" Header="' this._XmlEsc(GetLang("打开所在文件夹")) '"/></ContextMenu></Border.ContextMenu>'
-            . '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="32"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
+            . '<Border.ContextMenu><ContextMenu><MenuItem Name="' open '" Header="' this._XmlEsc(GetLang("打开")) '"/>'
+            . '<MenuItem Name="' folder '" Header="' this._XmlEsc(GetLang("打开所在文件夹")) '"/></ContextMenu></Border.ContextMenu>'
+            . '<Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="32"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
             . '<TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="' this._AiXamlLiteral(label) '" TextTrimming="CharacterEllipsis"'
             . ' FontSize="' this._AiChatBodyFontSize() '" Foreground="{DynamicResource TextMain}" Margin="0,0,0,4"/>'

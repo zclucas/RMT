@@ -62,13 +62,7 @@
             Toast.Warning(GetLang("找不到该对话记录"))
             return
         }
-        ; 切换前保存当前（不同会话时）
-        curId := this.AiGetSessionId(t)
-        if (curId != "" && curId != id)
-            this._AiPersistSession(t)
-        else if (curId == "" && IsObject(this._aiHist) && this._aiHist.Has(t) && this._aiHist[t].Length > 0)
-            this._AiPersistSession(t)
-
+        ; 脏会话已在读取前保存。浏览历史不重写整库，也不改变原会话的更新时间。
         msgs := []
         if (sess.Has("messages") && Type(sess["messages"]) = "Array") {
             for m in sess["messages"] {
@@ -99,22 +93,99 @@
             this._aiSeededTabs := Map()
         this._aiSeededTabs[t] := true
         this._AiQueueHistory(t, msgs)
-        Toast.Success(GetLang("已打开对话"))
     }
 
-    ; 历史独占一个宿主，新消息追加在它之后；加载期间发送也不会穿插乱序。
-    _AiQueueHistory(t, messages) {
-        visible := []
-        for m in messages {
-            if (m.Has("role") && m.Has("content") && (m["role"] == "user" || m["role"] == "assistant") && Trim(m["content"]) != "")
-                visible.Push(m)
+    ; 只管理可见行。旧消息保留原记录引用，不切断模型上下文或工具调用链。
+    _AiWindow(t) {
+        if (!this._aiWindows.Has(t))
+            this._aiWindows[t] := {rows:[], older:[], limit:10}
+        return this._aiWindows[t]
+    }
+
+    _AiMoreButton(t, view) {
+        more := view.older.Length > 0
+        this.ui.Update("AiMore_" t, "Visibility", more ? "Visible" : "Collapsed")
+        if (more)
+            this.ui.Update("AiMore_" t, "IsEnabled", this._aiHistoryJobs.Has(t) ? "False" : "True")
+    }
+
+    _AiDropRow(row) {
+        row.active := false
+        this._AiReleaseBindings(row.bindings)
+        if (row.page != "" && this._aiPagesByName.Has(row.page)) {
+            page := this._aiPagesByName.Delete(row.page)
+            page.bindings.Push(row.page "_Prev", row.page "_Next", row.page "_Copy")
+            this._AiReleaseBindings(page.bindings)
         }
-        if (!visible.Length)
+    }
+
+    _AiAddRow(t, msg, prepend := false) {
+        view := this._AiWindow(t)
+        panel := "SideAiMsgs_" t
+        if (!prepend && view.rows.Length >= view.limit) {
+            old := view.rows.RemoveAt(1)
+            this._AiDropRow(old)
+            this.ui.Update(panel, "RemoveItem", old.host)
+            if (old.msg.Has("role")) {
+                view.older.Push(old.msg)
+                if (view.older.Length == 1)
+                    this._AiMoreButton(t, view)
+            }
+        }
+        id := "AiStream_Row_" this._AiNextLinkId()
+        row := {host:id, msg:msg, bindings:[], page:"", active:true}
+        xaml := '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="' id '" Tag="' id '"/>'
+        if (prepend) {
+            view.rows.InsertAt(1, row)
+            this.ui.Update(panel, "InsertXamlItem", "0|" xaml)
+        } else {
+            view.rows.Push(row)
+            this.ui.Update(panel, "AddXamlItem", xaml)
+        }
+        return row
+    }
+
+    _AiQueueHistory(t, messages) {
+        view := this._AiWindow(t)
+        for m in messages {
+            role := m.Get("role", "")
+            if ((role == "user" || role == "assistant") && Trim(m.Get("content", ""), " `t`r`n") != "")
+                view.older.Push(m)
+        }
+        this._AiLoadRows(t, view, false)
+    }
+
+    OnAiMore(t, *) {
+        if (this._aiHistoryJobs.Has(t) || !this._aiWindows.Has(t))
             return
-        this._aiLinkSeq += 1
-        host := "AiHistoryMsgs_" this._aiLinkSeq
-        this.ui.Update("SideAiMsgs_" t, "AddXamlItem", '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Name="' host '"/>')
-        this._aiHistoryJobs[t] := {messages: visible, next: 1, host: host}
+        view := this._aiWindows[t]
+        if (!view.older.Length)
+            return
+        if (this._aiScrollTab == t) {
+            SetTimer(this.aiScrollTick, 0)
+            this._aiScrollTab := 0
+        }
+        view.limit += 10
+        this._AiLoadRows(t, view, true)
+    }
+
+    _AiLoadRows(t, view, prepend) {
+        count := Min(10, view.older.Length)
+        if (!count)
+            return
+        ; 先占位，渲染期间收到的新回复始终排在历史后面。
+        job := {rows:[], next:1, prepend:prepend, checks:Map(), heavy:false, retries:0, started:A_TickCount}
+        this._aiHistoryJobs[t] := job
+        first := view.older.Length - count + 1
+        loop count {
+            if (this._aiHistoryJobs.Get(t, 0) != job)
+                return
+            msg := prepend ? view.older.Pop() : view.older.RemoveAt(first)
+            job.rows.Push(this._AiAddRow(t, msg, prepend))
+        }
+        if (this._aiHistoryJobs.Get(t, 0) != job)
+            return
+        this._AiMoreButton(t, view)
         SetTimer(this.aiHistoryTick, -15)
     }
 
@@ -123,35 +194,65 @@
             this._aiHistoryJobs.Clear()
             return
         }
-        ; 每次最多两段；达到 12ms 后不再开始下一段，让输入和取消事件有机会执行。
         started := A_TickCount
         for t, job in this._aiHistoryJobs.Clone() {
-            completed := false
-            stick := this._AiIsStickBottom(t)
-            loop 2 {
-                ; 查询可能处理迟到事件；切换会话后不能再向旧宿主追加。
-                if (!this._aiHistoryJobs.Has(t) || this._aiHistoryJobs[t] != job)
-                    break
-                m := job.messages[job.next]
-                this._AiAppendMsg(t, m["role"] == "user", m["content"], job.host, false)
-                if (!this._aiHistoryJobs.Has(t) || this._aiHistoryJobs[t] != job)
-                    break
-                job.next += 1
-                if (job.next > job.messages.Length) {
+            if (job.next > job.rows.Length) {
+                ; 只在异步投递结束后集中核对一次，避免逐行 FlushAsync 等待布局。
+                if (this._AiCheckHistory(t, job) && this._aiHistoryJobs.Get(t, 0) == job) {
                     this._aiHistoryJobs.Delete(t)
-                    completed := true
-                    break
+                    this._AiMoreButton(t, this._aiWindows[t])
                 }
-                if (A_TickCount - started >= 12)
+                continue
+            }
+            loop 3 {
+                if (this._aiHistoryJobs.Get(t, 0) != job)
+                    break
+                row := job.rows[job.next++]
+                if (row.active)
+                    this._AiAppendMsg(t, row.msg["role"] == "user", row.msg["content"], row.host, false, 0, 0, row, job)
+                if (job.heavy || job.next > job.rows.Length || A_TickCount - started >= 10)
                     break
             }
-            if (stick && (completed || (this._aiHistoryJobs.Has(t) && this._aiHistoryJobs[t] == job)))
+            if (!job.prepend && this._aiHistoryJobs.Get(t, 0) == job)
                 this._AiScrollToEndSoon(t)
             if (A_TickCount - started >= 12)
                 break
         }
         if (this._aiHistoryJobs.Count)
             SetTimer(this.aiHistoryTick, -15)
+    }
+
+    _AiCheckHistory(t, job) {
+        if (!job.checks.Count)
+            return true
+        if ((this.ui.HasProp("_queryWaiting") && this.ui._queryWaiting)
+            || (A_TickCount - job.started < 1000 && HasMethod(this.ui, "HasPendingAsyncUpdates") && this.ui.HasPendingAsyncUpdates()))
+            return false
+        names := []
+        for key, check in job.checks {
+            if (check.row.active)
+                names.Push(key)
+        }
+        if (!names.Length)
+            return true
+        try result := this.ui.Query(names*)
+        catch as err {
+            if (++job.retries < 3)
+                return false
+            RMTLogDiag("AI会话", "历史显示核验失败：" err.Message)
+            return true
+        }
+        for key, check in job.checks {
+            if (!check.row.active || this._aiHistoryJobs.Get(t, 0) != job
+                || (IsObject(check.page) && check.page.index != 1))
+                continue
+            tag := IsObject(result) ? result.Get(key, "") : result
+            if (tag != "AiMessageReady") {
+                this._AiReleaseBindings(IsObject(check.page) ? check.page.bindings : check.row.bindings)
+                this._AiPlainFallback(check.host, check.text, check.row)
+            }
+        }
+        return true
     }
 
     _AiSaveDirtySessions() {
@@ -169,6 +270,8 @@
 
     _AiPersistSession(t) {
         if (!IsObject(this._aiHist) || !this._aiHist.Has(t))
+            return
+        if (!this._aiPersistDirty.Has(t) && this.AiGetSessionId(t) != "")
             return
         msgs := this._aiHist[t]
         if (Type(msgs) != "Array" || msgs.Length < 1)
@@ -193,17 +296,11 @@
     }
 
     _AiClearChatUi(t) {
-        if (this.HasProp("_aiMessageBindings") && this._aiMessageBindings.Has(t))
-            this._AiReleaseBindings(this._aiMessageBindings.Delete(t))
-        if (this.HasProp("_aiPagesByName")) {
-            for id, state in this._aiPagesByName.Clone() {
-                if (state.tab != t)
-                    continue
-                state.bindings.Push(id "_Prev", id "_Next", id "_Copy")
-                this._AiReleaseBindings(state.bindings)
-                this._aiPagesByName.Delete(id)
-            }
+        if (this._aiWindows.Has(t)) {
+            for row in this._aiWindows.Delete(t).rows
+                this._AiDropRow(row)
         }
+        try this.ui.Update("AiMore_" t, "Visibility", "Collapsed")
         if (this._aiHistoryJobs.Has(t))
             this._aiHistoryJobs.Delete(t)
         if (this._aiStream.Has(t))
@@ -229,14 +326,7 @@
             if (idx > 0 && tableItem.Items[idx] == this._aiRequestMacro)
                 selectedIndex := idx
         }
-        systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex, this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : "")
-        ; 纯问答不带工具，不重复附加原文和工具参数说明。
-        if (this.HasOwnProp("_aiRequestText") && (!this.HasOwnProp("_aiTaskProfile") || !InStr("|chat|vision|drawing|", "|" this._aiTaskProfile "|")))
-            systemPrompt .= AiAssist.RequestContext(this._aiRequestText)
-        if (this.HasOwnProp("_aiKnowledgeContext"))
-            systemPrompt .= this._aiKnowledgeContext
-        if (this.HasOwnProp("_aiMcpContext"))
-            systemPrompt .= this._aiMcpContext
+        systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex)
         msgs.Push(Map("role", "system", "content", systemPrompt))
         if (IsObject(this._aiHist) && this._aiHist.Has(t)) {
             arr := this._aiHist[t]
@@ -252,20 +342,18 @@
                     break
                 start--
             }
-            ; 独立的浏览器或文件打开任务只携带当前任务，避免旧工具循环。
-            if (this.HasOwnProp("_aiTaskProfile") && (this._aiTaskProfile == "browser" || this._aiTaskProfile == "file_open" || AiRequestPolicy.DirectCommand(this._aiTaskProfile) != "")) {
-                if (this.HasOwnProp("_aiTaskHistoryStart"))
-                    start := this._aiTaskHistoryStart
-            }
             i := start
             while (i <= arr.Length) {
                 m := arr[i]
                 if (Type(m) = "Map") {
                     msg := this._AiApiMessage(m)
-                    if (this.HasOwnProp("_aiTaskHistoryStart") && i == this._aiTaskHistoryStart
-                        && this.HasOwnProp("_aiRequestImages") && this._aiRequestImages.Length
-                        && this._aiTaskProfile != "file_open" && msg["role"] == "user")
-                        msg["localImages"] := this._aiRequestImages
+                    if (this.HasOwnProp("_aiTaskHistoryStart") && i == this._aiTaskHistoryStart && msg["role"] == "user") {
+                        msg["content"] := this._aiRequestContent
+                        if (this._aiRequestImages.Length) {
+                            msg["localImages"] := this._aiRequestImages
+                            msg["imageCache"] := this._aiImageCache
+                        }
+                    }
                     msgs.Push(msg)
                 }
                 i++
@@ -277,8 +365,6 @@
     _AiApiMessage(m) {
         role := m.Has("role") ? String(m["role"]) : "user"
         content := m.Has("content") ? String(m["content"]) : ""
-        if (role = "user")
-            content := this._AiExpandAttachForApi(content)
         out := Map("role", role, "content", content)
         if (m.Has("tool_calls"))
             out["tool_calls"] := m["tool_calls"]
@@ -293,34 +379,11 @@
         return out
     }
 
-    _AiExpandAttachForApi(text) {
-        paths := this._AiExtractFilePaths(text)
-        if (paths.Length < 1)
-            return text
-        display := Trim(RegExReplace(text, "\[([^\]]+)\]\(rmtfile:[^)]+\)", "$1"))
-        extra := ""
-        if (this.HasOwnProp("_aiTaskProfile") && this._aiTaskProfile == "file_open") {
-            for path in paths {
-                SplitPath(path, &name)
-                extra .= "`n[附件路径] " name "：" path
-            }
-            return display extra
-        }
-        for path in paths {
-            extra .= this._AiReadAttachBody(path)
-        }
-        return Trim(display) extra
-    }
-
     _AiReadAttachBody(path) {
         if (path == "" || !FileExist(path))
             return "`n`n[文件不存在] " path
         SplitPath(path, &name, , &ext)
         ext := StrLower(ext)
-        if (this._AiIsImageFile(path) && this.HasOwnProp("_aiTaskProfile") && this._aiTaskProfile == "vision")
-            return ""
-        if (this._AiIsImageFile(path))
-            return "`n`n[图片] " name " 路径: " path
         ; 音视频附件不能作为 UTF-8 文本发送，避免乱码和虚构的转写。
         if (RegExMatch(ext, "i)^(wav|mp3|m4a|aac|ogg|opus|flac|wma|mp4|mkv|webm|mov|avi|wmv|m4v)$"))
             return "`n`n[音视频附件，仅提供路径，未解码音视频内容] " path

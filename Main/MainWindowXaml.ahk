@@ -48,7 +48,6 @@ class MainWin {
         this._aiSessionId := Map()  ; 页签 → 当前会话 id
         this._aiBusy := Map()       ; 页签 → 正在请求
         this._aiCancel := Map()     ; 页签 → 用户点了暂停取消
-        this._aiEmptyRetry := Map()
         this._aiToolRound := Map()
         this._aiThinkPhase := Map()
         this._aiThinkMode := Map()  ; 页签 → think | edit
@@ -59,6 +58,8 @@ class MainWin {
         this.aiStartTick := ObjBindMethod(this, "_AiStartChat")
         this._aiStream := Map()
         this._aiHistoryJobs := Map()
+        this._aiWindows := Map()
+        this._aiPagesByName := Map()
         this.aiHistoryTick := ObjBindMethod(this, "_AiRenderHistoryBatch")
         this._aiPersistDirty := Map()
         this.aiPersistTick := ObjBindMethod(this, "_AiSaveDirtySessions")
@@ -191,6 +192,10 @@ class MainWin {
             this._aiPendingCaret := Map()
             this._aiStream := Map()
             this._aiHistoryJobs := Map()
+            this._aiWindows := Map()
+            this._aiPagesByName := Map()
+            this._aiCopyAllText.Clear()
+            this._aiUserExpanded.Clear()
             this._aiPlaceholderVis := Map()
             SetTimer(this.aiHistoryTick, 0)
             for property in ["_statusCounterSig", "_statusRunSig", "_statusTotalSig", "_statusRunTooltipSig", "_statusLabelSig", "_statusFooterSig"]
@@ -854,6 +859,7 @@ class MainWin {
         ; 合并为一批异步投递，主线程不再等待；拖放目标延迟数十毫秒生效，无感知。
         batch := []
         for t in this._aiPanels {
+            batch.Push({ ControlName: "AiWrap_" t, PropertyName: "FitChatInput", Value: String(t) })
             batch.Push({ ControlName: "AiInput_" t, PropertyName: "EnableDropTarget", Value: "RmtAiFile" })
             batch.Push({ ControlName: "AiInputHost_" t, PropertyName: "EnableDropTarget", Value: "RmtAiFile" })
         }
@@ -1065,6 +1071,10 @@ class MainWin {
         this._AiPersistAllTabs()
         SetTimer(this.aiHistoryTick, 0)
         this._aiHistoryJobs.Clear()
+        this._aiWindows.Clear()
+        this._aiPagesByName.Clear()
+        this._aiCopyAllText.Clear()
+        this._aiUserExpanded.Clear()
         this.closed := true
         OnGuiClose()
         this.ui := ""

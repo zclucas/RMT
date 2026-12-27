@@ -2,8 +2,7 @@
     _AiSendTabInput(t) {
         text := ""
         try text := this.ui.Query("AiInput_" t)
-        text := Trim(this._AiNormalizeNewlines(text, false), "`n")
-        if (text == "" && this._AiAttachList(t).Length < 1)
+        if (Trim(text," `t`r`n") == "" && this._AiAttachList(t).Length < 1)
             return
         if (this._AiAnyBusy()) {
             Toast.Info(GetLang("正在等待上一条回复…"))
@@ -20,46 +19,38 @@
         if (!IsObject(this._aiCancel))
             this._aiCancel := Map()
         this._aiCancel[t] := false
-        if (!IsObject(this._aiEmptyRetry))
-            this._aiEmptyRetry := Map()
-        this._aiEmptyRetry[t] := false
         this._aiChatTab := t
         ; 发起请求时锁定目标宏和配置，工具轮次不会跟随用户后来切换的选中项。
         this._aiRequestMacro := this._ResolveSideTreeItem(t)
         this._aiRequestConfig := MySoftData.CurSettingName
-        AiAssist.SetWriteIntent(text,t,this._aiRequestMacro)
+        AiAssist.editTargets := Map()
+        AiMacroEdit.pending := ""
+        AiCapabilityFallback.catalogReadAt := 0
         if (!this.HasOwnProp("_aiWriteRepeats"))
             this._aiWriteRepeats := Map()
         this._aiWriteRepeats[t] := Map()
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         this._aiToolRound[t] := 0
-        this._aiRequestText := text
-        this._aiKnowledgeContext := ""
-        this._aiMcpContext := ""
-        this._aiDirectStarted := false
-        this._aiAllowWeb := AiRequestPolicy.WantsWeb(text)
-        attachments := this._AiAttachList(t)
-        imagesOnly := attachments.Length > 0
-        ; 只授权本轮附件栏中的图片，聊天文本中的 rmtfile 链接不能触发上传。
-        this._aiRequestImages := []
-        for attachment in attachments {
-            if (this._AiIsImageFile(attachment["path"]))
-                this._aiRequestImages.Push(attachment["path"])
-            else
-                imagesOnly := false
-        }
-        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, attachments.Length > 0, imagesOnly)
+        this._aiRequestContent := text
         this._aiToolGuard := AiToolLoopGuard()
-        this._aiNeedsExecute := this._aiTaskProfile != "vision" && this._aiTaskProfile != "drawing" && AiRequestPolicy.RequiresExecution(text)
         this._aiTaskStarted := A_TickCount
         this._AiClearToolNotes(t)
         this._AiSetSendMode(t, true)
         this._AiShowThinking(t, false, GetLang("正在分析你的问题"))
         try this.ui.Update("AiInput_" t, "Text", "")
         try {
-            if (AiAssist.CanWriteFile())
-                DirCreate(AiAssist.AiWorkspaceRoot())
+            this._aiAgent := AiAgentTools()
+            ; 只展开附件栏中的文件，普通文本和历史链接不能触发文件读取或上传。
+            this._aiRequestImages := []
+            this._aiImageCache := Map()
+            for attachment in this._AiAttachList(t) {
+                path := attachment["path"]
+                if (this._AiIsImageFile(path))
+                    this._aiRequestImages.Push(path)
+                else
+                    this._aiRequestContent .= this._AiReadAttachBody(path)
+            }
             attTxt := this._AiConsumeAttachText(t)
             if (attTxt != "")
                 text := Trim(text attTxt)
@@ -73,7 +64,7 @@
             this._AiFinishChat(t, "", this._AiErrText(e))
             return
         }
-        SetTimer(this.aiStartTick, -30)
+        SetTimer(this.aiStartTick, -1)
     }
 
     _AiStartChat(*) {
@@ -81,109 +72,19 @@
         if (t < 1 || !this._AiIsBusy(t) || this._AiCancelRequested(t))
             return
         try {
-            if (this.HasOwnProp("_aiNeedsExecute") && this._aiNeedsExecute && !AiAssist.CanRun()) {
-                this._AiFinishChat(t, AiAssist.PermissionText("完全访问"), "")
-                return
-            }
-            if (this._aiTaskProfile == "drawing" && !AiAssist.CanWriteFile()) {
-                this._AiFinishChat(t, AiAssist.PermissionText("工作区"), "")
-                return
-            }
-            if (this._aiTaskProfile != "vision" && this._aiTaskProfile != "drawing")
-                this._aiKnowledgeContext := AiKnowledge.Context(this._aiRequestText, this._aiHist[t], this._aiTaskProfile)
-            this._aiMcpContext := AiMcp.Prepare(this._aiTaskProfile)
-            if (this._AiExecuteKnownRequest(t))
-                return
-            if (this._AiCancelRequested(t))
-                return
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 80)
+            SetTimer(this.aiChatTick, 40)
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
         }
     }
 
-    _AiExecuteKnownRequest(t) {
-        if (this.HasOwnProp("_aiDirectStarted") && this._aiDirectStarted)
-            return
-        known := AiAssist.KnownToolRequest(this._aiRequestText, this._aiTaskProfile, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb, t)
-        if (!(known is Map) || AiAssist.ToolRequiredPermission(known["name"], known["args"]) != "")
-            return
-        this._aiDirectStarted := true
-        if (known["name"] == "web_search" || known["name"] == "web_fetch")
-            GetRmtAi().PrepareToolRequest()
-        result := this._AiRecordKnownTool(t, known["name"], known["args"])
-        if (known["name"] == "execute_instruction") {
-            packet := JSON.parse(result)
-            if (packet.Get("ok", false)) {
-                command := known["args"]["command"]
-                if (command == "等待" && packet.Get("matched", false))
-                    reply := Format(GetLang("等待完成，实际耗时 {} 毫秒。"), packet.Get("elapsed_ms", 0))
-                else if (command == "输入文本")
-                    reply := GetLang("已提交文本输入。")
-                else if (command == "按键")
-                    reply := GetLang("已提交按键操作。")
-                else if (command == "窗口列表") {
-                    windows := packet.Get("windows", [])
-                    reply := Format(GetLang("当前可见窗口 {} 个"), windows.Length)
-                    quote := Chr(96)
-                    for window in windows {
-                        title := StrReplace(RegExReplace(window.Get("title", ""), "[\r\n]", " "), quote, "'")
-                        process := StrReplace(window.Get("process", ""), quote, "'")
-                        reply .= "`n- " quote title quote " (" quote process quote ")"
-                    }
-                } else
-                    return
-                this._AiFinishChat(t, reply, "")
-                return true
-            }
-        }
-        if (known["name"] == "web_search" || known["name"] == "web_fetch") {
-            packet := JSON.parse(result)
-            if (!packet.Get("ok", false)) {
-                this._AiFinishChat(t, "", GetLang("联网查询失败，未取得可核实的网络资料。") "`n" packet.Get("error", ""))
-                return true
-            }
-        }
-        if (known["name"] == "mcp_parse_rmt" && !this._AiCancelRequested(t)) {
-            try {
-                packet := JSON.parse(result)
-                if (!packet.Get("ok", false))
-                    return
-                for block in packet["mcp_result"].Get("content", []) {
-                    if (block.Get("type", "") != "text")
-                        continue
-                    parsed := JSON.parse(block["text"])
-                    if (parsed.Has("workspace_id")) {
-                        this._AiRecordKnownTool(t, "mcp_explain_rmt", Map("workspace_id", parsed["workspace_id"]))
-                        break
-                    }
-                }
-            }
-        }
-    }
-
-    _AiRecordKnownTool(t, name, args) {
-        id := "rmt_direct_" A_TickCount "_" this._aiHist[t].Length
-        argsJson := JSON.stringify(args, 0)
-        call := Map("id", id, "type", "function", "function", Map("name", name, "arguments", argsJson))
-        this._AiHistPushMap(t, Map("role", "assistant", "content", "", "tool_calls", JSON.stringify([call], 0)))
-        this._AiShowThinking(t, true, this._AiToolDoingText(name, argsJson))
-        check := this._aiToolGuard.Check(name, args, AiRequestPolicy.AllowsCall(this._aiTaskProfile, name, args))
-        if (InStr(name, "_macro") && this.HasOwnProp("_aiRequestConfig") && this._aiRequestConfig != MySoftData.CurSettingName)
-            result := '{"ok":false,"error":"当前配置已切换，请在目标配置中重新发送消息"}'
-        else
-            result := check.execute ? AiAssist.ExecTool(name, argsJson, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb) : check.result
-        if (check.execute)
-            this._aiToolGuard.Record(name, args, result)
-        this._AiNoteToolResult(t, name, argsJson, result)
-        this._AiHistPushMap(t, Map("role", "tool", "tool_call_id", id, "content", result))
-        return result
-    }
-
     _AiPlainAttachLabel(text) {
-        t := Trim(RegExReplace(String(text), "\[([^\]]+)\]\(rmtfile:[^)]+\)", "$1"))
+        t := String(text)
+        if (InStr(t, "rmtfile:"))
+            t := RegExReplace(t, "\[([^\[\]\r\n]+)\]\(rmtfile:[^)\r\n]+\)", "$1")
+        t := Trim(t)
         return (t != "") ? t : GetLang("附件")
     }
 
@@ -192,13 +93,8 @@
             this._aiRequestStarted := Map()
         this._aiRequestStarted[t] := A_TickCount
         this._aiThinkNextPulse := 0
-        profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
-        allowWeb := this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb
-        ; 空回复重试只整理已有结果，不能让补充提示再次触发执行。
-        if (this._AiEmptyRetried(t))
-            profile := "chat"
-        this._aiToolRequired := AiAssist.RequiresTool(profile, messages, allowWeb, this._aiNeedsExecute)
-        AiAssist.BeginChat(messages, , , , profile, allowWeb, this._aiToolRequired)
+        tools := this._aiAgent.Definitions()
+        AiAssist.BeginChat(messages, , , , tools)
     }
 
     _AiErrText(e) {
@@ -290,26 +186,13 @@
     _AiRunToolsAndResumeChat(t, reply) {
         payload := AiAssist.ParseToolPayload(reply)
         calls := (IsObject(payload) && payload.Has("calls") && Type(payload["calls"]) = "Array") ? payload["calls"] : []
-        if (calls.Length < 1) {
-            if (this._aiToolRequired) {
-                this._AiFinishChat(t, GetLang("模型未返回所需工具调用，任务尚未完成，请重试。"), "")
-                return true
-            }
+        if (calls.Length < 1)
             return false
-        }
-        if (this._AiEmptyRetried(t)) {
-            this._AiFinishChat(t, "", "")
-            return true
-        }
         if (!IsObject(this._aiToolRound))
             this._aiToolRound := Map()
         rnd := this._aiToolRound.Has(t) ? Integer(this._aiToolRound[t]) : 0
         if (this._AiCancelRequested(t))
             return false
-        if (this._aiTaskProfile == "drawing" && (calls.Length != 1 || calls[1].Get("name","") != "draw_image")) {
-            this._AiFinishChat(t, GetLang("模型未返回所需工具调用，任务尚未完成，请重试。"), "")
-            return true
-        }
         if (rnd >= 64) {
             this._aiToolRound[t] := 0
             this._AiFinishChat(t, GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"), "")
@@ -362,12 +245,18 @@
             cid := call.Has("id") ? String(call["id"]) : ("call_" A_Index)
             name := call.Has("name") ? String(call["name"]) : ""
             args := call.Has("arguments") ? String(call["arguments"]) : "{}"
-            parsedArgs := Map()
-            try parsedArgs := JSON.parse(args)
-            if (!(parsedArgs is Map))
-                parsedArgs := Map()
-            profile := this.HasOwnProp("_aiTaskProfile") ? this._aiTaskProfile : ""
-            check := this._aiToolGuard.Check(name, parsedArgs, AiRequestPolicy.AllowsCall(profile, name, parsedArgs))
+            try parsedArgs := this._aiAgent.Resolve(&name, &args)
+            catch as err {
+                result := JSON.stringify(Map("ok",JSON.false,"error",err.Message),0)
+                if (this._aiToolGuard.Invalid(name,args)) {
+                    this._AiClosePendingTools(t, calls, callIndex, result)
+                    this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                    return true
+                }
+                this._AiHistPushMap(t, Map("role","tool","content",result,"tool_call_id",cid))
+                continue
+            }
+            check := this._aiToolGuard.Check(name, parsedArgs)
             required := AiAssist.ToolRequiredPermission(name, parsedArgs)
             if (required != "")
                 check := {execute: false, stop: false, result: AiAssist.PermissionResult(required)}
@@ -387,8 +276,12 @@
                 result := '{"ok":false,"error":"相同修改已提交两次，禁止重复写入。请read_macro核对；缺少步骤时调整commands，优先使用MCP，不要再次提交相同参数。"}'
             else if (!check.execute)
                 result := check.result
-            else
-                result := AiAssist.ExecTool(name, args, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb)
+            else if (name == "search_tools" || name == "search_skills" || name == "read_skill") {
+                try result := this._aiAgent.Discover(name, parsedArgs)
+                catch as err
+                    result := JSON.stringify(Map("ok",JSON.false,"error",err.Message),0)
+            } else
+                result := AiAssist.ExecTool(name, args, MainSoftData.IsDataReport)
             if (check.execute)
                 this._aiToolGuard.Record(name, parsedArgs, result)
             try RMTLogDiag("AI耗时", "工具完成 tool=" name " round=" (rnd + 1) " elapsed_ms=" (A_TickCount - toolStarted) " executed=" check.execute, RMT_LV_INFO)
@@ -412,23 +305,11 @@
         }
         if (this._AiCancelRequested(t))
             return false
-        ; 图片只展示工具实际生成的文件，不依赖模型再次抄写路径。
-        if (profile == "drawing") {
-            packet := JSON.parse(result)
-            if (packet.Get("ok", false) && FileExist(packet["path"])) {
-                this._AiFinishChat(t, "![" GetLang("图片") "](" RmtPaths.ChatLink(packet["path"]) ")", "")
-                return true
-            }
-            if (rnd >= 1) {
-                this._AiFinishChat(t, "", packet.Get("error", GetLang("工具失败")))
-                return true
-            }
-        }
         this._AiShowThinking(t, false, GetLang("正在根据工具结果继续思考"))
         try {
             msgs := this._AiBuildApiMessages(t)
             this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 80)
+            SetTimer(this.aiChatTick, 40)
             return true
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
@@ -449,6 +330,11 @@
         if (this.HasOwnProp("_aiTaskStarted"))
             try RMTLogDiag("AI耗时", "任务结束 rounds=" this._aiToolRound.Get(t, 0) " elapsed_ms=" (A_TickCount - this._aiTaskStarted) " cancelled=" cancelled, RMT_LV_INFO)
         SetTimer(this.aiChatTick, 0)
+        this._aiImageCache := Map()
+        this._aiRequestImages := []
+        this._aiRequestContent := ""
+        this._aiAgent := ""
+        this._aiToolGuard := ""
         if (!IsObject(this._aiBusy))
             this._aiBusy := Map()
         if (cancelled || this._AiCancelRequested(t)) {
@@ -491,10 +377,6 @@
         reply := Trim(reply)
         if (reply == "")
             reply := Trim(this._AiComposeToolReply(t))
-        if (reply == "" && !this._AiEmptyRetried(t)) {
-            this._AiRetryEmptyReply(t)
-            return
-        }
         this._aiBusy[t] := false
         if (IsObject(this._aiToolRound) && this._aiToolRound.Has(t))
             this._aiToolRound[t] := 0
@@ -513,8 +395,6 @@
         try this._AiHistPushMap(t, asst)
         this._AiCommitReply(t, reply)
         this._AiClearToolNotes(t)
-        if (IsObject(this._aiEmptyRetry))
-            this._aiEmptyRetry[t] := false
     }
 
     _AiAnyBusy() {
@@ -555,28 +435,6 @@
         try this.ui.Update("AiSend_" t, "Content", glyph)
         try this.ui.Update("AiSend_" t, "ToolTip", tip)
         try this.ui.Update("AiSend_" t, "IsEnabled", "True")
-    }
-
-    _AiEmptyRetried(t) {
-        return IsObject(this._aiEmptyRetry) && this._aiEmptyRetry.Has(t) && this._aiEmptyRetry[t]
-    }
-
-    _AiRetryEmptyReply(t) {
-        if (!IsObject(this._aiEmptyRetry))
-            this._aiEmptyRetry := Map()
-        this._aiEmptyRetry[t] := true
-        this._aiBusy[t] := true
-        this._aiChatTab := t
-        this._AiSetSendMode(t, true)
-        this._AiShowThinking(t, false, GetLang("正在整理回复"))
-        this._AiHistPush(t, "user", "请用中文说明刚才的结果或无法完成的原因，不要空回复。")
-        try {
-            msgs := this._AiBuildApiMessages(t)
-            this._AiBeginRequest(t, msgs)
-            SetTimer(this.aiChatTick, 80)
-        } catch as e {
-            this._AiFinishChat(t, "", this._AiErrText(e))
-        }
     }
 
     _AiThinkLabel(t) {
@@ -755,40 +613,16 @@
             return fail
         if (!IsObject(this._aiToolNotes) || !this._aiToolNotes.Has(t))
             return ""
-        okN := 0
-        failN := 0
-        done := ""
+        ; 工具返回成功只证明该步骤完成。模型空回复时仅展示可核实的回执。
         summaries := ""
-        firstError := ""
-        for n in this._aiToolNotes[t] {
-            if (Type(n) != "Map")
-                continue
-            nm := n.Has("name") ? String(n["name"]) : ""
-            if (n.Has("ok") && n["ok"]) {
-                okN += 1
-                if (nm = "undo_macro_step_edit")
-                    done := GetLang("已撤销参数修改")
-                else if (nm = "update_macro" || nm = "mcp_build_macro" || nm = "set_macro_step_enabled" || nm = "apply_macro_step_edit")
-                    done := GetLang("已按你的要求改好对应宏")
-                else if (nm = "add_macro" && done == "")
-                    done := GetLang("已新增宏")
-                if (n.Get("summary", "") != "")
-                    summaries .= (summaries == "" ? "" : "`n`n") n["summary"]
-            } else {
-                failN += 1
-                if (firstError == "" && n.Get("error", "") != "")
-                    firstError := n["error"]
-            }
+        for note in this._aiToolNotes[t] {
+            detail := note.Get("summary", "")
+            if (!note.Get("ok", false) && note.Get("error", "") != "")
+                detail := GetLang("工具失败") "：" note["error"]
+            if (detail != "")
+                summaries .= (summaries == "" ? "" : "`n`n") detail
         }
-        if (okN < 1 && failN < 1)
-            return ""
-        if (okN > 0 && failN < 1)
-            return done != "" ? done "。" : (summaries != "" ? summaries : GetLang("操作已完成") "。")
-        if (firstError != "")
-            return (summaries != "" ? summaries "`n`n" : "") GetLang("工具失败") "：" firstError
-        if (okN > 0)
-            return GetLang("部分操作已完成，另有步骤失败。请换种说法再试，或检查目标宏是否存在。")
-        return GetLang("操作未成功。请检查目标宏是否存在，或把页签和序号说得更具体。")
+        return summaries
     }
 
     _AiComposeToolFailReply(t) {

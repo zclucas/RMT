@@ -228,20 +228,19 @@ class L2dChat {
         ; {"role":"user","content":""}，模型只会收到空消息。
         this.Heard := text
         this._Bubble(GetLang("正在思考…"), 60000)
-        try AiAssist.BeginChat(this._ChatMessages(), , , , "chat", false)
+        try AiAssist.BeginChat(this._ChatMessages())
         catch as e {
             return this._Say(GetLang("模型暂时用不了，先不聊了"), false)
         }
         SetTimer(L2dChatTick, 100)
     }
 
-    ; 组本轮消息。语言约束贴在最后一条用户问题后面：小模型对 system prompt
-    ; 的遵循不稳，贴问题更可靠；用副本替换，不写进 History 避免越叠越长。
+    ; 桌宠是独立的语音问答入口，不注册操作工具。
     static _ChatMessages() {
-        messages := [Map("role", "system", "content", AiAssist.BuildSystemPrompt(0, 0, "chat"))]
+        messages := [Map("role", "system", "content", "你是若小兔，请用" AiAssist.ChatLanguage() "简短回答。")]
         for m in this.History
             messages.Push(m)
-        messages.Push(Map("role", "user", "content", this.Heard "`n（请用" AiAssist.ChatLanguage() "回答，简短一些）"))
+        messages.Push(Map("role", "user", "content", this.Heard))
         return messages
     }
 
