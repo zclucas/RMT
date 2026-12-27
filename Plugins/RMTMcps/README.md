@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP 2.1 已同步 RMT-Dev **1.3F7** 的文件管理、Excel 目标标记、区块和搜索指令，支持44个编辑器指令入口及注册表中的54个名称（包括兼容别名）。新增指令字段、浏览器/控件操作、提示、AI 判断、YOLO、翻译、进程管理、区块注释和新版鼠标均可生成、解读、编辑及重新打包。
+MCP 2.2 已适配 RMT-Dev **1.3F8**。支持 44 个编辑器入口，兼容注册表中的 54 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` 一同放入 `Plugins/RMTMcps/`。RMT 的 `RMT.dll` 在后台线程直接加载核心库，不启动外部 MCP EXE，也不需要 Python。
 
@@ -14,6 +14,10 @@ RMT 本地使用 `RMTMcps.Core.dll`，与 `Newtonsoft.Json.dll`、`Tomlyn.dll` �
 
 <!-- RMT_AI_PROMPT_BEGIN -->
 ## 内置 AI 能力参考（RMTMcps）
+
+流程控制用 `{"type":"流程控制","config":{"Action":"循环-跳出","Levels":2}}`。Action 可选循环-下一轮、循环-跳出、分支-跳出、区块-跳出。Levels 接受正整数或变量名，默认 1。放在对应循环、分支或区块内，内联指令没有独立配置文件。
+
+运行指令的 `RunAsAdmin` 不能与输入模式组合。文件输入设 `StdInSrc="file"` 并将路径填入 `StdIn`。环境变量放入 `EnvVars` 数组，每项包含 Key、Value、Mode 和 Mask。Mask 仅影响界面显示，配置包仍保留原文，避免写入真实密钥。
 
 通过 RMT 的 `mcp_tools` 发现工具，再用 `mcp_call` 调用 DLL 提供的工具。执行受若小兔写入权限约束。宿主还提供只读工具 `search_knowledge`，按 `query` 检索 `Docs/Knowledge` 和 `Docs/MyKnowledge`，独立运行 DLL 时不包含该工具。工具名称和参数以运行时返回的 schema 为准。
 
@@ -44,7 +48,7 @@ YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文�
 
 ### 单条指令与模型调用
 
-`generate_rmt_instruction` 的 `kind` 使用44个编辑器指令名，`config` 为原生参数对象，`options` 可省略。例如：
+`generate_rmt_instruction` 的 `kind` 使用 44 个编辑器指令名，`config` 为原生参数对象，`options` 可省略。例如：
 
 ```json
 {"kind":"按键","config":{"KeyName":"a","KeyType":"点击","Count":2}}
@@ -133,7 +137,7 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 
 ### rmt_instruction_schema
 
-- 可选 `kind`：留空列出 54 个注册名称；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
+- 可选 `kind`：留空列出 editor_kinds、kinds 和 aliases。editor_kinds 为编辑器入口，kinds 还包含兼容名称及内部类型；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
 - 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
 - 默认画面范围为 1920×1080 的通用快照，实际屏幕或窗口范围请显式填写；YOLO 模型名、翻译引擎、OCR 引擎及浏览器环境由 RMT 全局配置提供。
 
@@ -571,9 +575,9 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 - `conditions` 的每行接受 `left`、`op`、`right` 和可选 `enabled`，`logic` 选且或。支持比较、包含、存在和正则匹配。无限循环可以用跳转结束。
 
 
-#### 跳转
+#### 流程控制
 
-- `type: "jump"` 用 `action` 选循环跳过本轮（`continue`）、循环跳出（`break`）或分支跳出（`exit_branch`）。也接受原生中文动作名，保存为 `流程跳转_动作`。
+- `type: "flow_control"` 或旧名 `jump` 可用 `action` 指定 `continue`、`break`、`exit_branch`、`exit_block`。例如 `{"type":"flow_control","action":"break","levels":"层数_2"}` 保存为 `流程控制_循环-跳出_层数_2`。
 - 循环动作作用于最近一层循环。可在该循环下的条件或搜索分支中触发。分支跳出结束当前执行的子指令序列，图形节点中会停止沿本节点继续走。
 
 
@@ -603,10 +607,15 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 #### 运行
 
 - `type: "run"` 的 `target` 接受路径、网址和命令行。用双引号包住包含空格的可执行路径，并可用 `{变量}` 在运行时替换；字面花括号使用 `/{` 和 `/}`。
-- 简版使用默认窗口，启动后继续。若在旧的 `run` 简写中指定高级模式或窗口选项，MCP 会自动生成「运行 Pro」。
+- 默认启动后继续。新配置统一写为「运行」，保留旧 `run_pro` 和既有序列码的读取能力。
+- `run_as_admin` 可用于 `start` 和 `wait`。输入模式选择 `stdin_src` 为 `text` 或 `file`。环境变量使用 `env_vars`，Mode 可选 overwrite、append 或 inherit。建议使用非管理员的直接进程等待或输入模式，普通不等待及提权启动路径不会应用自定义环境块。
+
+```json
+{"type":"run","target":"sample.exe","mode":"capture","stdin_src":"file","stdin":"input.txt","env_vars":[{"Key":"LANG","Value":"zh_CN","Mode":"overwrite","Mask":false}],"save":["ExitCode","StdOut","StdErr"]}
+```
 
 
-#### 运行 Pro
+#### 运行模式与兼容简写
 
 - `type: "run_pro"` 的 `target` 与简版相同。用 `window` 选择后台、默认、最小化、最大化。
 - `mode` 支持 `start`（不等待）、`wait`（等待并保存退出码）、`stdin`（发送标准输入后继续）和 `capture`（等待并保存退出码、标准输出、标准错误）。可使用对应中文模式名。
@@ -617,7 +626,7 @@ AstrBot 等沙盒与宿主机文件系统隔离，**不要**对宿主机 `output
 
 - `type: "submacro"` 用 `macro_type` 选当前宏、中文页签名或页签标识。用 `index` 指定页签中从 1 开始的目标。生成同一配置中的宏时会绑定条目 ID，也可通过 `macro_serial` 直接指定 ID。
 - `call` 支持 `insert`（同步插入）、`trigger`（另起并行宏）、`pause`、`resume`、`stop`。只有插入使用 `insert_count`，可填次数或变量。目标为当前宏时使用正在执行的条目。MCP 新增条目时会避开仍被引用的旧 ID，防止删除后误调用同序号的新宏。
-- 校验会指出缺失的目标 ID，以及宏操作在分支或图形节点中形成的调用环。暂停、恢复和终止属于控制操作。
+- 原生字段使用 `Serial`，兼容旧字段 `MacroSerial`。校验会指出缺失的宏 ID。合并后的 Normal 表可引用其他模块路径，移动宏时保留原 ID。
 
 
 #### 窗口信息
