@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP **1.3F8.1** 适配 RMT **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP **1.3F8.2** 适配 RMT **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 MCP 版本由 RMT 版本和末尾的修订号组成。可从 `initialize` 的 `serverInfo.version` 查看，也可用 `rmt_instruction_schema` 同时查询 `mcp_version` 和 `rmt_version`。配置文件继续记录 RMT 版本。
 
@@ -142,6 +142,8 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 - 可选 `kind`：留空列出 editor_kinds、kinds 和 aliases。editor_kinds 为编辑器入口，kinds 还包含兼容名称及内部类型；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
 - 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
 - 浏览器打开网址时用 `UseCDP`（默认 1）和 `PersistProfile`（默认 0），均支持布尔值或 0/1。启用 CDP、选择持久化且非无痕模式时，RMT 会复用目录。显式 `UserDataDir` 优先。生成配置只保存选项，不读取浏览器数据。完整指令也可使用 `use_cdp`、`persist_profile`、`user_data_dir` 和 `open_mode`。
+- AI 判断的 `Question` 和 `Options` 需要文本。每行一个选项，至少两行，标签忽略大小写后不能重复。
+- 翻译的目标语言见 `choices.translateTargets`，选「自定义」时填写 `TargetCustom`。除剪切板外，来源都需要 `Text`。远程超时开关 `RemoteTimeout` 接受布尔值或 0、1。
 - 控件、YOLO、翻译和图形节点保存时会省略未启用的默认参数。控件旧字段 `ClickPoint`、YOLO 的 `Device` 和 `MaxDet`、翻译的 `Engine`、`Device` 和 `GlossaryItems` 不写入指令。旧图形节点仍可读取运行Pro，新建节点统一生成运行。
 - `generate_rmt_config` 和 `pack_rmt` 返回 `removed_configs`。导出时从宏、前后置、停止宏和定时配置追踪嵌套分支和图形节点，只清理包中未引用的 TOML 指令配置。工作区、旧 INI 和其他资源保持原样。`validate_rmt` 仍检查原工作区全部配置。
 - 默认画面范围为 1920×1080 的通用快照，实际屏幕或窗口范围请显式填写；YOLO 模型名、翻译引擎、OCR 引擎及浏览器环境由 RMT 全局配置提供。
@@ -257,7 +259,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 
 ### generate_rmt_config
 
-- **必填** `spec_json`（字符串）。核心字段示例：
+- 传入 `spec` 对象。旧版客户端可将同一对象序列化为 `spec_json` 字符串，两种格式只能选一种。下例为对象内容。
 
 ```json
 {
@@ -311,7 +313,7 @@ changes_json={"data_configs": {"变量1": {"CopyVariableArr": ["99", "0", "0", "
 ```
 
 - 高级：`files.MacroFile.toml` / `files.*File.toml` / `extra_files`；也可用顶层 `data_configs` 或 `loop_configs` 等
-- 中文 `setting_name` 会被改写，见响应 `name_adjusted`
+- 合规的 `setting_name` 保留首尾下划线和连字符。发生文件名转换时，`requested_setting_name` 返回原名，`name_adjusted` 显示映射。未传 `title` 时用原名作标题。
 - 小包响应常带 `delivery.base64` 与 `delivery.send_workflow`
 
 ### pack_rmt
