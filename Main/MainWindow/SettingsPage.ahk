@@ -41,6 +41,7 @@
     }
 
     static SettingSliders := [
+        ["PeripheralScale", "PeripheralScaleCon", "PeripheralScaleVal", 40, 150],
         ["YoloMaxDet", "YoloMaxDetCon", "YoloMaxDetVal", 1, 100],
         ["CMDWidth", "CmdTipWidthCon", "CmdTipWidthVal", 320, 800],
         ["CMDHeight", "CmdTipHeightCon", "CmdTipHeightVal", 320, 600],
@@ -85,6 +86,10 @@
             "EditL2dWakeWords", "E8F2", "EditL2dSilentMs", "E916", "EditL2dListenMs", "E917",
             "ChkL2dTts", "E767", "ChkL2dBarge", "E720", "EditL2dTtsSpeed", "E916",
             "EditL2dScale", "E71E",
+            "ChkPet2Show", "E77B", "CmbPeripheralMode", "E7FC", "EditPet2Scale", "E71E",
+            "ChkPet2Theme", "E790",
+            "PeripheralScaleCon", "E71E",
+            "ChkPet2Fullscreen", "E740", "ChkPet2Buttons", "E7C9", "ChkPet2SayKind", "E767",
             "LogChannel_system", "E9D9", "CmbLogWarnMode", "E7BA", "LogDirCon", "E8B7",
             "CmbLogErrorMode", "EA39", "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
@@ -208,11 +213,17 @@
     ; 设置页的唯一清单：导航按钮、页签切换、搜索过滤、事件绑定都从这里取。
     ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。
     _SettingPageDefs() {
-        return [["behavior", "&#xE713;", "系统"], ["pet", "&#xE77B;", "桌宠"]
+        return [["behavior", "&#xE713;", "系统"], ["pet", "&#xE77B;", "桌宠"], ["pet2", "&#xE77B;", "桌宠2"]
             , ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"]
             , ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"]
             , ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"]
             , ["diagnostic", "&#xE81C;", "日志"]]
+    }
+    _SettingPageLabels() {
+        labels := Map()
+        for def in this._SettingPageDefs()
+            labels[def[1]] := def[3]
+        return labels
     }
     _SettingPageIds() {
         ids := []
@@ -667,6 +678,17 @@
                 , GetLang("百分比，100 为原速（50~200）"))
             , "0,10,0,0", "", "petVoice")
         petPage := page("pet", twoCol(petCore . petWake . petChat . petVoice))
+        this._setSearchPage := "pet2"
+        pet2Core := card(GetLang("桌宠2"), "&#xE77B;"
+            , tog(GetLang("显示桌宠"), "ChkPet2Show", MainSoftData.ShowPet2)
+            . num(GetLang("桌宠大小"), "EditPet2Scale", MainSoftData.Pet2Scale, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
+            . tog(GetLang("跟随主题"), "ChkPet2Theme", MainSoftData.Pet2Theme)
+            . tog(GetLang("全屏隐藏"), "ChkPet2Fullscreen", MainSoftData.Pet2HideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
+            . tog(GetLang("显示按钮条"), "ChkPet2Buttons", MainSoftData.Pet2ShowButtons, GetLang("鼠标移到桌宠上时，左侧居中显示竖排按钮"))
+            . tog(GetLang("宏起止说话"), "ChkPet2SayKind", MainSoftData.Pet2SayKind, GetLang("宏开始与结束时让她说一句话"))
+            . '<Button Name="BtnPet2Voice" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,5" Content="' this._XmlEsc(GetLang("共享语音设置")) '"/>'
+            , "0", "", "pet2")
+        pet2Page := page("pet2", twoCol(pet2Core))
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -752,7 +774,8 @@
                 {f: "ToolRecordMacroHotKey", l: "指令录制", t: false, glyph: "&#xE7C8;"},
                 {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"},
                 {f: "VoiceInputHotkey", l: "按住说话", t: true, glyph: "&#xE720;"},
-                {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"}]},
+                {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"},
+                {f: "Pet2Hotkey", l: "桌宠2", t: true, glyph: "&#xE77B;"}]},
             {title: "工具", glyph: "&#xE90F;", defs: ToolShortcutDefs()},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
@@ -862,7 +885,11 @@
                         . sld(GetLang("字体大小"), "CountDownFontCon", "CountDownFontVal", MainSoftData.CountDownFontSize, 8, 72, 1), "0,18,0,0", "", "countdown")
         ; 宏监视器与倒计时作为一组参与分栏，保持同列上下顺序。
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
-        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup))
+        peripheralCard := card(GetLang("外设"), "&#xE7FC;"
+            , cmb(GetLang("显示类型"), "CmbPeripheralMode", GetLangArr(["不显示", "键盘", "键鼠", "键鼠游戏", "手柄"]), PeripheralHost.DisplayIndex(), false, GetLang("实时显示按键和鼠标操作，输入密码前请关闭。"))
+            . sld(GetLang("显示大小"), "PeripheralScaleCon", "PeripheralScaleVal", MainSoftData.PeripheralScale, 40, 150, 1, "40% – 150%")
+            , "0", "", "peripheral")
+        triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup . peripheralCard))
 
         ; ---------- 页：主题 ----------
         tcMap := (MainSoftData.HasProp("ThemeColors") && IsObject(MainSoftData.ThemeColors)) ? MainSoftData.ThemeColors : AppThemeUtil.NewColorMapFromPreset(AppThemeUtil.GetDefaultPreset())
@@ -1009,7 +1036,7 @@
         navAll := ""
         for ni, nd in navDefs
             navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (dirtyPages.Has(nd[1]) ? " *" : ""), ni == 1)
-        pagesAll := behaviorPage . petPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
+        pagesAll := behaviorPage . petPage . pet2Page . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
         resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="8,8,8,8" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="Transparent" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
@@ -1197,6 +1224,14 @@
         this._Bind("CountDownShowNameCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowName"))
         this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
+        this._Bind("ChkPet2Show", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet2"))
+        this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
+        this._Bind("EditPet2Scale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "Pet2Scale", 40, 150))
+        this._Bind("ChkPet2Theme", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2Theme"))
+        this._Bind("ChkPet2Fullscreen", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2HideFullscreen"))
+        this._Bind("ChkPet2Buttons", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2ShowButtons"))
+        this._Bind("ChkPet2SayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2SayKind"))
+        this._Bind("BtnPet2Voice", "Click", ObjBindMethod(this, "OnSettingNavClick", "pet"))
         ; ---- 设置中心：桌宠 ----
         this._Bind("ChkL2dButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dShowButtons"))
         this._Bind("ChkL2dSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dSayKind"))

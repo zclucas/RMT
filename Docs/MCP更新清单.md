@@ -179,6 +179,8 @@ python -B Scripts/CheckMcpChanges.py
 
 ## 新增与待归类
 
+- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。仅显示 18 帧待机角色，保留语音和主题交互按钮。核对双宠独立启停和设置重置。
+- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。未更改宏指令和 MCP 工具参数。
 - 翻译模型（仅界面）在下载页提示推荐内存、CPU 支持和 GPU 加速显存，未改变设备选择、指令参数或推理逻辑。
 
 - 若小兔对话窗口仅调整历史显示、长文排版及附件预览，不改变模型上下文、MCP 工具参数和执行语义。

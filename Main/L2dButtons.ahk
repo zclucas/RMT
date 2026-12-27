@@ -1,58 +1,103 @@
 #Requires AutoHotkey v2.0
-; 桌宠悬浮按钮条。挂在桌宠窗口左上角，竖排、无底板。
+; 桌宠悬浮按钮条。挂在桌宠窗口左上角，竖排，桌宠2有独立圆形底色。
 ;
 ; 为什么自绘：宿主整窗用 UpdateLayeredWindow 画，AHK 控件画不进分层窗口；
-; 这里同样用一层独立分层窗口 + GDI+ 自绘，图标之外全透明，
+; 这里同样用一层独立分层窗口 + GDI+ 自绘，按钮之间全透明，
 ; 空白处交给 WM_NCHITTEST 返回 HTTRANSPARENT，点击照旧落到桌宠身上。
-; 就不用改 L2dHost.exe，也不用再走一次签名。
 ;
 ; 生命周期跟着桌宠走：宿主就绪才开始画，宿主没了、桌宠开关关了自动收摊。
 class L2dButtons {
-    static HostClass := "ahk_class RMT_L2dHost"
-    static GlyphFont := "Segoe MDL2 Assets"
+    static First {
+        get {
+            static bar := L2dButtons(false)
+            return bar
+        }
+    }
+    static Second {
+        get {
+            static bar := L2dButtons(true)
+            return bar
+        }
+    }
 
-    ; 无底板，靠深色描边让白图标在亮暗壁纸上都看得清。
-    static IconColor := 0xFFFFFFFF
-    static IconDimColor := 0xFFA0A0A0
-    static HoverColor := 0xFF6FC3FF
-    static PressColor := 0xFFBFE6FF
-    static ShadowColor := 0xB0000000
+    __New(second) {
+        this.Secondary := second
+        this.Host := second ? Pet2Host : L2dHost
+        this.HostClass := second ? "ahk_class RMT_Pet2Host" : "ahk_class RMT_L2dHost"
+        this.Timer := ObjBindMethod(this, "_Tick")
+    }
 
-    static Hwnd := 0
-    static GuiObj := 0
-    static Items := []
-    static Dpi := 1.0
-    static BtnSize := 24
-    static Gap := 4
-    static Edge := 4
-    static X := 0
-    static Y := 0
-    static W := 0
-    static H := 0
-    static Visible := false
-    static Hover := 0
-    static Pressed := 0
-    static Dirty := true
-    static HideAt := 0
-    static PlaceLogged := false
-    static LastSpeaking := false
-    static LastChat := ""
-    static Token := 0
-    static Hooked := false
-    static Ticks := 0
-    static DownCount := 0
-    static HitCount := 0
+    ShadowColor := 0xB0000000
+    GlyphFont := "Segoe MDL2 Assets"
+
+    BackColor := 0xFF9873CE
+    BackHover := 0xFFB79DDE
+    BackPressed := 0xFF74579F
+
+    ApplyPalette(accent, colors := 0) {
+        slot(id, fallback) => colors ? AppThemeUtil.ResolveColor(colors, "Theme_Color" id) : fallback
+        argb(hex) => Integer("0xFF" SubStr(hex, -6))
+        ink := argb(slot("14", "#FFFFFFFF"))
+        text := slot("10", "#FF191525")
+        foreground(bg) {
+            for candidate in [ink, argb(text), argb(slot("06", "#FFFFFFFF"))]
+                if AppThemeUtil._ContrastOn(bg, candidate) >= 3
+                    return candidate
+            return AppThemeUtil._ContrastOn(bg, 0xFFFFFF) >= 3 ? 0xFFFFFFFF : 0xFF191525
+        }
+        this.BackColor := argb(accent)
+        hover := slot("02", AppThemeUtil.BlendRgb(accent, "#FFFFFFFF", 0.28))
+        this.BackHover := argb(hover)
+        this.BackPressed := argb(AppThemeUtil.BlendRgb(hover, text, 0.26))
+        this.ChatColors := Map()
+        for state, id in Map("listening", "16", "followup", "20", "speaking", "15", "thinking", "17") {
+            bg := argb(slot(id, hover))
+            this.ChatColors[state] := {bg: bg, fg: foreground(bg)}
+        }
+        this.IconColor := foreground(this.BackColor)
+        this.HoverColor := foreground(this.BackHover)
+        this.PressColor := foreground(this.BackPressed)
+        this.IconDimColor := (this.IconColor & 0xFFFFFF) | 0xA0000000
+        this.Dirty := true
+    }
+
+    ChatColors := Map()
+    IconColor := 0xFFFFFFFF
+    IconDimColor := 0xFFA0A0A0
+    HoverColor := 0xFF6FC3FF
+    PressColor := 0xFFBFE6FF
+
+    Hwnd := 0
+    GuiObj := 0
+    Items := []
+    Dpi := 1.0
+    BtnSize := 24
+    Gap := 4
+    Edge := 4
+    X := 0
+    Y := 0
+    W := 0
+    H := 0
+    Visible := false
+    Hover := 0
+    Pressed := 0
+    Dirty := true
+    HideAt := 0
+    LastSpeaking := false
+    LastChat := ""
+    Token := 0
+    Hooked := false
     ; 麦克风按钮的按住/点按判定：按住超过这么久，松手就收尾
-    static MicIndex := 1
-    static MicHoldMs := 350
-    static DownAt := 0
-    static WasListening := false
+    MicIndex := 1
+    MicHoldMs := 350
+    DownAt := 0
+    WasListening := false
 
     ; ===== 生命周期 =====
 
-    static Start() {
+    Start() {
         global MainSoftData
-        if (MainSoftData.HasProp("L2dShowButtons") && !MainSoftData.L2dShowButtons)
+        if (this.Secondary ? !MainSoftData.Pet2ShowButtons : !MainSoftData.L2dShowButtons)
             return false
         if (this.Hwnd && DllCall("IsWindow", "Ptr", this.Hwnd))
             return true
@@ -68,22 +113,22 @@ class L2dButtons {
         this.Token := Gdip_Startup()
         if (!this.Token)
             return false
+        this._SelectGlyphFont()
         this._CreateWindow()
         this.Visible := false
         this.Hover := 0
         this.Pressed := 0
         this.HideAt := 0
-        this.PlaceLogged := false
         this.LastSpeaking := TtsVoiceShared().IsSpeaking()
         this.Dirty := true
-        ; 回调一律走顶层包装函数：定时器与消息钩子都只认全局可调用名。
-        SetTimer(L2dButtonsTick, 100)
+        ; 每个按钮条持有固定的绑定回调，避免相互取消定时器。
+        SetTimer(this.Timer, this.Secondary ? 60 : 100)
         return true
     }
 
-    static Close() {
+    Close() {
         this._CancelPress()
-        SetTimer(L2dButtonsTick, 0)
+        SetTimer(this.Timer, 0)
         ToolTip()
         if (this.Hwnd) {
             try this.GuiObj.Destroy()
@@ -101,17 +146,24 @@ class L2dButtons {
     }
 
     ; 设置页「显示按钮条」开关：关掉立刻收摊，打开时桌宠在就补起来。
-    static ApplyShowButtons(on) {
+    ApplyShowButtons(on) {
         if (!on) {
             this.Close()
             return
         }
-        if (L2dHost.IsAlive())
+        if (this.Host.IsAlive())
             this.Start()
     }
 
     ; ===== 按钮定义 =====
-    static _InitItems() {
+    _SelectGlyphFont() {
+        if this.Secondary && (family := Gdip_FontFamilyCreate("Segoe Fluent Icons")) {
+            this.GlyphFont := "Segoe Fluent Icons"
+            Gdip_DeleteFontFamily(family)
+        }
+    }
+
+    _InitItems() {
         this.Items := []
         ; 对话：点一下开麦，说完自动接模型；再说一句就打断。颜色跟着会话状态走。
         this.Items.Push({
@@ -132,48 +184,44 @@ class L2dButtons {
         this.Items.Push({
             glyph: () => Chr(TtsVoiceShared().enabled ? 0xE767 : 0xE74F),
             tip: GetLang("静音"),
-            act: (*) => L2dButtons._ToggleMute()
+            act: (*) => this._ToggleMute()
         })
-        ; 动作与表情直接发管道：L2dHost.Motion 有"同一状态不重复"的守卫，绕开它。
-        this.Items.Push({
-            glyph: Chr(0xE768),
-            tip: GetLang("动作"),
-            act: (*) => L2dHost.Send(Map("cmd", "motion", "name", ["Nod", "Shake"][Random(1, 2)]))
-        })
-        this.Items.Push({
-            glyph: Chr(0xE76E),
-            tip: GetLang("表情"),
-            act: (*) => L2dHost.Send(Map("cmd", "expression"
-                , "name", ["smile", "shy", "surprised", "angry"][Random(1, 4)]))
-        })
+        if !this.Secondary {
+            ; 动作与表情直接发管道：L2dHost.Motion 有"同一状态不重复"的守卫，绕开它。
+            this.Items.Push({
+                glyph: Chr(0xE768),
+                tip: GetLang("动作"),
+                act: (*) => this.Host.Send(Map("cmd", "motion", "name", ["Nod", "Shake"][Random(1, 2)]))
+            })
+            this.Items.Push({
+                glyph: Chr(0xE76E),
+                tip: GetLang("表情"),
+                act: (*) => this.Host.Send(Map("cmd", "expression"
+                    , "name", ["smile", "shy", "surprised", "angry"][Random(1, 4)]))
+            })
+        }
         this.Items.Push({
             glyph: Chr(0xE711),
             tip: GetLang("关闭"),
-            act: (*) => L2dButtons._HidePet()
+            act: (*) => this._HidePet()
         })
     }
 
-    static _ToggleMute() {
+    _ToggleMute() {
         voice := TtsVoiceShared()
         voice.SetEnabled(!voice.enabled)
         this.Dirty := true
     }
 
     ; 与桌宠热键同义：关掉开关、写回配置、收摊。
-    static _HidePet() {
-        global MainSoftData
-        MainSoftData.ShowL2dMascot := false
-        try CfgWrite(0, SettingFile, SettingSection, "ShowL2dMascot")
-        try {
-            if (IsSet(MyMainWin) && IsObject(MyMainWin))
-                MyMainWin.ui.Update("ChkL2dMascot", "IsChecked", "False")
-        }
-        L2dHost.Stop()
+    _HidePet() {
+        if this.Host.Enabled
+            (this.Secondary ? OnPet2Hotkey() : OnL2dMascotHotkey())
     }
 
     ; ===== 窗口 =====
 
-    static _CreateWindow() {
+    _CreateWindow() {
         ; 变量不能叫 gui：AHK 标识符不分大小写，同名的局部变量会把 Gui() 一起吃进去。
         win := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x00080000 +E0x08000000 -DPIScale")
         win.MarginX := 0
@@ -182,42 +230,41 @@ class L2dButtons {
         this.Hwnd := win.Hwnd
         ; 只挂一次：卸载重装时类状态会重置，钩子留着也要能用。
         if (!this.Hooked) {
-            OnMessage(0x84, L2dButtonsHitTest)
-            OnMessage(0x201, L2dButtonsDown)
-            OnMessage(0x202, L2dButtonsUp)
+            OnMessage(0x84, ObjBindMethod(this, "_HitTest"))
+            OnMessage(0x201, ObjBindMethod(this, "_OnDown"))
+            OnMessage(0x202, ObjBindMethod(this, "_OnUp"))
             this.Hooked := true
         }
     }
 
-    static _Show() {
+    _Show() {
         this.Visible := true
         this.Dirty := true
         this._Paint()
         try this.GuiObj.Show("NA x" this.X " y" this.Y " w" this.W " h" this.H)
         ; 显示期间跑快一点：拖动桌宠时按钮条才跟得上，隐藏后降回低频看家。
-        SetTimer(L2dButtonsTick, 30)
+        SetTimer(this.Timer, this.Secondary ? 20 : 30)
     }
 
-    static _Hide() {
+    _Hide() {
         this._CancelPress()
         this.Visible := false
         this.Hover := 0
         this.Pressed := 0
         ToolTip()
         try this.GuiObj.Hide()
-        SetTimer(L2dButtonsTick, 100)
+        SetTimer(this.Timer, this.Secondary ? 60 : 100)
     }
 
     ; ===== 跟随与交互 =====
 
-    static _Tick(*) {
-        this.Ticks += 1
+    _Tick(*) {
         global MainSoftData
-        if (!MainSoftData.HasProp("ShowL2dMascot") || !MainSoftData.ShowL2dMascot) {
-            L2dButtons.Close()
+        if (!this.Host.Enabled) {
+            this.Close()
             return
         }
-        host := WinExist(L2dButtons.HostClass)
+        host := WinExist(this.HostClass)
         if (!host || !DllCall("IsWindowVisible", "Ptr", host)) {
             ; 全屏检测会临时隐藏宿主，重建实例也会短暂没窗口。这里只跟着藏，
             ; 定时器留着，宿主回来下一拍自己会重新显示；以前在这里 Close 掉，
@@ -275,7 +322,7 @@ class L2dButtons {
                 this._Show()
         } else if (this.Visible) {
             if (!this.HideAt)
-                this.HideAt := A_TickCount + 700
+                this.HideAt := A_TickCount + (this.Secondary ? 500 : 700)
             else if (A_TickCount >= this.HideAt) {
                 this.HideAt := 0
                 this._Hide()
@@ -296,27 +343,24 @@ class L2dButtons {
             this._Paint()
     }
 
-    ; 贴在桌宠窗口左上角；越界时按工作区收回。
-    static _Place(hx, hy, hw, hh) {
-        ; 角色在画布里居中，左右各有约三成透明边距。按窗口宽度取锚点，
-        ; 取到 0.32 让图标右缘压到肩/耳轮廓上，不再挂在窗口左边缘。
-        x := hx + Round(hw * 0.32)
-        ; 宿主窗口顶上留了一条气泡区（L2dHost.c 的 dip(56)），角色本体从那里往下才开始。
-        modelTop := hy + (56 * A_ScreenDPI + 48) // 96
-        y := modelTop + Round(4 * this.Dpi)
+    ; 桌宠2按可见内容左侧居中，避开顶部气泡区。
+    _Place(hx, hy, hw, hh) {
+        if this.Secondary {
+            contentHeight := Round(hw * 0.82)
+            x := hx - this.W + Round(hw * 0.07)
+            y := hy + hh - Round((contentHeight + this.H) / 2)
+        } else {
+            x := hx + Round(hw * 0.32)
+            y := hy + (56 * A_ScreenDPI + 48) // 96 + Round(4 * this.Dpi)
+        }
         area := this._WorkArea(hx + hw // 2, hy + hh // 2)
         x := Max(area[1], Min(x, area[3] - this.W))
         y := Max(area[2], Min(y, area[4] - this.H))
         this.X := x
         this.Y := y
-        ; 重启后第一拍留一条坐标：能直接分辨「没重载」和「位置算法还是不对」
-        if (!this.PlaceLogged) {
-            this.PlaceLogged := true
-            try RMTLogDiag("桌宠按钮", "跟随锚点 hostW=" hw " x=" this.X " y=" this.Y)
-        }
     }
 
-    static _WorkArea(cx, cy) {
+    _WorkArea(cx, cy) {
         loop MonitorGetCount() {
             MonitorGet(A_Index, &l, &t, &r, &b)
             if (cx >= l && cx < r && cy >= t && cy < b) {
@@ -327,7 +371,7 @@ class L2dButtons {
         return [0, 0, A_ScreenWidth, A_ScreenHeight]
     }
 
-    static _Hit(x, y) {
+    _Hit(x, y) {
         if (x < this.Edge || x >= this.Edge + this.BtnSize)
             return 0
         if (y < this.Edge)
@@ -340,51 +384,50 @@ class L2dButtons {
         return (off < this.BtnSize) ? index : 0
     }
 
-    static _CancelPress() {
+    _CancelPress() {
         if (this.Pressed == this.MicIndex)
             L2dChat.ReleaseMic(false, true)
         this.Pressed := 0
     }
 
-    static _OnDown(wParam, lParam, msg, hwnd) {
-        if (!L2dButtons.Visible || !hwnd || hwnd != L2dButtons.Hwnd)
+    _OnDown(wParam, lParam, msg, hwnd) {
+        if (!this.Visible || !hwnd || hwnd != this.Hwnd)
             return
         MouseGetPos(&mx, &my)
-        index := L2dButtons._Hit(mx - L2dButtons.X, my - L2dButtons.Y)
+        index := this._Hit(mx - this.X, my - this.Y)
         if (index < 1)
             return
-        L2dButtons.Pressed := index
-        L2dButtons.DownAt := A_TickCount
-        L2dButtons.DownCount += 1
+        this.Pressed := index
+        this.DownAt := A_TickCount
         ; 麦克风：按下就开麦。点一下和按住说的区别只在松手时怎么收
-        if (index == L2dButtons.MicIndex) {
-            L2dButtons.WasListening := L2dChat.State == "listening"
+        if (index == this.MicIndex) {
+            this.WasListening := L2dChat.State == "listening"
             L2dChat.PressMic()
         }
-        L2dButtons.Dirty := true
-        L2dButtons._Paint()
+        this.Dirty := true
+        this._Paint()
         return 0
     }
 
-    static _OnUp(wParam, lParam, msg, hwnd) {
-        index := L2dButtons.Pressed
+    _OnUp(wParam, lParam, msg, hwnd) {
+        index := this.Pressed
         if (index < 1)
             return
-        L2dButtons.Pressed := 0
-        L2dButtons.Dirty := true
+        this.Pressed := 0
+        this.Dirty := true
         ; 松手时鼠标已经离开本来按下的按钮，就当没点。
         MouseGetPos(&mx, &my)
-        if (L2dButtons._Hit(mx - L2dButtons.X, my - L2dButtons.Y) != index || hwnd != L2dButtons.Hwnd) {
-            if (index == L2dButtons.MicIndex)
+        if (this._Hit(mx - this.X, my - this.Y) != index || hwnd != this.Hwnd) {
+            if (index == this.MicIndex)
                 L2dChat.ReleaseMic(false, true)
-            L2dButtons._Paint()
+            this._Paint()
             return
         }
-        item := L2dButtons.Items[index]
-        L2dButtons._Paint()
-        if (index == L2dButtons.MicIndex) {
-            dur := A_TickCount - L2dButtons.DownAt
-            L2dChat.ReleaseMic(dur >= L2dButtons.MicHoldMs || L2dButtons.WasListening)
+        item := this.Items[index]
+        this._Paint()
+        if (index == this.MicIndex) {
+            dur := A_TickCount - this.DownAt
+            L2dChat.ReleaseMic(dur >= this.MicHoldMs || this.WasListening)
             return 0
         }
         if (!item.HasProp("enabled") || item.enabled.Call())
@@ -394,7 +437,7 @@ class L2dButtons {
 
     ; ===== 绘制 =====
 
-    static _Paint() {
+    _Paint() {
         if (!this.Hwnd || !this.Token)
             return
         this.Dirty := false
@@ -445,21 +488,30 @@ class L2dButtons {
         }
     }
 
-    static _Draw(g) {
+    _Draw(g) {
         Gdip_SetSmoothingMode(g, 4)
         Gdip_SetTextRenderingHint(g, 4)
         Gdip_GraphicsClear(g, 0)
 
         step := this.BtnSize + this.Gap
         fontSize := Round(14 * this.Dpi)
-        shadow := Max(1, Round(1 * this.Dpi))
         for index, item in this.Items {
             by := this.Edge + (index - 1) * step
+            chat := this.Secondary && item.HasProp("color") && index != this.Pressed && index != this.Hover
+                ? this.ChatColors.Get(L2dChat.State, 0) : 0
+            if this.Secondary {
+                bg := chat ? chat.bg : index == this.Pressed ? this.BackPressed : (index == this.Hover ? this.BackHover : this.BackColor)
+                brush := Gdip_BrushCreateSolid(bg)
+                try Gdip_FillEllipse(g, brush, this.Edge, by, this.BtnSize, this.BtnSize)
+                finally Gdip_DeleteBrush(brush)
+            }
             on := !item.HasProp("enabled") || item.enabled.Call()
             color := (index == this.Pressed) ? this.PressColor
                 : (index == this.Hover) ? this.HoverColor
                 : (on ? this.IconColor : this.IconDimColor)
-            if (index != this.Pressed && index != this.Hover && item.HasProp("color")) {
+            if chat
+                color := chat.fg
+            else if (!this.Secondary && index != this.Pressed && index != this.Hover && item.HasProp("color")) {
                 custom := item.color.Call()
                 if (custom)
                     color := custom
@@ -467,47 +519,35 @@ class L2dButtons {
             glyph := IsObject(item.glyph) ? item.glyph.Call() : item.glyph
             ; 不用 vCenter：Gdip_TextToGraphics 的垂直居中分支对浮点高度会抛 Integer 错，
             ; 这里按字号自己算基线，图标字形高度约为 1.2 倍字号。
-            gy := by + Round((this.BtnSize - fontSize * 1.2) / 2)
-            ; 先铺一圈深色描边再压亮色，亮壁纸上也看得清。
-            for offset in [[-shadow, 0], [shadow, 0], [0, -shadow], [0, shadow]]
-                this._Glyph(g, glyph, this.Edge + offset[1], gy + offset[2], fontSize, this.ShadowColor)
+            glyphHeight := this.GlyphFont == "Segoe Fluent Icons" ? fontSize : fontSize * 1.2
+            gy := by + Round((this.BtnSize - glyphHeight) / 2)
+            if !this.Secondary {
+                shadow := Max(1, Round(this.Dpi))
+                for offset in [[-shadow, 0], [shadow, 0], [0, -shadow], [0, shadow]]
+                    this._Glyph(g, glyph, this.Edge + offset[1], gy + offset[2], fontSize, this.ShadowColor)
+            }
             this._Glyph(g, glyph, this.Edge, gy, fontSize, color)
         }
     }
 
-    static _Glyph(g, glyph, x, y, fontSize, color) {
+    _Glyph(g, glyph, x, y, fontSize, color) {
         Gdip_TextToGraphics(g, glyph
             , "x" x " y" y " w" this.BtnSize " h" fontSize * 2
                 " Center c" Format("{:08X}", color) " s" fontSize
             , this.GlyphFont)
     }
-}
 
-; 定时器与消息钩子的全局入口。SetTimer / OnMessage 只认顶层可调用名，
-; 直接把类静态方法传进去会在部分调用路径上失效。
-L2dButtonsTick(*) {
-    L2dButtons._Tick()
-}
-
-L2dButtonsDown(wParam, lParam, msg, hwnd) {
-    return L2dButtons._OnDown(wParam, lParam, msg, hwnd)
-}
-
-L2dButtonsUp(wParam, lParam, msg, hwnd) {
-    return L2dButtons._OnUp(wParam, lParam, msg, hwnd)
-}
-
-; 图标之间的空白必须穿透，否则这块透明窗口会挡住桌宠的摸头、拖动。
-L2dButtonsHitTest(wParam, lParam, msg, hwnd) {
-    if (!L2dButtons.Visible || hwnd != L2dButtons.Hwnd)
-        return
-    L2dButtons.HitCount += 1
-    sx := lParam & 0xFFFF
-    sy := (lParam >> 16) & 0xFFFF
-    if (sx > 0x7FFF)
-        sx -= 0x10000
-    if (sy > 0x7FFF)
-        sy -= 0x10000
-    idx := L2dButtons._Hit(sx - L2dButtons.X, sy - L2dButtons.Y)
-    return idx ? 1 : -1
+    ; 图标之间的空白必须穿透，否则这块透明窗口会挡住桌宠的摸头、拖动。
+    _HitTest(wParam, lParam, msg, hwnd) {
+        if (!this.Visible || hwnd != this.Hwnd)
+            return
+        sx := lParam & 0xFFFF
+        sy := (lParam >> 16) & 0xFFFF
+        if (sx > 0x7FFF)
+            sx -= 0x10000
+        if (sy > 0x7FFF)
+            sy -= 0x10000
+        idx := this._Hit(sx - this.X, sy - this.Y)
+        return idx ? 1 : -1
+    }
 }

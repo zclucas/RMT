@@ -144,6 +144,10 @@
             pageId := ctrl == "ThemePresetCon" ? "appearance" : "extensions"
         else if (RegExMatch(ctrl, "i)^(CmbFont|ThemeUiScale|Palette|EditBackImage)") )
             pageId := "appearance"
+        else if RegExMatch(ctrl, "i)^(Cmb)?Peripheral")
+            pageId := "trigger"
+        else if RegExMatch(ctrl, "i)^(Chk|Edit|Cmb)Pet2")
+            pageId := "pet2"
         else if (RegExMatch(ctrl, "i)^(ChkL2d|EditL2d|CmbL2d)"))
             pageId := "pet"
         else if (RegExMatch(ctrl, "i)^(Yolo|CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
@@ -155,7 +159,7 @@
             if (!IsObject(this._settingDirty))
                 this._settingDirty := Map()
             this._settingDirty[ctrl] := pageId
-            labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+            labels := this._SettingPageLabels()
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(labels[pageId]) " *")
         }
         this._RefreshSettingDirtyState()
@@ -167,7 +171,7 @@
         out := []
         if (!this.HasOwnProp("_settingDirty") || !IsObject(this._settingDirty))
             return out
-        labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+        labels := this._SettingPageLabels()
         for ctrl, pageId in this._settingDirty {
             name := ctrl
             try {
@@ -181,7 +185,7 @@
     }
 
     ClearSettingDirty() {
-        labels := Map("behavior", "系统", "pet", "桌宠", "macro", "宏", "record", "指令录制", "trigger", "界面", "hotkey", "快捷键", "appearance", "主题", "extensions", "扩展", "diagnostic", "日志")
+        labels := this._SettingPageLabels()
         this._settingDirty := Map()
         for pageId, label in labels
             try this.ui.Update("SetNavText_" pageId, "Text", GetLang(label))
@@ -303,6 +307,14 @@
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "SplitBranch", def: true, ctrl: "ChkSplitBranch", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
             {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
+            {id: "peripheral", fields: [{key: "PeripheralDisplayType", def: 1, ctrl: "CmbPeripheralMode", kind: "cmb"},
+                {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
+            {id: "pet2", fields: [{key: "ShowPet2", def: false, ctrl: "ChkPet2Show", kind: "chk"},
+                {key: "Pet2Scale", def: 80, ctrl: "EditPet2Scale", kind: "num"},
+                {key: "Pet2Theme", def: true, ctrl: "ChkPet2Theme", kind: "chk"},
+                {key: "Pet2HideFullscreen", def: false, ctrl: "ChkPet2Fullscreen", kind: "chk"},
+                {key: "Pet2ShowButtons", def: true, ctrl: "ChkPet2Buttons", kind: "chk"},
+                {key: "Pet2SayKind", def: true, ctrl: "ChkPet2SayKind", kind: "chk"}]},
             {id: "petWake", fields: [{key: "L2dWake", def: true, ctrl: "ChkL2dWake", kind: "chk", hook: "l2dWake"}, {key: "L2dWakeWords", def: "小兔小兔,若小兔", ctrl: "EditL2dWakeWords", kind: "txt"}]},
             {id: "petChat", fields: [{key: "L2dSilentMs", def: 900, ctrl: "EditL2dSilentMs", kind: "num"}, {key: "L2dListenMs", def: 15000, ctrl: "EditL2dListenMs", kind: "num"}]},
             {id: "petVoice", fields: [{key: "L2dMicId", def: "", ctrl: "CmbL2dMic", kind: "petMic"}, {key: "L2dBarge", def: false, ctrl: "ChkL2dBarge", kind: "chk", hook: "l2dBarge"}, {key: "L2dTtsEnabled", def: true, ctrl: "ChkL2dTts", kind: "chk", hook: "l2dTts"}, {key: "L2dTtsSpeed", def: 100, ctrl: "EditL2dTtsSpeed", kind: "num"}]},
@@ -312,7 +324,7 @@
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
             {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordShowToolbar", def: true, ctrl: "ShowToolbarCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
             {id: "recOptions", fields: [{key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}, {key: "RecordBackgroundWin", def: "{宏设置窗口绑定}", ctrl: "BackgroundWinCon", kind: "txt"}]},
-            {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}]},
+            {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}, {key: "Pet2Hotkey", def: "", ctrl: "Val_Pet2Hotkey", kind: "hk"}]},
             {id: "hk2", fields: toolHotkeyFields},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}, {key: "DebugRestartHotkey", def: "^+f5", ctrl: "Val_DebugRestartHotkey", kind: "hk"}]},
             {id: "cmdTip", fields: [{key: "CMDShowKeys", def: true, ctrl: "CmdTipShowKeysCon", kind: "chk"}, {key: "MonitorHideFromRemote", def: false, ctrl: "MonitorHideRemoteCon", kind: "chk"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 420, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: GetDefaultCMDTipY(), ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
@@ -447,6 +459,14 @@
             MacroDebugHotkeys.Refresh()
         if (modId == "aiAssist")
             MainSoftData.AiModelList := ""
+        if (modId == "peripheral") {
+            PeripheralHost.Stop()
+            CfgWrite(1, SettingFile, SettingSection, "PeripheralDisplayType")
+        }
+        if (modId == "pet2") {
+            Pet2Host.ApplyEnabled(false)
+            CfgWrite(0, SettingFile, SettingSection, "ShowPet2")
+        }
         if (modId == "yolo")
             this._RefreshYoloSettings()
         if (modId == "translate")
@@ -482,7 +502,7 @@
                 else if (f.HasOwnProp("hook") && f.hook == "l2d")
                     L2dHost.ApplyEnabled(!!def)
                 else if (f.HasOwnProp("hook") && f.hook == "l2dBtn")
-                    L2dButtons.ApplyShowButtons(!!def)
+                    L2dButtons.First.ApplyShowButtons(!!def)
                 else if (f.HasOwnProp("hook") && f.hook == "l2dWake")
                     L2dHost._SyncWakeWords()
                 else if (f.HasOwnProp("hook") && f.hook == "l2dBarge" && !def)
@@ -591,7 +611,7 @@
             case "hk":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "Text", (def == "" ? GetLang("无") : FormatHotkeyDisplay(def)))
-                if (f.key == "L2dMascotHotkey")
+                if (f.key == "L2dMascotHotkey" || f.key == "Pet2Hotkey")
                     BindL2dMascotHotkey()
                 else if (f.key == "GlobalSearchHotkey")
                     this._ApplyGlobalSearchHotkey()
@@ -610,8 +630,10 @@
                 try this.ui.Update("AiProviderCon", "SelectedIndex", AiAssist.ProviderIndex("openai") - 1)
                 this.OnAiProviderChanged("", "AiProviderCon", "")
         }
-        if (f.kind == "cmbText" && f.key == "TriggerJoyType")
+        if (f.kind == "cmbText" && f.key == "TriggerJoyType") {
             this._RefreshJoyLtRtAsButtonText()
+            PeripheralHost.Configure()
+        }
     }
 
     ; 选择日志目录：写入配置后立即生效（LogUtil 每次写入都按当前配置取目录）。
@@ -685,6 +707,8 @@
         if (MainSoftData.%fieldName% == stored)
             return
         MainSoftData.%fieldName% := stored
+        if fieldName == "PeripheralScale"
+            PeripheralHost.Configure()
         this.MarkSettingDirty(ctrl)
         try this.ui.Update(valName, "Text", String(v))
     }
@@ -700,6 +724,8 @@
         }
         v := this._SettingSliderInput(t, mn, mx)
         MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
+        if fieldName == "PeripheralScale"
+            PeripheralHost.Configure()
         this.MarkSettingDirty(name)
         try this.ui.BatchUpdate([
             {ControlName: name, PropertyName: "Value", Value: String(v)},
@@ -774,9 +800,9 @@
             if (InStr(fieldName, "Debug") == 1)
                 MacroDebugHotkeys.Refresh()
             try this.ui.Update("Val_" fieldName, "Text", (newVal == "" ? GetLang("无") : FormatHotkeyDisplay(newVal)))
-            if (fieldName == "L2dMascotHotkey") {
+            if (fieldName == "L2dMascotHotkey" || fieldName == "Pet2Hotkey") {
                 BindL2dMascotHotkey()
-                CfgWrite(newVal, SettingFile, SettingSection, "L2dMascotHotkey")
+                CfgWrite(newVal, SettingFile, SettingSection, fieldName)
             } else if (fieldName == "GlobalSearchHotkey") {
                 this._ApplyGlobalSearchHotkey()
             }
@@ -1009,6 +1035,8 @@
             MainSoftData.ThemeColors := colors
             AppThemeUtil.ApplyToRuntime(colors)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
+            try Pet2Host.Configure()
+            try PeripheralHost.Configure()
             this._RenderSettingPalette()
             this._UpdateSettingThemeManageButtons()
             try AppThemeUtil.SaveToToml()
@@ -1016,6 +1044,8 @@
         } catch as e {
             AppThemeUtil.FallBackToDefault("OnSettingThemeChanged: " e.Message)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
+            try Pet2Host.Configure()
+            try PeripheralHost.Configure()
             try this._RefreshSettingThemeCombo()
             try this._RenderSettingPalette()
             try this._UpdateSettingThemeManageButtons()
@@ -1063,6 +1093,8 @@
             MainSoftData.ThemeColors := colors
             AppThemeUtil.ApplyToRuntime(colors)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
+            try Pet2Host.Configure()
+            try PeripheralHost.Configure()
             this._RefreshSettingThemeCombo()
             this._RenderSettingPalette()
             try AppThemeUtil.SaveToToml()
@@ -1070,6 +1102,8 @@
         } catch as e {
             AppThemeUtil.FallBackToDefault("_ApplySettingThemeSelection: " e.Message)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
+            try Pet2Host.Configure()
+            try PeripheralHost.Configure()
             try this._RefreshSettingThemeCombo()
             try this._RenderSettingPalette()
         }
@@ -1163,6 +1197,8 @@
         MainSoftData.ThemeColors[key] := AppThemeUtil.NormalizeArgb(result.Color)
         AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
         try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
+        try Pet2Host.Configure()
+        try PeripheralHost.Configure()
         this._RenderSettingPalette()
         this._UpdateSettingThemeManageButtons()
         try AppThemeUtil.SaveToToml()
@@ -1336,6 +1372,8 @@
         ; 宿主只在启动时算一次尺寸，大小改了要重开才看得见
         if (fieldName == "L2dScale")
             try L2dHost.ApplyScale()
+        if (fieldName == "Pet2Scale" && Pet2Host.Enabled)
+            Pet2Host.ApplyScale()
         this.MarkSettingDirty(ctrl)
     }
 
@@ -1752,6 +1790,20 @@
 
     OnCheckEdit(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl) == "True"
+        if (fieldName == "ShowPet2") {
+            Pet2Host.ApplyEnabled(MainSoftData.ShowPet2)
+            CfgWrite(MainSoftData.ShowPet2 ? 1 : 0, SettingFile, SettingSection, "ShowPet2")
+            this._RefreshAllSettingModules()
+            return
+        }
+        if (SubStr(fieldName, 1, 4) == "Pet2") {
+            if (fieldName == "Pet2ShowButtons")
+                L2dButtons.Second.ApplyShowButtons(MainSoftData.Pet2ShowButtons)
+            else
+                Pet2Host.Configure()
+            this.MarkSettingDirty(ctrl)
+            return
+        }
         if (fieldName == "ShowL2dMascot") {
             L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
             CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
@@ -1760,7 +1812,7 @@
         }
         ; 桌宠的三个即时开关：按钮条、唤醒词、出声，改完当场生效，不用重启
         if (fieldName == "L2dShowButtons") {
-            L2dButtons.ApplyShowButtons(MainSoftData.L2dShowButtons)
+            L2dButtons.First.ApplyShowButtons(MainSoftData.L2dShowButtons)
             this.MarkSettingDirty(ctrl)
             return
         }
@@ -2156,6 +2208,7 @@
 
     OnTriggerJoyTypeChanged(state, ctrl, event) {
         this.OnComboText("TriggerJoyType", state, ctrl, event)
+        PeripheralHost.Configure()
         this._RefreshJoyLtRtAsButtonText()
     }
 
@@ -2178,6 +2231,19 @@
     }
 
     OnComboIndex(fieldName, state, ctrl, event) {
+        if fieldName == "PeripheralDisplayType" {
+            idx := this.ui.Query(ctrl ">SelectedIndex")
+            if !IsInteger(idx) || idx < 0 || idx >= PeripheralHost.DisplayOrder.Length
+                return
+            selected := PeripheralHost.DisplayOrder[Integer(idx) + 1]
+            if MainSoftData.PeripheralDisplayType == selected
+                return
+            MainSoftData.PeripheralDisplayType := selected
+            PeripheralHost.ApplyDisplayType()
+            CfgWrite(MainSoftData.PeripheralDisplayType, SettingFile, SettingSection, "PeripheralDisplayType")
+            this.MarkSettingDirty(ctrl)
+            return
+        }
         if (fieldName == "AiAccessMode" && this.HasOwnProp("_aiAccessSyncing") && this._aiAccessSyncing)
             return
         if (fieldName == "AiAccessMode") {

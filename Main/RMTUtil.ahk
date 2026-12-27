@@ -90,6 +90,10 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("BGMouseCursor", MainSoftData.BGMouseCursor)
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
+    for _k in ["ShowPet2", "Pet2Hotkey", "Pet2Scale", "Pet2Theme"
+        , "Pet2HideFullscreen", "Pet2ShowButtons", "Pet2SayKind"
+        , "PeripheralDisplayType", "PeripheralScale"]
+        CheckAndAddDirty(_k, MainSoftData.%_k%)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
     CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")
     ; 桌宠页：按钮条、宏起止说话、唤醒、断句、语速、大小

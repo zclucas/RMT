@@ -404,7 +404,7 @@ TtsVoiceShared() {
 ; 模型没装时 Available() 为假，这里什么也不做。
 PetVoiceWarmup() {
     global MainSoftData
-    if (!MainSoftData.HasProp("ShowL2dMascot") || !MainSoftData.ShowL2dMascot)
+    if (!L2dHost.AnyEnabled())
         return
     ; 静音时只同步开关，不加载语音 DLL。启用时由 EnsureReady 检查模型。
     TtsVoiceShared().SetEnabled(!MainSoftData.HasProp("L2dTtsEnabled") || MainSoftData.L2dTtsEnabled)

@@ -17,9 +17,22 @@
 #define SAY_LEN 96
 #define HIT_ALPHA 24
 
-static const wchar_t PIPE_NAME[] = {
-    0x5C, 0x5C, L'.', 0x5C, L'p', L'i', L'p', L'e', 0x5C,
-    L'R', L'M', L'T', L'_', L'L', L'2', L'd', L'H', L'o', L's', L't', 0};
+#ifdef PET2
+static int g_hide_fullscreen;
+static int g_normal_width, g_keyboard_width;
+int desk_fit(int normal, int enlarged);
+#define PET_FPS 60
+static int g_peripheral, g_buffer_width;
+static const wchar_t *PET_CLASS = L"RMT_Pet2Host";
+static const wchar_t *PET_POS = L"Pet2Host.pos";
+static const wchar_t *PIPE_NAME = L"\\\\.\\pipe\\RMT_Pet2Host";
+void desk_peripheral(void);
+#else
+#define PET_FPS 30
+#define PET_CLASS L"RMT_L2dHost"
+#define PET_POS L"L2dHost.pos"
+static const wchar_t PIPE_NAME[] = L"\\\\.\\pipe\\RMT_L2dHost";
+#endif
 
 int desk_init(const wchar_t *dir, BYTE *pixels, int size, int pad);
 void desk_input(HRAWINPUT handle);
@@ -573,7 +586,7 @@ static int pipe_try_send(const char *line) {
 }
 
 static int handoff_existing(DWORD pid) {
-    HWND exist = FindWindowW(L"RMT_L2dHost", NULL);
+    HWND exist = FindWindowW(PET_CLASS, NULL);
     char msg[96];
     int i;
     if (!exist)
@@ -587,7 +600,7 @@ static int handoff_existing(DWORD pid) {
     PostMessageW(exist, WM_CLOSE, 0, 0);
     for (i = 0; i < 20 && IsWindow(exist); i++)
         Sleep(50);
-    return FindWindowW(L"RMT_L2dHost", NULL) != NULL;
+    return FindWindowW(PET_CLASS, NULL) != NULL;
 }
 
 static void apply_cmd(const char *line) {
@@ -607,6 +620,20 @@ static void apply_cmd(const char *line) {
             g_parent_pid = (DWORD)pid;
         return;
     }
+#ifdef PET2
+    if (ieq(cmd, "pet2")) {
+        if (json_num(line, "active", &x))
+            g_hide_fullscreen = x != 0.f;
+        if (g_peripheral && json_num(line, "scale", &y) && y >= SCALE_PCT_MIN && y <= SCALE_PCT_MAX) {
+            g_scale_pct = (int)y;
+            g_normal_width = dip(MulDiv(270, g_scale_pct, 80));
+            g_keyboard_width = dip(MulDiv(405, g_scale_pct, 80));
+        }
+        json_str(line, "name", name, sizeof name);
+        desk_command(cmd, name, 0, 0);
+        return;
+    }
+#endif
     if (ieq(cmd, "tips")) {
         char head[CMD_LEN] = {0}, body[CMD_LEN] = {0};
         json_str(line, "head", head, CMD_LEN);
@@ -737,7 +764,7 @@ static int load_pos(int *x, int *y) {
     char buf[64] = {0};
     HANDLE f;
     DWORD n = 0;
-    path_join(path, exe_dir(), L"L2dHost.pos");
+    path_join(path, exe_dir(), PET_POS);
     f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE)
         return 0;
@@ -836,7 +863,7 @@ static int is_other_fullscreen(void) {
         return 0;
     GetClassNameW(fg, cls, 64);
     if (!lstrcmpiW(cls, L"Progman") || !lstrcmpiW(cls, L"WorkerW") || !lstrcmpiW(cls, L"Shell_TrayWnd") ||
-        !lstrcmpiW(cls, L"RMT_L2dHost"))
+        !lstrcmpiW(cls, PET_CLASS))
         return 0;
     GetWindowRect(fg, &wr);
     mi.cbSize = sizeof mi;
@@ -852,7 +879,11 @@ static void tick_fullscreen(HWND hwnd) {
     int hide;
     if (!hwnd || g_drag)
         return;
+#ifdef PET2
+    hide = g_hide_fullscreen && is_other_fullscreen();
+#else
     hide = is_other_fullscreen();
+#endif
     if (hide == g_fs_hide)
         return;
     g_fs_hide = hide;
@@ -868,7 +899,12 @@ static void save_pos(HWND hwnd) {
     if (!hwnd)
         return;
     GetWindowRect(hwnd, &rc);
-    path_join(path, exe_dir(), L"L2dHost.pos");
+    path_join(path, exe_dir(), PET_POS);
+#ifdef PET2
+    // 位置文件始终使用常规尺寸的左上角，切换键鼠后仍以右下角对齐。
+    rc.left = rc.right - g_normal_width;
+    rc.top = rc.bottom - g_normal_width - g_pad_top;
+#endif
     wsprintfA(line, "%d %d\n", rc.left, rc.top);
     f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE)
@@ -882,7 +918,14 @@ static int load_runtime(void) {
     g_pad_top = max(40, dip(56));
     g_vw = g_mw = g_mh = dip(MulDiv(270, g_scale_pct, 80));
     g_vh = g_mh + g_pad_top;
+#ifdef PET2
+    g_normal_width = g_vw;
+    g_keyboard_width = dip(MulDiv(405, g_scale_pct, 80));
+    g_buffer_width = g_peripheral ? dip(MulDiv(405, SCALE_PCT_MAX, 80)) : g_normal_width;
+    g_bgra = (uint8_t *)calloc((size_t)g_buffer_width * (g_buffer_width + g_pad_top), 4);
+#else
     g_bgra = (uint8_t *)calloc((size_t)g_vw * g_vh, 4);
+#endif
     return g_bgra && desk_init(exe_dir(), g_bgra, g_mw, g_pad_top);
 }
 
@@ -961,7 +1004,11 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_say_press && say_hit(x, y))
                 say_clear();
             else if (g_model_press)
+#ifdef PET2
+                { if (!g_peripheral) on_model_click(x, y); }
+#else
                 on_model_click(x, y);
+#endif
         }
         g_say_press = 0;
         g_model_press = 0;
@@ -1004,6 +1051,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     enable_dpi();
     g_parent_pid = parse_parent_pid(cmd);
     g_scale_pct = parse_scale_pct(cmd);
+#ifdef PET2
+    if (cmd && wcsstr(cmd, L"--peripheral")) {
+        g_peripheral = 1;
+        PET_CLASS = L"RMT_PeripheralHost";
+        PET_POS = L"PeripheralHost.pos";
+        PIPE_NAME = L"\\\\.\\pipe\\RMT_PeripheralHost";
+        desk_peripheral();
+    }
+#endif
     if (handoff_existing(g_parent_pid))
         return 0;
     InitializeCriticalSection(&g_lock);
@@ -1025,13 +1081,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     wc.lpfnWndProc = wndproc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.lpszClassName = L"RMT_L2dHost";
+    wc.lpszClassName = PET_CLASS;
     RegisterClassW(&wc);
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     {
         int wx = work.right - g_vw - 24, wy = work.bottom - g_vh - 24;
         if (load_pos(&wx, &wy))
             clamp_pos(&wx, &wy);
+#ifdef PET2
+        else {
+            RECT other;
+            HWND first = FindWindowW(g_peripheral ? L"RMT_Pet2Host" : L"RMT_L2dHost", NULL);
+            if (first && GetWindowRect(first, &other)) {
+                wx = other.left - g_vw - dip(12);
+                if (wx < work.left)
+                    wx = other.right + dip(12);
+                wy = other.bottom - g_vh;
+            } else
+                wx -= dip(g_peripheral ? 564 : 282);
+            clamp_pos(&wx, &wy);
+        }
+#endif
         hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName,
                                L"RMT L2D Host", WS_POPUP, wx, wy, g_vw, g_vh, NULL, NULL, inst, NULL);
     }
@@ -1046,8 +1116,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     mem = CreateCompatibleDC(screen);
     memset(&bmi, 0, sizeof bmi);
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+#ifdef PET2
+    bmi.bmiHeader.biWidth = g_buffer_width;
+    bmi.bmiHeader.biHeight = -(g_buffer_width + g_pad_top);
+#else
     bmi.bmiHeader.biWidth = g_vw;
     bmi.bmiHeader.biHeight = -g_vh;
+#endif
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     hbmp = CreateDIBSection(mem, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
@@ -1075,7 +1150,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
             DispatchMessageW(&msg);
         }
         QueryPerformanceCounter(&now);
-        if ((now.QuadPart - last.QuadPart) * 30 >= freq.QuadPart) {
+        if ((now.QuadPart - last.QuadPart) * PET_FPS >= freq.QuadPart) {
             float dt = (float)(now.QuadPart - last.QuadPart) / (float)freq.QuadPart;
             RECT rc;
             last = now;
@@ -1087,17 +1162,41 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
                 Sleep(50);
                 continue;
             }
+#ifdef PET2
+            g_vw = g_mw = g_mh = desk_fit(g_normal_width, g_keyboard_width);
+            g_vh = g_vw + g_pad_top;
+#endif
             desk_draw(dt);
             draw_balloon();
-            if (bits)
-                memcpy(bits, g_bgra, (size_t)g_vw * g_vh * 4);
+            if (bits) {
+                int stride = bmi.bmiHeader.biWidth;
+                if (stride == g_vw)
+                    memcpy(bits, g_bgra, (size_t)g_vw * g_vh * 4);
+                else
+                    for (int row = 0; row < g_vh; ++row)
+                        memcpy((BYTE *)bits + row * stride * 4, g_bgra + row * g_vw * 4, g_vw * 4);
+            }
             GetWindowRect(hwnd, &rc);
             dst.x = rc.left;
             dst.y = rc.top;
+#ifdef PET2
+            if (size.cx != g_vw) {
+                dst.x = rc.right - g_vw;
+                dst.y = rc.bottom - g_vh;
+                size.cx = g_vw;
+                size.cy = g_vh;
+                HMONITOR monitor = MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST);
+                MONITORINFO mi = { sizeof mi };
+                if (GetMonitorInfoW(monitor, &mi)) {
+                    dst.x = max(mi.rcWork.left, min(dst.x, mi.rcWork.right - g_vw));
+                    dst.y = min(mi.rcWork.bottom - g_vh, max(mi.rcWork.top - g_pad_top, dst.y));
+                }
+            }
+#endif
             UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src_pt, 0, &blend, ULW_ALPHA);
         } else {
             LARGE_INTEGER due;
-            LONGLONG remaining = (freq.QuadPart + 29) / 30 - (now.QuadPart - last.QuadPart);
+            LONGLONG remaining = (freq.QuadPart + PET_FPS - 1) / PET_FPS - (now.QuadPart - last.QuadPart);
             due.QuadPart = -((remaining * 10000000 + freq.QuadPart - 1) / freq.QuadPart);
             if (frame_timer && SetWaitableTimer(frame_timer, &due, 0, NULL, NULL, FALSE))
                 MsgWaitForMultipleObjectsEx(1, &frame_timer, 40, QS_ALLINPUT, MWMO_INPUTAVAILABLE);

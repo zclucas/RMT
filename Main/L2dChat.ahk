@@ -31,7 +31,7 @@ class L2dChat {
     ; 唤醒词集：只跟桌宠开关走，配置里给了自定义词就用配置的
     static WakeKeywords() {
         global MainSoftData
-        if (!MainSoftData.HasProp("ShowL2dMascot") || !MainSoftData.ShowL2dMascot)
+        if (!L2dHost.AnyEnabled())
             return []
         if (MainSoftData.HasProp("L2dWake") && !MainSoftData.L2dWake)
             return []
@@ -66,7 +66,7 @@ class L2dChat {
     static Wake() {
         if (this.State != "idle" || this.MicHold)
             return this._WakeRefused(this.State)
-        if (!L2dHost.IsAlive())
+        if (!L2dHost.IsAlive() && !Pet2Host.IsAlive())
             return this._WakeRefused("宿主未运行")
         if (TtsVoiceShared().IsSpeaking())
             return this._WakeRefused("正在播报")
@@ -165,7 +165,7 @@ class L2dChat {
     }
 
     static _Bubble(text, ms := 3000, hint := "") {
-        L2dHost.Send(Map("cmd", "say", "text", text, "ms", ms, "hint", hint))
+        L2dHost.Broadcast(Map("cmd", "say", "text", text, "ms", ms, "hint", hint))
     }
 
     static _Recording() {
@@ -198,7 +198,7 @@ class L2dChat {
     static _OnMicNotify(key, detail := "") {
         switch key {
             case "loading":
-                L2dHost.Send(Map("cmd", "say", "text", GetLang("语音模型加载中"), "ms", 3000))
+                L2dHost.Broadcast(Map("cmd", "say", "text", GetLang("语音模型加载中"), "ms", 3000))
             case "loadFailed", "startFailed":
                 this._End()
                 if (key == "startFailed")

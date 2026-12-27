@@ -355,6 +355,16 @@ class MainConfig {
         this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
         this.ShowL2dMascot := false     ; 独立进程看板娘（不进 RMT.dll / XAML 守护进程）
         this.L2dMascotHotkey := ""      ; 显示/隐藏看板娘快捷键（空=不绑定）
+        ; 桌宠2独立保存显示和交互选项，共用下方的语音设置。
+        this.ShowPet2 := false
+        this.Pet2Hotkey := ""
+        this.PeripheralDisplayType := 1
+        this.PeripheralScale := 100
+        this.Pet2Scale := 80
+        this.Pet2Theme := true
+        this.Pet2HideFullscreen := false
+        this.Pet2ShowButtons := true
+        this.Pet2SayKind := true
         ; ========== 桌宠（设置页「桌宠」） ==========
         this.L2dShowButtons := true     ; 鼠标靠近时显示控制按钮条
         this.L2dSayKind := true         ; 宏开始/结束时说一句话

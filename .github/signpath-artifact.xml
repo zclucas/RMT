@@ -29,6 +29,7 @@
           <directory path="L2dHost">
             <pe-file-set>
               <include path="L2dHost.exe" />
+              <include path="Pet2Host.exe" />
               <for-each>
                 <authenticode-sign />
               </for-each>
@@ -192,6 +193,7 @@
           <directory path="L2dHost">
             <pe-file-set>
               <include path="L2dHost.exe" />
+              <include path="Pet2Host.exe" />
               <for-each>
                 <authenticode-sign />
               </for-each>

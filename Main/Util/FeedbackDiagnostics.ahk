@@ -60,6 +60,8 @@ class FeedbackDiagnostics {
         "WheelFixedPosCon", "固定位置",
         "WheelShowTooltipCon", "显示扇区名称",
         "WheelSelectModeCon", "选择模式",
+        "CmbPeripheralMode", "显示类型",
+        "PeripheralScaleCon", "显示大小", "PeripheralScaleVal", "显示大小",
         "WheelScaleCon", "轮盘大小",
         "CountDownStyleCon", "样式",
         "CountDownPadCon", "补零",

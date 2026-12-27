@@ -363,19 +363,25 @@ BindShortcut(triggerInfo, action) {
 }
 
 BindL2dMascotHotkey() {
-    static lastKey := ""
+    BindPetToggle("L2dMascotHotkey", OnL2dMascotHotkey)
+    BindPetToggle("Pet2Hotkey", OnPet2Hotkey)
+}
+
+BindPetToggle(field, handler) {
+    static keys := Map()
+    lastKey := keys.Get(field, "")
     if (lastKey != "") {
         try Hotkey(lastKey, "Off")
         try Hotkey(lastKey, "")
-        lastKey := ""
+        keys[field] := ""
     }
-    hk := MainSoftData.HasProp("L2dMascotHotkey") ? Trim(MainSoftData.L2dMascotHotkey) : ""
+    hk := Trim(MainSoftData.%field%)
     if (hk == "")
         return
     key := IsComboKey(hk) ? hk : "$*~" hk
     try {
-        Hotkey(key, OnL2dMascotHotkey)
-        lastKey := key
+        Hotkey(key, handler)
+        keys[field] := key
     }
 }
 
@@ -388,6 +394,20 @@ OnL2dMascotHotkey(*) {
     try {
         if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
             MyMainWin.ui.Update("ChkL2dMascot", "IsChecked", MainSoftData.ShowL2dMascot ? "True" : "False")
+            MyMainWin._RefreshAllSettingModules()
+        }
+    }
+}
+
+OnPet2Hotkey(*) {
+    if (!MainSoftData.HasProp("ShowPet2"))
+        MainSoftData.ShowPet2 := false
+    MainSoftData.ShowPet2 := !MainSoftData.ShowPet2
+    Pet2Host.ApplyEnabled(MainSoftData.ShowPet2)
+    CfgWrite(MainSoftData.ShowPet2 ? 1 : 0, SettingFile, SettingSection, "ShowPet2")
+    try {
+        if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
+            MyMainWin.ui.Update("ChkPet2Show", "IsChecked", MainSoftData.ShowPet2 ? "True" : "False")
             MyMainWin._RefreshAllSettingModules()
         }
     }
@@ -1454,6 +1474,9 @@ OnExitSoft(*) {
     }
 
     voiceAt := A_TickCount
+    try L2dChat.Close()
+    try PeripheralHost.Stop()
+    try Pet2Host.Stop()
     try L2dHost.Stop()
     catch as e {
         RMTLogSys(RMT_LV_WARN, "Exit", "L2dHost 停止失败: " (e.HasProp("Message") ? e.Message : ""))

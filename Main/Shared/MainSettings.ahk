@@ -196,6 +196,32 @@ LoadMainSetting() {
     ; §23 网络触发：监听端口（默认 16888，NetworkNormalizePort 钳制 1-65535）
     MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
+    for key, fallback in Map("ShowPet2", false, "Pet2ShowButtons", true, "Pet2Theme", true
+        , "Pet2HideFullscreen", false, "Pet2SayKind", true)
+        MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
+    MainSoftData.Pet2Hotkey := CfgRead(SettingFile, SettingSection, "Pet2Hotkey", "")
+    for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralScale", [100, 40, 150], "Pet2Scale", [80, 40, 150]) {
+        raw := CfgRead(SettingFile, SettingSection, key, spec[1])
+        MainSoftData.%key% := IsInteger(raw) ? Max(spec[2], Min(spec[3], Integer(raw))) : spec[1]
+    }
+    ; 新配置默认不显示。仅迁移用户原先已启用的外设，旧编号不可直接套用新下拉框。
+    if CfgRead(SettingFile, SettingSection, "PeripheralDisplayType", "") == "" {
+        shown := CfgRead(SettingFile, SettingSection, "ShowPeripheral", "")
+        legacy := CfgRead(SettingFile, SettingSection, "Pet2Mode", 1)
+        if shown != "" {
+            oldMode := CfgRead(SettingFile, SettingSection, "PeripheralMode", 1)
+            if shown && IsInteger(oldMode) && oldMode >= 1 && oldMode <= 3
+                MainSoftData.PeripheralDisplayType := Integer(oldMode) + 1
+        } else if IsInteger(legacy) && legacy >= 2 && legacy <= 4 {
+            MainSoftData.PeripheralDisplayType := MainSoftData.ShowPet2 ? Integer(legacy) : 1
+            MainSoftData.PeripheralScale := MainSoftData.Pet2Scale
+            MainSoftData.ShowPet2 := false
+            CfgWrite(0, SettingFile, SettingSection, "ShowPet2")
+            CfgWrite(MainSoftData.PeripheralScale, SettingFile, SettingSection, "PeripheralScale")
+        }
+        if shown != "" || (IsInteger(legacy) && legacy >= 2 && legacy <= 4)
+            CfgWrite(MainSoftData.PeripheralDisplayType, SettingFile, SettingSection, "PeripheralDisplayType")
+    }
     MainSoftData.ShowL2dMascot := !!CfgRead(SettingFile, SettingSection, "ShowL2dMascot", false)
     MainSoftData.L2dMascotHotkey := CfgRead(SettingFile, SettingSection, "L2dMascotHotkey", "")
     ; 桌宠：按钮条、宏起止说话、唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。
