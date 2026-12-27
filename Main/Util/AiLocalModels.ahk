@@ -8,10 +8,10 @@ class AiLocalModels {
     static RuntimeBytes := 38599391
     static RuntimeHash := "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f"
     static Models := Map(
-        "Qwen3.5-4B", {msRevision: "167b4afc359863325cb4164418c715421b4e9118", revision: "e87f176479d0855a907a41277aca2f8ee7a09523", bytes: 2740937888, projectorBytes: 672423616, description: "建议8GB显存+8GB内存"},
-        "Qwen3.5-9B", {msRevision: "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b", revision: "3885219b6810b007914f3a7950a8d1b469d598a5", bytes: 5680522464, projectorBytes: 918166080, description: "建议12GB显存+16GB内存"},
+        "Qwen3.5-4B", {msRevision: "167b4afc359863325cb4164418c715421b4e9118", revision: "e87f176479d0855a907a41277aca2f8ee7a09523", bytes: 2740937888, projectorBytes: 672423616, description: "建议8GB显存+16GB内存"},
+        "Qwen3.5-9B", {msRevision: "ae90f0d1c1be2b9250b0ef68265615f6fe3c777b", revision: "3885219b6810b007914f3a7950a8d1b469d598a5", bytes: 5680522464, projectorBytes: 918166080, description: "建议16GB显存+32GB内存"},
         "Qwen4-35B-A3B", {msRevision: "665334bb323f5d8132b7589111c5e794695a14a1", revision: "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c", bytes: 35184587040, projectorBytes: 899283200,
-            description: "建议16GB显存+32GB内存",
+            description: "建议24GB显存+64GB内存",
             files: [
                 {file: "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", remote: "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", bytes: 23664328800},
                 {file: "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", remote: "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", bytes: 11520258240}]})
