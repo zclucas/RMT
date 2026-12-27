@@ -110,6 +110,9 @@ GetSatisfyCount(Data, targets) {
 
 SearchExecute(tableItem, Data, index) {
     searchMode := SearchModeValue(Data)
+    ; 单目标匹配全部按显式模式分派，不依赖旧指令名。
+    if (searchMode == 1)
+        return SearchAllExecute(tableItem, Data, index)
     if (searchMode == 2 && Data.HasOwnProp("AllSaveName") && Data.AllSaveName != "")
         MySetGlobalArray(Data.AllSaveName, [])
     targets := GetSearchTargetArr(Data)
