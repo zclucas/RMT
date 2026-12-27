@@ -1,4 +1,4 @@
-﻿; 一次宏触发的完整生命周期。主进程本地执行和 Worker 都从这里进入。
+; 一次宏触发的完整生命周期。主进程本地执行和 Worker 都从这里进入。
 RunMacroTrigger(tableItem, macro, index, prepared := false) {
     item := GetItemByIndex(tableItem, index)
     if (!item)
@@ -758,8 +758,13 @@ _RunCommandNoWait(commandLine, showWindow, encoding, stdinText, item, envVars :=
         ; stdin 給子程序
         NumPut("Ptr", hStdInFile ? hStdInFile : input.readHandle, si, (A_PtrSize = 8) ? 80 : 56)
 
-        ; 不指定 stdout/stderr
-        ; 讓 Windows 繼承父程序設定
+        ; STARTF_USESTDHANDLES 開啟時須顯式填入 stdout/stderr，否則為 NULL
+        hStdOut := DllCall("Kernel32\GetStdHandle", "Int", -11, "Ptr")
+        hStdErr := DllCall("Kernel32\GetStdHandle", "Int", -12, "Ptr")
+        if (hStdOut && hStdOut != -1)
+            NumPut("Ptr", hStdOut, si, (A_PtrSize = 8) ? 88 : 60)
+        if (hStdErr && hStdErr != -1)
+            NumPut("Ptr", hStdErr, si, (A_PtrSize = 8) ? 96 : 64)
 
         envBlock := _BuildUnicodeEnvBlock(envVars)
         creationFlags := (showWindow ? 0 : CREATE_NO_WINDOW) | (IsObject(envBlock) ? CREATE_UNICODE_ENVIRONMENT : 0)

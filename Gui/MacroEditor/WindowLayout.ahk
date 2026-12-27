@@ -405,8 +405,9 @@
                 {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
             ]},
             {name: "MenuEditCmd", lang: "编辑"},
-            {name: "MenuSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
+            {name: "MenuSharedCopyCmd", lang: "共享复制", gesture: "Ctrl+Shift+C", vis: "Collapsed"},
             {name: "MenuCopyCmd", lang: "复制", gesture: "Ctrl+C"},
+            {name: "MenuCutCmd", lang: "剪切", gesture: "Ctrl+X"},
             {name: "MenuPasteCmd", lang: "粘贴", gesture: "Ctrl+V"},
             {name: "MenuDeleteCmd", lang: "删除", gesture: "Delete"},
             {sep: "MenuBlockSeparator"},
@@ -438,8 +439,9 @@
                 {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
             ]},
             {name: "MenuBlockEditCmd", lang: "编辑"},
-            {name: "MenuBlockSharedCopyCmd", lang: "共享复制", vis: "Collapsed"},
+            {name: "MenuBlockSharedCopyCmd", lang: "共享复制", gesture: "Ctrl+Shift+C", vis: "Collapsed"},
             {name: "MenuBlockCopyCmd", lang: "复制", gesture: "Ctrl+C"},
+            {name: "MenuBlockCutCmd", lang: "剪切", gesture: "Ctrl+X"},
             {name: "MenuBlockPasteCmd", lang: "粘贴", gesture: "Ctrl+V"},
             {name: "MenuBlockDeleteCmd", lang: "删除", gesture: "Delete"},
             "-",

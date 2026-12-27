@@ -118,7 +118,7 @@
             if (LTrim(key, "$~") != "^s")
                 keys.Push(key)
         }
-        keys.Push("$Delete", "$^c", "$^v", "$^z", "$^+z")
+        keys.Push("$Delete", "$^c", "$^+c", "$^x", "$^v", "$^z", "$^+z", "$^y")
         if (standalone)
             keys.Push("$!F4", "$^s")
         return keys

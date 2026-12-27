@@ -390,22 +390,32 @@ RestoreCommandDefaults(cmd, data) {
 
 CompactCommandData(cmd, data) {
     result := data.Clone()
-    if (cmd == "YOLO")
-        for field in ["Device", "MaxDet"]
-            if (result.HasOwnProp(field))
-                result.DeleteProp(field)
-    if (cmd == "翻译")
-        for field in ["Engine", "Device", "GlossaryItems"]
-            if (result.HasOwnProp(field))
-                result.DeleteProp(field)
-    if ((cmd == "控件操作" || cmd == "控件信息") && result.HasOwnProp("ClickPoint"))
-        result.DeleteProp("ClickPoint")
+    switch cmd {
+        case "YOLO":
+            for field in ["Device", "MaxDet"]
+                if (result.HasOwnProp(field))
+                    result.DeleteProp(field)
+        case "翻译":
+            for field in ["Engine", "Device", "GlossaryItems"]
+                if (result.HasOwnProp(field))
+                    result.DeleteProp(field)
+        case "控件操作", "控件信息":
+            if (result.HasOwnProp("ClickPoint"))
+                result.DeleteProp("ClickPoint")
+        case "运行":
+            if (result.HasOwnProp("StdInFile"))
+                result.DeleteProp("StdInFile")
+    }
     if (!IsSet(MySoftData) || !MySoftData.HasProp("DataClassMap") || !MySoftData.DataClassMap.Has(cmd))
         return result
     defaults := CommandDefaultValues(cmd, data)
     for field, active in CommandDefaultRules(cmd, data, defaults) {
-        if (active || !result.HasOwnProp(field) || !defaults.HasOwnProp(field))
+        if (active || !result.HasOwnProp(field))
             continue
+        if (!defaults.HasOwnProp(field)) {
+            result.DeleteProp(field)
+            continue
+        }
         current := result.%field%, fallback := defaults.%field%
         equal := IsObject(current) || IsObject(fallback)
             ? JSON.stringify([current], 0) == JSON.stringify([fallback], 0)

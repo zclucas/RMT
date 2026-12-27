@@ -210,6 +210,40 @@
                     Toast.Show(GetLang("已复制"))
                 }
             }
+            case GetLang("剪切"):
+            {
+                FeedbackDiagnostics.Edit("剪切指令")
+                selectedItems := this.GetMultiSelectedItems()
+                if (selectedItems.Length <= 1) {
+                    newCmd := FullCopyCmd(cleanItemText)
+                    if (newCmd != "") {
+                        SetClipboard(newCmd)
+                        this.OnDeleteCmd()
+                        Toast.Show(GetLang("已复制"))
+                    }
+                    return
+                }
+                copyStr := ""
+                for itemID in selectedItems {
+                    try {
+                        text := this.MacroTreeViewCon.GetText(itemID)
+                    } catch as e {
+                        try RMTLogDiag("宏编辑器", "读取节点文本失败: " e.Message)
+                        continue
+                    }
+                    text := CmdStripCurPos(CmdStripDebug(text))
+                    if (text == "" || SubStr(text, 1, 1) == "⎖")
+                        continue
+                    cmd := FullCopyCmd(text)
+                    if (cmd != "")
+                        copyStr .= (copyStr == "" ? "" : ",") cmd
+                }
+                if (copyStr != "") {
+                    SetClipboard(copyStr)
+                    this.OnDeleteCmd()
+                    Toast.Show(GetLang("已复制"))
+                }
+            }
             case GetLang("粘贴"):
             {
                 res := this.PasteClipboardCommands(A_Clipboard)
