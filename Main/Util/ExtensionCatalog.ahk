@@ -60,14 +60,15 @@ class RmtExtensionCatalog {
             for label, model in TranslateCommand.EngineModels {
                 shortName := RegExMatch(model, "-(\d+B)\.", &match) ? match[1] : label
                 entry := this.NewEntry("translate:" model, "翻译模型 · " shortName, "translate")
-                entry.description := "离线翻译文本，支持多种语言"
+                is9B := shortName == "9B"
+                entry.description := Format(GetLang("建议 {} GB 内存，可用 CPU，GPU 加速建议 {} GB 显存"), is9B ? 16 : 8, is9B ? 8 : 4)
                 entry.model := model
                 entry.urls := TranslateGui._ModelUrls(model)
                 entry.url := entry.urls[1]
                 entry.icon := 0xE8F2
                 entry.dir := RmtPaths.App("Plugins\Translate\models")
                 entry.files.Push({fullPath: RmtPaths.Join(entry.dir, model), entry: model})
-                entry.bytes := InStr(model, "-9B") ? 5780090304 : 1312164352
+                entry.bytes := is9B ? 5780090304 : 1312164352
             }
         }
         languages := Map("zh-en", "中英文", "es", "西班牙语", "fr", "法语", "de", "德语", "it", "意大利语")
