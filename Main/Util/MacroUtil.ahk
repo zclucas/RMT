@@ -2014,17 +2014,43 @@ ShowBGMouseCursor(hwnd, posX, posY) {
     try WinGetClientPos(&clientX, &clientY, , , "ahk_id " hwnd)
     catch
         return
-    screenX := clientX + posX
-    screenY := clientY + posY
+    ; 跳过透明留白，保留蓝色光晕。原图尖端 (18, 13) 与图像按同一比例缩放。
+    srcX := 12, srcY := 9, srcW := 36, srcH := 46
+    h := Round(32 * A_ScreenDPI / 96)
+    w := Round(h * srcW / srcH)
+    screenX := clientX + posX - Round((18 - srcX) * w / srcW)
+    screenY := clientY + posY - Round((13 - srcY) * h / srcH)
     if (!IsObject(cursorGui)) {
-        cursorGui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000", "")
-        cursorGui.MarginX := 0
-        cursorGui.MarginY := 0
-        cursorGui.BackColor := "010203"
-        cursorGui.AddPicture("x0 y0 w32 h-1 BackgroundTrans", imgPath)
-        WinSetTransColor("010203", cursorGui.Hwnd)
+        img := Gdip_CreateBitmapFromFile(imgPath)
+        if (img <= 0)
+            return
+        dc := bitmap := old := g := 0
+        try {
+            surface := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020 -DPIScale")
+            dc := CreateCompatibleDC()
+            bitmap := CreateDIBSection(w, h)
+            if (!dc || !bitmap || !(old := SelectObject(dc, bitmap)))
+                return
+            g := Gdip_GraphicsFromHDC(dc)
+            Gdip_GraphicsClear(g, 0)
+            Gdip_SetInterpolationMode(g, 7)
+            if (Gdip_DrawImage(g, img, 0, 0, w, h, srcX, srcY, srcW, srcH)
+                || !UpdateLayeredWindow(surface.Hwnd, dc, screenX, screenY, w, h))
+                return
+            cursorGui := surface
+        } finally {
+            if (g)
+                Gdip_DeleteGraphics(g)
+            if (old)
+                SelectObject(dc, old)
+            if (bitmap)
+                DeleteObject(bitmap)
+            if (dc)
+                DeleteDC(dc)
+            Gdip_DisposeImage(img)
+        }
     }
-    cursorGui.Show("NA x" screenX " y" screenY)
+    cursorGui.Show("NA x" screenX " y" screenY " w" w " h" h)
     if (!hideTimer)
         hideTimer := () => (IsObject(cursorGui) ? cursorGui.Hide() : 0)
     SetTimer(hideTimer, -800)

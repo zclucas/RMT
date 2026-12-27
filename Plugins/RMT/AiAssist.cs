@@ -356,36 +356,10 @@ namespace RMT
             return idsJson;
         }
 
-        /// <summary>
-        /// POST {baseUrl}/chat/completions。
-        /// messagesJson 形如 [{"role":"user","content":"..."},...]
-        /// 返回助手 content 文本。
-        /// </summary>
-        public string ChatCompletion(string baseUrl, string apiKey, string model, string messagesJson)
+        // All chat paths consume the same request built by AiModelAdapter.
+        public string ChatRequest(string baseUrl, string apiKey, string payload)
         {
-            return ChatCompletion(baseUrl, apiKey, model, messagesJson, 0.4);
-        }
-
-        public string ChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, double temperature)
-        {
-            return ChatCompletion(baseUrl, apiKey, model, messagesJson, temperature, "");
-        }
-
-        public string ChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, double temperature, string toolsJson)
-        {
-            return ChatCompletionCore(baseUrl, apiKey, CloudPayload(model, messagesJson, temperature, toolsJson), CancellationToken.None);
-        }
-
-        private static string CloudPayload(string model, string messagesJson, double temperature, string toolsJson, bool requireTool = false)
-        {
-            if (string.IsNullOrEmpty(model) || string.IsNullOrEmpty(messagesJson))
-                throw new ArgumentException("模型和 messages 不能为空");
-            string payload = "{\"model\":\"" + JsonEsc(model) + "\",\"messages\":" + messagesJson;
-            if (!Regex.IsMatch(model, @"^(?:openai/)?(?:o[134](?:-|$)|gpt-5(?:[.-]|$))", RegexOptions.IgnoreCase))
-                payload += ",\"temperature\":" + temperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (!string.IsNullOrEmpty(toolsJson))
-                payload += ",\"tools\":" + toolsJson + ",\"tool_choice\":\"" + (requireTool ? "required" : "auto") + "\"";
-            return payload + "}";
+            return ChatCompletionCore(baseUrl, apiKey, payload, CancellationToken.None);
         }
 
         private string ChatCompletionCore(string baseUrl, string apiKey, string payload, CancellationToken token)
@@ -887,18 +861,11 @@ namespace RMT
             return Uri.TryCreate(baseUrl, UriKind.Absolute, out uri) && uri.IsLoopback ? LocalClient : Client;
         }
 
-        public void BeginChatCompletion(string baseUrl, string apiKey, string model, string messagesJson, string toolsJson)
+        public void BeginChatRequest(string baseUrl, string apiKey, string model, string payload)
         {
-            BeginChatCore(baseUrl, apiKey, model, CloudPayload(model, messagesJson, 0.4, toolsJson), null, null, null);
+            BeginChatCore(baseUrl, apiKey, model, payload, null, null, null);
         }
 
-        // COM 调用保持不同方法名，避免重载歧义。
-        public void BeginRequiredToolChat(string baseUrl, string apiKey, string model, string messagesJson, string toolsJson)
-        {
-            BeginChatCore(baseUrl, apiKey, model, CloudPayload(model, messagesJson, 0.4, toolsJson, true), null, null, null);
-        }
-
-        // The policy layer supplies one complete local request, independent of streaming.
         public void BeginLocalChatRequest(string executable, string modelPath, string projector, string model, string payload)
         {
             BeginChatCore("", "", model, payload, executable, modelPath, projector);

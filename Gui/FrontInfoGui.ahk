@@ -11,6 +11,7 @@ class FrontInfoGui {
         this.Gui := ""
         this.ui := ""
         this.OwnerHwnd := ""
+        this._f1Hotkeys := []
         this.InfoAction := () => this.RefreshMouseInfo()
         this.HideAction := ""
         this.SureAction := ""
@@ -100,7 +101,7 @@ class FrontInfoGui {
         titleHeight := "30"
 
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
-        main.Rows(titleHeight, "Auto", "*")
+        main.Rows(titleHeight, "Auto", "Auto")
 
         chrome := XAMLHost.AddTitleBarChrome(main, title)
         BtnGroup := chrome.Btns
@@ -138,7 +139,7 @@ class FrontInfoGui {
         ; === 主体 ===
         body := main.Add("Grid").Grid_Row(2).Margin("12,4,12,12")
         body.Cols(CmdEditorForm.LabelWidth(), "*")
-        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "*", "Auto")
+        body.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto")
         CmdEditorForm.Label(body, "当前窗口").Name("CurWinLabel").Grid_Row(0).Grid_ColumnSpan(2).HorizontalAlignment("Left").VerticalAlignment("Center")
         body.Add("TextBox").Name("CurWinInfoCon").Grid_Row(1).Grid_ColumnSpan(2).MinHeight(110).Margin("0,2,0,4").IsReadOnly("True")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
@@ -198,7 +199,7 @@ class FrontInfoGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
         this.ui._batchEditorRefresh := true
-        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="513" Height="400"')
+        this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"', 'Title="' this._EscapeXml(title) '" Width="513" SizeToContent="Height"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         pinStyle := '<Style x:Key="FrontPinBtn" TargetType="Button">'
@@ -369,11 +370,13 @@ class FrontInfoGui {
     ToggleFunc(state) {
         if (state) {
             SetTimer this.InfoAction, 100
-            Hotkey("F1", (*) => this.OnF1(), "On")
+            ; 独立注册取窗热键，关闭时保留父编辑器的 F1。
+            this._f1Hotkeys := WinHotkey.Register(["F1"], this.OnF1.Bind(this), this.Hwnd(), true)
         }
         else {
             SetTimer this.InfoAction, 0
-            Hotkey("F1", (*) => this.OnF1(), "Off")
+            WinHotkey.UnregisterAll(this._f1Hotkeys)
+            this._f1Hotkeys := []
         }
     }
 
@@ -470,7 +473,7 @@ class FrontInfoGui {
             this.ui.Update("InfoText" i, "IsEnabled", this.ui.Query("Tog" i) == "True" ? "True" : "False")
     }
 
-    OnF1() {
+    OnF1(*) {
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY, &winId
         if (!winId)
@@ -487,8 +490,10 @@ class FrontInfoGui {
             }
 
             mode := this.SourceMode()
-            if (mode != 1 && mode != 2)
+            if (mode == 3) ; 模块的「所有窗口」保持不限窗口
                 return
+            if (mode == 0 || mode == 4 || mode == 5)
+                this.ui.Update("SourceCombo", "SelectedIndex", "0") ; 窗口信息
             this.ui.Update("Tog3", "IsChecked", title != "" ? "True" : "False")
             this.ui.Update("Tog4", "IsChecked", className != "" ? "True" : "False")
             this.ui.Update("Tog5", "IsChecked", process != "" ? "True" : "False")

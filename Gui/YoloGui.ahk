@@ -1303,11 +1303,18 @@ class YoloGui {
 
     _ApplyPick(ui, coords) {
         if (this._source == "窗口") {
-            hwnd := Yolo.WindowHandle(ResolveEditorBindWindow(this.WindowBindingContext, ui.Query("WinInfo")))
-            if (!hwnd)
+            if (coords[1] == coords[3] || coords[2] == coords[4])
+                return
+            binding := ui.Query("WinInfo")
+            autoBind := !this.Live && IsDefaultEditorWindow(binding)
+            hwnd := autoBind ? SelectAreaState.startHwnd : Yolo.WindowHandle(ResolveEditorBindWindow(this.WindowBindingContext, binding))
+            info := autoBind ? EditorPickedWindowInfo(hwnd) : ""
+            if (!hwnd || (autoBind && info == ""))
                 throw Error(GetLang("未找到目标窗口。"))
             WinGetClientPos(&x, &y, &w, &h, hwnd)
             coords := Yolo.ParseRegion(Format("{},{},{},{}", coords[1]-x, coords[2]-y, coords[3]-x, coords[4]-y), w, h)
+            if (autoBind)
+                ui.Update("WinInfo", "Text", info)
         }
         if (coords[1] != coords[3] && coords[2] != coords[4])
             this._SetCoords(coords*)

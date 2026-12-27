@@ -1612,7 +1612,7 @@ class RuntimeScreenShotArea {
 TogSelectArea(isEnable, action := "", showPrompt := true, pointOnly := false, drawSelection := "") {
     global SelectAreaState
     if (isEnable && action != "") {
-        SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, pointOnly: pointOnly, drawSelection: drawSelection}
+        SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, startHwnd: 0, pointOnly: pointOnly, drawSelection: drawSelection}
         MainSoftData.SelectAreaAction := action
         if (showPrompt)
             ToolTipContent(GetLang(pointOnly ? "请点击选取坐标，右键或 Esc 取消" : "请框选截图范围"))
@@ -1695,7 +1695,9 @@ SelectAreaCancel(*) {
 BeginSelectArea(snapToEdges) {
     global SelectAreaState
     CoordMode("Mouse", "Screen")
-    MouseGetPos(&sx, &sy)
+    ; 在绘制选框前记录起点窗口，反向框选也使用按下时的目标。
+    MouseGetPos(&sx, &sy, &startHwnd)
+    SelectAreaState.startHwnd := startHwnd
     SelectAreaState.sx := sx
     SelectAreaState.sy := sy
     SelectAreaState.firstPos := true

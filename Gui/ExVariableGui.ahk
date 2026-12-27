@@ -427,10 +427,13 @@ class ExVariableGui {
             return
 
         isWin := type == "窗口"
-        info := isWin ? this._ResolveWindowBinding(ui.Query("WinInfoCon")) : ""
+        binding := isWin ? ui.Query("WinInfoCon") : ""
+        autoBind := isWin && IsDefaultEditorWindow(binding)
+        info := isWin && !autoBind ? this._ResolveWindowBinding(binding) : ""
         followsMouse := isWin && IsMouseWindowBinding(info)
-        hwnd := isWin && !followsMouse ? this._FindTargetWindow(info) : 0
-        if (isWin && !followsMouse && !hwnd) {
+        resolveNow := isWin && !autoBind && !followsMouse
+        hwnd := resolveNow ? this._FindTargetWindow(info) : 0
+        if (resolveNow && !hwnd) {
             RmtDialog.Info(GetLang("未找到目标窗口。"), "", this.Hwnd())
             return
         }
@@ -451,13 +454,20 @@ class ExVariableGui {
             return
         }
         if (isWin) {
-            if (followsMouse)
+            if (ui.Query("WinInfoCon") != binding)
+                return
+            if (autoBind) {
+                hwnd := SelectAreaState.startHwnd
+                info := EditorPickedWindowInfo(hwnd)
+            } else if (followsMouse)
                 hwnd := this._FindTargetWindow(info)
-            if (!this._TryGetClientOrigin(hwnd, &clientX, &clientY)) {
+            if ((autoBind && info == "") || !this._TryGetClientOrigin(hwnd, &clientX, &clientY)) {
                 this.RefreshPreviewArea()
                 RmtDialog.Info(GetLang("未找到目标窗口。"), "", this.Hwnd())
                 return
             }
+            if (autoBind)
+                ui.Update("WinInfoCon", "Text", info)
             coords := [coords[1] - clientX, coords[2] - clientY, coords[3] - clientX, coords[4] - clientY]
         }
         this.OnSetSearchArea(coords*)

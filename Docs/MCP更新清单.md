@@ -4,7 +4,7 @@
 
 ## 本轮基线
 
-- RMT 源码基线 `fc9875269038901301b4cb3cd64a2d8ed3b0a555`
+- RMT 源码基线 `2e73eb186e4c6237f70296896a61ba70b5a7ccfe`
 - MCP 源码基线 `7a1e365157cade2d8fc9829b13ca474e4466b691`
 - 随包版本为 MCP 1.3F8.2。下一轮从上述两个提交检查增量，表内保留各项回归重点。
 
@@ -13,6 +13,15 @@
 MCP 版本为 `RMT_VERSION.修订号`。例如 RMT 1.3F8 的第一个修订为 `1.3F8.1`，下一个为 `1.3F8.2`。同版修改 `src/Directory.Build.props` 的 `McpRevision`。切换软件版本后用 `scripts/Sync-RmtCatalog.ps1` 更新目录，修订号自动回到 1。同步两仓库的说明，核对 DLL 和 EXE 产品版本、握手及指令查询。配置包仍写软件版本。
 
 ## 最近一次验收 · MCP 1.3F8.2
+
+2026-12-27，RMT@2e73eb18 与 MCP@7a1e365。核对 3cd3c4e0、2e73eb18 的两项宿主变更，14 个 MCP 工具和翻译配置字段保持不变。
+
+- **共享协议**核对 4B、9B、35B 和网络模型的工具选择、参数还原及配置生成。`draw_image` 由宿主绘制。本地和网络请求只附带当轮选中的图片，顺序保持一致。单独打开附件不发送图片数据。用 30 组离线流验证工具参数分片、本地 `[DONE]`、远端结束原因及断流拒绝。
+- **翻译**核对本地短文本繁转简的 Windows 字形映射、候选字去重和输出长度。覆盖 1、80、81 字，反向转换、扩展汉字、混合文本、术语表和网络请求。解码约束不写入配置。
+
+定向回归通过 91 例翻译、14 个工具共 514 次调用，合计 814 项检查。宿主离线验证 1,404 项（含多图 140 项），另通过 DLL 集成、两种参数形式的 4 个配置包共 32 条翻译指令回读和 850 项增量扫描检查。未调用真实模型、上传图片或执行宏。
+
+### 上次随包更新
 
 2026-12-27，RMT@046a1d4b 与 MCP@7a1e365。5 项已核对，配置包版本仍为 1.3F8。
 
@@ -83,7 +92,7 @@ python -B Scripts/CheckMcpChanges.py
 
 ## 更新 MCP 时
 
-- 对 `AiRequestPolicy.ahk`、`AiAssistUtil.ahk` 和 `AiMcp.ahk` 的模型适配代码，按新旧函数定位到判断、翻译、配置生成和共享协议。增删或重命名相关方法时同步核对脚本中的 `AI_METHODS`。
+- 宿主模型适配按新旧函数定位到判断、翻译、配置生成和共享协议。字形映射归入翻译，任务选工具、当轮附件组装和 `Plugins/RMT/AiAssist.cs` 流式回执归入共享协议。增删或重命名相关方法时同步核对脚本中的 `AI_METHODS`。
 - 默认扫描从基线到当前工作区的差异，包含已提交、暂存和未暂存的修改。用 `--committed` 只看已提交内容。扫描结果仅用于定位，未匹配的公共逻辑仍需按实际语义补标。配套仓库对比工具定义、指令指南、原生目录及源码文件。工具实现、公共字段和未归类代码需要人工核对影响范围。未连接配套仓库时只检查 RMT 并提示。
 - 用 `--check` 找漏标，用 `--record` 把未标记候选写回「待核对」。新增名称会追加到表尾，补齐关联文件和用例后再测。未登记的新工具要在回归组填「工具」。共享数据类、默认值、枚举和执行器改动按代码位置归类，公共存储变化单独列出，不要把所有指令逐个打勾。
 - 用 `--test` 在同级 `RMTMcps-Dev` 跑待办涉及的回归组。可用 `--mcp-root 路径` 指定仓库。工具或公共流程有变化时加跑 14 个工具的往返链路。无任务时不运行测试。定向测试只验证已有断言，新增字段仍要补正例、反例及实际回读断言。新指令至少 20 个不同输入，复杂分支增加用例。
@@ -99,21 +108,21 @@ python -B Scripts/CheckMcpChanges.py
 | 间隔 | — | 间隔 | IntervalGui.ahk | 固定、随机上下限及变量 |
 | 按键 | — | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口 |
 | 手柄 | — | 手柄,按键 | JoyGui.ahk,JoyNameUtil.ahk | 按钮与模拟轴 |
-| 搜索 | — | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量 |
-| 搜索Pro | — | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读 |
+| 搜索 | 待更新 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
+| 搜索Pro | 待更新 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
 | 搜索All | — | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式 |
-| 搜索Combo | — | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | 非空目标、满足数、各目标 OCR 和取样 |
+| 搜索Combo | 待更新 | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | 非空目标、满足数、各目标 OCR 和取样；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
 | 移动 | — | 移动,鼠标移动 | MouseMoveGui.ahk,MouseMoveUtil.ahk | 绝对与相对坐标 |
-| 鼠标 | — | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮 |
+| 鼠标 | 待更新 | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变 |
 | 增量移动 | — | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔 |
-| 后台鼠标 | — | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向 |
+| 后台鼠标 | 待更新 | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向。本次仅调整虚拟光标透明绘制和图标偏移，指令参数与实际点击坐标不变；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变 |
 | 输入 | — | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存 |
 | 输出 | — | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义 |
 | 提示 | — | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 提示类型、时长、倒计时结束分支 |
 | 循环 | — | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件 |
 | 宏操作 | — | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型 |
 | 变量 | — | 变量 | VariableGui.ahk,VariableAssignment.ahk | 赋值、随机数、作用域和多行数组 |
-| 变量提取 | — | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量 |
+| 变量提取 | 待更新 | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
 | 如果 | — | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支 |
 | 如果Pro | — | 如果Pro,流程控制 | ComparePro*Gui.ahk,CompareUtil.ahk | 分支顺序、默认分支和比较符 |
 | 流程控制 | — | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量 |
@@ -133,12 +142,12 @@ python -B Scripts/CheckMcpChanges.py
 | 等待 | — | 等待,等待确定,时间 | WaitGui.ahk,WaitUtil.ahk,TimeGui.ahk,TimeUtil.ahk | 时间、按键、条件和超时 |
 | 注释 | — | 注释 | CommentGui.ahk | 多行内容、摘要和分隔符 |
 | 区块注释 | — | 区块注释,流程控制 | BlockCommentGui.ahk | 区块标题、颜色和可执行主体 |
-| 抓图 | — | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置 |
-| 控件信息 | — | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 选择器、坐标结果及非活动默认值省略 |
-| 控件操作 | — | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略 |
-| AI判断 | — | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题和选项类型、否定条件、编号范围与结果回读 |
-| YOLO | — | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略 |
-| 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标和自定义语言、简繁文本长度、远程超时、全局引擎及术语表的保存边界；本地短文本繁转简按 Windows 字形映射限制候选字。核对 80 字边界、术语表、混合文本和远程请求，配置字段不变 |
+| 抓图 | 待更新 | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
+| 控件信息 | 待核对 | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 选择器、坐标结果及非活动默认值省略；同文件仅调整 AI 判断的 F1 框选，核对控件拾取仍走独立选择器 |
+| 控件操作 | 待核对 | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略；同文件仅调整 AI 判断的 F1 框选，核对控件拾取仍走独立选择器 |
+| AI判断 | 待更新 | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题和选项类型、否定条件、编号范围与结果回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
+| YOLO | 待更新 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
+| 翻译 | 待核对 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 来源、目标和自定义语言、本地繁转简字形映射与 80 字边界、混合文本、远程超时、全局引擎及术语表的保存边界 |
 | 进程管理 | — | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果 |
 | 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
 | 图形节点 | — | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出 |
@@ -152,7 +161,7 @@ python -B Scripts/CheckMcpChanges.py
 | 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标 |
 | rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 单条生成、结构参数冲突和失败清理 |
-| generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理 |
+| generate_rmt_config | 待核对 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理 |
 | parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包 |
 | list_rmt_files | — | 工具 | FolderPackager.ahk | 解包目录、清理后文件清单、数量和相对路径 |
 | read_rmt_file | — | 工具 | Toml*.ahk | TOML、INI、编码和截断 |
@@ -165,10 +174,12 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变 |
-| 共享协议 | 待更新 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 宿主模型切换、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理；按任务选择工具并校验流式调用结束标志。本地和网络模型可调用 draw_image，由宿主绘制。复测模型切换、配置生成、断流拒绝、当轮 image_url 多图顺序及仅打开附件时不上传图片 |
+| 共享协议 | 待核对 | 工具 | AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 任务选工具、宿主绘图、模型切换、当轮多图顺序、仅打开附件时不发送图片、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类
+
+目标窗口编辑器（仅界面）更换图标并自适应高度，F1 取窗切换来源、同步填写句柄，关闭后保留鼠标、按键等编辑器的 F1。绑定格式、坐标换算和指令执行语义不变。
 
 软件状态图标（仅界面）调整标题栏、监视器和托盘的图标资源与缩放，未改动状态判断、指令参数或执行语义。
 

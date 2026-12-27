@@ -38,7 +38,7 @@ try {
     switch A_Args[1] {
         case "files":
             for q in ["YOLO如何匹配所有？","Excel目标标记怎么用？","文件管理如何获取文件列表？"] {
-                if (AiRequestPolicy.RequestProfile(q,false,true) != "knowledge" || AiKnowledge.Query(q,[]) == "")
+                if (AiRequestPolicy.RequestProfile(q) != "knowledge" || AiKnowledge.Query(q,[]) == "")
                     throw Error("knowledge " q)
             }
             if (AiRequestPolicy.RequestProfile("请分析这些图片并训练YOLO",true,true) != "")
@@ -49,10 +49,25 @@ try {
             Gdip_DisposeImage(bmp)
             msg := Map("role","user","content","test","localImages",[img,img])
             if InStr(AiAssist._BuildMessagesJson([msg]),"base64")
-                throw Error("remote")
-            payload := JSON.parse(AiAssist._BuildMessagesJson([msg,msg],true))
-            if (payload[1]["content"] != "test" || payload[2]["content"].Length != 5)
-                throw Error("images")
+                throw Error("history contains image data")
+            ; 同样的输入更换连接和任意模型名后，消息内容、图片顺序和工具契约应保持一致。
+            expected := ""
+            for url in [AiLocalModels.Endpoint, "https://example.invalid/v1"] {
+                adapter := AiModelAdapter("test-model-" A_Index, url)
+                packet := JSON.parse(adapter.ChatPayload([msg,msg], "", false, "vision"))
+                payload := packet["messages"]
+                if (payload[1]["content"] != "test" || payload[2]["content"].Length != 3
+                    || !InStr(payload[2]["content"][3]["image_url"]["url"], "data:image/png;base64,"))
+                    throw Error("images")
+                tools := AiAssist.BuildToolsJson("drawing")
+                draw := JSON.parse(adapter.ChatPayload([Map("role","user","content","画一张图")],tools,true,"drawing"))
+                if (draw["tools"][1]["function"]["name"] != "draw_image" || draw["tool_choice"] != "required")
+                    throw Error("drawing tool")
+                actual := JSON.stringify([payload,draw["tools"]],0)
+                if (expected != "" && expected != actual)
+                    throw Error("inconsistent model request")
+                expected := actual
+            }
             for op in ["创建","复制","获取文件列表","是否存在"] {
                 kind := op=="获取文件列表" ? "文件夹操作" : op=="是否存在" ? "文件信息" : "文件操作"
                 v := Map("FilePath",op=="获取文件列表" ? tmpRoot : tmpRoot "\input.txt","OperType",kind,"OperMode",op,"ConflictMode","跳过")

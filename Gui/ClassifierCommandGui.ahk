@@ -1856,9 +1856,11 @@ class AiDecisionGui extends ClassifierCommandGui {
     _PickArea(action) {
         this._CloseAreaPreview()
         if (AiDecision.IsWindowSource(this._ChoiceValue(this.ui.Query("Source")))) {
-            info := this._ResolveEditorWindow()
-            if (!IsMouseWindowBinding(info))
-                WinActivate(AiDecision.FindWindow(info))
+            if (!IsDefaultEditorWindow(this.ui.Query("WinInfo"))) {
+                info := this._ResolveEditorWindow()
+                if (!IsMouseWindowBinding(info))
+                    WinActivate(AiDecision.FindWindow(info))
+            }
         }
         super._PickArea(action)
     }
@@ -1878,10 +1880,16 @@ class AiDecisionGui extends ClassifierCommandGui {
         if (!AiDecision.UsesRegion(source) || coords[1] == coords[3] || coords[2] == coords[4])
             return
         if (AiDecision.IsWindowSource(source)) {
-            hwnd := AiDecision.FindWindow(this._ResolveEditorWindow())
+            autoBind := IsDefaultEditorWindow(ui.Query("WinInfo"))
+            hwnd := autoBind ? SelectAreaState.startHwnd : AiDecision.FindWindow(this._ResolveEditorWindow())
+            info := autoBind ? EditorPickedWindowInfo(hwnd) : ""
+            if (autoBind && info == "")
+                throw TargetError()
             WinGetClientPos(&x, &y, &w, &h, hwnd)
             coords := [coords[1] - x, coords[2] - y, coords[3] - x, coords[4] - y]
             AiDecision.CheckWindowRegion(coords, w, h)
+            if (autoBind)
+                ui.Update("WinInfo", "Text", info)
             this._SetRange(ui, "WindowRegion", coords)
         } else
             this._SetRange(ui, "Region", coords)

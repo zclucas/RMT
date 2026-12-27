@@ -21,7 +21,7 @@ class SearchProGui {
         this._closed := true
         this._imageTestRunning := false
         this.PosAction := (*) => this.RefreshMouseInfo()
-        this.F1Action := (x1, y1, x2, y2) => this.OnF1SetAreaAction(x1, y1, x2, y2)
+        this.F1Action := (x1, y1, x2, y2) => this.OnF1SetAreaAction(x1, y1, x2, y2, SelectAreaState.startHwnd)
         this.SetAreaAction := (x1, y1, x2, y2) => this.OnSetSearchArea(x1, y1, x2, y2)
         this.CheckClipboardAction := () => this.CheckClipboard()
         this.Data := ""
@@ -1280,10 +1280,21 @@ class SearchProGui {
         TogSelectArea(true, this.F1Action)
     }
 
-    OnF1SetAreaAction(x1, y1, x2, y2) {
+    OnF1SetAreaAction(x1, y1, x2, y2, pickedHwnd := 0) {
+        if (x1 == x2 || y1 == y2)
+            return
         type := this._TypeIndex()
         isWin := type == "窗口图片" || type == "窗口颜色" || type == "窗口文本"
-        targetHwnd := isWin ? this.FindSearchTargetWindow() : 0
+        if (isWin && pickedHwnd && IsDefaultEditorWindow(this.ui.Query("WinInfoCon"))) {
+            info := EditorPickedWindowInfo(pickedHwnd)
+            if (info == "") {
+                RmtDialog.Info(GetLang("未找到目标窗口。"))
+                return
+            }
+            targetHwnd := pickedHwnd
+            this.ui.Update("WinInfoCon", "Text", info)
+        } else
+            targetHwnd := isWin ? this.FindSearchTargetWindow() : 0
         if (isWin && !targetHwnd)
             return
         Point1 := isWin ? ScreenPointToWindowClient(x1, y1, targetHwnd) : [x1, y1]

@@ -4242,7 +4242,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 权限不足：当前为「{1}」，需要「{2}」权限才能执行此操作。=Yetersiz izin: mevcut erişim “{1}”; bu işlem için “{2}” erişimi gerekiyor.
 请调整若小兔的写入权限后继续。=Devam etmeden önce Bunny’nin yazma iznini değiştirin.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=Sistem erişimi reddetti. Hedefin sistem izinlerini veya yönetici ayrıcalıklarını kontrol edin.
-本地模型默认离线，本轮任务未启用联网工具。=Yerel modeller varsayılan olarak çevrimdışı çalışır. Bu görev için web araçları etkin değil.
+本轮任务未启用联网工具。=Bu görev için web araçları etkin değil.
 搜索目标=Arama hedefi
 模型未返回所需工具调用，任务尚未完成，请重试。=Model gerekli araç çağrısını döndürmedi. Görev tamamlanmadı; lütfen yeniden deneyin.
 笔刷大小=Fırça boyutu

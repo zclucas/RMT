@@ -109,15 +109,8 @@ class AiDecision {
             throw Error(GetLang("判断问题不能为空。"))
         options := this.ParseOptions(data.Options)
         source := this.SourceName(data.Source)
-        key := Trim(IsSet(settings) ? settings.AiApiKey : CfgRead(SettingFile, SettingSection, "AiApiKey", ""))
-        baseUrl := RTrim(Trim(IsSet(settings) ? settings.AiApiBaseUrl : CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "")), "/")
-        provider := IsSet(settings) ? settings.AiProvider : CfgRead(SettingFile, SettingSection, "AiProvider", "")
-        if (provider == "ollama") {
-            baseUrl := AiRequestPolicy.OllamaUrl(baseUrl)
-            key := AiRequestPolicy.OllamaKey(key)
-        }
-        model := Trim(IsSet(settings) ? settings.AiModel : CfgRead(SettingFile, SettingSection, "AiModel", ""))
-        if ((!AiLocalModels.IsEndpoint(baseUrl) && key == "") || baseUrl == "" || model == "")
+        adapter := AiModelAdapter.FromSettings(&key, settings?)
+        if ((!adapter.runtime && key == "") || adapter.baseUrl == "" || adapter.model == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
 
         context := {date: FormatTime(A_Now, "yyyy-MM-dd"), weekday: A_WDay}
@@ -157,27 +150,18 @@ class AiDecision {
         choices := []
         for i, option in options
             choices.Push({id: i, label: option.Label})
-        request := HttpRequestData()
-        request.Method := "POST"
-        request.Url := baseUrl "/chat/completions"
-        request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " key
-        request.TimeoutMs := TimeoutPolicy.ResolveMs(data.TimeoutMs, resolve)
-        request.TimeoutAction := TimeoutPolicy.Get(data)
-        localRequest := AiLocalModels.IsEndpoint(baseUrl)
-        prompt := AiRequestPolicy.DecisionPrompt(localRequest)
+        prompt := AiRequestPolicy.DecisionPrompt()
         userContent := JSON.stringify({question: question, context: context, choices: choices}, 0)
         if (imageUrl != "")
             userContent := [{type: "text", text: userContent}, {type: "image_url", image_url: {url: imageUrl}}]
-        payload := {model: model, messages: [
+        payload := {model: adapter.model, messages: [
             {role: "system", content: prompt},
             {role: "user", content: userContent}
         ]}
-        request.Body := JSON.stringify(AiRequestPolicy.Apply(payload, localRequest, "decision", options.Length), 0)
-        if (localRequest) {
-            localConfig := AiLocalModels.Connection(model, request.Body, cancelled)
-            request.Url := localConfig["url"] "/chat/completions"
-            request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " localConfig["key"]
-        }
+        payload := AiRequestPolicy.Apply(payload, "decision", options.Length)
+        request := adapter.HttpRequest(payload, key, cancelled)
+        request.TimeoutMs := TimeoutPolicy.ResolveMs(data.TimeoutMs, resolve)
+        request.TimeoutAction := TimeoutPolicy.Get(data)
         response := HttpRequestExecute(request, (text) => text, cancelled)
         if (cancelled())
             return ""

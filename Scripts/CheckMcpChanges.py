@@ -15,26 +15,38 @@ CATALOG = "Gui/MacroEditor/CommandCatalog.ahk"
 MACRO = "Main/Util/MacroUtil.ahk"
 SHARED = {"Main/DataClass.Ahk", "Main/Shared/CommandDataDefaults.ahk",
           "Main/Util/CmdEnumUtil.ahk", "Main/Util/LangUtil.ahk", "Main/Shared/VariableResolution.ahk", MACRO}
-# 模型请求和聊天共用宿主文件。仅选择涉及指令参数、提示和工具输入的函数。
+
+
+# 只关注影响指令、工具选择、请求封装和流式回执的函数。
+def protocol_methods(*names):
+    return dict.fromkeys(names, ("共享协议",))
+
+
 AI_METHODS = {
     "Main/Util/AiMcp.ahk": {"ConfigToolSchema": ("generate_rmt_config",)},
     "Main/Util/AiRequestPolicy.ahk": {
+        **protocol_methods("RequestProfile", "TaskProfile", "TaskDetailProfile", "IsFileOpenRequest",
+                           "ChatPayload", "History", "McpReadTool", "McpFastName", "AllowsTool", "AllowsCall"),
         "DecisionPrompt": ("AI判断",),
+        "SimplifiedGrammar": ("翻译",),
         "IsStandalone": ("翻译",), "Count": ("翻译",),
         "TranslationPayload": ("翻译",), "TranslationPrompt": ("翻译",),
         "Translation": ("翻译",), "TranslateMessages": ("翻译",), "Script": ("翻译",),
+        "WireOptions": ("共享协议", "AI判断", "翻译"), "HttpRequest": ("AI判断", "翻译"),
+        "FromSettings": ("AI判断", "翻译"),
         "Apply": ("AI判断", "翻译"), "ApplyOptions": ("AI判断", "翻译"),
         "Content": ("AI判断", "翻译"),
         "AdaptTool": ("共享协议", "generate_rmt_config"),
         "NormalizeArguments": ("共享协议", "generate_rmt_config"),
         "ConfigHint": ("generate_rmt_config",), "IsStandaloneConfig": ("generate_rmt_config",),
-        "McpReadTool": ("共享协议",), "McpFastName": ("共享协议",),
-        "AllowsTool": ("共享协议",), "AllowsCall": ("共享协议",),
     },
-    "Main/Util/AiAssistUtil.ahk": {
-        "BuildToolsJson": ("共享协议",), "_EncodeTools": ("共享协议",),
-        "_ConstrainMcpTool": ("共享协议",), "ExecTool": ("共享协议",),
-    },
+    "Main/Util/AiAssistUtil.ahk": protocol_methods(
+        "BuildToolsJson", "_EncodeTools", "_ConstrainMcpTool", "ExecTool", "_ToolDef", "_BuildMessagesJson"),
+    "Main/MainWindow/AiRequests.ahk": protocol_methods("_AiSendTabInput"),
+    "Main/MainWindow/AiSessions.ahk": protocol_methods("_AiBuildApiMessages", "_AiApiMessage"),
+    "Plugins/RMT/AiAssist.cs": protocol_methods(
+        "ChatRequest", "BeginChatRequest", "ChatCompletionStream", "ReadStreamLine", "ApplyStreamChunk", "AccToolNodes", "ToolArguments",
+        "BuildStreamResult", "WrapChatPayload", "ParseChatResult"),
 }
 PENDING = {"待核对", "待更新", "待新增", "待移除"}
 TOOLS = "工具"
@@ -93,18 +105,27 @@ def registry(rev):
 
 
 def ai_scopes(path, lines):
-    """宿主方法按所在类的一层缩进定位，保留新旧两侧以识别删除和迁移。"""
+    """对照两侧源码，以宿主的成员缩进定位方法，避免整个聊天模块触发回归。"""
     scopes = []
     active = ()
     owner = ""
+    methods = AI_METHODS[path]
+    csharp = path.endswith(".cs")
     for line in lines:
+        if csharp:
+            # AiAssist.cs 的顶层方法在命名空间和类内，成员结束时清除作用域。
+            if re.match(r"^(?: {8}|\t\t)\S", line) and line.strip() != "{":
+                method = re.match(r"\s*(?:private|public|internal|protected)\s+[^=(;]+?\s+(\w+)\s*\(", line)
+                active = methods.get(method[1], ()) if method else ()
+            scopes.append(active)
+            continue
         if line and not line[0].isspace():
             active = ()
             match = re.match(r"^class\s+(\w+)", line)
             owner = match[1] if match else ""
         method = re.match(r"^(?:    |\t)(?:static\s+)?(\w+)\s*\(", line)
         if method:
-            active = AI_METHODS[path].get(method[1], ())
+            active = methods.get(method[1], ())
             if method[1] == "__New" and path.endswith("AiRequestPolicy.ahk"):
                 active = ("共享协议", "generate_rmt_config", "AI判断", "翻译") if owner == "AiModelAdapter" else ()
         scopes.append(active)
@@ -115,7 +136,10 @@ def changed_blocks(path, base, target, registries):
     """对照新旧两侧的改动行，精确定位数据类、执行函数与默认字段分支。"""
     diff = git(ROOT, "diff", "--no-ext-diff", "-U0", base, *([target] if target else []), "--", path)
     hunks = re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.M)
+    comment = "//" if path.endswith(".cs") else ";"
     for side, rev in enumerate((base, target)):
+        if not any(hunk[side*2+1] != "0" for hunk in hunks):
+            continue
         lines = source(ROOT, rev, path).splitlines()
         ai = ai_scopes(path, lines) if path in AI_METHODS else None
         classes, _, handlers, _, _ = registries[side]
@@ -134,7 +158,7 @@ def changed_blocks(path, base, target, registries):
             if count == "0":
                 continue
             for n in range(int(line)-1, int(line)-1+int(count or 1)):
-                if not lines[n].strip() or lines[n].lstrip().startswith(";"):
+                if not lines[n].strip() or lines[n].lstrip().startswith(comment):
                     continue
                 if ai is not None:
                     yield from ai[n]

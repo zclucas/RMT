@@ -602,12 +602,12 @@ class MMProGui {
     }
 
     ; 新窗口模式按客户区取点；旧指令保留外框原点。
-    _ToCommandPoint(&x, &y) {
+    _ToCommandPoint(&x, &y, pickedHwnd := 0) {
         if (!IsObject(this.ui))
             return false
         if (this._MoveMode() != "绝对移动" || this._RefMode() != "窗口")
             return true
-        hwnds := GetHwndList(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon")))
+        hwnds := pickedHwnd ? [pickedHwnd] : GetHwndList(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon")))
         try {
             if (!hwnds.Length)
                 throw Error("Window not found")
@@ -648,12 +648,23 @@ class MMProGui {
     }
 
     SureMMPro(*) {
-        if (this._MoveMode() == "不移动")
-            return
-        CoordMode("Mouse", "Screen")
-        MouseGetPos &mouseX, &mouseY
         if (!IsObject(this.ui))
             return
+        CoordMode("Mouse", "Screen")
+        MouseGetPos &mouseX, &mouseY, &hwnd
+        info := ""
+        if (this._OperationType() == "后台窗口" && IsDefaultEditorWindow(this.ui.Query("WinInfoCon"))) {
+            info := EditorPickedWindowInfo(hwnd)
+            if (info == "") {
+                RmtDialog.Info(GetLang("未找到目标窗口。"))
+                return
+            }
+        }
+        if (this._MoveMode() == "不移动") {
+            if (info != "")
+                this.ui.Update("WinInfoCon", "Text", info)
+            return
+        }
         if (this._MoveMode() == "相对移动") {
             curX := this.ui.Query("PosVarX")
             curY := this.ui.Query("PosVarY")
@@ -662,8 +673,10 @@ class MMProGui {
             mouseX := mouseX - curX
             mouseY := mouseY - curY
         }
-        if (!this._ToCommandPoint(&mouseX, &mouseY))
+        if (!this._ToCommandPoint(&mouseX, &mouseY, info != "" ? hwnd : 0))
             return
+        if (info != "")
+            this.ui.Update("WinInfoCon", "Text", info)
         this.ui.Update(this._posTarget "X", "Text", mouseX)
         this.ui.Update(this._posTarget "Y", "Text", mouseY)
     }

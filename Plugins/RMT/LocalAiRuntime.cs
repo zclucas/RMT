@@ -86,9 +86,9 @@ namespace RMT
             try { port = ((IPEndPoint)listener.LocalEndpoint).Port; }
             finally { listener.Stop(); }
             string secret = Guid.NewGuid().ToString("N");
-            bool sparse = model == "Qwen4-35B-A3B";
+            bool sparse = HasExperts(modelPath);
             var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
-            bool lowMemory = sparse && GlobalMemoryStatusEx(ref status) && status.AvailablePhysical < (ulong)ModelBytes(modelPath);
+            bool lowMemory = GlobalMemoryStatusEx(ref status) && status.AvailablePhysical < (ulong)ModelBytes(modelPath);
             var args = new List<string> {
                 "--model", modelPath, "--alias", model, "--host", "127.0.0.1", "--port", port.ToString(),
                 "--api-key", secret, "--ctx-size", "32768", "--parallel", "1", "--n-gpu-layers", cpuFallback ? "0" : "auto",
@@ -224,6 +224,25 @@ namespace RMT
             public ulong TotalPhysical, AvailablePhysical, TotalPage, AvailablePage, TotalVirtual, AvailableVirtual, Extended;
         }
         [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+        // GGUF stores <architecture>.expert_count as a uint32 near the start of the metadata.
+        // Unknown layouts retain the runtime's automatic device placement.
+        private static bool HasExperts(string modelPath)
+        {
+            using (var file = File.OpenRead(modelPath))
+            using (var reader = new BinaryReader(file))
+            {
+                byte[] header = reader.ReadBytes(65536);
+                if (header.Length < 24 || Encoding.ASCII.GetString(header, 0, 4) != "GGUF") return false;
+                const string suffix = ".expert_count";
+                string keys = Encoding.ASCII.GetString(header);
+                int pos = keys.IndexOf(suffix, 24, StringComparison.Ordinal);
+                if (pos < 0) return false;
+                int value = pos + suffix.Length;
+                return value + 8 <= header.Length && BitConverter.ToUInt32(header, value) == 4
+                    && BitConverter.ToUInt32(header, value + 4) > 1;
+            }
+        }
 
         private static long ModelBytes(string modelPath)
         {

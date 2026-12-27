@@ -49,7 +49,7 @@
             else
                 imagesOnly := false
         }
-        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, attachments.Length > 0, AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl), imagesOnly)
+        this._aiTaskProfile := AiRequestPolicy.RequestProfile(text, attachments.Length > 0, imagesOnly)
         this._aiToolGuard := AiToolLoopGuard()
         this._aiNeedsExecute := this._aiTaskProfile != "vision" && this._aiTaskProfile != "drawing" && AiRequestPolicy.RequiresExecution(text)
         this._aiTaskStarted := A_TickCount
@@ -105,8 +105,7 @@
     }
 
     _AiExecuteKnownRequest(t) {
-        if (!AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl)
-            || this.HasOwnProp("_aiDirectStarted") && this._aiDirectStarted)
+        if (this.HasOwnProp("_aiDirectStarted") && this._aiDirectStarted)
             return
         known := AiAssist.KnownToolRequest(this._aiRequestText, this._aiTaskProfile, this.HasOwnProp("_aiAllowWeb") && this._aiAllowWeb, t)
         if (!(known is Map) || AiAssist.ToolRequiredPermission(known["name"], known["args"]) != "")

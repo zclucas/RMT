@@ -4242,7 +4242,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 权限不足：当前为「{1}」，需要「{2}」权限才能执行此操作。=Autorisations insuffisantes : l’accès actuel est « {1} » ; cette opération nécessite « {2} ».
 请调整若小兔的写入权限后继续。=Modifiez les droits d’écriture de Bunny avant de continuer.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=Le système a refusé l’accès. Vérifiez les autorisations système de la cible ou les droits d’administrateur.
-本地模型默认离线，本轮任务未启用联网工具。=Les modèles locaux fonctionnent hors ligne par défaut. Les outils web ne sont pas activés pour cette tâche.
+本轮任务未启用联网工具。=Les outils web ne sont pas activés pour cette tâche.
 搜索目标=Cible de recherche
 模型未返回所需工具调用，任务尚未完成，请重试。=Le modèle n’a pas renvoyé l’appel d’outil requis. La tâche n’est pas terminée ; réessayez.
 笔刷大小=Taille du pinceau

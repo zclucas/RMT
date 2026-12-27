@@ -4242,7 +4242,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 权限不足：当前为「{1}」，需要「{2}」权限才能执行此操作。=Insufficient permissions: current access is “{1}”; “{2}” access is required for this operation.
 请调整若小兔的写入权限后继续。=Adjust Bunny’s write access before continuing.
 系统拒绝访问，请检查目标的系统权限或管理员权限。=The system denied access. Check the target’s system permissions or administrator privileges.
-本地模型默认离线，本轮任务未启用联网工具。=Local models work offline by default. Web tools are not enabled for this task.
+本轮任务未启用联网工具。=Web tools are not enabled for this task.
 搜索目标=Search target
 模型未返回所需工具调用，任务尚未完成，请重试。=The model did not return the required tool call. The task is incomplete; please retry.
 笔刷大小=Brush size

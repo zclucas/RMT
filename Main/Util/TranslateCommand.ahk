@@ -219,34 +219,17 @@ class TranslateCommand {
     ; 与 AI判断 同一条链路：POST {base}/chat/completions。
     ; 区别只在 prompt 与不需要 JSON 约束。
     static ExecuteRemote(text, target, glossaryItems, data, cancelled, &timedOut := false, &elapsedMs := 0) {
-        global SettingFile, SettingSection
-        key := Trim(CfgRead(SettingFile, SettingSection, "AiApiKey", ""))
-        baseUrl := RTrim(Trim(CfgRead(SettingFile, SettingSection, "AiApiBaseUrl", "")), "/")
-        provider := CfgRead(SettingFile, SettingSection, "AiProvider", "")
-        if (provider == "ollama") {
-            baseUrl := AiRequestPolicy.OllamaUrl(baseUrl)
-            key := AiRequestPolicy.OllamaKey(key)
-        }
-        model := Trim(CfgRead(SettingFile, SettingSection, "AiModel", ""))
-        if (baseUrl == "" || model == "")
+        adapter := AiModelAdapter.FromSettings(&key)
+        if (adapter.baseUrl == "" || adapter.model == "")
             throw TranslateCommand.UserError(GetLang("请先在 AI 设置中填写 API URL 与模型"))
 
-        localRequest := AiLocalModels.IsEndpoint(baseUrl)
-        request := HttpRequestData()
-        request.Method := "POST"
-        request.Url := baseUrl "/chat/completions"
-        request.Headers := "Content-Type: application/json; charset=utf-8" (key == "" ? "" : "`nAuthorization: Bearer " key)
+        payload := AiRequestPolicy.TranslationPayload(adapter.model, text, target, glossaryItems)
+        request := adapter.HttpRequest(payload, key, cancelled)
         request.TimeoutMs := this.UsesTimeout(data) ? TimeoutPolicy.ResolveMs(data.TimeoutMs) : TranslateCommand.TimeoutMs()
         if (this.UsesTimeout(data))
             request.TimeoutAction := data.TimeoutAction
-        request.Body := JSON.stringify(AiRequestPolicy.TranslationPayload(model, text, target, glossaryItems, localRequest), 0)
-        if (localRequest && !this.UsesTimeout(data))
+        else if (adapter.runtime)
             request.TimeoutMs := Max(request.TimeoutMs, 180000)
-        if (localRequest) {
-            localConfig := AiLocalModels.Connection(model, request.Body, cancelled)
-            request.Url := localConfig["url"] "/chat/completions"
-            request.Headers := "Content-Type: application/json; charset=utf-8`nAuthorization: Bearer " localConfig["key"]
-        }
         startTick := A_TickCount
         response := HttpRequestExecute(request, (t) => t, cancelled)
         elapsedMs := A_TickCount - startTick

@@ -19,7 +19,7 @@ class ScreenShotGui {
         this._batching := false
         this._syncing := false
         this.PosAction := () => this.RefreshMouseInfo()
-        this.F1Action := (x1, y1, x2, y2) => this.OnF1SetAreaAction(x1, y1, x2, y2)
+        this.F1Action := (x1, y1, x2, y2) => this.OnF1SetAreaAction(x1, y1, x2, y2, SelectAreaState.startHwnd)
         this.Data := ""
         this.SerialStr := ""
         this.MacroGui := ""
@@ -395,15 +395,26 @@ class ScreenShotGui {
             this.AreaPreview.Hide()
             return
         }
-        this.AreaPreview.Show(values[1], values[2], w, h, this.F1Action, target, this._ShotType())
+        this.AreaPreview.Show(values[1], values[2], w, h, this.OnF1SetAreaAction.Bind(this), target, this._ShotType())
     }
 
-    OnF1SetAreaAction(x1, y1, x2, y2) {
+    OnF1SetAreaAction(x1, y1, x2, y2, pickedHwnd := 0) {
+        if (x1 == x2 || y1 == y2)
+            return
         if (!IsObject(this.ui))
             return
         curType := this._ShotType()
         isWin := curType == "窗口抓图"
-        target := isWin ? this.AreaPreview.FindTargetWindow(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon"))) : 0
+        if (isWin && pickedHwnd && IsDefaultEditorWindow(this.ui.Query("WinInfoCon"))) {
+            info := EditorPickedWindowInfo(pickedHwnd)
+            if (info == "") {
+                RmtDialog.Info(GetLang("未找到目标窗口。"))
+                return
+            }
+            target := pickedHwnd
+            this.ui.Update("WinInfoCon", "Text", info)
+        } else
+            target := isWin ? this.AreaPreview.FindTargetWindow(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon"))) : 0
         if (isWin && !target)
             return
         Point1 := isWin ? ScreenPointToWindowClient(x1, y1, target) : [x1, y1]

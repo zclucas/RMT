@@ -581,6 +581,30 @@ BindCmdEditorChrome(ui, helpRoute := "", playAction := "", playHotkey := "!l", t
     }
 }
 
+; 只替换指令初始绑定，保留运行时窗口、模块、变量和用户指定的固定窗口。
+IsDefaultEditorWindow(value) {
+    value := GetLangKey(Trim(value))
+    return value == "" || value == "{宏设置窗口绑定}" || value == "{绑定窗口}"
+}
+
+; 用拾取时的实际句柄换算坐标，避免同名窗口匹配到另一实例。
+EditorPickedWindowInfo(hwnd) {
+    if (!hwnd)
+        return ""
+    try {
+        title := WinGetTitle(hwnd)
+        className := WinGetClass(hwnd)
+        process := ""
+        try process := WinGetProcessName(hwnd)
+        ; 分隔符无法作为匹配字段保存。
+        if (InStr(title, "⎖"))
+            title := ""
+        if (className != "" && !InStr(className process, "⎖"))
+            return title "⎖" className "⎖" process
+    }
+    return ""
+}
+
 CmdEditorF1Updates(mode) {
     isRange := mode == "area"
     tip := GetLang(isRange ? "F1：框选范围" : "F1:选取当前坐标")
@@ -2106,9 +2130,9 @@ class RmtFormLabel extends XAMLElement {
             [0xEF90, "条件|逻辑关系|条件关系|判断条件|判断依据"], ; Flow
             [0xE765, "按键|热键|键盘|触发键盘|快捷键|组合快捷键|按键检测"], ; KeyboardClassic
             [0xE962, "鼠标|鼠标动作|鼠标按键|鼠标对象|鼠标穿透|水平滚动|垂直滚动|鼠标信息"], ; Mouse
-            [0xE009, "目标窗口|窗口绑定|绑定窗口"], ; Fluent Window
+            [0xE009, "当前窗口|目标窗口|窗口绑定|绑定窗口"], ; Fluent Window
             [0xECAA, "控件|目标|目标控件|目标元素|网页元素|模块"], ; AppIconDefault
-            [0xE923, "窗口|当前窗口|目标标签页|页签"], ; ChromeRestore
+            [0xE923, "窗口|目标标签页|页签"], ; ChromeRestore
             [0xE774, "URL|网址|API URL|浏览器|调试连接|网络地址"], ; Globe
             [0xE8E5, "路径|选中路径|程序路径|音频路径|浏览器路径|截图路径|保存路径|图标文件|文件|本地文件"], ; OpenFile
             [0xE8B7, "组别|配置|加载路径|当前配置|文件夹|本地配置"], ; Folder
