@@ -333,8 +333,12 @@ class RmtDownloadManager {
                 return
             }
         }
-        this._FailJob(job, hasExitCode
-            ? Format(GetLang("下载失败，错误码 {}"), exitCode) : GetLang("下载文件无效"))
+        message := hasExitCode && exitCode != 0 ? Format(GetLang("下载失败，错误码 {}"), exitCode) : GetLang("下载文件无效")
+        try {
+            if (RegExMatch(FileRead(job.headersPath, "UTF-8 m256"), "^RMT-Download-Error: (HTTP [0-9]{3}|[A-Za-z]+)$", &failure))
+                message := GetLang("下载失败") " (" failure[1] ")"
+        }
+        this._FailJob(job, message)
     }
 
     static _FailJob(job, error) {

@@ -185,13 +185,20 @@ class RmtViiperSetup {
         } finally this.downloadPromptQueued := false
     }
 
-    static Supported() => A_Is64bitOS
+    ; x86 与 x64 版 RMT 均按 Windows 原生架构选择内核驱动。
+    static Supported() {
+        if (!A_Is64bitOS)
+            return false
+        process := 0, native := 0
+        try return DllCall("kernel32\IsWow64Process2", "Ptr", -1, "UShort*", &process, "UShort*", &native) && native == 0x8664
+        catch
+            return false
+    }
 
     static Spec() {
-        arm := InStr(EnvGet("PROCESSOR_ARCHITEW6432") " " EnvGet("PROCESSOR_ARCHITECTURE"), "ARM64")
-        name := "viiper-windows-" (arm ? "arm64" : "amd64") ".exe"
-        return {name: name, bytes: arm ? 12372808 : 13536584,
-            hash: arm ? "683bb22a7f2bebb48e1125482c7d9a8bf7c5c1642abe04c75cae09fe6eda02a6" : "142c144f6abee8b8a5f6a1abbc7018683444de71d2e45102cde6aaab9b2223e6",
+        name := "viiper-windows-amd64.exe"
+        return {name: name, bytes: 13536584,
+            hash: "142c144f6abee8b8a5f6a1abbc7018683444de71d2e45102cde6aaab9b2223e6",
             url: "https://github.com/Alia5/VIIPER/releases/download/" this.Version "/" name,
             urls: [RmtAssetsBaseUrl("Common") name,
                 "https://github.com/Alia5/VIIPER/releases/download/" this.Version "/" name]}
@@ -318,31 +325,6 @@ class RmtViiperSetup {
     static IsInstalled() => this.InstalledPath() != ""
     static Available() => this.HasInstaller() || this.IsInstalled()
 
-    static UsbipReady() {
-        location := this.RegistryLocation("HKLM", "{199505b0-b93d-4521-a8c7-897818e0205a}_is1")
-        if (location == "")
-            location := RmtPaths.Join(RmtPaths.ProgramFilesX64 != "" ? RmtPaths.ProgramFilesX64 : RmtPaths.ProgramFiles, "USBip")
-        if (!FileExist(RmtPaths.Join(location, "usbip.exe")))
-            return false
-        ; 驱动可能从 DriverStore 加载，不能依赖 System32\drivers 下的固定文件路径。
-        manager := DllCall("advapi32\OpenSCManagerW", "Ptr", 0, "Ptr", 0, "UInt", 0x1, "Ptr")
-        if (!manager)
-            return false
-        service := 0
-        try {
-            service := DllCall("advapi32\OpenServiceW", "Ptr", manager, "Str", "usbip2_ude", "UInt", 0x4, "Ptr")
-            if (!service)
-                return false
-            status := Buffer(36, 0), needed := 0
-            return DllCall("advapi32\QueryServiceStatusEx", "Ptr", service, "Int", 0, "Ptr", status,
-                "UInt", status.Size, "UInt*", &needed) && NumGet(status, 4, "UInt") == 4
-        } finally {
-            if (service)
-                DllCall("advapi32\CloseServiceHandle", "Ptr", service)
-            DllCall("advapi32\CloseServiceHandle", "Ptr", manager)
-        }
-    }
-
     static VerifyInstaller() {
         if (!this.HasInstaller() || RmtDownloadManager.FileSha256(this.InstallerPath()) != this.Spec().hash) {
             try FileDelete(this.InstallerPath())
@@ -351,8 +333,8 @@ class RmtViiperSetup {
     }
 
     static Download(urls := 0) {
-        if (!this.Supported())
-            throw Error(GetLang("VIIPER 需要 64 位 Windows。"))
+        if (!this.Supported() || VerCompare(A_OSVersion, "10.0.18362") < 0)
+            throw Error(GetLang("当前系统不支持 VIIPER 和 USBIP，需要兼容的 Windows 10 1903 或更高版本。"))
         spec := this.Spec()
         origin := {}
         if (!IsObject(urls)) {
@@ -389,7 +371,7 @@ class RmtViiperSetup {
                 RmtDialog.Info(message, GetLang("下载 VIIPER"))
                 return
             }
-            if (RmtDialog.Confirm(message "`n`n" GetLang("VIIPER 已下载，是否立即安装？`n安装器可同时安装 USBIP 驱动并启动服务。`n暂不安装可稍后在“驱动”页继续。"), GetLang("安装 VIIPER")))
+            if (RmtDialog.Confirm(message "`n`n" GetLang("VIIPER 已下载，是否立即安装？RMT 会先检查并按需安装 USBIP。"), GetLang("安装 VIIPER")))
                 RmtDriverCatalog.Activate("viiper", "install")
         } catch as error {
             Toast.Error(error.Message)
@@ -419,30 +401,18 @@ class RmtViiperSetup {
     }
 
     static Plan(action) {
-        ; Windows 首参数必须为子命令；分别关闭安装升级与后台更新提醒。
-        if (action == "repair") {
-            path := this.InstalledPath()
-            if (path == "")
-                throw Error(GetLang("未找到已安装的 VIIPER。"))
-            this.VerifyInstaller()
-            path := this.InstallerPath()
-            command := '"' path '" install --quiet --no-update --update-notify none'
-        } else if (action == "install") {
-            this.VerifyInstaller()
-            path := this.InstallerPath()
-            command := '"' path '" install --quiet --no-update --update-notify none'
-        } else if (action == "uninstall") {
+        if (action == "uninstall")
             return this.UninstallPlan()
-        } else
-            throw Error(GetLang("无效的驱动操作。"))
-        RmtDialog.Info(GetLang("VIIPER 安装或卸载可能卡顿约 1 分钟，请耐心等待，勿重复操作。"), GetLang("安装 VIIPER"))
+        this.VerifyInstaller()
+        if (!RmtUsbipSetup.Ensure(action))
+            return 0
+        ; 只有系统驱动需要提权，VIIPER 仍按当前用户安装。
+        path := this.InstallerPath()
         SplitPath(path, , &dir)
-        ; VIIPER 按当前用户安装；USBIP 安装器自行申请提升权限。
-        return {command: command, dir: dir, hidden: false, elevate: false,
-            registered: action == "uninstall" && this.RegistryLocation("HKCU", "VIIPER") != ""}
+        return {command: '"' path '" install --quiet --no-update --update-notify none', dir: dir, hidden: false, elevate: false}
     }
 
-    ; 官方静默安装默认开启自启动；仅在安装/修复完成后关闭，不干预日常设置。
+    ; 官方静默安装默认开启自启动；仅在安装完成后关闭，不干预日常设置。
     static DisableInstalledAutostart() {
         previous := A_RegView
         try {
@@ -472,19 +442,20 @@ class RmtViiperSetup {
             RmtDialog.Info(message, "VIIPER")
             return true
         }
-        if ((action == "install" || action == "repair") && (code == 0 || code == 3010 || code == 1641))
+        if (action == "install")
             this.DisableInstalledAutostart()
         ; 静默安装成功不代表需要重启，服务连接状态也不能代替安装器的退出码。
         level := "success"
-        if (code == 3010 || code == 1641) {
+        if (!this.IsInstalled())
+            throw Error(GetLang("VIIPER 尚未安装，可在“驱动”页继续安装。"))
+        reboot := code == 3010 || code == 1641 || RmtDriverReboot.Pending("usbip")
+        problem := RmtUsbipSetup.Problem(reboot)
+        if (problem != "") {
+            level := "warning"
+            message := GetLang("VIIPER 已安装，但 USBIP 未就绪。请在“驱动”页点击“安装依赖”。") "`n" problem
+        } else if (reboot) {
             RmtDriverReboot.Mark("viiper")
             message := GetLang("驱动已安装，重启电脑后生效")
-        } else if (!this.IsInstalled()) {
-            Toast.Info(GetLang("VIIPER 尚未安装，可在“驱动”页继续安装。"))
-            return
-        } else if (!this.UsbipReady()) {
-            level := "warning"
-            message := GetLang("VIIPER 已安装，但 USBIP 未就绪。请在“驱动”页点击“安装依赖”。")
         } else if (!this.ServiceReady()) {
             level := "warning"
             message := GetLang("VIIPER 已安装，但无法连接服务。请检查 VIIPER 服务是否已启动。")
@@ -493,5 +464,177 @@ class RmtViiperSetup {
             message := "VIIPER " GetLang("已安装")
         RmtNotifications.Add(message, level)
         RmtDialog.Info(message, "VIIPER")
+    }
+}
+
+; VIIPER v0.9.0 将 USBIP 视为可选组件。先独立安装并核实版本，避免其再次联网。
+class RmtUsbipSetup {
+    static Version := "0.9.8.1"
+    static Key := "{199505b0-b93d-4521-a8c7-897818e0205a}_is1"
+
+    static Spec() {
+        name := "USBip-" this.Version "-x64.exe"
+        url := "https://github.com/vadimgrn/usbip-win2/releases/download/v." this.Version "/" name
+        return {path: RmtPaths.Cache("Downloads\VIIPER\USBIP\" name), bytes: 26083632,
+            hash: "38cad6d4432b52d5bb9409d9ad03b72fdffc4ada4cd3a48fbeca1a2752a8518a",
+            urls: [RmtAssetsBaseUrl("Common") name, url]}
+    }
+
+    static Busy() {
+        job := RmtDownloadManager.jobs.Get(StrLower(this.Spec().path), 0)
+        return job && (job.status == "queued" || job.status == "downloading")
+    }
+
+    static InstalledVersion() {
+        previous := A_RegView
+        try {
+            SetRegView(64)
+            version := RegRead("HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\" this.Key, "DisplayVersion", "")
+            return RegExMatch(version, "\d+(?:\.\d+)*", &m) ? m[0] : "0"
+        } finally SetRegView(previous)
+    }
+
+    ; 仅在安装器明确要求重启时允许已注册的驱动暂未启动。
+    static Problem(allowStopped := false) {
+        location := RmtViiperSetup.RegistryLocation("HKLM", this.Key)
+        if (location == "")
+            location := RmtPaths.Join(RmtPaths.ProgramFilesX64 != "" ? RmtPaths.ProgramFilesX64 : RmtPaths.ProgramFiles, "USBip")
+        if (!FileExist(RmtPaths.Join(location, "usbip.exe")))
+            return "usbip.exe " GetLang("文件不存在")
+        manager := DllCall("advapi32\OpenSCManagerW", "Ptr", 0, "Ptr", 0, "UInt", 1, "Ptr")
+        if (!manager)
+            return OSError(A_LastError).Message
+        try {
+            for name in ["usbip2_ude", "usbip2_filter"] {
+                service := DllCall("advapi32\OpenServiceW", "Ptr", manager, "Str", name, "UInt", 4, "Ptr")
+                if (!service)
+                    return name " " OSError(A_LastError).Message
+                try {
+                    if (name == "usbip2_filter")
+                        continue
+                    status := Buffer(36, 0), needed := 0
+                    if (!DllCall("advapi32\QueryServiceStatusEx", "Ptr", service, "Int", 0, "Ptr", status,
+                        "UInt", status.Size, "UInt*", &needed))
+                        return name " " OSError(A_LastError).Message
+                    state := NumGet(status, 4, "UInt"), err := NumGet(status, 12, "UInt")
+                    ; 根集线器就绪后才会注册 USBIP 过滤驱动。
+                    if (state != 4 && allowStopped && (!err || err == 1077))
+                        return ""
+                    if (state != 4)
+                        return Format(GetLang("USBIP 驱动未运行（状态 {}）"), state) (err ? " " OSError(err).Message : "")
+                } finally DllCall("advapi32\CloseServiceHandle", "Ptr", service)
+            }
+        } finally DllCall("advapi32\CloseServiceHandle", "Ptr", manager)
+        return ""
+    }
+
+    static Verify(spec, guard := 0) {
+        if (FileGetSize(spec.path) != spec.bytes || RmtDownloadManager.FileSha256(spec.path) != spec.hash) {
+            if (guard)
+                guard.Close()
+            try FileDelete(spec.path)
+            throw Error(GetLang("USBIP 安装包校验失败，请更换下载源重试。"))
+        }
+    }
+
+    static Download(action, spec) {
+        if (!RmtDownloadManager.ConfirmOnline())
+            return
+        RmtDownloadManager.Enqueue("USBIP", spec.urls, spec.path, spec.bytes, 7200,
+            ObjBindMethod(this, "OnDownloaded", action), "Common")
+    }
+
+    static OnDownloaded(action, job) {
+        if (job.status == "cancelled")
+            return
+        if (job.status == "completed") {
+            try this.Verify(this.Spec())
+            catch as err {
+                job.status := "failed", job.error := err.Message
+            }
+        }
+        if (job.status == "failed") {
+            message := "USBIP (" RmtDownloadSourceName(job.urls[1]) ") " job.error
+            RMTLogDiag("USBIP", message, RMT_LV_ERROR)
+            SetTimer((*) => RmtDialog.Info(message, "USBIP"), -1)
+            return
+        }
+        ; 离开下载队列的临界区后再弹窗和请求提权。
+        SetTimer(ObjBindMethod(this, "ContinueInstall", action), -1)
+    }
+
+    static ContinueInstall(action, *) {
+        try RmtDriverCatalog.Activate("viiper", action)
+        catch as err
+            RmtDialog.Info(err.Message, "VIIPER")
+    }
+
+    static Failure(code) {
+        switch code {
+            case 1: reason := GetLang("USBIP 安装程序初始化失败。")
+            case 2, 5, 1223, 1602: reason := GetLang("USBIP 安装或管理员授权已取消。")
+            case 3, 7: reason := GetLang("USBIP 安装准备失败，请检查旧版本能否卸载。")
+            case 8: reason := GetLang("请重启电脑后重新安装 USBIP。")
+            default: reason := GetLang("USBIP 安装失败，请查看安装程序的错误提示。")
+        }
+        return reason " (" code ")"
+    }
+
+    static Repair() {
+        if (!RmtViiperSetup.IsInstalled())
+            throw Error(GetLang("未找到已安装的 VIIPER。"))
+        if (!this.Ensure("repair"))
+            return false
+        message := RmtDriverReboot.Pending("usbip") ? GetLang("驱动已安装，重启电脑后生效") : "USBIP " GetLang("已安装")
+        RmtNotifications.Add(message, "success")
+        RmtDialog.Info(message, "USBIP")
+        return true
+    }
+
+    static Ensure(action) {
+        if (!RmtViiperSetup.Supported() || VerCompare(A_OSVersion, "10.0.18362") < 0)
+            throw Error(GetLang("当前系统不支持 VIIPER 和 USBIP，需要兼容的 Windows 10 1903 或更高版本。"))
+        version := this.InstalledVersion()
+        problem := this.Problem(RmtDriverReboot.Pending("usbip"))
+        if (problem == "" && (action == "repair" || VerCompare(version, this.Version) >= 0))
+            return true
+        if (VerCompare(version, this.Version) > 0)
+            throw Error(problem " - " GetLang("请修复已安装的新版 USBIP，避免降级。"))
+        spec := this.Spec()
+        if (!FileExist(spec.path)) {
+            this.Download(action, spec)
+            return false
+        }
+        return this.Install(spec)
+    }
+
+    static Install(spec) {
+        if (!RmtDialog.Confirm(GetLang("将以管理员权限安装或修复 USBIP，可能替换旧版驱动。是否继续？"), "USBIP"))
+            return false
+        ; 校验期间及提权启动前禁止覆盖或删除安装包。
+        guard := FileOpen(spec.path, "r-dw")
+        try {
+            this.Verify(spec, guard)
+            SplitPath(spec.path, , &dir)
+            plan := {command: '"' spec.path '" /SILENT /NORESTART /RESTARTEXITCODE=3010', dir: dir, elevate: true, hidden: false}
+            try code := RmtDriverCatalog.Execute(plan)
+            catch OSError as err {
+                if (err.Number == 1223)
+                    throw Error(this.Failure(1223))
+                throw Error("USBIP " GetLang("管理员权限") " " err.Message)
+            }
+        } finally guard.Close()
+        RMTLogDiag("USBIP", "安装退出码 " code)
+        if (code != 0 && code != 3010 && code != 1641)
+            throw Error(this.Failure(code))
+        reboot := code == 3010 || code == 1641
+        problem := this.Problem(reboot)
+        if (problem != "")
+            throw Error(GetLang("USBIP 未就绪") " - " problem)
+        if (VerCompare(this.InstalledVersion(), this.Version) < 0)
+            throw Error(Format(GetLang("未检测到 USBIP {} 或更高版本。"), this.Version))
+        if (reboot)
+            RmtDriverReboot.Mark("usbip")
+        return true
     }
 }

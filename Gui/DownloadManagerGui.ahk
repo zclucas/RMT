@@ -460,7 +460,7 @@ class DownloadManagerGui {
             . this._StatusEntryIconXaml(entry)
             . '<StackPanel Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">'
             . '<WrapPanel VerticalAlignment="Center"><Border Background="' this._StatusCategoryColor(category) '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left"><TextBlock Text="' this._XmlEsc(entry.name) '" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}"/></Border>'
-            . (warning != "" ? '<TextBlock Text="' this._XmlEsc(warning) '" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource ErrorColor}"/>' : '') '</WrapPanel>'
+            . (warning != "" ? '<TextBlock Text="' this._XmlEsc(warning) '" TextWrapping="Wrap" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource ErrorColor}"/>' : '') '</WrapPanel>'
             . '<TextBlock Text="' this._XmlEsc(this._StatusEntryDescription(entry)) '" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="' this._XmlEsc(GetLang(needsSetup ? "USBIP 未就绪" : entry.installed ? "已安装" : "未安装")) '" FontSize="12" HorizontalAlignment="Right" Margin="0,0,0,5" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal">'
@@ -697,7 +697,8 @@ class DownloadManagerGui {
                     else if (action == "Delete")
                         RmtExtensionCleanup.DeleteJob(RmtDownloadManager.jobs[member])
                     else if (action == "Retry") {
-                        sources := AiLocalModels.DependencyUrls(RmtDownloadManager.jobs[member])
+                        sources := RmtDownloadManager.jobs[member].targetPath = RmtUsbipSetup.Spec().path
+                            ? RmtUsbipSetup.Spec().urls : AiLocalModels.DependencyUrls(RmtDownloadManager.jobs[member])
                         selected := ""
                         if (sources.Length) {
                             selected := RmtDownloadSource.Choose(Format(GetLang("请选择“{}”的下载源。"), job.name),

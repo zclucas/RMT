@@ -219,6 +219,8 @@ class RmtExtensionCatalog {
             if (entry.kind == "viiper")
                 entry.installed := RmtViiperSetup.HasInstaller()
             entry.busy := entry.installing || (entry.HasOwnProp("driver") && RmtDriverCatalog.running.Has(entry.driver))
+            if (entry.kind == "viiper" && RmtUsbipSetup.Busy())
+                entry.busy := true
             for job in jobs {
                 if (job.status != "queued" && job.status != "downloading")
                     continue

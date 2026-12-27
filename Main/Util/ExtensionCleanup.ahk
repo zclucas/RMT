@@ -63,6 +63,8 @@ class RmtExtensionCleanup {
         plan := {files:Map(), directories:[], names:Map(), entry:entry}
         for file in entry.files
             this.Add(plan, file.fullPath)
+        if (entry.kind == "viiper")
+            this.Add(plan, RmtUsbipSetup.Spec().path)
         ; 独立语言包包含自己的许可证，卸载引擎时保留这份语言数据。
         if (entry.HasOwnProp("defaults")) {
             for file in entry.defaults {

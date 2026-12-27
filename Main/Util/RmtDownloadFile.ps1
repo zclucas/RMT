@@ -317,6 +317,11 @@ function Receive-CatalogResource {
         $name = $name.Substring(0, $name.Length - 4)
         $property = $catalog.assets.PSObject.Properties | Where-Object { $_.Name -ceq $name }
     }
+    # A running client may have cached Common before a new dependency was published.
+    if (!$property -and $ResourceTag -ceq 'Common' -and !$RefreshCatalog) {
+        Receive-CatalogResource -RefreshCatalog
+        return
+    }
     if (!$property) { throw 'Resource is not pinned by this version.' }
     $entry = $property.Value
     if ($entry.scope -cnotin @('Common', 'Patch', $ResourceTag) -or $entry.name -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$' -or
@@ -372,6 +377,12 @@ try {
     exit 0
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
+    # Return only the network status via the existing progress headers, never URLs or tokens.
+    $network = Get-WebException $_
+    if ($Headers -and $network) {
+        $reason = if ($network.Response) { "HTTP " + [int]$network.Response.StatusCode } else { [string]$network.Status }
+        try { [IO.File]::WriteAllText($Headers, "RMT-Download-Error: $reason", [Text.Encoding]::UTF8) } catch {}
+    }
     exit 1
 } finally {
     if ([IO.File]::Exists($Path + '.progress')) { [IO.File]::Delete($Path + '.progress') }

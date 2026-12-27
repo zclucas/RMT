@@ -33,7 +33,13 @@ class RmtDriverCatalog {
             entry.busy := this.running.Has(entry.id)
             if (entry.id == "viiper") {
                 entry.available := RmtViiperSetup.Available()
-                entry.needsSetup := entry.installed && !entry.needsReboot && !RmtViiperSetup.UsbipReady()
+                if (refresh) {
+                    entry.needsReboot := entry.needsReboot || (entry.installed && RmtDriverReboot.Pending("usbip"))
+                    entry.serviceWarning := entry.installed ? RmtUsbipSetup.Problem(entry.needsReboot) : ""
+                    entry.needsSetup := entry.serviceWarning != ""
+                    if (entry.needsSetup)
+                        entry.needsReboot := false
+                }
                 for download in RmtExtensionCatalog.Snapshot()
                     if (download.id == "viiper") {
                         entry.download := download
@@ -76,7 +82,7 @@ class RmtDriverCatalog {
     }
 
     static Plan(id, action) {
-        if (action != "install" && action != "uninstall" && !(id == "viiper" && action == "repair"))
+        if (action != "install" && action != "uninstall")
             throw Error(GetLang("无效的驱动操作。"))
         if (id == "viiper")
             return RmtViiperSetup.Plan(action)
@@ -133,13 +139,15 @@ class RmtDriverCatalog {
     }
 
     static Activate(id, action) {
-        if (this.running.Has(id))
+        if (this.running.Has(id) || (id == "viiper" && RmtUsbipSetup.Busy()))
             return false
         this.running[id] := true
         try {
             ; 安装状态可能已被外部安装器改变，旧按钮不能执行相反的操作。
             if (action != "repair" && action != (this.IsInstalled(id) ? "uninstall" : "install"))
                 return false
+            if (id == "viiper" && action == "repair")
+                return RmtUsbipSetup.Repair()
             plan := this.Plan(id, action)
             if (!IsObject(plan))
                 return false
