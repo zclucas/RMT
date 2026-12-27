@@ -126,6 +126,7 @@ class SettingMgrGui {
         this.ui.OnEvent("BtnReplace", "Click", ObjBindMethod(this, "_RunAction", "OnReplaceBtnClick"))
         this.ui.OnEvent("BtnRename", "Click", ObjBindMethod(this, "_RunAction", "OnReNameBtnClick"))
         this.ui.OnEvent("BtnRepair", "Click", ObjBindMethod(this, "_RunAction", "OnRepairBtnClick"))
+        this.ui.OnEvent("BtnClean", "Click", ObjBindMethod(this, "_RunAction", "OnCleanBtnClick"))
         this.ui.OnEvent("BtnAdd", "Click", ObjBindMethod(this, "_RunAction", "OnAddBtnClick"))
         this.ui.OnEvent("BtnUnpack", "Click", ObjBindMethod(this, "_RunAction", "OnUnpackBtnClick"))
         this.ui.OnEvent("BtnMerge", "Click", ObjBindMethod(this, "_RunAction", "OnMergeBtnClick"))
@@ -267,11 +268,12 @@ class SettingMgrGui {
         this._AddBtn(bar, "BtnRename", GetLang("重命名"))
         this._AddBtn(bar, "BtnCopy", GetLang("复制配置")).Margin("8,0")
         this._AddBtn(bar, "BtnRepair", GetLang("配置校准"))
+        this._AddBtn(bar, "BtnClean", GetLang("配置清理")).Margin("8,0,0,0")
     }
 
     _AddBtn(parent, name, content, width := "Auto") {
         static icons := Map("BtnHistory", "history", "BtnRollback", "arrow_undo", "BtnOpenRepo", "cloud",
-            "BtnReplace", "folder_arrow_up", "BtnRename", "edit", "BtnRepair", "scan", "BtnCopy", "copy",
+            "BtnReplace", "folder_arrow_up", "BtnRename", "edit", "BtnRepair", "scan", "BtnClean", "delete", "BtnCopy", "copy",
             "BtnClear", "dismiss", "BtnAdd", "add", "BtnUnpack", "arrow_download", "BtnMerge", "merge",
             "BtnLoad", "arrow_swap", "BtnPack", "arrow_upload", "BtnCourse", "book_open", "BtnDel", "delete")
         key := RegExReplace(name, "_\d+$")
@@ -1141,6 +1143,21 @@ class SettingMgrGui {
         }
         else
             RmtDialog.Info(GetLang("未发现需要修复的内容"), GetLang("配置校准"), this.ui.wpfHwnd)
+    }
+
+    OnCleanBtnClick(state, ctrl, event) {
+        SettingDir := RmtPaths.Profile(MySoftData.CurSettingName)
+        try deleted := RmtProgress.Run(GetLang("配置清理"), MySoftData.CurSettingName
+            , (*) => Compat_CleanProfile(MySoftData.CurSettingName), this.ui.wpfHwnd)
+        catch as err {
+            RMTLogConfig("配置清理", SettingDir ": " err.Message, RMT_LV_ERROR)
+            RmtDialog.Info(err.Message, GetLang("配置清理") " · " GetLang("错误"), this.ui.wpfHwnd)
+            return
+        }
+        if (deleted > 0)
+            RmtDialog.Info(Format(GetLang("已清理 {1} 条未引用配置"), deleted), GetLang("配置清理"), this.ui.wpfHwnd)
+        else
+            RmtDialog.Info(GetLang("未发现需要清理的内容"), GetLang("配置清理"), this.ui.wpfHwnd)
     }
 
     OnOpenRMTSettingBtnClick(state, ctrl, event) {

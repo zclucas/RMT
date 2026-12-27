@@ -49,7 +49,7 @@ class CharVarEditGui {
         main._IsCommandEditor := true
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
-        ; === 内容（与文件读写 / 运行Pro 的文本构造一致）===
+        ; === 内容（与文件读写 / 运行 的文本构造一致）===
         body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,10").ClipToBounds("False")
         body.Rows("Auto", "6", "32", "48")
         btnStyle := XamlFluentButtonStyle()

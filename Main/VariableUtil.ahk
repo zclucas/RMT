@@ -113,7 +113,7 @@ SetGlobalData(macroStr, visitMap) {
                 TimeoutPolicy.RegisterStatus(Data)
             case "文件读写", "Excel":
                 SetFileIOGlobalData(Data)
-            case "运行", "运行Pro":
+            case "运行":
                 mode := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())
                 count := mode == "等待+输入输出" ? 3 : mode == "等待+返回值" ? 1 : 0
                 loop count {
@@ -458,7 +458,7 @@ RegisterVariableIconTypes(cmd, data) {
                 }
                 VariableKindOutput(outputs, data.SaveName, kind)
             }
-        case "运行", "运行Pro":
+        case "运行":
             mode := CmdEnumZh(data.Mode, CmdEnumRunModeNames())
             count := mode == "等待+输入输出" ? 3 : mode == "等待+返回值" ? 1 : 0
             loop count {

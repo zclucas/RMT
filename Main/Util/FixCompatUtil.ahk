@@ -555,6 +555,69 @@ Compat_RepairProfile(name) {
     } finally Compat_ClearStage(stage)
 }
 
+; 按宏表根引用做可达性遍历（兼容共享复制与嵌套分支），删除未被引用的指令配置项。
+Compat_CleanProfileDir(dir, clearCache := false) {
+    macroPath := RmtPaths.Join(dir, "MacroFile.toml")
+    if !FileExist(macroPath)
+        return 0
+    Compat_RequireReadableToml(macroPath)
+    root := TomlUtil_RootMap(macroPath)
+    if !(root is Map) || !root.Count
+        return 0
+
+    roots := Map()
+    for _, seg in root {
+        if !(seg is Map)
+            continue
+        for _, field in ["Macro", "PreMacro", "PostMacro", "StopMacro"] {
+            if (seg.Has(field) && seg[field] != "")
+                CollectCmdSerialsFromText(GetLangMacro(String(seg[field]), 2), roots)
+        }
+        if (seg.Has("TimingSerial") && seg["TimingSerial"] != "") {
+            ts := ExtractCmdSerial(String(seg["TimingSerial"]))
+            if (ts != "")
+                roots[ts] := true
+        }
+    }
+
+    used := MergeUtil.CollectSourceConfigs(dir, roots, false)
+    sourceDataFileMap := MergeUtil.BuildSourceDataFileMap(dir)
+    deleted := 0
+    seenFiles := Map()
+    for _, filePath in sourceDataFileMap {
+        if (seenFiles.Has(filePath) || !FileExist(filePath))
+            continue
+        seenFiles[filePath] := true
+        fRoot := Cfg_Load(filePath)
+        if !(fRoot is Map) || !fRoot.Has(SettingSection)
+            continue
+        sec := fRoot[SettingSection]
+        if !(sec is Map)
+            continue
+        toDelete := []
+        for serial, _ in sec {
+            if !used.Has(serial)
+                toDelete.Push(serial)
+        }
+        if !toDelete.Length
+            continue
+        for serial in toDelete {
+            CfgDelete(filePath, SettingSection, serial)
+            if (clearCache && MySoftData.DataCacheMap.Has(serial))
+                MySoftData.DataCacheMap.Delete(serial)
+            deleted += 1
+        }
+        Cfg_FlushFile(filePath)
+    }
+    return deleted
+}
+
+Compat_CleanProfile(name) {
+    dir := RmtSettingsHistory.RequireProfileDirectory(name)
+    Compat_FlushProfile(dir)
+    return Compat_CleanProfileDir(dir, name == MySoftData.CurSettingName)
+}
+
 ; 仅检查宏表实际列出的模块和宏。旧版扁平布局没有 table 清单，交由原兼容层转换。
 Compat_CheckMacroOrder(path) {
     doc := TomlUtil_Read(path)

@@ -602,10 +602,6 @@ OnRunFile(tableItem, cmd, index) {
         GetSmartReplaceVarText(tableItem, index, &stdinFile)
     }
     modeZh := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())
-    if (runAsAdmin && (modeZh = "不等待+输入" || modeZh = "等待+输入输出")) {
-        try RMTLog.Warn("macro", "RunAsAdmin cannot be combined with stream redirection mode: " modeZh)
-        return
-    }
     switch modeZh {
         case "不等待":
             if (runAsAdmin)

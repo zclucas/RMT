@@ -90,10 +90,8 @@ class MacroGraphHandlersMixin {
         } else if (t == "运算") {
             loop 4
                 prefixes.Push("OpS" A_Index "Target")
-        } else if (t == "运行" || t == "运行Pro") {
-            prefixes.Push("RunTarget")
-            if (t == "运行Pro")
-                prefixes.Push("RunStdIn", "RunSave1", "RunSave2", "RunSave3")
+        } else if (t == "运行") {
+            prefixes.Push("RunTarget", "RunStdIn", "RunSave1", "RunSave2", "RunSave3")
         } else if (t == "窗口管理" || t == "窗口信息" || t == "窗口操作") {
             prefixes.Push("WmX", "WmY", "WmW", "WmH", "WmTrans", "WmTitle")
             loop 7
@@ -1611,7 +1609,7 @@ class MacroGraphHandlersMixin {
         }
         static handlerMap := Map(
             "变量", "_OnFormalVariable", "变量提取", "_OnFormalExVariable", "运算", "_OnFormalOperation",
-            "运行", "_OnFormalRun", "运行Pro", "_OnFormalRun", "文本处理", "_OnFormalTextOps",
+            "运行", "_OnFormalRun", "文本处理", "_OnFormalTextOps",
             "RMT指令", "_OnRmtField", "后台鼠标", "_OnFormalBGMouse", "后台按键", "_OnFormalBGKey",
             "窗口管理", "_OnFormalWindowManage", "窗口信息", "_OnFormalWindowManage", "窗口操作", "_OnFormalWindowManage",
             "按键检测", "_OnFormalKeyCheck", "手柄检测", "_OnFormalKeyCheck", "抓图", "_OnFormalScreenShot",
