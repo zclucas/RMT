@@ -4771,3 +4771,5 @@ stderr编码=stderr Encoding
 OCR 引擎切换失败=Failed to switch OCR engine
 工作目录=Working dir
 选择文件夹=Select folder
+持久化目录=Persistent profile
+勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录=Use a fixed CDP data directory to keep login state, cookies, and site data across runs

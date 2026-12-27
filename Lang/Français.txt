@@ -4771,3 +4771,5 @@ stderr编码=Encodage stderr
 OCR 引擎切换失败=Échec du changement de moteur OCR
 工作目录=Répertoire de travail
 选择文件夹=Sélectionner un dossier
+持久化目录=Profil persistant
+勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录=Utilise un répertoire de données CDP fixe pour conserver l'état de connexion, les cookies et les données du site entre les exécutions

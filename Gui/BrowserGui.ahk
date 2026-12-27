@@ -228,10 +228,13 @@ class BrowserGui {
             openModeRow := this._Row(browserGrid, "打开模式", "OpenModeRow", , GetLang("默认复用对应窗口；新窗口始终另开窗口；无痕模式复用对应无痕窗口。")).Grid_Column(2)
             this._Choice(openModeRow, "OpenMode", BrowserActions.OpenModes).Grid_Column(1)
             this._Field(body, "浏览器路径", "BrowserPath", false, 26, "BrowserPathRow")
-            cdpRow := this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
-                GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等"))
-            cdpRow.Add("CheckBox").Name("UseCDP").Grid_Column(1).Content(GetLang("CDP（浏览器开发者工具协议）")).VerticalAlignment("Center")
-                .Foreground("{DynamicResource TextMain}")
+            cdpRow := CmdEditorForm.StretchRow(this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
+                GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等")))
+            cdpChecks := cdpRow.Add("WrapPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
+            cdpChecks.Add("CheckBox").Name("UseCDP").Content(GetLang("CDP（浏览器开发者工具协议）")).VerticalAlignment("Center")
+                .Foreground("{DynamicResource TextMain}").Margin("0,0,16,0")
+            cdpChecks.Add("CheckBox").Name("PersistProfile").Content(GetLang("持久化目录")).VerticalAlignment("Center")
+                .Foreground("{DynamicResource TextMain}").ToolTip(GetLang("勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录"))
         }
         if (this._HasFeature("open") || this._HasFeature("page")) {
             urlRow := CmdEditorForm.StretchRow(this._Row(body, "网址", "UrlRow", "UrlLabel"))
@@ -1798,6 +1801,7 @@ class BrowserGui {
         }
         if (this._HasFeature("open")) {
             this._ComboPush("UseCDP", "IsChecked", this.Data.UseCDP ? "True" : "False")
+            this._ComboPush("PersistProfile", "IsChecked", (this.Data.HasProp("PersistProfile") && this.Data.PersistProfile) ? "True" : "False")
             this._ComboPush("OpenMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.OpenMode, BrowserActions.OpenModes))
         }
         if (this._HasFeature("tool"))
@@ -1858,7 +1862,7 @@ class BrowserGui {
         data.ActionType := this._Action(this.ui)
         names := ["SaveVar"]
         if (this._HasFeature("open"))
-            names.Push("BrowserType", "BrowserPath", "OpenMode", "UseCDP")
+            names.Push("BrowserType", "BrowserPath", "OpenMode", "UseCDP", "PersistProfile")
         if (this._HasFeature("open") || this._HasFeature("page"))
             names.Push("Url")
         if (this._HasFeature("page"))
@@ -1912,6 +1916,7 @@ class BrowserGui {
         if (this._HasFeature("open")) {
             data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
             data.UseCDP := state["UseCDP"] == "True"
+            data.PersistProfile := state["PersistProfile"] == "True"
             data.BrowserType := BrowserActions._Choice(state["BrowserType"], this._browserNames)
             data.BrowserPath := state["BrowserPath"]
         }

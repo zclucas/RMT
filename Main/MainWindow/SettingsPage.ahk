@@ -272,7 +272,7 @@
         ; ---- 提示方式：单选项，横向排列 ----
         radioStyle := '<Style x:Key="SetRadioItem" TargetType="RadioButton">'
             . '<Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,18,0"/><Setter Property="VerticalAlignment" Value="Center"/>'
-            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/><Setter Property="FontSize" Value="12"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
             . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">'
             . '<StackPanel Orientation="Horizontal" Background="Transparent">'
             . '<Grid Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0">'
