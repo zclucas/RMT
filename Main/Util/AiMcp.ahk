@@ -28,8 +28,6 @@ class AiMcp {
                 if (!this.schemas.Has(name) || (!this.IsReadTool(name) && !AiAssist.CanWrite()))
                     continue
                 schema := this.schemas[name]
-                if (profile == "config" && name == "generate_rmt_config")
-                    schema := this.ConfigToolSchema(schema)
                 this.preparedTools.Push(JSON.stringify(Map("type", "function", "function", Map("name", "mcp_" name,
                     "description", schema.Get("description", ""), "parameters", schema["inputSchema"])), 0))
             }
@@ -37,22 +35,6 @@ class AiMcp {
         } catch as err {
             return "`n本轮MCP预备未成功：" err.Message "。可使用已有原生工具完成支持的任务；不要重复等待或声称已调用MCP。"
         }
-    }
-
-    ; 保留MCP真实参数形状。4B要求配置名必填，35B使用MCP已有字符串入口，
-    ; 避免嵌套工具语法损坏字段名；完整配置仍由MCP严格解析、生成和校验。
-    static ConfigToolSchema(schema) {
-        if (MainSoftData.AiModel != "Qwen3.5-4B" && MainSoftData.AiModel != "Qwen4-35B-A3B")
-            return schema
-        schema := JSON.parse(JSON.stringify(schema, 0), true)
-        if (MainSoftData.AiModel == "Qwen3.5-4B") {
-            spec := schema["inputSchema"]["properties"]["spec"]
-            spec["required"] := ["setting_name", "macros"]
-            return schema
-        }
-        schema["inputSchema"] := Map("type", "object", "properties", Map("spec_json",
-            Map("type", "string", "description", "完整spec对象的标准JSON字符串，包含setting_name和macros；用户已指定的配置名必须原样保留。使用双引号。")), "required", ["spec_json"])
-        return schema
     }
 
     static Stop(*) {

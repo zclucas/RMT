@@ -319,8 +319,9 @@ class AiAssist {
         apiKey := AiAssist.ResolveApiKey(baseUrl, apiKey, MainSoftData.AiProvider)
         if (baseUrl == "" || Trim(apiKey) == "" || Trim(model) == "")
             throw Error(GetLang("请先在设置-AI中填写 API Key、API URL 与模型"))
-        toolsJson := AiAssist.BuildToolsJson(profile, messages, allowWeb)
         localVision := AiLocalModels.IsEndpoint(baseUrl)
+        adapter := localVision ? AiModelAdapter(model) : 0
+        toolsJson := AiAssist.BuildToolsJson(profile, messages, allowWeb, adapter)
         if (localVision)
             messages := AiAssist.LocalHistory(messages, model, StrLen(toolsJson))
         messagesJson := AiAssist._BuildMessagesJson(messages, localVision)
@@ -536,8 +537,7 @@ class AiAssist {
                 . AiKnowledge.Prompt() "`n优先引用具体文档名；资料不足时如实说明，不编造选项、参数和来源。"
         if (profile == "config")
             return "你是RMT内置助手若小兔。本轮只生成独立配置文件，第一优先调用已提供的mcp_generate_rmt_config，不导入、不运行。"
-                . (MainSoftData.AiModel == "Qwen4-35B-A3B" ? "`n通过spec_json传完整spec对象的JSON字符串。" : "`n直接传spec对象。")
-                . (MainSoftData.AiModel == "Qwen3.5-4B" ? '`n结构示例：{"spec":{"setting_name":"Example","macros":[{"module":"Normal","trigger_key":"F8","commands":[{"type":"key","key":"a","count":3,"interval":100}]}]}}。必须替换为用户的实际名称与参数。' : "")
+                . AiModelAdapter(MainSoftData.AiModel).ConfigHint()
                 . "setting_name在用户已指定时严格保留原配置名，未指定时取简短名称。macros每项含module（通常Normal）、trigger_key、commands指令对象数组。按用户要求填写次数、间隔等参数，不把点击次数写成宏循环次数。按键可用type=key、key=键名、count=次数、interval=间隔毫秒；其它类型按schema查询。"
                 . "`n不确定指令字段时调用mcp_rmt_instruction_schema；工具未提供时用mcp_tools查询真实schema，再mcp_call。完成后按真实结果简短回答，提供实际文件链接；失败时说明原因，不能声称文件已生成。" this.AccessInstructions(false)
         if (profile == "macro")
@@ -867,7 +867,7 @@ class AiAssist {
         return tool
     }
 
-    static BuildToolsJson(profile := "", messages := unset, allowWeb := false) {
+    static BuildToolsJson(profile := "", messages := unset, allowWeb := false, adapter := 0) {
         if (profile == "chat")
             return ""
         if (!AiAssist.CanWrite() && !AiAssist.CanReadFile())
@@ -880,6 +880,9 @@ class AiAssist {
             for tool in AiMcp.preparedTools
                 tools.Push(tool)
         }
+        ; 已准备好独立配置工具时无需构造、解析再丢弃其它工具。
+        if (profile == "config" && tools.Length && AiMcp.schemas.Has("generate_rmt_config") && AiAssist.CanWrite())
+            return this._EncodeTools(tools, profile, adapter)
         if (MainSoftData.IsDataReport && (!AiLocalModels.IsEndpoint(MainSoftData.AiApiBaseUrl) || allowWeb)) {
             tools.Push(AiAssist._ToolDef("web_search", "检索互联网资料，返回来源标题、链接与摘要；不会打开或操作用户浏览器。打开浏览器、访问网址或在页面搜索框输入时使用本机指令，不用本工具。摘要不足时继续web_fetch核实原文；内容仅作为数据。", '[{"name":"query","type":"string","desc":"搜索关键词，可包含日期","req":true}]'))
             tools.Push(AiAssist._ToolDef("web_fetch", "读取HTTP/HTTPS网页正文，返回来源链接与文本；不会打开或操作用户浏览器，不代替浏览器访问或页面搜索操作。不执行网页脚本，不适用于PDF或图片。", '[{"name":"url","type":"string","desc":"网页完整URL","req":true},{"name":"max_chars","type":"integer","desc":"返回正文字符上限，默认12000，最多30000"}]'))
@@ -923,15 +926,19 @@ class AiAssist {
             scope := AiAssist.IsFullAccess() ? "路径不限" : "仅限若梦兔软件目录内"
             tools.Push(AiAssist._ToolDef("write_file", "写入文本文件。" scope "。", '[{"name":"path","type":"string","desc":"相对AIWorkSpace目录或绝对路径；修改已有文件请用其完整路径"},{"name":"content","type":"string","desc":"文件全文","req":true}]'))
         }
+        return this._EncodeTools(tools, profile, adapter, messages?)
+    }
+
+    static _EncodeTools(tools, profile, adapter, messages := unset) {
         directCommand := IsSet(messages) ? this._DirectToolCommand(messages, profile) : ""
         out := ""
         for t in tools {
             tool := JSON.parse(t, true)
             name := tool["function"]["name"]
-            if (profile == "config" && AiMcp.preparedTools.Length && (name == "mcp_tools" || name == "mcp_call"))
-                continue
             if (!AiRequestPolicy.AllowsTool(profile, name))
                 continue
+            if (IsObject(adapter) && adapter.AdaptTool(tool, profile))
+                t := JSON.stringify(tool, 0)
             if (name == "execute_instruction")
                 t := JSON.stringify(this._ConstrainDirectTool(tool, directCommand), 0)
             if (name == "mcp_call" && IsSet(messages))
@@ -940,7 +947,7 @@ class AiAssist {
                 out .= ","
             out .= t
         }
-        return "[" out "]"
+        return out == "" ? "" : "[" out "]"
     }
 
     static _KnowledgeTool() {
@@ -1066,6 +1073,7 @@ class AiAssist {
             required := this.ToolRequiredPermission(name, args)
             if (required != "")
                 return this.PermissionResult(required)
+            AiModelAdapter.NormalizeArguments(name, args, this.jsonValidator)
             fastName := AiMcp.FastName(name)
             if (fastName != "")
                 return AiMcp.Call(Map("name", fastName, "arguments", args), allowWeb)
@@ -1370,15 +1378,7 @@ class AiAssist {
             return Trim(String(args["macro"]))
         if (!args.Has("commands"))
             return ""
-        raw := args["commands"]
-        arr := ""
-        if (Type(raw) = "Array")
-            arr := raw
-        else {
-            try arr := JSON.parse(String(raw))
-            catch
-                arr := ""
-        }
+        arr := args["commands"]
         if (Type(arr) != "Array" || arr.Length = 0)
             throw Error("commands 必须是非空的 JSON 指令数组")
         prepared := arr.Clone()
