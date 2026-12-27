@@ -119,7 +119,7 @@ function Remove-Registration($Records) {
 
 function Get-CleanupPlan($Job) {
     $exe = Get-FullPath $Job.exe
-    if ([IO.Path]::GetFileName($exe) -inotmatch '^viiper(?:-windows-(amd64|arm64))?\.exe$') { throw 'Invalid VIIPER executable name' }
+    if ([IO.Path]::GetFileName($exe) -inotmatch '^viiper(?:-windows-amd64)?\.exe$') { throw 'Invalid VIIPER executable name' }
     $directories = @(
         (Get-OwnedDirectory (Join-Path $Job.localAppData 'VIIPER') 'VIIPER'),
         (Get-OwnedDirectory (Join-Path $Job.appData 'VIIPER') 'VIIPER'),

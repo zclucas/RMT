@@ -12,7 +12,6 @@ class RmtViiperSetup {
 
     static IsRunning() {
         return ProcessExist("viiper.exe") || ProcessExist("viiper-windows-amd64.exe")
-            || ProcessExist("viiper-windows-arm64.exe")
     }
 
     static NeedsService(gamepadOnly := false, inputOnly := false) {
@@ -242,7 +241,7 @@ class RmtViiperSetup {
         else
             return ""
         SplitPath(value, &name)
-        if (!RegExMatch(name, "i)^viiper(?:-windows-(?:amd64|arm64))?\.exe$"))
+        if (!RegExMatch(name, "i)^viiper(?:-windows-amd64)?\.exe$"))
             return ""
         attributes := FileExist(value)
         return attributes != "" && !InStr(attributes, "D") ? value : ""

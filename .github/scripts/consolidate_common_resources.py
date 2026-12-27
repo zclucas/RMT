@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 import sync_gitcode_assets as mirror
 
 SOURCES = {
-    'VIIPER-v0.9.0': ('viiper-windows-amd64.exe', 'viiper-windows-arm64.exe'),
+    'VIIPER-v0.9.0': ('viiper-windows-amd64.exe',),
     'TesseractOCR-20261203': ('TesseractOcr_x64.zip', 'TesseractOcr_x86.zip'),
 }
 

@@ -33,6 +33,12 @@ POLICY = json.loads((ROOT / 'Scripts/ResourceLayout.json').read_text(encoding='u
 VERSION_TAG = re.compile(r'^v(\d+(?:\.\d+)+)(?:F(\d+))?_(x64|x86)$')
 
 
+def unlisted_driver(name):
+    """Keep retired VIIPER and USBIP installers out of new resource catalogs."""
+    return (name.lower().startswith(('viiper-windows-', 'usbip-')) and name.lower().endswith('.exe')
+            and name not in POLICY['common'])
+
+
 def version_key(tag):
     match = VERSION_TAG.fullmatch(tag)
     if not match:
@@ -240,6 +246,8 @@ class Store:
         self.verified.add(identity)
 
     def put(self, tag, name, path, replace=False):
+        if unlisted_driver(name):
+            raise ValueError('Driver installer not declared in ResourceLayout.json: ' + name)
         print('Publish {}/{}'.format(tag, name), flush=True)
         entry = dict(size=path.stat().st_size, sha256=mirror.sha(path)[7:])
         before = self.asset(tag, name)
@@ -328,7 +336,7 @@ class Store:
     def shared_indexes(self, scopes=('Common', 'Patch')):
         for scope in scopes:
             entries = {a['name']: self.describe(scope, a) for a in self.assets(scope)
-                       if a['name'] not in METADATA_FILES
+                       if a['name'] not in METADATA_FILES and not unlisted_driver(a['name'])
                        and not re.search(r'\.(?:parts\.json|part\d{4})$', a['name'])}
             catalog = dict(schema=1, tag=scope, assets=entries)
             path = self.directory / (scope + '-resources.json')
@@ -470,6 +478,8 @@ def frozen_globals(store, tag, sibling_tag, sibling):
     for logical, pinned in sibling['assets'].items():
         if logical in sibling['build_assets']:
             continue
+        if unlisted_driver(logical) or unlisted_driver(pinned['name']):
+            raise ValueError('Unlisted driver in release-family catalog: ' + logical)
         entry = dict(pinned)
         shared = store.asset(entry['scope'], entry['name'])
         if entry['scope'] in ('Common', 'Patch') and shared and shared.get('digest') == 'sha256:' + entry['sha256'] and shared['size'] == entry['size']:
