@@ -306,6 +306,7 @@ CommandDefaultRules(cmd, data, defaults) {
             use("SaveNameArr", mode == "等待+返回值" || mode == "等待+输入输出")
             use("RunAsAdmin", !isIO)
             use("EnvVars", data.HasOwnProp("EnvVars") && IsObject(data.EnvVars) && data.EnvVars.Length > 0)
+            use("WorkingDir", data.HasOwnProp("WorkingDir") && Trim(String(data.WorkingDir)) != "")
     }
     if (defaults.HasOwnProp("ErrMode"))
         use("ErrRetryCount ErrRetryInterval", value("ErrMode") == "retry")

@@ -1154,6 +1154,7 @@ class RunData {
     __New() {
         this.SerialStr := ""
         this.Target := ""
+        this.WorkingDir := ""
         this.Mode := "不等待"
         this.Option := "默认"
         this.RunAsAdmin := false
