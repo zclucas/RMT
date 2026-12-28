@@ -308,6 +308,7 @@
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
             {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
             {id: "peripheral", fields: [{key: "PeripheralDisplayType", def: 1, ctrl: "CmbPeripheralMode", kind: "cmb"},
+                {key: "PeripheralShowPet", def: true, ctrl: "ChkPeripheralShowPet", kind: "chk"},
                 {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
             {id: "pet2", fields: [{key: "ShowPet2", def: false, ctrl: "ChkPet2Show", kind: "chk"},
                 {key: "Pet2Scale", def: 80, ctrl: "EditPet2Scale", kind: "num"},
@@ -1790,6 +1791,11 @@
 
     OnCheckEdit(fieldName, state, ctrl, event) {
         MainSoftData.%fieldName% := this.ui.Query(ctrl) == "True"
+        if (fieldName == "PeripheralShowPet") {
+            PeripheralHost.Configure()
+            this.MarkSettingDirty(ctrl)
+            return
+        }
         if (fieldName == "ShowPet2") {
             Pet2Host.ApplyEnabled(MainSoftData.ShowPet2)
             CfgWrite(MainSoftData.ShowPet2 ? 1 : 0, SettingFile, SettingSection, "ShowPet2")

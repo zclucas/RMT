@@ -92,7 +92,7 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
     for _k in ["ShowPet2", "Pet2Hotkey", "Pet2Scale", "Pet2Theme"
         , "Pet2HideFullscreen", "Pet2ShowButtons", "Pet2SayKind"
-        , "PeripheralDisplayType", "PeripheralScale"]
+        , "PeripheralDisplayType", "PeripheralScale", "PeripheralShowPet"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
     CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")

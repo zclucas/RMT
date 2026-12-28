@@ -86,7 +86,7 @@
             "EditL2dWakeWords", "E8F2", "EditL2dSilentMs", "E916", "EditL2dListenMs", "E917",
             "ChkL2dTts", "E767", "ChkL2dBarge", "E720", "EditL2dTtsSpeed", "E916",
             "EditL2dScale", "E71E",
-            "ChkPet2Show", "E77B", "CmbPeripheralMode", "E7FC", "EditPet2Scale", "E71E",
+            "ChkPet2Show", "E77B", "ChkPeripheralShowPet", "E77B", "CmbPeripheralMode", "E7FC", "EditPet2Scale", "E71E",
             "ChkPet2Theme", "E790",
             "PeripheralScaleCon", "E71E",
             "ChkPet2Fullscreen", "E740", "ChkPet2Buttons", "E7C9", "ChkPet2SayKind", "E767",
@@ -887,6 +887,7 @@
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
         peripheralCard := card(GetLang("外设"), "&#xE7FC;"
             , cmb(GetLang("显示类型"), "CmbPeripheralMode", GetLangArr(["不显示", "键盘", "键鼠", "键鼠游戏", "手柄"]), PeripheralHost.DisplayIndex(), false, GetLang("实时显示按键和鼠标操作，输入密码前请关闭。"))
+            . tog(GetLang("显示桌宠"), "ChkPeripheralShowPet", MainSoftData.PeripheralShowPet)
             . sld(GetLang("显示大小"), "PeripheralScaleCon", "PeripheralScaleVal", MainSoftData.PeripheralScale, 40, 150, 1, "40% – 150%")
             , "0", "", "peripheral")
         triggerPage := page("trigger", twoCol(wheelCard . uiPanelCard . varMonitorCard . monitorCountdownGroup . peripheralCard))
@@ -1225,6 +1226,7 @@
         this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
         this._Bind("ChkPet2Show", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet2"))
+        this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
         this._Bind("EditPet2Scale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "Pet2Scale", 40, 150))
         this._Bind("ChkPet2Theme", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2Theme"))

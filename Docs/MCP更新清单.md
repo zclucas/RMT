@@ -179,8 +179,8 @@ python -B Scripts/CheckMcpChanges.py
 
 ## 新增与待归类
 
-- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。角色在 18 帧待机循环间穿插 30 帧「没钱了」动作，仅影响显示，保留语音和主题交互按钮。核对双宠独立启停和设置重置。
-- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。未更改宏指令和 MCP 工具参数。
+- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。角色和外设迷你桌宠在 18 帧待机与 30 帧「没钱了」之间各播放 5 帧过渡（每帧 70 毫秒，待机和主动作每帧 100 毫秒），仅影响显示，保留语音和主题交互按钮。核对双宠独立启停和设置重置。
+- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。迷你桌宠2随键盘和手柄按键跳动，鼠标仅保留自身反馈，空闲时播放休闲动画，新增 PeripheralShowPet（默认开启），核对旧配置、即时切换、保存与重置，独立于 ShowPet2。未更改宏指令和 MCP 工具参数。
 
 - 翻译模型（仅界面）在下载页提示推荐内存、CPU 支持和 GPU 加速显存，未改变设备选择、指令参数或推理逻辑。
 

@@ -373,6 +373,7 @@ class PeripheralHost extends L2dHost {
         options := MainSoftData.PeripheralDisplayType ",0,0," color "," (MainSoftData.TriggerJoyType == "PS5" ? 1 : 0)
         for slot in ["03", "06", "07", "08", "10", "14", "15"]
             options .= "," SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color" slot), -6)
+        options .= "," (MainSoftData.PeripheralShowPet ? 1 : 0)
         this.Send(Map("cmd", "pet2", "name", options, "scale", MainSoftData.PeripheralScale, "active", 0))
     }
 }

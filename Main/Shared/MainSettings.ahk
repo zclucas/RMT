@@ -197,7 +197,7 @@ LoadMainSetting() {
     MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
     for key, fallback in Map("ShowPet2", false, "Pet2ShowButtons", true, "Pet2Theme", true
-        , "Pet2HideFullscreen", false, "Pet2SayKind", true)
+        , "Pet2HideFullscreen", false, "Pet2SayKind", true, "PeripheralShowPet", true)
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
     MainSoftData.Pet2Hotkey := CfgRead(SettingFile, SettingSection, "Pet2Hotkey", "")
     for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralScale", [100, 40, 150], "Pet2Scale", [80, 40, 150]) {

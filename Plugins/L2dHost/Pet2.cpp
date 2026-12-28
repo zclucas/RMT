@@ -27,11 +27,11 @@ ULONGLONG idleStart;
 ARGB *output;
 int width,offsetY;
 constexpr int cell=300,anchorX=150,anchorY=284;
-constexpr int columns=6,idleStep=160,purseStep=100;
+constexpr int idleStep=100,purseStep=100,transitionStep=70;
 using Frames=std::vector<std::unique_ptr<Bitmap>>;
-Frames idleFrames,purseFrames;
+Frames idleFrames,purseInFrames,purseFrames,purseOutFrames;
 ULONGLONG purseAt;
-bool loadFrames(const std::filesystem::path &path,int rows,Frames &frames){
+bool loadFrames(const std::filesystem::path &path,int columns,int rows,Frames &frames){
     Bitmap sheet(path.c_str());
     if(sheet.GetLastStatus()!=Ok || sheet.GetWidth()!=cell*columns || sheet.GetHeight()!=cell*rows)return false;
     Frames loaded(columns*rows);
@@ -90,16 +90,25 @@ struct ScaledFrame {
     }
 } currentFrame;
 
-void character(ULONGLONG now){
-    // 在完整待机循环的边界切换，两个动作共用脚底锚点。
-    if(!purseFrames.empty() && now>=purseAt+purseFrames.size()*purseStep){
+Bitmap *animationFrame(ULONGLONG now){
+    // 共用时间轴，按完整帧时长依次播放进入、钱包循环和退出。
+    if(!purseFrames.empty() && now>=purseAt){
+        auto elapsed=now-purseAt;
+        if(elapsed<purseInFrames.size()*transitionStep)
+            return purseInFrames[elapsed/transitionStep].get();
+        elapsed-=purseInFrames.size()*transitionStep;
+        if(elapsed<purseFrames.size()*purseStep)
+            return purseFrames[elapsed/purseStep].get();
+        elapsed-=purseFrames.size()*purseStep;
+        if(elapsed<purseOutFrames.size()*transitionStep)
+            return purseOutFrames[elapsed/transitionStep].get();
         idleStart=now;
         purseAt=now+(6+now%7)*idleFrames.size()*idleStep;
     }
-    if(!purseFrames.empty() && now>=purseAt)
-        currentFrame.render(purseFrames[(now-purseAt)/purseStep].get());
-    else
-        currentFrame.render(idleFrames[((now-idleStart)/idleStep)%idleFrames.size()].get());
+    return idleFrames[((now-idleStart)/idleStep)%idleFrames.size()].get();
+}
+void character(ULONGLONG now){
+    currentFrame.render(animationFrame(now));
     memcpy(output+offsetY*width,currentFrame.pixels.data(),currentFrame.pixels.size()*sizeof(ARGB));
 }
 
@@ -195,6 +204,97 @@ void applyColors(unsigned rgb,const unsigned *extra){
     keyboard.reset();
     colors=p;
 }
+// 坐标均为外设画布上的脚底位置。短按由原始输入补齐，长按不重复起跳。
+bool ps5=false,showMini=true;
+struct MiniPet {
+    bool held[256+16]{},rawHeld[256]{};
+    int recent=0,target=-1,pending=-1;
+    PointF pos,goal,next;
+    float remaining=0,duration=0,height=0;
+    DWORD lastInput=0,restAt=0;
+    int spot=0;
+    bool resting=false;
+
+    void input(int vk,bool down){
+        if(!showMini)return;
+        if(down && !rawHeld[vk])recent=vk;
+        rawHeld[vk]=down;
+    }
+    void button(int id,bool down,float x,float y){
+        if(!showMini)return;
+        PointF feet(std::clamp(x,16.f,304.f),y);
+        if(down){
+            // 同一帧多个键亮起时，优先响应最后一次实际按下的键。
+            if(id==recent || (!held[id] && pending!=recent)){
+                pending=id;
+            }
+            if(target==id)goal=feet;
+            if(pending==id)next=feet;
+        }
+        held[id]=down;
+    }
+    PointF rest() const {
+        if(mode==4){
+            const PointF places[]={{160,175},{82,126},{160,ps5?215.f:175.f},{238,126}};
+            return places[spot];
+        }
+        bool game=mode==3;
+        float left=boardLeft(game),w=boardWidth(game);
+        const PointF places[]={{left+w*.5f,padY},{left+20,padY},
+            {left+w-20,padY},{left+w*.5f,316}};
+        return places[spot];
+    }
+    void jump(PointF to,float seconds,float lift){
+        goal=to;
+        remaining=duration=seconds;
+        height=lift;
+    }
+    void draw(Graphics &g,DWORD now,float dt){
+        if(idleFrames.empty())return;
+        auto tick=GetTickCount64();
+        if(!resting && target<0){
+            pos=goal=rest();
+            resting=true;
+            restAt=now;
+        }
+        recent=0;
+        if(pending>=0 && (resting || remaining<=0)){
+            target=pending;
+            pending=-1;
+            resting=false;
+            lastInput=now;
+            jump(next,.16f,17);
+        }
+        if(std::any_of(std::begin(held),std::end(held),[](bool b){return b;}))lastInput=now;
+        if(!resting && now-lastInput>=3000){
+            resting=true;
+            target=-1;
+            restAt=now;
+            idleStart=tick;
+            purseAt=idleStart+2*idleFrames.size()*idleStep;
+            jump(rest(),.35f,28);
+        }else if(resting && now-restAt>=5800 && (purseFrames.empty() || tick<purseAt)){
+            spot=(spot+1)%4;
+            restAt=now;
+            jump(rest(),.42f,30);
+        }
+        // 连按只保留最新目标，落地后再起跳，避免连续输入时悬空。
+        float lift=0;
+        if(remaining>0){
+            float step=std::min(dt/remaining,1.f);
+            pos.X+=(goal.X-pos.X)*step;
+            pos.Y+=(goal.Y-pos.Y)*step;
+            remaining=std::max(0.f,remaining-dt);
+            float t=remaining/duration;
+            lift=4*height*t*(1-t);
+        }else pos=goal;
+        Bitmap *frame=resting?animationFrame(tick):idleFrames[(tick/idleStep)%idleFrames.size()].get();
+        constexpr float zoom=.132f;
+        oval(g,0x45000000,pos.X,pos.Y,10-lift*.2f,1.6f);
+        g.DrawImage(frame,RectF(pos.X-anchorX*zoom,pos.Y-anchorY*zoom-lift,cell*zoom,cell*zoom));
+    }
+} mini;
+
 void drawMouse(Graphics &g,DWORD now){
     auto state=g.Save();g.TranslateTransform(padLeft(mode==3)+mouseX,mouseY);
     g.ScaleTransform(mouseZoom,mouseZoom);
@@ -213,7 +313,8 @@ void drawMouse(Graphics &g,DWORD now){
         if(!i)g.ScaleTransform(-1,1);
         // 分隔线两侧独立裁剪，缩小时抗锯齿不能把按下色带到另一侧。
         g.SetClip(RectF(0,-44,30,48),CombineModeIntersect);
-        bool down=lit(i?VK_RBUTTON:VK_LBUTTON,now);
+        int vk=i?VK_RBUTTON:VK_LBUTTON;
+        bool down=lit(vk,now);
         GraphicsPath cap;
         int y=down?-36:-41;
         cap.AddBezier(2,y,22,y,26,-31,26,-17);
@@ -227,7 +328,8 @@ void drawMouse(Graphics &g,DWORD now){
     }
     box(g,colors.outline,-2,-41,4,40,2);
     box(g,colors.outline,-5,-32,10,22,5);
-    box(g,lit(VK_MBUTTON,now)?colors.pressed:colors.trigger,-3,-30,6,18,3);
+    bool middle=lit(VK_MBUTTON,now);
+    box(g,middle?colors.pressed:colors.trigger,-3,-30,6,18,3);
     Pen groove(Color(colors.shine),1.1f);
     for(int y=-26;y<-14;y+=4)g.DrawLine(&groove,-2,y,2,y);
     if(working)box(g,colors.indicator,-6,23,12,3,1.5f);
@@ -354,7 +456,11 @@ void board(Graphics &g,DWORD now,float dt) {
             bool active=!background && (lit(vk,now) ||
                 (game && vk==VK_LSHIFT && lit(VK_RSHIFT,now)) ||
                 (game && vk==VK_LCONTROL && lit(VK_RCONTROL,now)));
-            if(!background && !active)return;
+            if(!background){
+                float cx=x+w/2;
+                mini.button(vk,active,boardLeft(game)+(game?1+.57f*cx:cx-9),game?109+.54f*y:y);
+                if(!active)return;
+            }
             float depth=game?2.f:1.f, faceY=y+(active?depth:0);
             box(target,colors.outline,x-1,y-1,w+2,h+2+depth,game?3.f:2.f);
             box(target,active?colors.pressed:((game && (vk==87 || vk==65 || vk==83 || vk==68))?colors.special:colors.key),x,faceY,w,h,game?2.f:1.4f);
@@ -431,14 +537,14 @@ void board(Graphics &g,DWORD now,float dt) {
     if(mode!=keyboardOnly)drawMouse(g,now);
 }
 // 显示布局仅跟随「手柄映射」，按键按相同物理位置显示。
-bool ps5=false;
-void stick(Graphics &g,float x,float y,SHORT rawX,SHORT rawY,bool down){
+void stick(Graphics &g,float x,float y,SHORT rawX,SHORT rawY,bool down,bool right){
     float dx=rawX/32768.f,dy=-rawY/32768.f;
     if(dx*dx+dy*dy<.04f)dx=dy=0;
     oval(g,colors.outline,x,y+1,23,23);
     oval(g,colors.panel,x,y,21,21);
     oval(g,colors.shade,x,y,18,18);
     x+=dx*6;y+=dy*6;
+    mini.button(270+right,down,x,y-14);
     oval(g,colors.outline,x,y+1,16,16);
     oval(g,down?colors.pressed:colors.panel,x,y,14,14);
     ARGB padColor=down?colors.pressedText:colors.paw;
@@ -454,12 +560,15 @@ void dpad(Graphics &g,float x,float y,WORD bits){
     }
     constexpr WORD dirs[]={XINPUT_GAMEPAD_DPAD_UP,XINPUT_GAMEPAD_DPAD_RIGHT,
                            XINPUT_GAMEPAD_DPAD_DOWN,XINPUT_GAMEPAD_DPAD_LEFT};
+    int index=0;
     for(auto dir:dirs){
         GraphicsPath key;
         int end=ps5?-4:0;
         Point polygon[]={{-7,-19},{7,-19},{7,-9},{0,end},{-7,-9}};
         key.AddPolygon(polygon,5);
         bool on=(bits&dir)!=0;
+        mini.button(256+index,on,x+13*sinf(index*pi/2),y-13*cosf(index*pi/2)-6);
+        ++index;
         surface(g,key,-21,1,on?colors.pressed:colors.panel,on?colors.pressed:colors.trigger,colors.outline,1.5f);
         Point arrow[]={{-3,-12},{0,-16},{3,-12}};
         SolidBrush icon(Color(on?colors.pressedText:colors.label));
@@ -473,6 +582,7 @@ void faceKeys(Graphics &g,float cx,float cy,WORD bits){
     for(int i=0;i<4;i++){
         float x=cx+21*sinf(i*pi/2),y=cy-21*cosf(i*pi/2);
         bool on=(bits&masks[i])!=0;
+        mini.button(260+i,on,x,y-10);
         oval(g,colors.outline,x,y+1,11.4f,11.4f);
         oval(g,colors.panel,x,y,10,10);
         oval(g,on?colors.pressed:(ps5?colors.panel:colors.xbox[i]),x,y+.6f,on?10.f:9.f,on?10.f:9.f);
@@ -495,6 +605,8 @@ void faceKeys(Graphics &g,float cx,float cy,WORD bits){
 // 扳机显示模拟行程，肩键独立显示按下深度。两者不与正面外壳共用可见区域。
 void shoulder(Graphics &g,bool right,bool down,BYTE value){
     float x=right?238.f:82.f;
+    mini.button(264+right,down,x,149);
+    mini.button(266+right,value>XINPUT_GAMEPAD_TRIGGER_THRESHOLD,x,126);
     float travel=value/255.f;
     const wchar_t *trigger=ps5?(right?L"R2":L"L2"):(right?L"RT":L"LT");
     const wchar_t *bumper=ps5?(right?L"R1":L"L1"):(right?L"RB":L"LB");
@@ -575,14 +687,16 @@ void drawController(Graphics &g,const XINPUT_GAMEPAD &p){
     }
     for(int i=0;i<2;i++){
         float x=160.f+(i?1.f:-1.f)*(ps5?55.f:28.f),y=ps5?194.f:214.f;
-        oval(g,bits&(i?XINPUT_GAMEPAD_START:XINPUT_GAMEPAD_BACK)?colors.pressed:colors.outline,x,y,ps5?5.f:9.f,9.f);
+        bool down=(bits&(i?XINPUT_GAMEPAD_START:XINPUT_GAMEPAD_BACK))!=0;
+        mini.button(268+i,down,x,y-9);
+        oval(g,down?colors.pressed:colors.outline,x,y,ps5?5.f:9.f,9.f);
         Pen line(Color(bits&(i?XINPUT_GAMEPAD_START:XINPUT_GAMEPAD_BACK)?colors.pressedText:colors.key),1.3f);
         if(ps5)g.DrawLine(&line,x,y-4,x,y+4);
         else if(i)for(int n=-1;n<=1;n++)g.DrawLine(&line,x-4,y+n*3.f,x+4,y+n*3.f);
         else g.DrawRectangle(&line,x-4,y-3,8.f,6.f);
     }
-    stick(g,ps5?116.f:82.f,ps5?242.f:213.f,p.sThumbLX,p.sThumbLY,bits&XINPUT_GAMEPAD_LEFT_THUMB);
-    stick(g,ps5?204.f:198.f,ps5?242.f:249.f,p.sThumbRX,p.sThumbRY,bits&XINPUT_GAMEPAD_RIGHT_THUMB);
+    stick(g,ps5?116.f:82.f,ps5?242.f:213.f,p.sThumbLX,p.sThumbLY,bits&XINPUT_GAMEPAD_LEFT_THUMB,false);
+    stick(g,ps5?204.f:198.f,ps5?242.f:249.f,p.sThumbRX,p.sThumbRY,bits&XINPUT_GAMEPAD_RIGHT_THUMB,true);
     dpad(g,ps5?74.f:122.f,ps5?211.f:249.f,bits);
     faceKeys(g,ps5?246.f:238.f,215,bits);
 }
@@ -600,7 +714,9 @@ void controller(Graphics &g,DWORD now){
 }
 extern "C" void desk_close(){
     idleFrames.clear();
+    purseInFrames.clear();
     purseFrames.clear();
+    purseOutFrames.clear();
     currentFrame=ScaledFrame{};
     keyboard.reset();
     delete canvas;
@@ -632,25 +748,31 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     canvas=new Bitmap(size,size+padTop,size*4,PixelFormat32bppPARGB,pixels);
     if(canvas->GetLastStatus()!=Ok)return 0;
     auto root=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet2";
-    if(!peripheral){
-        if(!loadFrames(root/L"RMT_idle_Pink.png",3,idleFrames)){desk_close();return 0;}
-        // 附加动作缺失时仍可正常待机。
-        loadFrames(root/L"RMT_EmptyPurse_30_Pink.png",5,purseFrames);
-        idleStart=GetTickCount64();
-        purseAt=idleStart+2*idleFrames.size()*idleStep;
+    if(!loadFrames(root/L"RMT_idle_Pink.png",6,3,idleFrames)){
+        if(peripheral)return 1;
+        desk_close();
+        return 0;
     }
+    // 附加动作缺失时仍可正常待机。
+    if(loadFrames(root/L"RMT_IdleToEmptyPurse_5_Pink.png",5,1,purseInFrames) &&
+       loadFrames(root/L"RMT_EmptyPurseToIdle_5_Pink.png",5,1,purseOutFrames))
+        loadFrames(root/L"RMT_EmptyPurse_30_Loop_Pink.png",6,5,purseFrames);
+    idleStart=GetTickCount64();
+    purseAt=idleStart+2*idleFrames.size()*idleStep;
     return 1;
 }
 extern "C" void desk_command(const char *cmd,const char *name,float x,float){
     if(!_stricmp(cmd,"pet2")){
         int m;
         unsigned rgb;
-        int layout=0;
+        int layout=0,visible=1; // 旧版配置未传末尾开关时默认显示
         unsigned extra[7]{};
-        int fields=sscanf_s(name,"%d,%*d,%*d,%x,%d,%x,%x,%x,%x,%x,%x,%x",&m,&rgb,&layout,
-            &extra[0],&extra[1],&extra[2],&extra[3],&extra[4],&extra[5],&extra[6]);
+        int fields=sscanf_s(name,"%d,%*d,%*d,%x,%d,%x,%x,%x,%x,%x,%x,%x,%d",&m,&rgb,&layout,
+            &extra[0],&extra[1],&extra[2],&extra[3],&extra[4],&extra[5],&extra[6],&visible);
         if(fields<2)return;
         for(auto &c:extra)c|=0xff000000;
+        if(mode!=m || ps5!=(layout==1) || showMini!=(visible!=0))mini=MiniPet{};
+        showMini=visible!=0;
         ps5=layout==1;
         m=peripheral?std::clamp(m,2,keyboardOnly):1;
         if(mode!=m){
@@ -660,7 +782,7 @@ extern "C" void desk_command(const char *cmd,const char *name,float x,float){
             mode=m;
             ZeroMemory(pressed,sizeof pressed);
         }
-        applyColors(rgb,fields==10?extra:nullptr);
+        applyColors(rgb,fields>=10?extra:nullptr);
     }else if(!_stricmp(cmd,"macro"))working=x!=0;
 }
 extern "C" void desk_input(HRAWINPUT h){
@@ -671,19 +793,25 @@ extern "C" void desk_input(HRAWINPUT h){
     auto now=GetTickCount();
     if(input.header.dwType==RIM_TYPEKEYBOARD){
         auto k=input.data.keyboard;
-        if(k.Flags&RI_KEY_BREAK || k.VKey>=255)return;
+        if(k.VKey>=255)return;
         int vk=k.VKey;
         if(vk==VK_SHIFT)vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK_EX);
         if(vk==VK_CONTROL)vk=k.Flags&RI_KEY_E0?VK_RCONTROL:VK_LCONTROL;
         if(vk==VK_MENU)vk=k.Flags&RI_KEY_E0?VK_RMENU:VK_LMENU;
         if(vk==VK_RETURN && (k.Flags&RI_KEY_E0))return;
         if(vk>=VK_NUMPAD0 && vk<=VK_DIVIDE)return;
-        if(vk>0 && vk<256)pressed[vk]=now;
+        if(mode==3 && vk==VK_RSHIFT)vk=VK_LSHIFT;
+        if(mode==3 && vk==VK_RCONTROL)vk=VK_LCONTROL;
+        if(vk>0 && vk<256){
+            bool down=!(k.Flags&RI_KEY_BREAK);
+            mini.input(vk,down);
+            if(down)pressed[vk]=now;
+        }
     }else if(mode!=keyboardOnly && input.header.dwType==RIM_TYPEMOUSE){
         auto f=input.data.mouse.usButtonFlags;
-        if(f&RI_MOUSE_LEFT_BUTTON_DOWN)pressed[1]=now;
-        if(f&RI_MOUSE_RIGHT_BUTTON_DOWN)pressed[2]=now;
-        if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)pressed[4]=now;
+        if(f&RI_MOUSE_LEFT_BUTTON_DOWN)pressed[VK_LBUTTON]=now;
+        if(f&RI_MOUSE_RIGHT_BUTTON_DOWN)pressed[VK_RBUTTON]=now;
+        if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)pressed[VK_MBUTTON]=now;
     }
 }
 extern "C" void desk_draw(float dt){
@@ -697,5 +825,6 @@ extern "C" void desk_draw(float dt){
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     g.TranslateTransform(0,top);g.ScaleTransform(scale,scale);
     if(mode==4){g.TranslateTransform(0,5);controller(g,now);}
-    else if(mode!=1)board(g,now,dt);
+    else board(g,now,dt);
+    if(showMini)mini.draw(g,now,dt);
 }
