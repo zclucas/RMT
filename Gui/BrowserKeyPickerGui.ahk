@@ -64,10 +64,15 @@ class BrowserKeyPickerGui {
         chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
 
         ; === 主键盘区 ===
+        scale := Max(1.0, XAMLHost.FontSize() / 12.0)
+        this._scale := scale
+        this._keyFontSize := Max(11, Round(11 * scale))
+        canvasW := Round(1109 * scale)
+        canvasH := Round(200 * scale)
         body := main.Add("Grid").Grid_Row(1).Margin("12,8,12,4")
-        sv := body.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled").ClipToBounds("True")
+        sv := body.Add("ScrollViewer").VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Auto").ClipToBounds("True")
         kbHost := sv.Add("Grid")
-        this._keyGrid := kbHost.Add("Canvas").Width("1109").Height("200").HorizontalAlignment("Center").VerticalAlignment("Top")
+        this._keyGrid := kbHost.Add("Canvas").Width(String(canvasW)).Height(String(canvasH)).HorizontalAlignment("Center").VerticalAlignment("Top")
 
         ; === 底部按钮行 ===
         btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").VerticalAlignment("Center").Margin("0,8,0,12")
@@ -84,7 +89,7 @@ class BrowserKeyPickerGui {
         ; === 创建 XAMLHost ===
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, 1130, this.OwnerHwnd, Map("Height", 310))
+        CmdEditorForm.ApplyWindowSize(this.ui, title, Round(1130 * scale), this.OwnerHwnd, Map("Height", Round(310 * scale)))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -101,9 +106,11 @@ class BrowserKeyPickerGui {
     _PlaceKey(value, display, x, y, width) {
         this._keySeq += 1
         name := "KeyBtn_" this._keySeq
-        btn := this._keyGrid.Add("Button").Name(name).Width(width).Height(25)
-            .SetProp("Canvas.Left", String(x)).SetProp("Canvas.Top", String(y))
-            .Content(display).FontSize(11).Cursor("Hand").Padding("2,0").Tag("0")
+        s := this.HasOwnProp("_scale") ? this._scale : 1.0
+        fs := this.HasOwnProp("_keyFontSize") ? this._keyFontSize : 11
+        btn := this._keyGrid.Add("Button").Name(name).Width(Round(width * s)).Height(Round(25 * s))
+            .SetProp("Canvas.Left", String(Round(x * s))).SetProp("Canvas.Top", String(Round(y * s)))
+            .Content(display).FontSize(fs).Cursor("Hand").Padding("1,0").Tag("0")
             .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
         btn.InjectResources(FrontInfoGui._KeyPickBtnStyle())

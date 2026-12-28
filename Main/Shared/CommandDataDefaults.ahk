@@ -38,7 +38,7 @@ CommandDefaultRules(cmd, data, defaults) {
             tabs := action == "切换标签页" || action == "关闭标签页" || modernInput || tools
             page := action == "标签页信息"
             selector := (action == "鼠标拖拽" && value("DragElementStart")) || BrowserActions.UsesSelector(action) || (tabs && value("TabMatchMode") == "元素匹配") || (page && value("PageSource") == "元素匹配")
-            use("BrowserType Headless OpenMode UseCDP PersistProfile UserDataDir", open)
+            use("BrowserType Headless OpenMode UseDebugProtocol PersistProfile UserDataDir", open)
             use("Url", open || (page && BrowserPageInfo.UsesMatchValue(value("PageSource"))))
             use("BrowserPath", open && value("BrowserType") == "自定义路径")
             use("BrowserPort", open || page || action == "关闭标签页" || modernInput || tools)

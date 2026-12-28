@@ -131,9 +131,13 @@ BROWSER_API int Browser_Connect(const char* host, int port) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
     try {
         const std::string requestedHost = (host && host[0] != '\0') ? host : "127.0.0.1";
-        if (g_host == requestedHost && g_port == port && g_browser
-            && g_browser->isConnected() && !g_browser->version().empty()) return 0;
         const int requestedPort = port > 0 ? port : 9222;
+        if (g_useFirefox && g_firefox.IsConnected() && g_firefox.Port() == requestedPort) {
+            SetLastError("", 0);
+            return 0;
+        }
+        if (g_host == requestedHost && g_port == requestedPort && g_browser
+            && g_browser->isConnected() && !g_browser->version().empty()) return 0;
         auto res = cdp::quick::connect(requestedHost, requestedPort);
         if (!res.ok()) {
             SetLastError("Connect failed: " + res.error, -5);
@@ -207,7 +211,7 @@ static int LaunchBrowser(const char* browserType, const char* browserPath, int h
         if (g_useFirefox) {
             std::string exe = (browserPath && browserPath[0] != '\0') ? browserPath : "";
             std::string profile = (userDataDir && userDataDir[0] != '\0') ? userDataDir : "";
-            if (!g_firefox.Launch(exe, headless, profile, g_port, false)) {
+            if (!g_firefox.Launch(exe, headless, profile, g_port, noStartupWindow)) {
                 SetLastError("Launch Firefox BiDi failed: " + g_firefox.LastError(), -5);
                 return -5;
             }
@@ -680,6 +684,10 @@ BROWSER_API int Browser_NewTab(const char* url, char* outTargetId, int maxLen) {
 
 BROWSER_API int Browser_CreateContext(char* outContextId, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        SetLastError("Browser contexts are not supported in Firefox BiDi mode", -1);
+        return -1;
+    }
     try {
         if (!EnsureBrowserConnected()) return -5;
 
@@ -700,6 +708,17 @@ BROWSER_API int Browser_CreateContext(char* outContextId, int maxLen) {
 
 BROWSER_API int Browser_NewTabInContext(const char* url, const char* contextId, char* outTargetId, int maxLen) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::string targetUrl = (url && url[0] != '\0') ? url : "about:blank";
+        std::string newCtxId;
+        if (!g_firefox.NewTab(targetUrl, false, newCtxId)) {
+            SetLastError(g_firefox.LastError(), -1);
+            return -1;
+        }
+        CopyToOut(newCtxId, outTargetId, maxLen);
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureBrowserConnected()) return -5;
 
@@ -743,6 +762,10 @@ BROWSER_API int Browser_NewTabInContext(const char* url, const char* contextId, 
 
 BROWSER_API int Browser_CloseContext(const char* contextId) {
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        SetLastError("Browser contexts are not supported in Firefox BiDi mode", -1);
+        return -1;
+    }
     try {
         if (!g_browser) return 0;
         if (!contextId || contextId[0] == '\0') return 0;
@@ -770,6 +793,39 @@ BROWSER_API int Browser_CloseTabByRef(const char* targetRef) {
         return Browser_CloseTab();
     }
     std::lock_guard<std::mutex> lock(g_browserMutex);
+    if (g_useFirefox) {
+        std::vector<bidi::TabInfo> tabs;
+        if (!g_firefox.GetTabsList(tabs) || tabs.empty()) {
+            SetLastError(g_firefox.LastError().empty() ? "No tabs available" : g_firefox.LastError(), -4);
+            return -4;
+        }
+        std::string ref = targetRef;
+        std::string chosen;
+        bool isNum = !ref.empty() && std::all_of(ref.begin(), ref.end(),
+            [](unsigned char c) { return std::isdigit(c); });
+        if (isNum) {
+            size_t idx = static_cast<size_t>(std::stoi(ref));
+            if (idx >= 1 && idx <= tabs.size()) chosen = tabs[idx - 1].context;
+        }
+        if (chosen.empty()) {
+            for (const auto& t : tabs) {
+                if (t.context == ref || t.url.find(ref) != std::string::npos || t.title.find(ref) != std::string::npos) {
+                    chosen = t.context;
+                    break;
+                }
+            }
+        }
+        if (chosen.empty()) {
+            SetLastError("Target tab not found: " + ref, -4);
+            return -4;
+        }
+        if (!g_firefox.CloseTab(chosen)) {
+            SetLastError(g_firefox.LastError(), -1);
+            return -1;
+        }
+        SetLastError("", 0);
+        return 0;
+    }
     try {
         if (!EnsureBrowserConnected()) return -5;
         auto* page = FindTab(targetRef);

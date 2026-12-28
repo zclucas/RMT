@@ -75,6 +75,39 @@ inline std::string JsonEscape(const std::string& s) {
     return o.str();
 }
 
+inline bool ParseHex4(const std::string& s, size_t pos, unsigned int& out) {
+    if (pos + 4 > s.size()) return false;
+    unsigned int val = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        char c = s[pos + i];
+        val <<= 4;
+        if (c >= '0' && c <= '9') val |= static_cast<unsigned int>(c - '0');
+        else if (c >= 'a' && c <= 'f') val |= static_cast<unsigned int>(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') val |= static_cast<unsigned int>(c - 'A' + 10);
+        else return false;
+    }
+    out = val;
+    return true;
+}
+
+inline void AppendUtf8(std::string& out, unsigned int cp) {
+    if (cp <= 0x7F) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.push_back(static_cast<char>(0xC0 | ((cp >> 6) & 0x1F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back(static_cast<char>(0xE0 | ((cp >> 12) & 0x0F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0x10FFFF) {
+        out.push_back(static_cast<char>(0xF0 | ((cp >> 18) & 0x07)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
 // Extract a JSON string value by key from a raw JSON object/string (minimal helper).
 inline bool ExtractJsonString(const std::string& json, const std::string& key, std::string& out, size_t startPos = 0) {
     const std::string token = "\"" + key + "\"";
@@ -100,6 +133,24 @@ inline bool ExtractJsonString(const std::string& json, const std::string& key, s
                 case 'n':  val.push_back('\n'); break;
                 case 'r':  val.push_back('\r'); break;
                 case 't':  val.push_back('\t'); break;
+                case 'u': {
+                    unsigned int cp = 0;
+                    if (ParseHex4(json, pos, cp)) {
+                        pos += 4;
+                        if (cp >= 0xD800 && cp <= 0xDBFF && pos + 6 <= json.size()
+                            && json[pos] == '\\' && json[pos + 1] == 'u') {
+                            unsigned int low = 0;
+                            if (ParseHex4(json, pos + 2, low) && low >= 0xDC00 && low <= 0xDFFF) {
+                                cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
+                                pos += 6;
+                            }
+                        }
+                        AppendUtf8(val, cp);
+                    } else {
+                        val.push_back('u');
+                    }
+                    break;
+                }
                 default:   val.push_back(next); break;
             }
         } else if (c == '"') {
@@ -110,6 +161,48 @@ inline bool ExtractJsonString(const std::string& json, const std::string& key, s
         }
     }
     return false;
+}
+
+inline bool MatchesCommandId(const std::string& msg, int id) {
+    const std::string idStr = std::to_string(id);
+    size_t pos = 0;
+    while ((pos = msg.find("\"id\"", pos)) != std::string::npos) {
+        size_t p = pos + 4;
+        while (p < msg.size() && std::isspace(static_cast<unsigned char>(msg[p]))) ++p;
+        if (p >= msg.size() || msg[p] != ':') { pos += 4; continue; }
+        ++p;
+        while (p < msg.size() && std::isspace(static_cast<unsigned char>(msg[p]))) ++p;
+        if (p + idStr.size() <= msg.size() && msg.compare(p, idStr.size(), idStr) == 0) {
+            size_t after = p + idStr.size();
+            if (after >= msg.size() || !std::isdigit(static_cast<unsigned char>(msg[after]))) {
+                return true;
+            }
+        }
+        pos = p;
+    }
+    return false;
+}
+
+inline bool ExtractJsonRawValue(const std::string& json, const std::string& key, std::string& out, size_t startPos = 0) {
+    const std::string token = "\"" + key + "\"";
+    size_t pos = json.find(token, startPos);
+    if (pos == std::string::npos) return false;
+    pos = json.find(':', pos + token.size());
+    if (pos == std::string::npos) return false;
+    ++pos;
+    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
+    if (pos >= json.size()) return false;
+    if (json[pos] == '"') {
+        return ExtractJsonString(json, key, out, startPos);
+    }
+    size_t end = pos;
+    while (end < json.size() && json[end] != ',' && json[end] != '}' && json[end] != ']'
+           && !std::isspace(static_cast<unsigned char>(json[end]))) {
+        ++end;
+    }
+    if (end == pos) return false;
+    out = json.substr(pos, end - pos);
+    return true;
 }
 
 inline std::vector<unsigned char> Base64Decode(const std::string& in) {
@@ -242,11 +335,13 @@ public:
             const_cast<char*>(payload.data()), static_cast<DWORD>(payload.size()));
         if (err != NO_ERROR) { lastError_ = "WebSocket send failed"; return false; }
 
-        const std::string idNeedle = "\"id\":" + std::to_string(id);
         for (int tries = 0; tries < 200; ++tries) {
             std::string msg;
-            if (!ReceiveMessage(msg)) return false;
-            if (msg.find(idNeedle) != std::string::npos) {
+            if (!ReceiveMessage(msg)) {
+                if (ws_) { WinHttpCloseHandle(ws_); ws_ = nullptr; }
+                return false;
+            }
+            if (MatchesCommandId(msg, id)) {
                 if (msg.find("\"type\":\"error\"") != std::string::npos) {
                     std::string errMsg;
                     ExtractJsonString(msg, "message", errMsg);
@@ -274,6 +369,8 @@ public:
             size_t chunkEnd = nextPos == std::string::npos ? resp.size() : nextPos;
             std::string chunk = resp.substr(pos, chunkEnd - pos);
             ExtractJsonString(chunk, "url", info.url);
+            // Note: browsingContext.getTree may omit title; keep empty fallback if absent.
+            ExtractJsonString(chunk, "title", info.title);
             if (!info.context.empty()) outTabs.push_back(std::move(info));
             pos = chunkEnd;
         }
@@ -386,7 +483,35 @@ public:
             + "\",\"target\":{\"context\":\"" + JsonEscape(activeContext_)
             + "\"},\"awaitPromise\":true,\"resultOwnership\":\"none\"}";
         if (!SendCommand("script.evaluate", params, resp)) return false;
-        if (!ExtractJsonString(resp, "value", outValue)) outValue.clear();
+        if (resp.find("\"type\":\"exception\"") != std::string::npos) {
+            std::string errText;
+            size_t exPos = resp.find("\"exceptionDetails\"");
+            if (exPos != std::string::npos) {
+                ExtractJsonString(resp, "text", errText, exPos);
+            }
+            if (errText.empty()) {
+                ExtractJsonString(resp, "text", errText);
+            }
+            lastError_ = errText.empty() ? resp : errText;
+            outValue.clear();
+            return false;
+        }
+        size_t resPos = resp.find("\"result\"");
+        size_t searchPos = (resPos == std::string::npos) ? 0 : resPos;
+        if (ExtractJsonString(resp, "value", outValue, searchPos)) {
+            return true;
+        }
+        if (ExtractJsonRawValue(resp, "value", outValue, searchPos)) {
+            return true;
+        }
+        std::string resType;
+        if (ExtractJsonString(resp, "type", resType, searchPos)) {
+            if (resType == "undefined" || resType == "null") {
+                outValue = resType;
+                return true;
+            }
+        }
+        outValue.clear();
         return true;
     }
 
