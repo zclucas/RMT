@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Bu yazılımı mutlaka yönetici olarak çalıştırın, aksi halde bu komut geçersizdir.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Bu yazılım "olduğu gibi" sunulur; geliştirici kullanım, değiştirme veya dağıtımdan doğan hiçbir yasal sorumluluk kabul etmez.
 1. 逗号分割数据=1. Virgülle ayrılmış veriler
@@ -3287,8 +3287,6 @@ CDP 会话与所选浏览器不匹配，请重新打开网址。=CDP oturumu se�
 显示所有指令及作用=Tüm komutları ve işlevlerini göster
 显示当前版本=Geçerli sürümü göster
 后台运行，不打开主界面=Ana pencereyi açmadan arka planda çalıştır
-继续所有宏=Tüm makroları sürdür
-设置数组变量=Dizi değişkenini ayarla
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Makro durumunu sorgula: 0 boşta, 1 çalışıyor, 2 duraklatılmış
 修改元素值=Öğe değerini değiştir
 控件交互=Denetim etkileşimi

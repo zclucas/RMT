@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Provided "as is", no liability.
 1. 逗号分割数据=1. Comma-separated values
@@ -3287,8 +3287,6 @@ Cursor API Key 用于代理服务，不能用于此处的模型聊天接口。�
 显示所有指令及作用=Show all commands and their descriptions
 显示当前版本=Show the current version
 后台运行，不打开主界面=Run in the background without opening the main window
-继续所有宏=Resume all macros
-设置数组变量=Set an array variable
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Query macro status: 0 idle, 1 running, 2 paused
 修改元素值=Modify element value
 控件交互=Control interaction
