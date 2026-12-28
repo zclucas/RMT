@@ -576,6 +576,22 @@ OnKillAllMacro(args*) {
         CommandReportHandler(tipStr)
 }
 
+OnKillOtherMacro(excludeTableID, excludeItemID) {
+    global MySoftData
+    for tableItem in MySoftData.TableInfo {
+        for index, item in tableItem.Items {
+            if (tableItem.ID == excludeTableID && item.ID == excludeItemID)
+                continue
+            if (item.ColorState == 1 || item.ColorState == 2)
+                MyStopMacro(tableItem, index)
+        }
+    }
+    if (!(MySoftData.SpecialTableItem.ID == excludeTableID
+        && MySoftData.SpecialTableItem.Items.Length >= 1
+        && MySoftData.SpecialTableItem.Items[1].ID == excludeItemID))
+        KillSingleTableMacro(MySoftData.SpecialTableItem)
+}
+
 ; 必须在宏与 Worker 终止后清除暂停，防止先恢复暂停的宏、再终止造成额外执行。
 ClearGlobalPauseAfterStop() {
     wasPaused := MainSoftData.IsPause

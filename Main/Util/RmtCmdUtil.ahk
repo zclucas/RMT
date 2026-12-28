@@ -612,7 +612,7 @@ RmtCmdDispatch(args) {
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
             return RmtCmdOk()
-        case "--run", "--kill", "--pause", "--resume", "--status":
+        case "--run", "--kill", "--pause", "--resume", "--enable", "--disable", "--status":
             return RmtCmdMacroOp(cmd, args)
         case "--set":
             return RmtCmdSetVar(args)
@@ -658,6 +658,10 @@ RmtCmdMacroOp(cmd, args) {
             SetItemPauseState(tableItem, n, 1)
         case "--resume":
             SetItemPauseState(tableItem, n, 0)
+        case "--enable":
+            item.Forbid := 0
+        case "--disable":
+            item.Forbid := 1
     }
     return RmtCmdOk()
 }
@@ -832,9 +836,11 @@ RmtCmdHelpText() {
         . "rmt --min                     " GetLang("后台运行，不打开主界面") "`n"
         . "rmt --show                    " GetLang("显示窗口") "`n"
         . "rmt --run g-m-n               " GetLang("启动第 g 分组第 m 模块的第 n 个宏") "`n"
-        . "rmt --kill [g-m-n]            " GetLang("终止指定宏，省略 g-m-n 时终止所有宏") "`n"
-        . "rmt --pause [g-m-n]           " GetLang("暂停指定宏，省略 g-m-n 时暂停所有宏") "`n"
-        . "rmt --resume [g-m-n]          " GetLang("继续指定宏，省略 g-m-n 时继续所有宏") "`n"
+        . "rmt --kill [g-m-n]            " GetLang("终止指定宏，省略 g-m-n 时终止其他宏") "`n"
+        . "rmt --pause [g-m-n]           " GetLang("暂停指定宏，省略 g-m-n 时暂停其他宏") "`n"
+        . "rmt --resume [g-m-n]          " GetLang("继续指定宏，省略 g-m-n 时继续其他宏") "`n"
+        . "rmt --enable g-m-n            " GetLang("启用指定宏") "`n"
+        . "rmt --disable g-m-n           " GetLang("禁用指定宏") "`n"
         . "rmt --set key value [--type str|int|float|arr] " GetLang("设置全局变量或数组，没有则新增") "`n"
         . "rmt --get key [--type str|int|float|arr]       " GetLang("获取全局变量或数组") "`n"
         . "rmt --status g-m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
