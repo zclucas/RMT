@@ -1,23 +1,7 @@
 #Requires AutoHotkey v2.0
 
 ; =================================================================
-; RMT 命令行（供其他软件调用）
-;
-;   rmt -help                显示全部指令
-;   rmt -version             显示当前版本
-;   rmt -min                 后台运行，不打开主界面
-;   rmt -run m-n             启动第 m 页签第 n 个宏
-;   rmt -kill m-n            终止第 m 页签第 n 个宏
-;   rmt -killall             终止所有宏
-;   rmt -pause m-n           暂停第 m 页签第 n 个宏
-;   rmt -resume m-n          继续第 m 页签第 n 个宏
-;   rmt -pauseall            暂停所有宏
-;   rmt -resumeall           继续所有宏
-;   rmt -set key value       设置全局变量（没有则新增），值一律按字符串
-;   rmt -get key             获取全局变量（字符串）
-;   rmt -setarr key [1,2,3]  设置数组变量
-;   rmt -getarr key          获取数组，返回字符串 [1,2,3]
-;   rmt -status m-n          宏状态：0 闲置，1 正在运行，2 暂停中
+; RMT 命令行（供其他软件调用），可用 rmt --help 查看全部指令。
 ;
 ; 环境变量 rmt = 程序完整路径（未编译时为 rmt.cmd）。
 ; 同时把 rmt.cmd 所在目录加入用户 PATH，因此新开的终端可直接输入 rmt。
@@ -84,6 +68,10 @@ EnsureSingleInstance() {
     loop {
         mutex := RmtCreateMutex(&mutexError)
         if (mutex) {
+            if (RmtCmdIsExit(A_Args)) {
+                RmtReleaseMutex(mutex)
+                RmtCmdEmit("", 0)
+            }
             if (RmtCmdHasAction(A_Args)) {
                 ; 这次启动只做客户端：放开互斥，拉起常驻实例，转发指令后退出
                 RmtReleaseMutex(mutex)
@@ -213,6 +201,13 @@ RmtCmdIsVersion(args) {
         return false
     a := StrLower(args[1])
     return a = "--version"
+}
+
+RmtCmdIsExit(args) {
+    if !(args is Array) || args.Length < 1
+        return false
+    a := StrLower(args[1])
+    return a = "--exit"
 }
 
 RmtCmdVersionText() {
@@ -612,12 +607,19 @@ RmtCmdDispatch(args) {
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
             return RmtCmdOk()
+        case "--exit":
+            SetTimer(() => ExitApp(), -50)
+            return RmtCmdOk()
         case "--run", "--kill", "--pause", "--resume", "--enable", "--disable", "--status":
             return RmtCmdMacroOp(cmd, args)
         case "--set":
             return RmtCmdSetVar(args)
         case "--get":
             return RmtCmdGetVar(args)
+        case "--unset":
+            return RmtCmdUnsetVar(args)
+        case "--vars":
+            return RmtCmdListVars()
         default:
             return RmtCmdFail("未知指令: " args[1] "，使用 rmt --help 查看")
     }
@@ -794,6 +796,45 @@ RmtCmdGetVar(args) {
     return RmtCmdFail("变量不存在: " key)
 }
 
+RmtCmdUnsetVar(args) {
+    global MySoftData
+    if (args.Length < 2 || Trim(args[2]) == "")
+        return RmtCmdFail("用法: rmt --unset key")
+    key := Trim(args[2])
+    if (!IsObject(MySoftData))
+        return RmtCmdFail("变量不存在: " key)
+    deleted := false
+    if (MySoftData.VariableMap.Has(key)) {
+        DelGlobalVariable([key])
+        deleted := true
+    }
+    if (MySoftData.ArrayMap.Has(key)) {
+        DeleteGlobalArray(key)
+        deleted := true
+    }
+    if (!deleted)
+        return RmtCmdFail("变量不存在: " key)
+    return RmtCmdOk()
+}
+
+RmtCmdListVars() {
+    global MySoftData
+    if (!IsObject(MySoftData))
+        return RmtCmdOk("")
+    lines := []
+    for k, v in MySoftData.VariableMap
+        lines.Push(String(k) " = " RmtCmdSafeStr(v))
+    for k, v in MySoftData.ArrayMap
+        lines.Push(String(k) " = " RmtCmdFormatArray(v))
+    text := ""
+    for i, line in lines {
+        if (i > 1)
+            text .= "`n"
+        text .= line
+    }
+    return RmtCmdOk(text)
+}
+
 ; 外层方括号只表示「这是数组」。内部格式沿用软件自己的数组文本。
 RmtCmdParseArray(text) {
     text := Trim(text)
@@ -828,24 +869,42 @@ RmtCmdFormatArray(arr) {
 }
 
 RmtCmdHelpText() {
-    return GetLang("若梦兔命令行") "`n"
-        . GetLang("环境变量 rmt 为程序路径。重新打开终端后，可在任意目录使用 rmt。") "`n"
+    return GetLang("若梦兔命令行") "  " RmtCmdVersionText() "`n"
         . "`n"
-        . "rmt --help                    " GetLang("显示所有指令及作用") "`n"
-        . "rmt --version                 " GetLang("显示当前版本") "`n"
-        . "rmt --min                     " GetLang("后台运行，不打开主界面") "`n"
-        . "rmt --show                    " GetLang("显示窗口") "`n"
-        . "rmt --run g-m-n               " GetLang("启动第 g 分组第 m 模块的第 n 个宏") "`n"
-        . "rmt --kill [g-m-n]            " GetLang("终止指定宏，省略 g-m-n 时终止其他宏") "`n"
-        . "rmt --pause [g-m-n]           " GetLang("暂停指定宏，省略 g-m-n 时暂停其他宏") "`n"
-        . "rmt --resume [g-m-n]          " GetLang("继续指定宏，省略 g-m-n 时继续其他宏") "`n"
-        . "rmt --enable g-m-n            " GetLang("启用指定宏") "`n"
-        . "rmt --disable g-m-n           " GetLang("禁用指定宏") "`n"
-        . "rmt --set key value [--type str|int|float|arr] " GetLang("设置全局变量或数组，没有则新增") "`n"
-        . "rmt --get key [--type str|int|float|arr]       " GetLang("获取全局变量或数组") "`n"
-        . "rmt --status g-m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
+        . GetLang("用法:") "`n"
+        . "  rmt <command> [arguments] [options]`n"
         . "`n"
-        . GetLang("g、m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
+        . GetLang("常规:") "`n"
+        . "  --help                                         " GetLang("显示所有指令及作用") "`n"
+        . "  --version                                      " GetLang("显示当前版本") "`n"
+        . "`n"
+        . GetLang("窗口与进程:") "`n"
+        . "  --min                                          " GetLang("后台运行，不打开主界面") "`n"
+        . "  --show                                         " GetLang("显示窗口") "`n"
+        . "  --exit                                         " GetLang("退出程序") "`n"
+        . "`n"
+        . GetLang("宏控制:") "`n"
+        . "  --run <g-m-n>                                  " GetLang("启动第 g 分组第 m 模块的第 n 个宏") "`n"
+        . "  --kill [g-m-n]                                 " GetLang("终止指定宏，省略 g-m-n 时终止全部宏") "`n"
+        . "  --pause [g-m-n]                                " GetLang("暂停指定宏，省略 g-m-n 时暂停全部宏") "`n"
+        . "  --resume [g-m-n]                               " GetLang("继续指定宏，省略 g-m-n 时继续全部宏") "`n"
+        . "  --enable <g-m-n>                               " GetLang("启用指定宏") "`n"
+        . "  --disable <g-m-n>                              " GetLang("禁用指定宏") "`n"
+        . "  --status <g-m-n>                               " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
+        . "`n"
+        . GetLang("变量:") "`n"
+        . "  --set <key> <value> [--type str|int|float|arr] " GetLang("设置全局变量或数组，没有则新增") "`n"
+        . "  --get <key> [--type str|int|float|arr]         " GetLang("获取全局变量或数组") "`n"
+        . "  --unset <key>                                  " GetLang("删除全局变量或数组") "`n"
+        . "  --vars                                         " GetLang("列出所有全局变量和数组") "`n"
+        . "`n"
+        . GetLang("说明:") "`n"
+        . "  g-m-n  " GetLang("组-模块-宏编号，均从 1 开始") "`n"
+        . "`n"
+        . GetLang("退出码:") "`n"
+        . "  0  " GetLang("成功") "`n"
+        . "  1  " GetLang("失败") "`n"
+        . "  2  " GetLang("发生超时")
 }
 
 ; ---------- 标准输出 ----------
