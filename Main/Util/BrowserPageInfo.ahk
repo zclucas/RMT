@@ -25,9 +25,12 @@ class BrowserPageInfo {
     }
 
     static IsBrowser(hwnd) {
-        try return WinGetClass(hwnd) == "Chrome_WidgetWin_1"
-            && RegExMatch(WinGetProcessName(hwnd), "i)^(chrome|msedge|brave|vivaldi|opera|chromium)\.exe$")
-        catch
+        try {
+            cls := WinGetClass(hwnd)
+            proc := WinGetProcessName(hwnd)
+            return (cls == "Chrome_WidgetWin_1" && RegExMatch(proc, "i)^(chrome|msedge|brave|vivaldi|opera|chromium)\.exe$"))
+                || (cls == "MozillaWindowClass" && StrLower(proc) == "firefox.exe")
+        } catch
             return false
     }
 
@@ -262,13 +265,19 @@ class BrowserPageInfo {
         BrowserUtil.Connect("127.0.0.1", session["port"])
         targets := JSON.parse(BrowserUtil.GetTabs())
         matches := []
+        urlMatches := []
         for target in targets {
             sameUrl := this.SameUrl(target["url"], info.url)
             if (info.HasOwnProp("errorPage") && info.errorPage && info.address != "")
                 sameUrl := sameUrl || this.SameUrl(RTrim(RegExReplace(target["url"], "i)^https?://"), "/"), RTrim(info.address, "/"))
-            if (target["type"] == "page" && sameUrl && target["title"] == info.title)
-                matches.Push(target)
+            if (target["type"] == "page" && sameUrl) {
+                urlMatches.Push(target)
+                if (target["title"] == info.title)
+                    matches.Push(target)
+            }
         }
+        if (!matches.Length && urlMatches.Length == 1)
+            matches := urlMatches
         if (matches.Length != 1)
             throw TargetError(GetLang(matches.Length ? "有多个同名同网址标签页，无法唯一确定标签页ID。" : "未找到对应标签页，请确认目标网页由勾选 CDP 的打开网址指令创建。"))
         target := matches[1]

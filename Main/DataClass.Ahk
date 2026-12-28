@@ -1609,7 +1609,7 @@ class BrowserData {
         this.TimeoutStatusVar := TimeoutPolicy.DefaultStatusVar
         this.Headless := 0
         this.OpenMode := "默认" ; 默认/新窗口/无痕模式
-        this.UseCDP := true
+        this.UseDebugProtocol := true
         this.PageSource := "当前标签页"
         this.PageIdVar := "PageId"
         this.PageUrlVar := ""

@@ -206,7 +206,7 @@ class BrowserGui {
             cdpRow := CmdEditorForm.StretchRow(this._Row(body, "调试连接", "CdpOptionRow", "CdpOptionLabel",
                 GetLang("开发者工具协议（CDP）：勾选后，浏览器指令才可以选取操作网页控件、执行脚本等")))
             cdpChecks := cdpRow.Add("WrapPanel").Grid_Column(1).Orientation("Horizontal").VerticalAlignment("Center")
-            cdpChecks.Add("CheckBox").Name("UseCDP").Content(GetLang("CDP（浏览器开发者工具协议）")).IsChecked("True").IsEnabled("False").VerticalAlignment("Center")
+            cdpChecks.Add("CheckBox").Name("UseDebugProtocol").Content(GetLang("调试协议（CDP / BiDi）")).IsChecked("True").VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Margin("0,0,16,0")
             cdpChecks.Add("CheckBox").Name("PersistProfile").Content(GetLang("持久化目录")).VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").ToolTip(GetLang("勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录"))
@@ -412,15 +412,16 @@ class BrowserGui {
         notice := body.Add("StackPanel").Name("CdpNotice").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,6,0,0").Visibility("Collapsed")
         notice.Add("TextBlock").Text(GetLang("该指令需要 ")).Foreground("#D32F2F").VerticalAlignment("Center")
         link := notice.Add("Button").Name("BtnCdpHelp").Padding(0).MinWidth(0).MinHeight(0)
-            .BorderThickness(1).Background("Transparent").Foreground("#D32F2F").Cursor("Hand").ToolTip(GetLang("查看 CDP 说明"))
+            .BorderThickness(1).Background("Transparent").Foreground("#D32F2F").Cursor("Hand").ToolTip(GetLang("查看 CDP / BiDi 说明"))
         link.Add("Button.Template").Add("ControlTemplate").TargetType("Button").Add("ContentPresenter")
-        link.Add("TextBlock").Text("CDP").TextDecorations("Underline").Foreground("#D32F2F").VerticalAlignment("Center")
+        link.Add("TextBlock").Text("CDP / BiDi").TextDecorations("Underline").Foreground("#D32F2F").VerticalAlignment("Center")
         notice.Add("TextBlock").Text(GetLang(" 支持")).Foreground("#D32F2F").VerticalAlignment("Center")
         CmdEditorForm.Footer(body)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", height)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToStringAndRelease()), "", this.OwnerHwnd)
-        CmdEditorForm.ApplyWindowSize(this.ui, title, CmdEditorForm.Width, this.OwnerHwnd)
+        winWidth := this._HasFeature("elementWrite") ? CmdEditorForm.Width + 60 : CmdEditorForm.Width
+        CmdEditorForm.ApplyWindowSize(this.ui, title, winWidth, this.OwnerHwnd)
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
 
@@ -1398,17 +1399,19 @@ class BrowserGui {
     }
 
     _HasPickerBrowser() {
-        for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1")
-            if (BrowserPageInfo.IsBrowser(hwnd) && IsObject(BrowserUtil.ManagedSessionForWindow(hwnd)))
-                return true
+        for cls in ["Chrome_WidgetWin_1", "MozillaWindowClass"]
+            for hwnd in WinGetList("ahk_class " cls)
+                if (BrowserPageInfo.IsBrowser(hwnd) && IsObject(BrowserUtil.ManagedSessionForWindow(hwnd)))
+                    return true
         return false
     }
 
     _PickerSourceWindow() {
         ; 按窗口前后顺序选择最近使用的浏览器，读取其当前标签页。
-        for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1")
-            if (BrowserPageInfo.IsBrowser(hwnd) && DllCall("IsWindowVisible", "Ptr", hwnd))
-                return hwnd
+        for cls in ["Chrome_WidgetWin_1", "MozillaWindowClass"]
+            for hwnd in WinGetList("ahk_class " cls)
+                if (BrowserPageInfo.IsBrowser(hwnd) && DllCall("IsWindowVisible", "Ptr", hwnd))
+                    return hwnd
         return 0
     }
 
@@ -1416,12 +1419,14 @@ class BrowserGui {
         if (this._HasPickerBrowser())
             return true
         sourceWindow := this._PickerSourceWindow()
-        prompt := sourceWindow ? "只能拾取CDP窗口元素`n当前标签页用打开受控浏览器窗口"
-            : "只能拾取CDP窗口元素，打开受控浏览器窗口"
+        prompt := sourceWindow ? "只能拾取CDP / BiDi窗口元素`n当前标签页用打开受控浏览器窗口"
+            : "只能拾取CDP / BiDi窗口元素，打开受控浏览器窗口"
         if (!RmtDialog.Confirm(GetLang(prompt), GetLang("拾取网页元素"), this.Hwnd()))
             return false
         url := sourceWindow ? BrowserPageInfo.ReadWindow(sourceWindow).url : "about:blank"
-        BrowserUtil.OpenUrl(url, "默认浏览器", "", false, 0, "", 9222, 10000, true, true)
+        browserType := sourceWindow ? "自定义路径" : "默认浏览器"
+        browserPath := sourceWindow ? WinGetProcessPath(sourceWindow) : ""
+        BrowserUtil.OpenUrl(url, browserType, browserPath, false, 0, "", 9222, 10000, true, true)
         return true
     }
 
@@ -1540,10 +1545,10 @@ class BrowserGui {
     }
 
     ShowCDPHelp(*) {
-        text := GetLang("CDP（Chrome DevTools Protocol）是 Chrome、Edge 提供的浏览器调试协议，RMT 通过它读取标签页ID、定位网页元素、执行 JavaScript 等。")
-            . "`n`n" GetLang("该指令仅对通过「浏览器指令 → 网页 → 打开网址」勾选「CDP」后打开的窗口网页有效。")
-            . "`n`n" GetLang("未勾选 CDP 时按普通浏览器方式打开，不能用于需要 CDP 的操作。")
-        RmtDialog.Info(text, GetLang("CDP 说明"), this.Hwnd())
+        text := GetLang("CDP（Chrome / Edge）与 WebDriver BiDi（Firefox）是浏览器调试协议，RMT 通过它们读取标签页ID、定位网页元素、执行 JavaScript 等。")
+            . "`n`n" GetLang("该指令仅对通过「浏览器指令 → 网页 → 打开网址」勾选「调试协议（CDP / BiDi）」后打开的窗口网页有效。")
+            . "`n`n" GetLang("未勾选调试协议时按普通浏览器方式打开，不能用于需要调试协议的操作。")
+        RmtDialog.Info(text, GetLang("CDP / BiDi 说明"), this.Hwnd())
     }
 
     _PollPicker(ui) {
@@ -1808,7 +1813,7 @@ class BrowserGui {
             this._ComboPush("Checked", "IsChecked", this.Data.Checked ? "True" : "False")
         }
         if (this._HasFeature("open")) {
-            this._ComboPush("UseCDP", "IsChecked", "True")
+            this._ComboPush("UseDebugProtocol", "IsChecked", (!this.Data.HasProp("UseDebugProtocol") || this.Data.UseDebugProtocol) ? "True" : "False")
             this._ComboPush("PersistProfile", "IsChecked", (this.Data.HasProp("PersistProfile") && this.Data.PersistProfile) ? "True" : "False")
             this._ComboPush("OpenMode", "SelectedIndex", BrowserActions.ChoiceIndex(this.Data.OpenMode, BrowserActions.OpenModes))
         }
@@ -1870,7 +1875,7 @@ class BrowserGui {
         data.ActionType := this._Action(this.ui)
         names := ["SaveVar"]
         if (this._HasFeature("open"))
-            names.Push("BrowserType", "BrowserPath", "OpenMode", "PersistProfile")
+            names.Push("BrowserType", "BrowserPath", "OpenMode", "UseDebugProtocol", "PersistProfile")
         if (this._HasFeature("open") || this._HasFeature("page"))
             names.Push("Url")
         if (this._HasFeature("page"))
@@ -1923,6 +1928,7 @@ class BrowserGui {
             data.TabMatchMode := BrowserActions.TabMatchModes[1]
         if (this._HasFeature("open")) {
             data.OpenMode := BrowserActions._Choice(state["OpenMode"], BrowserActions.OpenModes)
+            data.UseDebugProtocol := state["UseDebugProtocol"] == "True"
             data.PersistProfile := state["PersistProfile"] == "True"
             data.BrowserType := BrowserActions._Choice(state["BrowserType"], this._browserNames)
             data.BrowserPath := state["BrowserPath"]

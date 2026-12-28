@@ -63,7 +63,7 @@ class BrowserUtil {
     static _ThrowLastError(selectorType := "") {
         message := this.GetLastError()
         if (this.GetLastErrorCode() == -5 && InStr(message, "Launch browser failed:") != 1)
-            throw BrowserConnectionError(GetLang("该指令需要 CDP 支持，请先在「浏览器 → 网页 → 打开网址」勾选 CDP 打开目标网页。"))
+            throw BrowserConnectionError(GetLang("该指令需要 CDP / BiDi 支持，请先在「浏览器 → 网页 → 打开网址」勾选调试协议打开目标网页。"))
         ; CSS 交互在找元素超时后返回 Element not found，XPath 的即时查找用另一种错误。
         if (InStr(message, "Element not found") == 1) {
             if (selectorType = "CSS" && InStr(message, "Element not found:") == 1)
@@ -207,10 +207,10 @@ class BrowserUtil {
         return true
     }
 
-    static OpenUrl(url, browserType := "Chrome", browserPath := "", incognito := false, headless := 0, userDataDir := "", port := 9222, timeoutMs := 5000, newWindow := false, useCDP := false, persistProfile := false) {
+    static OpenUrl(url, browserType := "Chrome", browserPath := "", incognito := false, headless := 0, userDataDir := "", port := 9222, timeoutMs := 5000, newWindow := false, useDebugProtocol := false, persistProfile := false) {
         browserPath := this.ResolveBrowserPath(browserType, browserPath)
         command := this.OpenUrlCommand(url, "自定义路径", browserPath, incognito, newWindow)
-        if (!useCDP) {
+        if (!useDebugProtocol) {
             Run(command)
             return true
         }
