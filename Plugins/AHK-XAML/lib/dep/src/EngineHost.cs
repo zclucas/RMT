@@ -714,7 +714,7 @@ public partial class AhkWpfEngine
             firstFrame.LoadAfterShell(() =>
             {
                 // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
-                SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n");
+                firstFrame.NotifyLoaded(() => SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n"));
                 if (firstFrame.HasShell) win.UpdateLayout();
                 UpdateSnapState(win);
                 InheritWindowIconAndTitle(win, ownerHwndStr);

@@ -8,7 +8,7 @@
 // 最大化时两者都收起，避免贴着屏幕边出现一条缝。
 // =============================================================================
 using System;
-using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -40,7 +40,10 @@ internal static class RmtWindowFrame
         public bool BorderOn;
     }
 
-    static readonly Dictionary<Window, Host> Map = new Dictionary<Window, Host>();
+    // Closed 之后仍可能收到 IsVisibleChanged 或排队的布局回调。
+    // 弱键不延长窗口寿命，关闭标记防止晚到的回调重新挂接外框。
+    static readonly ConditionalWeakTable<Window, Host> Map = new ConditionalWeakTable<Window, Host>();
+    static readonly Host ClosedHost = new Host();
     static bool Busy;
 
     [DllImport("user32.dll")]
@@ -80,6 +83,7 @@ internal static class RmtWindowFrame
             return;
         }
         Host host = Get(w);
+        if (host == ClosedHost) return;
         try
         {
             EnsureEdge(host);
@@ -104,7 +108,7 @@ internal static class RmtWindowFrame
     {
         if (w == null || Busy) return;
         Host host;
-        if (!Map.TryGetValue(w, out host)) return;
+        if (!Map.TryGetValue(w, out host) || host == ClosedHost) return;
         try
         {
             bool alive = ShouldShow(w);
@@ -141,8 +145,9 @@ internal static class RmtWindowFrame
         {
             host = new Host();
             host.Owner = w;
-            Map[w] = host;
+            Map.Add(w, host);
         }
+        if (host == ClosedHost) return host;
         if (!host.Hooks)
         {
             host.Hooks = true;
@@ -155,8 +160,9 @@ internal static class RmtWindowFrame
     static void Detach(Window w)
     {
         Host host;
-        if (!Map.TryGetValue(w, out host)) return;
+        if (!Map.TryGetValue(w, out host) || host == ClosedHost) return;
         Map.Remove(w);
+        Map.Add(w, ClosedHost);
         try
         {
             if (host.Edge != null)
@@ -176,7 +182,7 @@ internal static class RmtWindowFrame
     static void Hide(Window w)
     {
         Host host;
-        if (!Map.TryGetValue(w, out host)) return;
+        if (!Map.TryGetValue(w, out host) || host == ClosedHost) return;
         HideShade(host);
         ApplyEdge(host, false);
     }

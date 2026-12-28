@@ -1916,7 +1916,11 @@ class XAMLHost {
         ; HWND 的存活检查不能缓存，否则引擎刚退出时会把新建窗发给旧句柄。
         if (alive && XAMLHost._daemonHealthyTick && A_TickCount - XAMLHost._daemonHealthyTick < 2000)
             return
+        checkedAt := XAMLHost._daemonHealthyTick
         resp := alive ? XAMLHost.IsDaemonResponsive(500) : false
+        ; 探测期间若收到实际窗口回执，说明引擎仍在处理队列。
+        if (alive && !resp && XAMLHost._daemonHealthyTick != checkedAt && XAMLHost.IsDaemonAlive())
+            return
         if (!alive || !resp) {
             ; 暂时繁忙不等于崩溃。杀掉共享引擎会丢失所有窗口中的未保存内容。
             if (alive) {
@@ -3372,6 +3376,11 @@ class XAMLHost {
         if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|") && !InStr(payload, "MRESPONSE2|"))
             return 0
 
+        ; 字符串已复制到本进程。先释放等待建窗回执的发送线程，再反向发送首帧，
+        ; 避免初始化期间占用事件队列，也避免把首帧布局耗时计入建窗通知的超时。
+        if (SubStr(payload, 1, 6) == "EVENT|" && InStr(payload, "|Window|LoadedHwnd|")
+            && (DllCall("user32\InSendMessageEx", "Ptr", 0, "UInt") & 9) == 1)
+            DllCall("user32\ReplyMessage", "Ptr", 1)
         return XAMLHost._DispatchPayload(payload)
     }
 
@@ -3414,6 +3423,7 @@ class XAMLHost {
                     resultMap[k] := XAMLHost.DecodeValue(SubStr(lines[A_Index], pos + 1))
                 }
             }
+            XAMLHost._daemonHealthyTick := A_TickCount
             request.result := resultMap
             if inst._queryWaiting == request
                 inst._queryWaiting := false
@@ -3431,6 +3441,7 @@ class XAMLHost {
             if !XAMLHost._instances.Has(winId)
                 return 0
             inst := XAMLHost._instances[winId]
+            XAMLHost._daemonHealthyTick := A_TickCount
             if (eventName == "AsyncReady")
                 inst.OnAsyncReady()
             else
@@ -3624,6 +3635,8 @@ class XAMLHost {
             }
         }
         if (ctrlName == "Window" && eventName == "Closed") {
+            ; 刚处理完关闭的窗口也能证明引擎在响应，避免紧接着开窗又同步探测。
+            XAMLHost._daemonHealthyTick := A_TickCount
             instance._StopCrashCheck()
             instance.wpfHwnd := 0
             instance._ReleaseAsyncUpdSlot()

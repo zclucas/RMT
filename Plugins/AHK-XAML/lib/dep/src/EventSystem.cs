@@ -1264,17 +1264,7 @@ public partial class AhkWpfEngine
                 text = _asyncSendQueue.Dequeue();
             }
             bool ok = false;
-            try
-            {
-                ok = SendToAhk(text);
-                // 丢失建窗通知会使首帧一直被遮住。仅在后台重试该幂等通知，
-                // AHK 按窗口 ID 和句柄去重，点击等操作事件不得重放。
-                if (!ok && text.StartsWith("EVENT|" + winId + "|Window|LoadedHwnd|", StringComparison.Ordinal))
-                {
-                    for (int retry = 0; retry < 2 && !ok; retry++)
-                        ok = SendToAhk(text);
-                }
-            }
+            try { ok = SendToAhk(text); }
             catch { }
             if (ok)
             {

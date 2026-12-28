@@ -467,8 +467,11 @@ class VariableGui {
     OnRefresh(i, *) {
         if (!IsObject(this.ui) || i > this.Data.ToggleArr.Length)
             return
+        ui := this.ui
         key := "OpType" i ">SelectedIndex"
-        state := this.ui.Query(key, "Copy" i)
+        state := ui.Query(key, "Copy" i)
+        if (this.ui != ui || i > this.Data.ToggleArr.Length)
+            return
         index := state.Get(key, -1)
         if (!IsInteger(index) || index < 0 || !state.Has("Copy" i))
             return
@@ -487,7 +490,8 @@ class VariableGui {
         batch.Push({ControlName: "HintCopy" i, PropertyName: "Visibility", Value: copyOn ? "Hidden" : "Visible"})
         batch.Push({ControlName: "EditChar" i, PropertyName: "Visibility", Value: type == "赋值" ? "Visible" : "Collapsed"})
         this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(type), state["Copy" i])
-        this.ui.BatchUpdate(batch)
+        if (this.ui == ui && i <= this.Data.ToggleArr.Length)
+            ui.BatchUpdate(batch)
     }
 
     ; §21.3 字符变量「编辑」按钮：打开构建窗，确定后写回该行「选择/输入」
