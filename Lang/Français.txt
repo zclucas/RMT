@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Il doit courir comme Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. À condition que « tel soit le cas », aucune responsabilité.
 1. 逗号分割数据=1. Valeurs séparées par des virgules
@@ -3270,8 +3270,6 @@ Cursor API Key 用于代理服务，不能用于此处的模型聊天接口。�
 显示所有指令及作用=Afficher toutes les commandes et leurs fonctions
 显示当前版本=Afficher la version actuelle
 后台运行，不打开主界面=Exécuter en arrière-plan sans ouvrir la fenêtre principale
-继续所有宏=Reprendre toutes les macros
-设置数组变量=Définir une variable de tableau
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Consulter l’état : 0 inactive, 1 en cours, 2 en pause
 修改元素值=Modifier la valeur de l’élément
 控件交互=Interaction avec les contrôles

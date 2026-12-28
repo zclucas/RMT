@@ -1,4 +1,4 @@
-- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
+﻿- 以管理员身份运行本软件，否则该指令无效。=- Führen Sie als Admin aus, ansonsten ungültig.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Muss als Admin laufen.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Vorausgesetzt "wie ist", keine Haftung.
 1. 逗号分割数据=1. Kommagetrennte Werte
@@ -3270,8 +3270,6 @@ Cursor API Key 用于代理服务，不能用于此处的模型聊天接口。�
 显示所有指令及作用=Alle Befehle und ihre Funktionen anzeigen
 显示当前版本=Aktuelle Version anzeigen
 后台运行，不打开主界面=Im Hintergrund ohne Hauptfenster starten
-继续所有宏=Alle Makros fortsetzen
-设置数组变量=Array-Variable setzen
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Makrostatus abfragen: 0 inaktiv, 1 läuft, 2 pausiert
 修改元素值=Elementwert ändern
 控件交互=Steuerelementinteraktion

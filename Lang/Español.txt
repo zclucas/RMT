@@ -3270,8 +3270,6 @@ Cursor API Key 用于代理服务，不能用于此处的模型聊天接口。�
 显示所有指令及作用=Mostrar todos los comandos y sus funciones
 显示当前版本=Mostrar la versión actual
 后台运行，不打开主界面=Ejecutar en segundo plano sin abrir la ventana principal
-继续所有宏=Reanudar todas las macros
-设置数组变量=Establecer una variable de matriz
 查询宏状态：0 闲置，1 正在运行，2 暂停中=Consultar el estado: 0 inactiva, 1 en ejecución, 2 pausada
 修改元素值=Modificar valor del elemento
 控件交互=Interacción con controles
