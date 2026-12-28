@@ -1519,15 +1519,13 @@ OnSubMacro(tableItem, cmd, index) {
     global MySoftData
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
-    if (Data.MacroType == "其他宏" && Data.CallType == "暂停") {
-        SetPauseState(true, tableItem.ID, tableItem.Items[index].ID)
-        return
-    }
-    if (Data.MacroType == "所有宏") {
-        if (Data.CallType == "取消暂停")
-            SetPauseState(false)
+    if (Data.MacroType == "其他宏") {
+        if (Data.CallType == "暂停")
+            SetPauseState(true, tableItem.ID, tableItem.Items[index].ID)
+        else if (Data.CallType == "取消暂停")
+            SetPauseState(false, tableItem.ID, tableItem.Items[index].ID)
         else if (Data.CallType == "终止")
-            OnKillAllMacro()
+            OnKillOtherMacro(tableItem.ID, tableItem.Items[index].ID)
         return
     }
     if (Data.MacroType == "模块") {
