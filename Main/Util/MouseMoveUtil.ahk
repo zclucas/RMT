@@ -290,7 +290,7 @@ SearchMouseActionByStrategy(keyMode, actionType, x, y, speed := 90, clickCount :
     if (actionType == "移动至目标" || actionType == "仅移动")
         return MouseMoveAbsByKeyMode(keyMode, x, y, uiSpeed, false)
 
-    button := actionType == "移动至目标右键点击1次" ? "RButton" : "LButton"
+    button := actionType == "移动并右击" ? "RButton" : "LButton"
     n := (actionType == "移动至目标点击2次") ? 2 : Max(1, Integer(clickCount))
     if (keyMode == "AHI" || keyMode == "VIIPER") {
         if (!MouseMoveAbsByKeyMode(keyMode, x, y, uiSpeed, false))

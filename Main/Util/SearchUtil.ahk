@@ -596,8 +596,7 @@ DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
 
     if (!isWin) {
         switch mouseAct {
-            case "移动至目标", "移动至目标点击1次", "移动至目标点击2次",
-                 "仅移动", "移动并左击", "移动至目标右键点击1次":
+            case "移动至目标", "仅移动", "移动并左击", "移动并右击":
                 SearchMouseActionByStrategy(keyMode, mouseAct, Pos[1], Pos[2], Speed, Data.ClickCount)
         }
         return
@@ -610,29 +609,14 @@ DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
         case "仅移动":
             PostMessage 0x200, 0, lParam, , targetWin
 
-        case "移动并左击", "移动至目标右键点击1次":
-            right := (mouseAct == "移动至目标右键点击1次")
+        case "移动并左击", "移动并右击":
+            right := (mouseAct == "移动并右击")
             loop Max(1, Integer(Data.ClickCount)) {
                 PostMessage right ? 0x204 : 0x201, right ? 2 : 1, lParam, , targetWin
                 Sleep 30
                 PostMessage right ? 0x205 : 0x202, 0, lParam, , targetWin
                 Sleep 30
             }
-
-        case "移动至目标点击2次":
-            ; 窗口后台双击：down / up / dblclk / up，缺 WM_LBUTTONDBLCLK 只会被当成两次单击
-            PostMessage 0x201, 1, lParam, , targetWin
-            Sleep 20
-            PostMessage 0x202, 0, lParam, , targetWin
-            Sleep 40
-            PostMessage 0x203, 1, lParam, , targetWin
-            Sleep 20
-            PostMessage 0x202, 0, lParam, , targetWin
-
-        case "移动至目标点击1次":
-            PostMessage 0x203, 1, lParam, , targetWin
-            Sleep 50
-            PostMessage 0x202, 0, lParam, , targetWin
 
         case "移动至目标":
             PostMessage 0x201, 1, lParam, , targetWin

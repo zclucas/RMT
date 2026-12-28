@@ -562,7 +562,7 @@ class VarListenGui {
         ; 可见期间轮询快照，仅在名称/顺序变化时重建列表。
         rows := []
         for key, value in MySoftData.VariableMap
-            rows.Push([key, IsTimeVar(key) ? GetLang("时间") : GetLang("值"), String(value), false])
+            rows.Push([key, IsTimeVar(key) ? GetLang("时间") : this._ValueTypeText(value), String(value), false])
         for key, value in MySoftData.ArrayMap
             rows.Push([key, GetLang("数组"), FormatArrayText(value), true])
 
@@ -611,6 +611,18 @@ class VarListenGui {
             this._AddRow(i, row[1], row[2], row[3], row[4])
         }
         this._rows := rows
+    }
+
+    _ValueTypeText(value) {
+        if (IsInteger(value))
+            return GetLang("整数")
+        if (IsFloat(value))
+            return GetLang("浮点数")
+        if (IsNumber(value)) {
+            s := String(value)
+            return InStr(s, ".") || InStr(s, "e") || InStr(s, "E") ? GetLang("浮点数") : GetLang("整数")
+        }
+        return GetLang("字符串")
     }
 
     _AddRow(rowId, name, typeText, valueText, isArray) {
