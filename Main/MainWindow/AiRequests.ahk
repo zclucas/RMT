@@ -286,7 +286,7 @@
                 this._aiToolGuard.Record(name, parsedArgs, result)
                 if (this._aiToolGuard.sourceRepeats >= 3 || this._aiToolGuard.rejectionRepeats >= 4) {
                     if (this._aiToolGuard.sourceRepeats)
-                        result := '{"ok":false,"error":"连续检索返回相同原文，请使用已有资料或更换查询范围。"}'
+                        result := '{"ok":false,"error":"连续检索没有新结果，请使用已返回的资料或能力，或更换查询范围。"}'
                     if (this._aiToolGuard.sourceRepeats >= 4 || this._aiToolGuard.rejectionRepeats >= 4) {
                         this._AiClosePendingTools(t, calls, callIndex, result)
                         this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")

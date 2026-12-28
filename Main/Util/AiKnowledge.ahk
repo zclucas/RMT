@@ -5,7 +5,7 @@
 class AiKnowledge {
     static Root() => RmtPaths.Script("Docs\Knowledge")
 
-    static Search(query, customOnly := false, limit := 4, maxChars := 1200) {
+    static Search(query, customOnly := false, limit := 5, maxChars := 1400) {
         limit := Min(5, Max(1, Integer(limit)))
         maxChars := Min(1400, Max(160, Integer(maxChars)))
         query := Trim(SubStr(query, 1, 160))

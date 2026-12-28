@@ -174,7 +174,7 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | 待更新 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试 |
-| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、知识摘录 limit 与 max_chars（默认 4 段，每段 1200 字，验证显式覆盖）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算及重复结果停止、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
+| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、知识摘录 limit 与 max_chars（默认 5 段，每段 1400 字，验证显式覆盖）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类

@@ -315,6 +315,7 @@ class AiToolLoopGuard {
     __New() {
         this.failures := Map(), this.writes := Map(), this.blocks := Map()
         this.lastQuery := "", this.queryRepeats := 0
+        this.lastCatalog := ""
         this.seenSources := Map(), this.seenSources.CaseSense := "On", this.sourceRepeats := 0
         this.lastRejection := "", this.rejectionRepeats := 0
         this.discovery := [], this.cycleWarned := false
@@ -429,7 +430,19 @@ class AiToolLoopGuard {
         ; 连续知识检索按来源、位置和原文去重。换序或重组旧片段没有增加信息。
         ; 其他工具、失败或空结果结束本次比较，不改变检索参数或返回排序。
         hits := !failed && name == "search_knowledge" ? obj.Get("results", []) : []
-        if (hits.Length) {
+        ; 能力检索仅比较连续返回的同一非空集合。工具装载可能淘汰旧定义，
+        ; 因此不能像知识片段那样跨集合累积，重新装载不能误判为无进展。
+        catalog := ""
+        if (!failed && (name == "search_tools" || name == "search_skills") && !obj.Has("mcp_error")) {
+            for hit in obj.Get("results", [])
+                catalog .= JSON.stringify(hit,0) "`n"
+            if (catalog != "")
+                catalog := name "|" Sort(catalog, "C")
+        }
+        if (catalog != "") {
+            this.seenSources.Clear()
+            this.sourceRepeats := catalog == this.lastCatalog ? this.sourceRepeats + 1 : 1
+        } else if (hits.Length) {
             novel := false
             for hit in hits {
                 key := JSON.stringify([hit.Get("path",""), hit.Get("offset",0), hit.Get("content","")],0)
@@ -443,6 +456,7 @@ class AiToolLoopGuard {
             this.seenSources.Clear()
             this.sourceRepeats := 0
         }
+        this.lastCatalog := catalog
         ; 同一步骤预览或同类写操作连续得到完全相同的拒绝时，不因无关字段变化无限重试。
         rejection := ""
         if (failed && name == "preview_macro_step_edit") {
