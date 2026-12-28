@@ -594,7 +594,7 @@ class AiAssist {
     }
 
     static _KnowledgeTool() {
-        return AiAssist._ToolDef("search_knowledge", "检索用户自定义知识库、RMT知识库和用户手册。返回相关原文及来源，无需联网。", '[{"name":"query","type":"string","desc":"简短关键词，如触发方式、VIIPER、数组、AI模型","req":true},{"name":"limit","type":"integer","desc":"结果数1~5，默认3"},{"name":"max_chars","type":"integer","desc":"每段160~1400字，默认600，需要更多上下文时增大"}]')
+        return AiAssist._ToolDef("search_knowledge", "检索用户自定义知识库、RMT知识库和用户手册。返回相关原文及来源，无需联网。", '[{"name":"query","type":"string","desc":"简短关键词，如触发方式、VIIPER、数组、AI模型","req":true},{"name":"limit","type":"integer","desc":"结果数1~5，默认4"},{"name":"max_chars","type":"integer","desc":"每段160~1400字，默认1200，需要更多上下文时增大"}]')
     }
 
     static _CommandToolSchema() {
@@ -779,7 +779,7 @@ class AiAssist {
                 case "write_file":
                     return AiAssist._ToolWriteFile(args)
                 case "search_knowledge":
-                    return AiKnowledge.Search(args.Get("query", ""), false, args.Get("limit", 3), args.Get("max_chars", 600))
+                    return AiKnowledge.Search(args.Get("query", ""), false, args.Get("limit", 4), args.Get("max_chars", 1200))
                 case "read_file":
                     return AiAssist._ToolReadFile(args)
                 case "list_dir":
