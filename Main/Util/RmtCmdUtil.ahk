@@ -831,15 +831,15 @@ RmtCmdHelpText() {
         . "rmt --version                 " GetLang("显示当前版本") "`n"
         . "rmt --min                     " GetLang("后台运行，不打开主界面") "`n"
         . "rmt --show                    " GetLang("显示窗口") "`n"
-        . "rmt --run g-m-n               " GetLang("启动第 m 页签的第 n 个宏") "`n"
-        . "rmt --kill [g-m-n]            " GetLang("终止第 m 页签的第 n 个宏") "`n"
-        . "rmt --pause [g-m-n]           " GetLang("暂停第 m 页签的第 n 个宏") "`n"
-        . "rmt --resume [g-m-n]          " GetLang("继续第 m 页签的第 n 个宏") "`n"
-        . "rmt --set key value [--type str|int|float|arr] " GetLang("设置全局变量，没有则新增") "`n"
-        . "rmt --get key [--type str|int|float|arr]       " GetLang("获取全局变量，结果为字符串") "`n"
+        . "rmt --run g-m-n               " GetLang("启动第 g 分组第 m 模块的第 n 个宏") "`n"
+        . "rmt --kill [g-m-n]            " GetLang("终止指定宏，省略 g-m-n 时终止所有宏") "`n"
+        . "rmt --pause [g-m-n]           " GetLang("暂停指定宏，省略 g-m-n 时暂停所有宏") "`n"
+        . "rmt --resume [g-m-n]          " GetLang("继续指定宏，省略 g-m-n 时继续所有宏") "`n"
+        . "rmt --set key value [--type str|int|float|arr] " GetLang("设置全局变量或数组，没有则新增") "`n"
+        . "rmt --get key [--type str|int|float|arr]       " GetLang("获取全局变量或数组") "`n"
         . "rmt --status g-m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
         . "`n"
-        . GetLang("m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
+        . GetLang("g、m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
 }
 
 ; ---------- 标准输出 ----------
