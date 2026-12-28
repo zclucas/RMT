@@ -198,21 +198,21 @@ RmtCmdSame(a, b) {
 }
 
 RmtCmdIsLaunchFlag(arg) {
-    return RmtCmdSame(arg, "-min") || RmtCmdSame(arg, "-admin") || RmtCmdSame(arg, "-elevated")
+    return RmtCmdSame(arg, "--min") || RmtCmdSame(arg, "--admin") || RmtCmdSame(arg, "--elevated")
 }
 
 RmtCmdIsHelp(args) {
     if !(args is Array) || args.Length < 1
         return false
     a := StrLower(args[1])
-    return a = "-help" || a = "--help" || a = "/?"
+    return a = "--help"
 }
 
 RmtCmdIsVersion(args) {
     if !(args is Array) || args.Length < 1
         return false
     a := StrLower(args[1])
-    return a = "-version" || a = "--version"
+    return a = "--version"
 }
 
 RmtCmdVersionText() {
@@ -236,7 +236,7 @@ RmtCmdIsTakeover(args) {
     if !(args is Array) || args.Length = 0
         return false
     for a in args {
-        if (!RmtCmdSame(a, "-elevated"))
+        if (!RmtCmdSame(a, "--elevated"))
             return false
     }
     return true
@@ -247,7 +247,7 @@ RmtCmdClientArgs(args) {
     action := []
     hasMin := false
     for a in args {
-        if (RmtCmdSame(a, "-min"))
+        if (RmtCmdSame(a, "--min"))
             hasMin := true
         else if (!RmtCmdIsLaunchFlag(a))
             action.Push(a)
@@ -255,8 +255,8 @@ RmtCmdClientArgs(args) {
     if (action.Length)
         return action
     if (hasMin)
-        return ["-min"]
-    return ["-show"]
+        return ["--min"]
+    return ["--show"]
 }
 
 RmtCmdTail(args, index) {
@@ -290,7 +290,7 @@ RmtCmdHostCommand(switches := "") {
 RmtCmdLaunchOptions(args) {
     launch := ""
     for a in args {
-        if (RmtCmdSame(a, "-min") || RmtCmdSame(a, "-admin"))
+        if (RmtCmdSame(a, "--min") || RmtCmdSame(a, "--admin"))
             launch .= " " RmtCmdQuote(a)
     }
     return launch
@@ -378,7 +378,7 @@ RmtCmdClientFinish(args, recoverLaunch := false) {
 RmtCmdForward(args) {
     global RMT_CmdQueueDir
     ; 把本次任务栏/双击启动取得的前台权限交给已有实例，允许它激活引擎窗口。
-    if (args.Length && RmtCmdSame(args[1], "-show")) {
+    if (args.Length && RmtCmdSame(args[1], "--show")) {
         pid := RmtReadPid()
         if (pid)
             DllCall("user32\AllowSetForegroundWindow", "UInt", pid)
@@ -522,24 +522,52 @@ RmtCmdFail(text) {
     return { code: 1, text: String(text) }
 }
 
-RmtParseMN(str, &m, &n) {
-    m := 0, n := 0
+RmtParseGMN(str, &g, &m, &n) {
+    g := 0, m := 0, n := 0
     parts := StrSplit(str, "-")
-    if (parts.Length == 2 && RegExMatch(parts[1], "^\d+$") && RegExMatch(parts[2], "^\d+$")) {
-        m := Integer(parts[1])
-        n := Integer(parts[2])
+    if (parts.Length == 3 && RegExMatch(parts[1], "^\d+$") && RegExMatch(parts[2], "^\d+$") && RegExMatch(parts[3], "^\d+$")) {
+        g := Integer(parts[1])
+        m := Integer(parts[2])
+        n := Integer(parts[3])
     }
 }
 
-RmtTableItemByMN(m, n, &tableItem) {
+RmtTableItemByGMN(g, m, n, &tableItem) {
     global MySoftData
     tableItem := ""
-    if (!IsObject(MySoftData) || m < 1 || m > MySoftData.TableInfo.Length)
+    if (!IsObject(MySoftData) || g < 1 || m < 1 || n < 1)
         return false
-    tableItem := MySoftData.TableInfo[m]
-    if (n < 1 || n > tableItem.Items.Length)
+    groupId := ""
+    if (IsObject(MySoftData.MacroGroups) && MySoftData.MacroGroups.Count > 0) {
+        gi := 0
+        for id, _ in MySoftData.MacroGroups {
+            gi += 1
+            if (gi == g) {
+                groupId := id
+                break
+            }
+        }
+        if (groupId == "")
+            return false
+    } else if (g == 1) {
+        groupId := "g1"
+    } else {
         return false
-    return true
+    }
+    mi := 0
+    for ti in MySoftData.TableInfo {
+        tiGroup := (IsObject(ti) && ti.HasProp("GroupID") && ti.GroupID != "") ? ti.GroupID : "g1"
+        if (tiGroup != groupId)
+            continue
+        mi += 1
+        if (mi == m) {
+            if (n > ti.Items.Length)
+                return false
+            tableItem := ti
+            return true
+        }
+    }
+    return false
 }
 
 RmtCmdItemStatus(item) {
@@ -570,61 +598,65 @@ RmtCmdHideMain() {
 RmtCmdDispatch(args) {
     global MySoftData, MainSoftData
     if !(args is Array) || args.Length < 1
-        return RmtCmdFail("缺少指令，使用 rmt -help 查看")
+        return RmtCmdFail("缺少指令，使用 rmt --help 查看")
     cmd := StrLower(Trim(args[1]))
     switch cmd {
-        case "-help", "--help", "/?":
+        case "--help":
             return RmtCmdOk(RmtCmdHelpText())
-        case "-version", "--version":
+        case "--version":
             return RmtCmdOk(RmtCmdVersionText())
-        case "-show":
+        case "--show":
             RefreshGui()
             return RmtCmdOk()
-        case "-min":
+        case "--min":
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
             return RmtCmdOk()
-        case "-run", "-kill", "-pause", "-resume", "-status":
+        case "--run", "--kill", "--pause", "--resume", "--status":
             return RmtCmdMacroOp(cmd, args)
-        case "-killall":
-            OnKillAllMacro()
-            return RmtCmdOk()
-        case "-pauseall":
-            SetPauseState(true)
-            return RmtCmdOk()
-        case "-resumeall":
-            SetPauseState(false)
-            return RmtCmdOk()
-        case "-set":
+        case "--set":
             return RmtCmdSetVar(args)
-        case "-get":
+        case "--get":
             return RmtCmdGetVar(args)
         default:
-            return RmtCmdFail("未知指令: " args[1] "，使用 rmt -help 查看")
+            return RmtCmdFail("未知指令: " args[1] "，使用 rmt --help 查看")
     }
 }
 
 RmtCmdMacroOp(cmd, args) {
-    if (args.Length < 2)
-        return RmtCmdFail("用法: rmt " cmd " m-n")
-    RmtParseMN(args[2], &m, &n)
-    if (m < 1 || n < 1)
-        return RmtCmdFail("位置格式应为 m-n，例如 1-2")
-    if (!RmtTableItemByMN(m, n, &tableItem))
-        return RmtCmdFail("页签或宏不存在: " args[2])
+    if (args.Length < 2) {
+        switch cmd {
+            case "--kill":
+                OnKillAllMacro()
+                return RmtCmdOk()
+            case "--pause":
+                SetPauseState(true)
+                return RmtCmdOk()
+            case "--resume":
+                SetPauseState(false)
+                return RmtCmdOk()
+            default:
+                return RmtCmdFail("用法: rmt " cmd " g-m-n")
+        }
+    }
+    RmtParseGMN(args[2], &g, &m, &n)
+    if (g < 1 || m < 1 || n < 1)
+        return RmtCmdFail("位置格式应为 g-m-n，例如 1-1-2")
+    if (!RmtTableItemByGMN(g, m, n, &tableItem))
+        return RmtCmdFail("分组、模块或宏不存在: " args[2])
     item := tableItem.Items[n]
     switch cmd {
-        case "-status":
+        case "--status":
             return RmtCmdOk(RmtCmdItemStatus(item))
-        case "-run":
+        case "--run":
             if (ParseBoolInt(item.Forbid) || GetItemFoldForbidState(tableItem, n))
                 return RmtCmdFail("该宏已禁用")
             TriggerMacroHandler(tableItem, n, "命令行")
-        case "-kill":
+        case "--kill":
             MyStopMacro(tableItem, n)
-        case "-pause":
+        case "--pause":
             SetItemPauseState(tableItem, n, 1)
-        case "-resume":
+        case "--resume":
             SetItemPauseState(tableItem, n, 0)
     }
     return RmtCmdOk()
@@ -632,14 +664,8 @@ RmtCmdMacroOp(cmd, args) {
 
 RmtCmdNormalizeVarType(text) {
     switch StrLower(Trim(text)) {
-        case "str", "string", "字符串", "字串":
-            return "string"
-        case "int", "integer", "整数", "整數":
-            return "int"
-        case "float", "double", "浮点数", "浮點數":
-            return "float"
-        case "arr", "array", "数组", "陣列":
-            return "array"
+        case "str", "int", "float", "arr":
+            return StrLower(Trim(text))
         default:
             return ""
     }
@@ -652,14 +678,14 @@ RmtCmdParseVarTypeOption(args, startIdx, &varType, &valueArgs, &errMsg) {
     i := startIdx
     while (i <= args.Length) {
         tok := Trim(args[i])
-        if (tok = "-type" || tok = "--type") {
+        if (tok = "--type") {
             if (i + 1 > args.Length) {
-                errMsg := "缺少类型参数，可选: string / int / float / array"
+                errMsg := "缺少类型参数，可选: str / int / float / arr"
                 return false
             }
             varType := RmtCmdNormalizeVarType(args[i + 1])
             if (varType == "") {
-                errMsg := "未知类型: " args[i + 1] "，可选: string / int / float / array"
+                errMsg := "未知类型: " args[i + 1] "，可选: str / int / float / arr"
                 return false
             }
             i += 2
@@ -673,7 +699,7 @@ RmtCmdParseVarTypeOption(args, startIdx, &varType, &valueArgs, &errMsg) {
 
 RmtCmdSetVar(args) {
     if (args.Length < 3)
-        return RmtCmdFail("用法: rmt -set key value [-type string|int|float|array]")
+        return RmtCmdFail("用法: rmt --set key value [--type str|int|float|arr]")
     key := Trim(args[2])
     if (key == "")
         return RmtCmdFail("变量名不能为空")
@@ -682,10 +708,10 @@ RmtCmdSetVar(args) {
     if (!RmtCmdParseVarTypeOption(args, 3, &varType, &valueArgs, &errMsg))
         return RmtCmdFail(errMsg)
     if (valueArgs.Length < 1)
-        return RmtCmdFail("用法: rmt -set key value [-type string|int|float|array]")
+        return RmtCmdFail("用法: rmt --set key value [--type str|int|float|arr]")
     raw := RmtCmdTail(valueArgs, 1)
     trimmed := Trim(raw)
-    if (varType == "array") {
+    if (varType == "arr") {
         try arr := RmtCmdParseArray(trimmed)
         catch
             return RmtCmdFail("数组格式错误，应为 [1,2,3]")
@@ -704,7 +730,7 @@ RmtCmdSetVar(args) {
         SetGlobalVariable([key], [Float(trimmed)], false)
         return RmtCmdOk()
     }
-    if (varType == "string") {
+    if (varType == "str") {
         SetGlobalVariable([key], [raw], false)
         return RmtCmdOk()
     }
@@ -731,18 +757,18 @@ RmtCmdSetVar(args) {
 RmtCmdGetVar(args) {
     global MySoftData
     if (args.Length < 2 || Trim(args[2]) == "")
-        return RmtCmdFail("用法: rmt -get key [-type string|int|float|array]")
+        return RmtCmdFail("用法: rmt --get key [--type str|int|float|arr]")
     key := Trim(args[2])
     if (!RmtCmdParseVarTypeOption(args, 3, &varType, &extraArgs, &errMsg))
         return RmtCmdFail(errMsg)
     if (varType == "" && extraArgs.Length >= 1) {
         varType := RmtCmdNormalizeVarType(extraArgs[1])
         if (varType == "")
-            return RmtCmdFail("未知类型: " extraArgs[1] "，可选: string / int / float / array")
+            return RmtCmdFail("未知类型: " extraArgs[1] "，可选: str / int / float / arr")
     }
     if (!IsObject(MySoftData))
         return RmtCmdFail("变量不存在: " key)
-    if (varType == "array") {
+    if (varType == "arr") {
         if (!MySoftData.ArrayMap.Has(key))
             return RmtCmdFail("数组不存在: " key)
         return RmtCmdOk(RmtCmdFormatArray(MySoftData.ArrayMap[key]))
@@ -801,20 +827,17 @@ RmtCmdHelpText() {
     return GetLang("若梦兔命令行") "`n"
         . GetLang("环境变量 rmt 为程序路径。重新打开终端后，可在任意目录使用 rmt。") "`n"
         . "`n"
-        . "rmt -help                  " GetLang("显示所有指令及作用") "`n"
-        . "rmt -version               " GetLang("显示当前版本") "`n"
-        . "rmt -min                   " GetLang("后台运行，不打开主界面") "`n"
-        . "rmt -show                  " GetLang("显示窗口") "`n"
-        . "rmt -run m-n               " GetLang("启动第 m 页签的第 n 个宏") "`n"
-        . "rmt -kill m-n              " GetLang("终止第 m 页签的第 n 个宏") "`n"
-        . "rmt -killall               " GetLang("终止所有宏") "`n"
-        . "rmt -pause m-n             " GetLang("暂停第 m 页签的第 n 个宏") "`n"
-        . "rmt -resume m-n            " GetLang("继续第 m 页签的第 n 个宏") "`n"
-        . "rmt -pauseall              " GetLang("暂停所有宏") "`n"
-        . "rmt -resumeall             " GetLang("继续所有宏") "`n"
-        . "rmt -set key value [-type ...] " GetLang("设置全局变量，没有则新增") "`n"
-        . "rmt -get key [-type ...]       " GetLang("获取全局变量，结果为字符串") "`n"
-        . "rmt -status m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
+        . "rmt --help                    " GetLang("显示所有指令及作用") "`n"
+        . "rmt --version                 " GetLang("显示当前版本") "`n"
+        . "rmt --min                     " GetLang("后台运行，不打开主界面") "`n"
+        . "rmt --show                    " GetLang("显示窗口") "`n"
+        . "rmt --run g-m-n               " GetLang("启动第 m 页签的第 n 个宏") "`n"
+        . "rmt --kill [g-m-n]            " GetLang("终止第 m 页签的第 n 个宏") "`n"
+        . "rmt --pause [g-m-n]           " GetLang("暂停第 m 页签的第 n 个宏") "`n"
+        . "rmt --resume [g-m-n]          " GetLang("继续第 m 页签的第 n 个宏") "`n"
+        . "rmt --set key value [--type str|int|float|arr] " GetLang("设置全局变量，没有则新增") "`n"
+        . "rmt --get key [--type str|int|float|arr]       " GetLang("获取全局变量，结果为字符串") "`n"
+        . "rmt --status g-m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
         . "`n"
         . GetLang("m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
 }
@@ -979,7 +1002,7 @@ RmtCmdLauncherText() {
         exe := RmtPaths.ScriptFile
         return "@echo off`r`nsetlocal EnableExtensions`r`n"
             . "set `"RMT_EXE=" . exe . "`"`r`n"
-            . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
+            . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
             . "    start `"`" `"%RMT_EXE%`" -min`r`n"
             . "    exit /b 0`r`n"
             . ")`r`n"
@@ -989,7 +1012,7 @@ RmtCmdLauncherText() {
     return "@echo off`r`nsetlocal EnableExtensions`r`n"
         . "set `"RMT_HOST=" . RmtPaths.Interpreter . "`"`r`n"
         . "set `"RMT_SCRIPT=" . RmtPaths.ScriptFile . "`"`r`n"
-        . "if /I `"%~1`"==`"-min`" if `"%~2`"==`"`" (`r`n"
+        . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
         . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" -min`r`n"
         . "    exit /b 0`r`n"
         . ")`r`n"
