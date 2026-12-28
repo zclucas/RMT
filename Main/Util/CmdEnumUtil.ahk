@@ -108,7 +108,7 @@ CmdEnumWaitNames() => ["等待变量值", "等待按键按下", "等待按键松
 
 CmdEnumSearchNames() => ["屏幕图片", "屏幕颜色", "屏幕文本", "窗口图片", "窗口颜色", "窗口文本"]
 ; 前四项保留旧序号；新存储值区分旧后台点击与明确的仅移动。
-CmdEnumMouseActNames() => ["无动作", "移动至目标", "移动至目标点击1次", "移动至目标点击2次", "移动至目标右键点击1次", "仅移动", "移动并左击"]
+CmdEnumMouseActNames() => ["无动作", "移动至目标", "移动至目标点击1次", "移动至目标点击2次", "移动并右击", "仅移动", "移动并左击"]
 
 CmdEnumSearchMouseActItems(variableCount := false) {
     return variableCount ? ["无动作", "仅移动", "移动并左击", "移动并右击"]
@@ -116,8 +116,8 @@ CmdEnumSearchMouseActItems(variableCount := false) {
 }
 
 CmdEnumSearchMouseActValues(variableCount := false) {
-    return variableCount ? ["无动作", "仅移动", "移动并左击", "移动至目标右键点击1次"]
-        : ["无动作", "仅移动", "移动并左击", "移动至目标点击2次", "移动至目标右键点击1次"]
+    return variableCount ? ["无动作", "仅移动", "移动并左击", "移动并右击"]
+        : ["无动作", "仅移动", "移动并左击", "移动至目标点击2次", "移动并右击"]
 }
 
 CmdEnumSearchMouseActIndex(value, variableCount := false) {
@@ -201,7 +201,7 @@ CmdEnumSearch(value) => CmdEnumZh(value, CmdEnumSearchNames())
 CmdEnumMouseAct(value) {
     key := GetLangKey(String(value))
     aliases := Map("移动并左击1次", "移动至目标点击1次", "移动并左击2次", "移动至目标点击2次",
-        "移动并右击1次", "移动至目标右键点击1次", "移动并右击", "移动至目标右键点击1次",
+        "移动并右击1次", "移动并右击", "移动至目标右键点击1次", "移动并右击",
         "移动至目标点击", "移动至目标点击1次")
     return CmdEnumZh(aliases.Get(key, value), CmdEnumMouseActNames())
 }

@@ -209,7 +209,7 @@ class BrowserGui {
             cdpChecks.Add("CheckBox").Name("UseDebugProtocol").Content(GetLang("调试协议（CDP / BiDi）")).IsChecked("True").VerticalAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Margin("0,0,16,0")
             cdpChecks.Add("CheckBox").Name("PersistProfile").Content(GetLang("持久化目录")).VerticalAlignment("Center")
-                .Foreground("{DynamicResource TextMain}").ToolTip(GetLang("勾选后使用固定 CDP 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录"))
+                .Foreground("{DynamicResource TextMain}").ToolTip(GetLang("勾选后使用固定 CDP/BiDi 数据目录保存登录态、Cookie 与站点数据，下次运行继续保持登录"))
         }
         if (this._HasFeature("open") || this._HasFeature("page")) {
             urlRow := CmdEditorForm.StretchRow(this._Row(body, "网址", "UrlRow", "UrlLabel"))

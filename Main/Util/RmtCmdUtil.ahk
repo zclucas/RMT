@@ -599,10 +599,6 @@ RmtCmdDispatch(args) {
             return RmtCmdSetVar(args)
         case "-get":
             return RmtCmdGetVar(args)
-        case "-setarr":
-            return RmtCmdSetArr(args)
-        case "-getarr":
-            return RmtCmdGetArr(args)
         default:
             return RmtCmdFail("未知指令: " args[1] "，使用 rmt -help 查看")
     }
@@ -634,49 +630,138 @@ RmtCmdMacroOp(cmd, args) {
     return RmtCmdOk()
 }
 
+RmtCmdNormalizeVarType(text) {
+    switch StrLower(Trim(text)) {
+        case "str", "string", "字符串", "字串":
+            return "string"
+        case "int", "integer", "整数", "整數":
+            return "int"
+        case "float", "double", "浮点数", "浮點數":
+            return "float"
+        case "arr", "array", "数组", "陣列":
+            return "array"
+        default:
+            return ""
+    }
+}
+
+RmtCmdParseVarTypeOption(args, startIdx, &varType, &valueArgs, &errMsg) {
+    varType := ""
+    valueArgs := []
+    errMsg := ""
+    i := startIdx
+    while (i <= args.Length) {
+        tok := Trim(args[i])
+        if (tok = "-type" || tok = "--type") {
+            if (i + 1 > args.Length) {
+                errMsg := "缺少类型参数，可选: string / int / float / array"
+                return false
+            }
+            varType := RmtCmdNormalizeVarType(args[i + 1])
+            if (varType == "") {
+                errMsg := "未知类型: " args[i + 1] "，可选: string / int / float / array"
+                return false
+            }
+            i += 2
+            continue
+        }
+        valueArgs.Push(args[i])
+        i += 1
+    }
+    return true
+}
+
 RmtCmdSetVar(args) {
     if (args.Length < 3)
-        return RmtCmdFail("用法: rmt -set key value")
+        return RmtCmdFail("用法: rmt -set key value [-type string|int|float|array]")
     key := Trim(args[2])
     if (key == "")
         return RmtCmdFail("变量名不能为空")
     if ((error := CustomVariableNameError(key)) != "")
         return RmtCmdFail(GetLang(error))
-    SetGlobalVariable([key], [RmtCmdTail(args, 3)], false)
+    if (!RmtCmdParseVarTypeOption(args, 3, &varType, &valueArgs, &errMsg))
+        return RmtCmdFail(errMsg)
+    if (valueArgs.Length < 1)
+        return RmtCmdFail("用法: rmt -set key value [-type string|int|float|array]")
+    raw := RmtCmdTail(valueArgs, 1)
+    trimmed := Trim(raw)
+    if (varType == "array") {
+        try arr := RmtCmdParseArray(trimmed)
+        catch
+            return RmtCmdFail("数组格式错误，应为 [1,2,3]")
+        SetGlobalArray(key, arr)
+        return RmtCmdOk()
+    }
+    if (varType == "int") {
+        if (!RegExMatch(trimmed, "^[+-]?\d+$"))
+            return RmtCmdFail("整数格式错误: " trimmed)
+        SetGlobalVariable([key], [Integer(trimmed)], false)
+        return RmtCmdOk()
+    }
+    if (varType == "float") {
+        if (!RegExMatch(trimmed, "^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$"))
+            return RmtCmdFail("浮点数格式错误: " trimmed)
+        SetGlobalVariable([key], [Float(trimmed)], false)
+        return RmtCmdOk()
+    }
+    if (varType == "string") {
+        SetGlobalVariable([key], [raw], false)
+        return RmtCmdOk()
+    }
+    if (StrLen(trimmed) >= 2) {
+        open := SubStr(trimmed, 1, 1)
+        close := SubStr(trimmed, -1)
+        if (((open = "[" && close = "]") || (open = "【" && close = "】")) && FindMatchingArrayBracket(trimmed, 0) == StrLen(trimmed)) {
+            try arr := RmtCmdParseArray(trimmed)
+            catch
+                return RmtCmdFail("数组格式错误，应为 [1,2,3]")
+            SetGlobalArray(key, arr)
+            return RmtCmdOk()
+        }
+    }
+    value := raw
+    if (RegExMatch(trimmed, "^[+-]?\d+$"))
+        value := Integer(trimmed)
+    else if (RegExMatch(trimmed, "^[+-]?(\d+\.\d*|\.\d+)([eE][+-]?\d+)?$") || RegExMatch(trimmed, "^[+-]?\d+[eE][+-]?\d+$"))
+        value := Float(trimmed)
+    SetGlobalVariable([key], [value], false)
     return RmtCmdOk()
 }
 
 RmtCmdGetVar(args) {
     global MySoftData
     if (args.Length < 2 || Trim(args[2]) == "")
-        return RmtCmdFail("用法: rmt -get key")
+        return RmtCmdFail("用法: rmt -get key [-type string|int|float|array]")
     key := Trim(args[2])
-    if (!IsObject(MySoftData) || !MySoftData.VariableMap.Has(key))
+    if (!RmtCmdParseVarTypeOption(args, 3, &varType, &extraArgs, &errMsg))
+        return RmtCmdFail(errMsg)
+    if (varType == "" && extraArgs.Length >= 1) {
+        varType := RmtCmdNormalizeVarType(extraArgs[1])
+        if (varType == "")
+            return RmtCmdFail("未知类型: " extraArgs[1] "，可选: string / int / float / array")
+    }
+    if (!IsObject(MySoftData))
         return RmtCmdFail("变量不存在: " key)
-    return RmtCmdOk(RmtCmdSafeStr(MySoftData.VariableMap[key]))
-}
-
-RmtCmdSetArr(args) {
-    if (args.Length < 3)
-        return RmtCmdFail("用法: rmt -setarr key [1,2,3]")
-    key := Trim(args[2])
-    if (key == "")
-        return RmtCmdFail("数组名不能为空")
-    try arr := RmtCmdParseArray(RmtCmdTail(args, 3))
-    catch
-        return RmtCmdFail("数组格式错误，应为 [1,2,3]")
-    SetGlobalArray(key, arr)
-    return RmtCmdOk()
-}
-
-RmtCmdGetArr(args) {
-    global MySoftData
-    if (args.Length < 2 || Trim(args[2]) == "")
-        return RmtCmdFail("用法: rmt -getarr key")
-    key := Trim(args[2])
-    if (!IsObject(MySoftData) || !MySoftData.ArrayMap.Has(key))
-        return RmtCmdFail("数组不存在: " key)
-    return RmtCmdOk(RmtCmdFormatArray(MySoftData.ArrayMap[key]))
+    if (varType == "array") {
+        if (!MySoftData.ArrayMap.Has(key))
+            return RmtCmdFail("数组不存在: " key)
+        return RmtCmdOk(RmtCmdFormatArray(MySoftData.ArrayMap[key]))
+    }
+    if (varType != "") {
+        if (!MySoftData.VariableMap.Has(key))
+            return RmtCmdFail("变量不存在: " key)
+        val := MySoftData.VariableMap[key]
+        if (varType == "int")
+            return RmtCmdOk(String(Integer(val)))
+        if (varType == "float")
+            return RmtCmdOk(String(Float(val)))
+        return RmtCmdOk(RmtCmdSafeStr(val))
+    }
+    if (MySoftData.VariableMap.Has(key))
+        return RmtCmdOk(RmtCmdSafeStr(MySoftData.VariableMap[key]))
+    if (MySoftData.ArrayMap.Has(key))
+        return RmtCmdOk(RmtCmdFormatArray(MySoftData.ArrayMap[key]))
+    return RmtCmdFail("变量不存在: " key)
 }
 
 ; 外层方括号只表示「这是数组」。内部格式沿用软件自己的数组文本。
@@ -727,10 +812,8 @@ RmtCmdHelpText() {
         . "rmt -resume m-n            " GetLang("继续第 m 页签的第 n 个宏") "`n"
         . "rmt -pauseall              " GetLang("暂停所有宏") "`n"
         . "rmt -resumeall             " GetLang("继续所有宏") "`n"
-        . "rmt -set key value         " GetLang("设置全局变量，没有则新增") "`n"
-        . "rmt -get key               " GetLang("获取全局变量，结果为字符串") "`n"
-        . "rmt -setarr key [1,2,3,4]  " GetLang("设置数组变量") "`n"
-        . "rmt -getarr key            " GetLang("获取数组，例如 [1,2,3,4]") "`n"
+        . "rmt -set key value [-type ...] " GetLang("设置全局变量，没有则新增") "`n"
+        . "rmt -get key [-type ...]       " GetLang("获取全局变量，结果为字符串") "`n"
         . "rmt -status m-n            " GetLang("查询宏状态：0 闲置，1 正在运行，2 暂停中") "`n"
         . "`n"
         . GetLang("m、n 从 1 开始。成功时退出码为 0，结果写在标准输出。")
