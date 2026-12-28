@@ -714,8 +714,8 @@ RmtAssetMissing(path) {
     return true
 }
 
-; 手动自检仅核对本版自带的固定模型，跳过用户模型及可编辑的字典。
-RmtAttachModelDigests(groups) {
+; 自检核对随包模型，扩展安装只核对指定压缩包的固定模型。保留用户模型及可编辑的字典。
+RmtAttachModelDigests(groups, archive := "") {
     path := RmtPaths.Cache("Build\model-pins-" DllCall("GetCurrentProcessId") ".json")
     try {
         SplitPath(path, , &dir)
@@ -723,7 +723,8 @@ RmtAttachModelDigests(groups) {
         FileInstall("Scripts\OptionalModelResources.json", path, true)
         pins := Map()
         for package in JSON.parse(FileRead(path, "UTF-8"))["packages"] {
-            if (package["name"] == "RapidOcrModels_PP-OCRv6_tiny.zip" || InStr(package["name"], "TesseractLang_") == 1) {
+            name := package["name"]
+            if (archive != "" ? name == archive : (name == "RapidOcrModels_PP-OCRv6_tiny.zip" || InStr(name, "TesseractLang_") == 1)) {
                 for item in package["files"] {
                     if (RegExMatch(item["entry"], "i)\.(onnx|traineddata)$"))
                         pins[item["entry"]] := item["sha256"]
@@ -732,7 +733,7 @@ RmtAttachModelDigests(groups) {
         }
         for group in groups {
             for file in group {
-                if ((file.bundle == "RapidOcr.zip" || file.bundle == "TesseractOcr.zip") && pins.Has(file.entry))
+                if (pins.Has(file.entry) && (archive != "" || file.bundle == "RapidOcr.zip" || file.bundle == "TesseractOcr.zip"))
                     file.sha256 := pins[file.entry]
             }
         }

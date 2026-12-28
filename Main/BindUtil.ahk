@@ -192,7 +192,7 @@ BindKey() {
     BindShortcut(MainSoftData.ToolCheckHotKey, OnToolCheckHotkey)
     BindToolShortcuts()
     BindShortcut(MainSoftData.ToolRecordMacroHotKey, OnHotToolRecordMacro)
-    BindL2dMascotHotkey()
+    BindPetHotkey()
     InitTriggerKeyMap()
     BindWheelModuleHotkeys()
     BindPanelModuleHotkeys()
@@ -362,52 +362,32 @@ BindShortcut(triggerInfo, action) {
     }
 }
 
-BindL2dMascotHotkey() {
-    BindPetToggle("L2dMascotHotkey", OnL2dMascotHotkey)
-    BindPetToggle("Pet2Hotkey", OnPet2Hotkey)
-}
-
-BindPetToggle(field, handler) {
-    static keys := Map()
-    lastKey := keys.Get(field, "")
+BindPetHotkey() {
+    static lastKey := ""
     if (lastKey != "") {
         try Hotkey(lastKey, "Off")
         try Hotkey(lastKey, "")
-        keys[field] := ""
+        lastKey := ""
     }
-    hk := Trim(MainSoftData.%field%)
+    hk := Trim(MainSoftData.PetHotkey)
     if (hk == "")
         return
     key := IsComboKey(hk) ? hk : "$*~" hk
     try {
-        Hotkey(key, handler)
-        keys[field] := key
+        Hotkey(key, OnPetHotkey)
+        lastKey := key
     }
 }
 
-OnL2dMascotHotkey(*) {
-    if (!MainSoftData.HasProp("ShowL2dMascot"))
-        MainSoftData.ShowL2dMascot := false
-    MainSoftData.ShowL2dMascot := !MainSoftData.ShowL2dMascot
-    L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
-    CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
+OnPetHotkey(*) {
+    if (!MainSoftData.HasProp("ShowPet"))
+        MainSoftData.ShowPet := false
+    MainSoftData.ShowPet := !MainSoftData.ShowPet
+    PetHost.ApplyEnabled(MainSoftData.ShowPet)
+    CfgWrite(MainSoftData.ShowPet ? 1 : 0, SettingFile, SettingSection, "ShowPet")
     try {
         if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
-            MyMainWin.ui.Update("ChkL2dMascot", "IsChecked", MainSoftData.ShowL2dMascot ? "True" : "False")
-            MyMainWin._RefreshAllSettingModules()
-        }
-    }
-}
-
-OnPet2Hotkey(*) {
-    if (!MainSoftData.HasProp("ShowPet2"))
-        MainSoftData.ShowPet2 := false
-    MainSoftData.ShowPet2 := !MainSoftData.ShowPet2
-    Pet2Host.ApplyEnabled(MainSoftData.ShowPet2)
-    CfgWrite(MainSoftData.ShowPet2 ? 1 : 0, SettingFile, SettingSection, "ShowPet2")
-    try {
-        if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
-            MyMainWin.ui.Update("ChkPet2Show", "IsChecked", MainSoftData.ShowPet2 ? "True" : "False")
+            MyMainWin.ui.Update("ChkPetShow", "IsChecked", MainSoftData.ShowPet ? "True" : "False")
             MyMainWin._RefreshAllSettingModules()
         }
     }
@@ -1490,12 +1470,11 @@ OnExitSoft(*) {
     }
 
     voiceAt := A_TickCount
-    try L2dChat.Close()
+    try PetChat.Close()
     try PeripheralHost.Stop()
-    try Pet2Host.Stop()
-    try L2dHost.Stop()
+    try PetHost.Stop()
     catch as e {
-        RMTLogSys(RMT_LV_WARN, "Exit", "L2dHost 停止失败: " (e.HasProp("Message") ? e.Message : ""))
+        RMTLogSys(RMT_LV_WARN, "Exit", "PetHost 停止失败: " (e.HasProp("Message") ? e.Message : ""))
     }
 
     ; ③ 停止本进程的 MCP DLL 会话，丢弃排队请求及旧响应。

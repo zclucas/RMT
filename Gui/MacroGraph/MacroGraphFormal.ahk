@@ -116,21 +116,22 @@ class MacroGraphFormalMixin {
         return GetLangArr(CmdEnumVariableNames())
     }
 
-    _FormalSubMacroTargets(id, macroType, targetID, groupID := "") {
+    _FormalSubMacroTargets(id, macroType, targetID, groupID := "", tableID := "") {
         groups := SubMacroGui.GroupIDs()
         if (groupID == "" || SubMacroGui.OptionIndex(groups, groupID) < 0)
-            groupID := SubMacroGui.TargetGroup(macroType, targetID)
+            groupID := SubMacroGui.TargetGroup(macroType, targetID, tableID)
         items := SubMacroGui.Targets(macroType, groupID)
-        ids := [], selected := -1
+        ids := [], tables := [], selected := -1
         for i, item in items {
             ids.Push(item.ID)
-            if (item.ID == targetID)
+            tables.Push(item.HasOwnProp("TableSymbol") ? item.TableSymbol : "")
+            if (item.ID == targetID && (tableID == "" || tables[i] == "" || tables[i] == tableID))
                 selected := i - 1
         }
         previous := this._subMacroTargets.Get(id, "")
         externalType := macroType != "当前宏" ? macroType : (previous ? previous.ExternalType : "触发宏")
         ; 节点只缓存回查所需的 ID，候选项详情在构建下拉框后释放。
-        this._subMacroTargets[id] := {Type: macroType, IDs: ids, Groups: groups, GroupID: groupID, ExternalType: externalType}
+        this._subMacroTargets[id] := {Type: macroType, IDs: ids, Tables: tables, Groups: groups, GroupID: groupID, ExternalType: externalType}
         return {Items: items, Selected: selected, Groups: groups, GroupID: groupID}
     }
 
@@ -481,15 +482,15 @@ class MacroGraphFormalMixin {
 
     _FillSubMacroBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
-        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏", ct)
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
-        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "")
+        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "", "", d.HasOwnProp("targetTable") ? d.targetTable : "")
         macroTypes := SubMacroGui.MacroTypes(ct, mt)
         currentMacro := mt == "当前宏"
         showTarget := !SubMacroGui.IsJump(ct)
         showIns := ct == "插入到当前宏"
-        this._AddSubMacroChoice(body, "SubCallRow_" id, "操作方式", "SubCallCmb_" id, SubMacroGui.CallKeys(), SubMacroGui.CallIndex(ct), lw, cw)
+        this._AddSubMacroChoice(body, "SubCallRow_" id, "操作方式", "SubCallCmb_" id, SubMacroGui.CallKeys(ct), SubMacroGui.CallIndex(ct), lw, cw)
         this._AddSubMacroChoice(body, "SubGroupRow_" id, "组别", "SubGroupCmb_" id, target.Groups, SubMacroGui.OptionIndex(target.Groups, target.GroupID), lw, cw, true)
             .Visibility(showTarget ? "Visible" : "Collapsed").IsEnabled(currentMacro ? "False" : "True").Opacity(currentMacro ? "0.5" : "1")
         this._AddSubMacroChoice(body, "SubTypeRow_" id, "模块类型", "SubTypeCmb_" id, macroTypes, SubMacroGui.OptionIndex(macroTypes, mt), lw, cw)

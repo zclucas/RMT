@@ -1,8 +1,7 @@
 #Requires AutoHotkey v2.0
-; 唤醒词启动连续对话，手动开麦只听一轮。开启语音打断时，播报期间也采集近端人声。
-class L2dChat {
+; 唤醒词启动连续对话。开启语音打断时，播报期间也采集近端人声。
+class PetChat {
     static Monitoring := false
-    static Held := false
     static Continuous := false
     static Pages := []
     static PageUntil := 0
@@ -15,6 +14,7 @@ class L2dChat {
     static StartedAt := 0
     static History := []
     static HistoryLimit := 12
+    static RequestId := 0
 
     ; 说完判定：字数停住这么久就当这句完了；最长不超 15 秒，空场 8 秒放弃
     static SilentMs := 900
@@ -31,13 +31,13 @@ class L2dChat {
     ; 唤醒词集：只跟桌宠开关走，配置里给了自定义词就用配置的
     static WakeKeywords() {
         global MainSoftData
-        if (!L2dHost.AnyEnabled())
+        if (!PetHost.Enabled)
             return []
-        if (MainSoftData.HasProp("L2dWake") && !MainSoftData.L2dWake)
+        if (MainSoftData.HasProp("PetWake") && !MainSoftData.PetWake)
             return []
-        if (MainSoftData.HasProp("L2dWakeWords") && Trim(MainSoftData.L2dWakeWords) != "") {
+        if (MainSoftData.HasProp("PetWakeWords") && Trim(MainSoftData.PetWakeWords) != "") {
             out := []
-            for part in StrSplit(MainSoftData.L2dWakeWords, ",")
+            for part in StrSplit(MainSoftData.PetWakeWords, ",")
                 if (Trim(part) != "")
                     out.Push(Trim(part))
             if (out.Length)
@@ -49,28 +49,28 @@ class L2dChat {
     ; 断句与听音上限跟着设置走；没配置时用类默认值。
     static SilentThreshold() {
         global MainSoftData
-        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("L2dSilentMs"))
+        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("PetSilentMs"))
             return this.SilentMs
-        v := Integer(MainSoftData.L2dSilentMs)
+        v := Integer(MainSoftData.PetSilentMs)
         return (v >= 300 && v <= 3000) ? v : this.SilentMs
     }
 
     static ListenLimitMs() {
         global MainSoftData
-        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("L2dListenMs"))
+        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("PetListenMs"))
             return this.ListenLimit
-        v := Integer(MainSoftData.L2dListenMs)
+        v := Integer(MainSoftData.PetListenMs)
         return (v >= 3000 && v <= 60000) ? v : this.ListenLimit
     }
 
     static Wake() {
-        if (this.State != "idle" || this.MicHold)
+        if (this.State != "idle" || this.MicHold || PetChatPopup.Dictating())
             return this._WakeRefused(this.State)
-        if (!L2dHost.IsAlive() && !Pet2Host.IsAlive())
+        if (PetHost.Hidden || !PetHost.IsAlive())
             return this._WakeRefused("宿主未运行")
         if (TtsVoiceShared().IsSpeaking())
             return this._WakeRefused("正在播报")
-        return this._Listen(false, true)
+        return this._Listen()
     }
 
     static _WakeRefused(why) {
@@ -82,36 +82,13 @@ class L2dChat {
 
     static IsBusy() => this.State != "idle"
 
-    static PressMic() {
-        if (this.State == "listening") {
-            this.Held := true
-            return
-        }
-        if (this.State == "followup") {
-            this.Continuous := false
-            this.State := "listening"
-            this.Held := true
-            this._Recording()
-            return
-        }
-        if (this.IsBusy() || TtsVoiceShared().IsSpeaking())
-            this.Abort()
-        this._Listen(true)
-    }
-
-    static ReleaseMic(submit, cancel := false) {
-        if (!this.Held)
-            return
-        this.Held := false
-        if (cancel)
-            return this.Abort()
-        if (submit && this.State == "listening")
-            this._StopMic()
-    }
-
     static Abort() {
-        if (this.State == "thinking")
-            try AiAssist.CancelChat()
+        this.RequestId += 1
+        if (this.State == "thinking" && PetChatPopup.FromWake && PetChatPopup.Tab) {
+            this.State := "idle"
+            this._Bubble("")
+            try MyMainWin._AiCancelFromUser(PetChatPopup.Tab)
+        }
         this.Monitoring := false
         if (this.Voice) {
             this.Voice.CancelWait()
@@ -130,12 +107,16 @@ class L2dChat {
         if (this.Voice)
             try this.Voice.Close()
         this.Voice := 0
-        SetTimer(L2dChatTick, 0)
+        SetTimer(PetChatTick, 0)
     }
 
     ; ===== 听 =====
 
-    static _Listen(held := false, continuous := false, follow := false) {
+    static _Listen(follow := false) {
+        if (IsSet(MyMainWin) && IsObject(MyMainWin) && MyMainWin._AiAnyBusy()) {
+            Toast.Info(GetLang("正在等待上一条回复…"))
+            return false
+        }
         if (!SttStreamModelOnDisk(SttEngine.DefaultLanguage())) {
             this._End()
             Toast.Warning(GetLang("识别模型未就绪，请先下载模型"), 2500)
@@ -143,35 +124,40 @@ class L2dChat {
         }
         if (!this.Voice) {
             this.Voice := VoiceInput()
-            this.Voice.OnState := (state) => (state == "recording" ? L2dChat._Recording() : 0)
-            this.Voice.OnText := (t) => L2dChat._OnHeard(t)
-            this.Voice.OnNotify := (k, d) => L2dChat._OnMicNotify(k, d)
+            this.Voice.OnState := (state) => (state == "recording" ? PetChat._Recording() : 0)
+            this.Voice.OnText := (t) => PetChat._OnHeard(t)
+            this.Voice.OnNotify := (k, d) => PetChat._OnMicNotify(k, d)
         }
         this.Voice.deviceId := PetMicrophones.Current()
         this.Heard := ""
         this.HeardAt := A_TickCount
         this.StartedAt := A_TickCount
-        this.Held := held
-        this.Continuous := continuous
+        this.Continuous := true
         this.State := follow ? "followup" : "listening"
         ; 开麦之前先让唤醒词监听让路：声卡只有一路，两边同时开会互相抢
         this._TakeMic()
-        if (!this.Voice.Start(false)) {
+        started := false
+        try started := this.Voice.Start(false)
+        catch as e {
+            try RMTLogDiag("桌宠语音", "麦克风启动失败：" e.Message, RMT_LV_WARN)
+            Toast.Warning(GetLang("麦克风不可用，请检查权限或设备占用"), 2500)
+        }
+        if !started {
             this._End()
             return false
         }
-        SetTimer(L2dChatTick, 100)
+        SetTimer(PetChatTick, 100)
         return true
     }
 
-    static _Bubble(text, ms := 3000, hint := "") {
-        L2dHost.Broadcast(Map("cmd", "say", "text", text, "ms", ms, "hint", hint))
+    static _Bubble(text, ms := 3000, hint := "", reply := false) {
+        PetHost.Send(Map("cmd", "say", "text", text, "ms", ms, "hint", hint, "reply", reply ? 1 : 0))
     }
 
     static _Recording() {
         this.StartedAt := A_TickCount
         if (this.State == "followup")
-            this._Bubble(this.LastPage, this.EmptyLimit, GetLang("可以继续说…"))
+            this._Bubble(this.LastPage, this.EmptyLimit, GetLang("可以继续说…"), true)
         else
             this._Bubble(GetLang("正在听你说…"), this.ListenLimitMs())
     }
@@ -192,17 +178,17 @@ class L2dChat {
         this.Heard := text
         this.HeardAt := A_TickCount
         ; 气泡底下挂一行小字标出这是用户说的话：她的回复没有这一行，一眼分得清
-        this._Bubble(this._Split(text).Pop(), this.Held ? 60000 : 5000, GetLang("正在听你说…"))
+        this._Bubble(this._Split(text).Pop(), 5000, GetLang("正在听你说…"))
     }
 
     static _OnMicNotify(key, detail := "") {
         switch key {
             case "loading":
-                L2dHost.Broadcast(Map("cmd", "say", "text", GetLang("语音模型加载中"), "ms", 3000))
+                PetHost.Send(Map("cmd", "say", "text", GetLang("语音模型加载中"), "ms", 3000))
             case "loadFailed", "startFailed":
                 this._End()
-                if (key == "startFailed")
-                    Toast.Warning(GetLang("麦克风不可用，请检查权限或设备占用"), 2500)
+                Toast.Warning(key == "startFailed" ? GetLang("麦克风不可用，请检查权限或设备占用")
+                    : GetLang("语音模型加载失败，请重试"), 2500)
         }
     }
 
@@ -211,7 +197,7 @@ class L2dChat {
     static _StopMic() {
         if (this.Voice.IsWaiting())
             return this.Abort()
-        SetTimer(L2dChatTick, 0)
+        SetTimer(PetChatTick, 0)
         this.Voice.Stop(true)
         text := Trim(this.Heard)
         if (text == "")
@@ -224,24 +210,46 @@ class L2dChat {
     static _BeginThink(text) {
         this.State := "thinking"
         this.StartedAt := A_TickCount
-        ; 必须是 Map：AiAssist._BuildMessagesJson 只认 Map，普通对象会被序列化成
-        ; {"role":"user","content":""}，模型只会收到空消息。
         this.Heard := text
         this._Bubble(GetLang("正在思考…"), 60000)
-        try AiAssist.BeginChat(this._ChatMessages())
-        catch as e {
-            return this._Say(GetLang("模型暂时用不了，先不聊了"), false)
+        this.RequestId += 1
+        if !MainWinHwndReady() {
+            RefreshGui()
+            WaitMainWinReady(ObjBindMethod(this, "_SendTask", this.RequestId))
+            return
         }
-        SetTimer(L2dChatTick, 100)
+        this._SendTask(this.RequestId)
     }
 
-    ; 桌宠是独立的语音问答入口，不注册操作工具。
-    static _ChatMessages() {
-        messages := [Map("role", "system", "content", "你是若小兔，请用" AiAssist.ChatLanguage() "简短回答。")]
-        for m in this.History
-            messages.Push(m)
-        messages.Push(Map("role", "user", "content", this.Heard))
-        return messages
+    ; 与手动对话共用工具、权限和目标宏。主窗恢复期间已停止的指令不能补发。
+    static _SendTask(id) {
+        if this.State != "thinking" || id != this.RequestId
+            return
+        try {
+            if MainWinHwndReady() && MyMainWin.SendPetChat(this.Heard, true)
+                return
+        } catch as e {
+            try RMTLogDiag("桌宠语音", "任务启动失败：" e.Message, RMT_LV_WARN)
+        }
+        if this.State == "thinking" && id == this.RequestId
+            this._Say(GetLang("模型暂时用不了，先不聊了"), false)
+    }
+
+    static TaskFinished(reply, success, fromWake) {
+        if fromWake && this.State != "thinking"
+            return
+        if !PetHost.Enabled || reply == "" {
+            this._Bubble("")
+            return this._End()
+        }
+        if fromWake && success {
+            this.History.Push(Map("role", "user", "content", this.Heard))
+            this.History.Push(Map("role", "assistant", "content", reply))
+            while this.History.Length > this.HistoryLimit
+                this.History.RemoveAt(1)
+        }
+        spoken := this._PetReply(reply)
+        this._Say(spoken != "" ? spoken : GetLang("这个我没答上来"), fromWake && success && spoken != "")
     }
 
     ; ===== 定时器 =====
@@ -252,10 +260,8 @@ class L2dChat {
                 this._TickListen()
             case "speaking":
                 this._TickSpeak()
-            case "thinking":
-                this._TickThink()
             default:
-                SetTimer(L2dChatTick, 0)
+                SetTimer(PetChatTick, 0)
         }
     }
 
@@ -265,8 +271,6 @@ class L2dChat {
         if (!this.Voice.IsRecording())
             return this._End()
 
-        if (this.Held)
-            return
         now := A_TickCount
         if (this.State == "followup") {
             if (now - this.StartedAt >= this.EmptyLimit)
@@ -281,37 +285,20 @@ class L2dChat {
             return this._StopMic()
     }
 
-    static _TickThink() {
-        state := 0
-        try state := AiAssist.ChatState()
-        ; 等整段回答写完再统一说一次：边吐边念会把工具包装、思考过程一起念出来
-        if (state == 1)
-            return
-        ; 刚发起时状态可能还没起来，给 1.5 秒缓冲，别把空结果当成回答
-        if (state == 0 && A_TickCount - this.StartedAt < 1500)
-            return
-
-        reply := ""
-        try reply := AiAssist.TakeChat()
-        catch
-            reply := ""
-        ; §TOOLS§ 包装里只取 content，reasoning / 工具调用一概不进气泡和语音
-        reply := AiAssist.PlainReply(reply)
-        if (reply != "") {
-            this.History.Push(Map("role", "user", "content", this.Heard))
-            this.History.Push(Map("role", "assistant", "content", reply))
-            while (this.History.Length > this.HistoryLimit)
-                this.History.RemoveAt(1)
-            return this._Say(this._PetReply(reply))
-        }
-        this._Say(GetLang("这个我没答上来"), false)
-    }
-
     static _PetReply(text) {
         text := RegExReplace(Trim(text), "s)`r?`n+", " ")
         text := RegExReplace(text, "\[([^\]]+)\]\([^)]+\)", "$1")
         text := RegExReplace(text, "[#*_`>|]", "")
-        return Trim(text)
+        text := Trim(RegExReplace(text, "\s+", " "))
+        ; 短回复完整保留。过长时优先取完整首句，否则为省略号留出 UTF-8 空间。
+        if StrPut(text, "UTF-8") <= 96
+            return text
+        if RegExMatch(text, "^.+?(?:[。！？!?]|\.(?=\s|$))", &sentence) && StrPut(sentence[0], "UTF-8") <= 96
+            return sentence[0]
+        n := Min(92, StrLen(text))
+        while n && ((Ord(SubStr(text, n, 1)) >> 10 == 54) || StrPut(SubStr(text, 1, n), "UTF-8") > 93)
+            n--
+        return RTrim(SubStr(text, 1, n)) "…"
     }
 
     ; 宿主 SAY_LEN 为 96 字节，保留结尾零。优先在标点或空格处分段。
@@ -336,13 +323,13 @@ class L2dChat {
         this.Pages := this._Split(text)
         this.Spoken := false
         this.PageUntil := 0
-        SetTimer(L2dChatTick, 100)
+        SetTimer(PetChatTick, 100)
         this._TickSpeak()
     }
 
     static _StartBarge() {
         global MainSoftData
-        if (!MainSoftData.HasProp("L2dBarge") || !MainSoftData.L2dBarge || !this.Voice)
+        if (!MainSoftData.HasProp("PetBarge") || !MainSoftData.PetBarge || !this.Voice)
             return
         try this.Monitoring := this.Voice.StartBarge()
         if (!this.Monitoring)
@@ -391,20 +378,20 @@ class L2dChat {
         if (!this.Pages.Length) {
             this.StopBarge()
             if (this.Continuous && this.WakeKeywords().Length)
-                return this._Listen(false, true, true)
+                return this._Listen(true)
             return this._End()
         }
         this.LastPage := this.Pages.RemoveAt(1)
         ms := 1800 + StrLen(this.LastPage) * 110
-        this._Bubble(this.LastPage, ms)
+        this._Bubble(this.LastPage, ms, "", true)
         this.StartedAt := A_TickCount
         this.Spoken := false
         if (!this.BargeTried) {
             this.BargeTried := true
-            if (TtsVoiceShared().IsReady() && TtsVoiceShared().enabled)
+            if (this.Continuous && TtsVoiceShared().IsReady() && TtsVoiceShared().enabled)
                 this._StartBarge()
         }
-        try this.Spoken := TtsVoiceShared().Say(this.LastPage)
+        try this.Spoken := TtsVoiceShared().Say(this.LastPage, true)
         if (!this.Spoken)
             this.StopBarge()
         if (!this.Spoken && !this.Pages.Length && this.Continuous)
@@ -413,14 +400,18 @@ class L2dChat {
     }
 
     static _End() {
-        SetTimer(L2dChatTick, 0)
+        SetTimer(PetChatTick, 0)
         this.StopBarge()
         this.State := "idle"
         this.LastPage := ""
-        this.Held := false
         this.Continuous := false
+        this.History := []
         this.Pages := []
         this.Heard := ""
+        this._ReleaseMic()
+    }
+
+    static _ReleaseMic() {
         if (this.MicHold) {
             this.MicHold := false
             try InitVoiceEngine().Resume()
@@ -435,6 +426,6 @@ class L2dChat {
     }
 }
 
-L2dChatTick(*) {
-    L2dChat._Tick()
+PetChatTick(*) {
+    PetChat._Tick()
 }

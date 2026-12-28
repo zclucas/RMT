@@ -298,8 +298,8 @@ class KeyGui {
             badgeBox.Add("Canvas").Width(12).Height(12).Add("Path").Data(KeyGui._MouseKeyBadgeData(badge))
                 .SetMarkup("Fill", "{DynamicResource TextMain}")
         }
-        row.Add("TextBlock").Text(display).FontSize(CmdEditorForm.FontSize()).VerticalAlignment("Center")
-            .TextWrapping("NoWrap").TextTrimming("CharacterEllipsis")
+        row.Add("Viewbox").Stretch("Uniform").StretchDirection("DownOnly").VerticalAlignment("Center").HorizontalAlignment("Left")
+            .Add("TextBlock").Text(display).FontSize(CmdEditorForm.FontSize()).TextWrapping("NoWrap")
     }
 
     ; 字母和数字取 Segoe UI 常规字重，方向取 Segoe Fluent Icons；轮廓统一居中到 12 DIP。

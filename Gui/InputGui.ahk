@@ -238,6 +238,9 @@ class InputGui {
         this.RefreshConVisable()
     }
 
+    ; 译文可能与其他控件重名，按当前下拉框可选项回读。
+    _TypeKey(text) => GetConfigKey(text, InputTypeKeys(this.Data.Type))
+
     RefreshConVisable() {
         if (!IsObject(this.ui))
             return
@@ -248,9 +251,9 @@ class InputGui {
         IsGoOnAndCancel := typeText == GetLang("继续&取消")
 
         HasOptions := IsChoice || IsMulti
-        HasRes := InputHasResult(GetLangKey(typeText))
+        type := this._TypeKey(typeText)
+        HasRes := InputHasResult(type)
         HasDefault := IsChoice || IsMulti || typeText == GetLang("弹窗")
-        type := GetLangKey(typeText)
         prompt := this.ui.Query("PromptCon")
         if (prompt == "" || prompt == InputDefaultPrompt(this._promptType))
             this.ui.Update("PromptCon", "Text", InputDefaultPrompt(type))
@@ -275,7 +278,7 @@ class InputGui {
         state := ui.Query(fields*)
         if (this.ui != ui || this._options != rows)
             return false
-        type := GetLangKey(state.Get("TypeCombo", ""))
+        type := this._TypeKey(state.Get("TypeCombo", ""))
         if ((type != "单选" && type != "多选") || (expectedType != "" && type != expectedType))
             return false
         options := []
@@ -354,7 +357,7 @@ class InputGui {
         RunEditorMacroPreview(CommandStr)
 
         typeText := this.ui.Query("TypeCombo")
-        HasRes := InputHasResult(GetLangKey(typeText))
+        HasRes := InputHasResult(this._TypeKey(typeText))
         if (HasRes) {
             Res := ""
             if (MySoftData.VariableMap.Has(this.Data.SaveName))
@@ -373,7 +376,7 @@ class InputGui {
     }
 
     SaveData(commitRemark := false) {
-        type := GetLangKey(this.ui.Query("TypeCombo"))
+        type := this._TypeKey(this.ui.Query("TypeCombo"))
         if (type == "")
             return ""
         if (type == "单选" || type == "多选") {
@@ -389,8 +392,8 @@ class InputGui {
             this.Data.Options := text == "" ? InputDefaultOptions() : text
         }
         this.Data.Type := type
-        this.Data.PauseType := GetLangKey(this.ui.Query("PauseTypeCombo"))
-        this.Data.CancelType := GetLangKey(this.ui.Query("CancelTypeCombo"))
+        this.Data.PauseType := GetConfigKey(this.ui.Query("PauseTypeCombo"), ["暂停当前宏", "暂停所有宏"])
+        this.Data.CancelType := GetConfigKey(this.ui.Query("CancelTypeCombo"), ["终止当前宏", "终止所有宏"])
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCombo"))
         this.Data.Prompt := this.ui.Query("PromptCon")
         if (this.Data.Prompt == "")

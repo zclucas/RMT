@@ -123,6 +123,7 @@ try {
                 listed[path] := true
             if !listed.Has(tmpRoot "\input.txt") || !listed.Has(tmpRoot "\output.txt") || !MySoftData.VariableMap["Content"]
                 throw Error("file result")
+            CheckRunEffects(tmpRoot, table, item)
         case "excel":
             MainSoftData.ExcelBackend := "AHK（兼容）"
             xl := ComObject("Excel.Application")
@@ -168,5 +169,47 @@ try {
 } catch as err {
     FileAppend(err.Message " " err.Extra " " err.Stack,"*","UTF-8")
     ExitApp(1)
+}
+CheckRunEffects(root, table, item) {
+    dir := root "\运行 样本"
+    DirCreate(dir)
+    inputPath := dir "\输入.txt"
+    FileAppend("F8-file", inputPath, "UTF-8-RAW")
+    options := {In:"UTF-8",Out:"UTF-8",Err:"UTF-8"}
+    env := [{Key:"RMT_F8_CHECK",Value:"first",Mode:"overwrite",Mask:1},
+            {Key:"RMT_F8_CHECK",Value:"ignored",Mode:"inherit",Mask:1},
+            {Key:"RMT_F8_CHECK",Value:"last",Mode:"append",Mask:1}]
+    code := _RunCommand('"' A_ComSpec '" /d /c findstr F8', 0, options, "", &out, &err, item, env, inputPath, dir)
+    if (code || Trim(out, " `r`n") != "F8-file" || err != "")
+        throw Error("file stdin " code " " out " " err)
+    rejected := false
+    try _RunCommand('"' A_ComSpec '" /d /c exit 0', 0, options, "", &out, &err, item, env, inputPath ".missing", dir)
+    catch as failure
+        rejected := InStr(failure.Message, GetLang("文件不存在"))
+    if (!rejected)
+        throw Error("missing stdin file accepted")
+    for mode in ["不等待", "等待+返回值"] {
+        file := "output" A_Index ".txt"
+        cfg := RunData()
+        cfg.Mode := mode
+        cfg.Option := "后台"
+        cfg.WorkingDir := dir
+        cfg.EnvVars := env
+        cfg.SaveNameArr := ["ExitCode"]
+        cfg.Target := '"' A_ComSpec '" /d /c echo %RMT_F8_CHECK%>' file
+        DirectCommandScope({token:"运行1",data:cfg})
+        try OnRunFile(table, "运行1", 1)
+        finally DirectCommandScope("")
+        text := ""
+        loop 100 {
+            try text := Trim(FileRead(dir "\" file, "UTF-8"), " `r`n")
+            if (text != "")
+                break
+            Sleep(25)
+        }
+        if (text != "first;last")
+            throw Error("child environment " mode)
+    }
+    FileAppend("PASS file stdin, missing file, working dir and environment" Chr(10), "*")
 }
 #Include ..\..\RMT.ahk

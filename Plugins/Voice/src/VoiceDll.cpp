@@ -52,7 +52,7 @@
 //   int   Tts_Speak(const wchar_t* text, int speakerId, float speed) ; 入队即返回
 //   void  Tts_Stop()                          ; 清队列并静音
 //   int   Tts_GetState()                      ; 0空闲 1说话中 2错误
-//   float Tts_GetLevel()                      ; 最近一块的播放电平，驱动口型
+//   float Tts_GetLevel()                      ; 最近一块的播放电平
 //   int   Tts_GetSampleRate() / Tts_GetSpeakerCount()
 //   int   Tts_GetLastError(char* buf, int bufSize)
 //   int   Tts_TestWav(const wchar_t* text, int speakerId, float speed, const wchar_t* wavPath)
@@ -510,7 +510,7 @@ static void WorkLoop() {
 // TTS 播放：WASAPI 共享模式渲染
 //
 // 合成线程只产出 float 采样，重采样成设备速率后塞进队列；本类负责把队列
-// 搬进声卡，并在同一线程算播放电平（口型用它开合）。队列里始终是设备速率的
+// 搬进声卡，并在同一线程算播放电平。队列里始终是设备速率的
 // 单声道采样，所以 Stop 整段丢弃即可，不会留半截重采样状态。
 // ---------------------------------------------------------------------
 class WasapiRender {
@@ -705,7 +705,7 @@ void WasapiRender::Loop() {
         double sum = 0;
         for (size_t i = 0; i < got; ++i) sum += static_cast<double>(chunk[i]) * chunk[i];
         float rms = got ? static_cast<float>(std::sqrt(sum / got)) : 0.0f;
-        level_ = rms * 0.6f + level_.load() * 0.4f;   // 轻平滑，避免口型抖
+        level_ = rms * 0.6f + level_.load() * 0.4f;   // 平滑相邻音频块的电平
         playing_ = got > 0;
 
         if (f32) {

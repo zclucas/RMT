@@ -65,7 +65,7 @@ RunStartupCommandsAfterUI() {
     RmtRunStartupCommands()
     ; 首屏就绪后再检查上报开关，离线时不初始化 HTTP 客户端。
     SetTimer(ReportRMTStatus, -500)
-    SetTimer(() => L2dHost.StartIfEnabled(), -1500)
+    SetTimer(() => PetHost.StartIfEnabled(), -1500)
     ; 桌宠语音预热：模型在后台线程加载（约 1~3 秒），第一次说话不用等；
     ; 没装模型时 PetVoiceWarmup 自己跳过，不占启动时间。
     SetTimer(PetVoiceWarmup, -3500)

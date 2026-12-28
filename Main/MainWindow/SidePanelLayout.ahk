@@ -80,46 +80,23 @@
         SyncMonitorButtons()
     }
 
-    ; 文字对话使用现有 AI 侧栏。非宏页没有输入框，先切到可见的宏页。
-    OpenPetChat() {
-        if !MainWinHwndReady()
-            return
+    SendPetChat(text, fromWake := false) {
         t := MainSoftData.TableIndex
         if !this._useVirtual.Has(t) {
             for idx in this._tabOrder {
                 if this._useVirtual.Has(idx) {
-                    MainSoftData.TabCtrl.Value := idx
-                    this._AwaitPetChatTab(idx, A_TickCount + 3000)
-                    return
+                    t := idx
+                    break
                 }
             }
+        }
+        if !this._useVirtual.Has(t) {
+            Toast.Warning(GetLang("宏不存在"))
             return
         }
-        this._ShowPetChat(t)
-    }
-
-    _AwaitPetChatTab(t, deadline) {
-        if this.closed || A_TickCount >= deadline
-            return
-        if MainSoftData.TableIndex == t && this._renderedTabs.Has(t)
-            this._ShowPetChat(t)
-        else
-            SetTimer(ObjBindMethod(this, "_AwaitPetChatTab", t, deadline), -40)
-    }
-
-    _ShowPetChat(t) {
-        if !this.aiAssistOpen
-            this.OnToggleAiPanel("", "", "")
-        else
-            this._EnsureAiPanel(t)
-        if this.sidePanelMode != "AI助手"
-            this.OnSidePanelMode("AI助手", "", "", "")
-        SetTimer(ObjBindMethod(this, "_FocusPetChat", t), -(this._AiPanelAnimMs() + 50))
-    }
-
-    _FocusPetChat(t) {
-        if !this.closed && this.aiAssistOpen && this.sidePanelMode == "AI助手" && MainSoftData.TableIndex == t
-            try this.ui.Update("AiInput_" t, "Focus", "True")
+        this._EnsureTabBuilt(t)
+        this._RenderTabOnce(t)
+        return this._AiSendTabInput(t, text, fromWake)
     }
 
     OnToggleAiPanel(state, ctrl, event) {

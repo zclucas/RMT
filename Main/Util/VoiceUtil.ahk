@@ -119,7 +119,7 @@ class SherpaVoiceEngine {
             if (i > 1)
                 s .= "|"
             ; 两个默认唤醒词共用“小兔”尾音，轻微补偿短词竞争，保留原命中阈值与回显。
-            if (entry[2] == "L2d" && entry[1] == "若小兔")
+            if (entry[2] == "Pet" && entry[1] == "若小兔")
                 s .= "r uò x iǎo t ù :1.15 @若小兔"
             else
                 s .= entry[1]
@@ -395,11 +395,11 @@ class VoiceEngineMgr {
         ; 桌宠唤醒词：不进配置表，跟桌宠开关走；和宏关键词混在同一次 Rebuild 里
         ; 桌宠没开（或没 include 到）就是空表，KWS 行为与原来完全一致
         try {
-            for kw in L2dChat.WakeKeywords() {
+            for kw in PetChat.WakeKeywords() {
                 if (kw == "" || this.keywordMap.Has(kw))
                     continue
-                this.keywordMap[kw] := "L2d|0|Wake"
-                scanList.Push([kw, "L2d", 0])
+                this.keywordMap[kw] := "Pet|0|Wake"
+                scanList.Push([kw, "Pet", 0])
             }
         }
         return scanList.Length
@@ -421,7 +421,7 @@ class VoiceEngineMgr {
 
     _Blocked() {
         global MainSoftData
-        return MainSoftData.IsSuspend || MainSoftData.IsPause || L2dChat.MicHold
+        return MainSoftData.IsSuspend || MainSoftData.IsPause || PetChat.MicHold
     }
 
     Suspend() {
@@ -530,7 +530,7 @@ class VoiceEngineMgr {
         p := StrSplit(loc, "|")
         ; 唤醒词：开不开麦由桌宠自己判定（在播报、已开麦都会拒），这里不再当宏触发
         if (p.Length == 3 && p[3] == "Wake") {
-            try L2dChat.Wake()
+            try PetChat.Wake()
             catch as e
                 try RMTLogDiag("桌宠唤醒", "命中后启动对话失败：" e.Message, RMT_LV_WARN)
             return
@@ -647,7 +647,7 @@ class PetMicrophones {
 
     static Current() {
         global MainSoftData
-        return MainSoftData.HasProp("L2dMicId") ? MainSoftData.L2dMicId : ""
+        return MainSoftData.HasProp("PetMicId") ? MainSoftData.PetMicId : ""
     }
 
     static Choices() {
@@ -681,9 +681,9 @@ class PetMicrophones {
 
     static Apply(id) {
         global MainSoftData, MyVoiceEngine
-        MainSoftData.L2dMicId := id
+        MainSoftData.PetMicId := id
         ; 当前对话沿用本轮端点，还麦时 Resume 自动使用新选择。
-        if (L2dChat.MicHold || !IsObject(MyVoiceEngine) || MainSoftData.IsSuspend || MyVoiceEngine.suspended)
+        if (PetChat.MicHold || !IsObject(MyVoiceEngine) || MainSoftData.IsSuspend || MyVoiceEngine.suspended)
             return
         MyVoiceEngine.Stop()
         MyVoiceEngine.Start()

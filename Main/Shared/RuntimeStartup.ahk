@@ -174,9 +174,9 @@ SafeReload(profileChanged := false) {
     EnvSet("RMT_REPORT_SESSION", RmtDataReportSession.Sent ? "reported" : "pending")
     ; 使用程序目录启动，并由 AHK 的重载协议在新实例执行前完成旧实例的退出清理。
     try {
-        command := RmtCmdHostCommand("/restart") (A_IsAdmin ? " -elevated" : "")
+        command := RmtCmdHostCommand("/restart") (A_IsAdmin ? " --elevated" : "")
         if (MainSoftData.IsMinStart)
-            command .= " -min"
+            command .= " --min"
         Run(command, RmtPaths.Script())
     }
     catch as e {

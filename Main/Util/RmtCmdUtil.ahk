@@ -1,7 +1,10 @@
 #Requires AutoHotkey v2.0
 
 ; =================================================================
-; RMT 命令行（供其他软件调用），可用 rmt --help 查看全部指令。
+; RMT 命令行（供其他软件调用）
+;
+;   rmt --help 查看完整用法。宏按 g-m-n（分组、模块、宏）寻址，从 1 开始。
+;   rmt --set / --get 用 --type str|int|float|arr 指定变量类型。
 ;
 ; 环境变量 rmt = 程序完整路径（未编译时为 rmt.cmd）。
 ; 同时把 rmt.cmd 所在目录加入用户 PATH，因此新开的终端可直接输入 rmt。
@@ -185,8 +188,18 @@ RmtCmdSame(a, b) {
     return StrLower(a) = StrLower(b)
 }
 
+; 旧开机启动项和已生成的启动脚本仍可能带单横线。
+RmtCmdLaunchFlag(arg) {
+    switch StrLower(arg) {
+        case "--min", "-min": return "--min"
+        case "--admin", "-admin": return "--admin"
+        case "--elevated", "-elevated": return "--elevated"
+    }
+    return ""
+}
+
 RmtCmdIsLaunchFlag(arg) {
-    return RmtCmdSame(arg, "--min") || RmtCmdSame(arg, "--admin") || RmtCmdSame(arg, "--elevated")
+    return RmtCmdLaunchFlag(arg) != ""
 }
 
 RmtCmdIsHelp(args) {
@@ -231,20 +244,21 @@ RmtCmdIsTakeover(args) {
     if !(args is Array) || args.Length = 0
         return false
     for a in args {
-        if (!RmtCmdSame(a, "--elevated"))
+        if (RmtCmdLaunchFlag(a) != "--elevated")
             return false
     }
     return true
 }
 
-; 转发给常驻实例的参数。-min / -admin / -elevated 由启动过程消化。
+; 转发给常驻实例的参数。--min / --admin / --elevated 由启动过程消化。
 RmtCmdClientArgs(args) {
     action := []
     hasMin := false
     for a in args {
-        if (RmtCmdSame(a, "--min"))
+        flag := action.Length ? "" : RmtCmdLaunchFlag(a)
+        if (flag == "--min")
             hasMin := true
-        else if (!RmtCmdIsLaunchFlag(a))
+        else if (flag == "")
             action.Push(a)
     }
     if (action.Length)
@@ -285,8 +299,11 @@ RmtCmdHostCommand(switches := "") {
 RmtCmdLaunchOptions(args) {
     launch := ""
     for a in args {
-        if (RmtCmdSame(a, "--min") || RmtCmdSame(a, "--admin"))
-            launch .= " " RmtCmdQuote(a)
+        flag := RmtCmdLaunchFlag(a)
+        if (flag == "")
+            break
+        if (flag != "--elevated")
+            launch .= " " RmtCmdQuote(flag)
     }
     return launch
 }
@@ -493,7 +510,7 @@ RmtCmdPublishResult(reqId, result) {
     try FileMove(tmp, dest, 1)
 }
 
-; 本进程自己就是常驻实例时（例如只带 -min 启动），启动完成后执行残留参数
+; 本进程自己就是常驻实例时（例如只带 --min 启动），启动完成后执行残留参数
 RmtRunStartupCommands() {
     global MySoftData
     if (!IsObject(MySoftData) || !MySoftData.HasProp("StartupCmdArr") || MySoftData.StartupCmdArr.Length == 0)
@@ -527,39 +544,30 @@ RmtParseGMN(str, &g, &m, &n) {
     }
 }
 
-RmtTableItemByGMN(g, m, n, &tableItem) {
+RmtTableItemByGMN(g, m, n, &tableItem, &index) {
     global MySoftData
     tableItem := ""
-    if (!IsObject(MySoftData) || g < 1 || m < 1 || n < 1)
+    index := 0
+    if (!IsObject(MySoftData) || g < 1 || m < 1 || n < 1 || g > MySoftData.MacroGroupOrder.Length)
         return false
-    groupId := ""
-    if (IsObject(MySoftData.MacroGroups) && MySoftData.MacroGroups.Count > 0) {
-        gi := 0
-        for id, _ in MySoftData.MacroGroups {
-            gi += 1
-            if (gi == g) {
-                groupId := id
-                break
-            }
-        }
-        if (groupId == "")
-            return false
-    } else if (g == 1) {
-        groupId := "g1"
-    } else {
-        return false
-    }
-    mi := 0
-    for ti in MySoftData.TableInfo {
-        tiGroup := (IsObject(ti) && ti.HasProp("GroupID") && ti.GroupID != "") ? ti.GroupID : "g1"
-        if (tiGroup != groupId)
+    groupId := MySoftData.MacroGroupOrder[g]
+    ; 分组属于模块。表内序号可能跨模块，不能直接用模块内序号访问 Items。
+    for table in MySoftData.TableInfo {
+        if (IsStaticTable(table))
             continue
-        mi += 1
-        if (mi == m) {
-            if (n > ti.Items.Length)
-                return false
-            tableItem := ti
-            return true
+        for fold in table.Folds {
+            if (fold.GroupID != groupId)
+                continue
+            if (--m > 0)
+                continue
+            for i, row in table.Items {
+                if (row.FoldID == fold.ID && --n == 0) {
+                    tableItem := table
+                    index := i
+                    return true
+                }
+            }
+            return false
         }
     }
     return false
@@ -644,8 +652,9 @@ RmtCmdMacroOp(cmd, args) {
     RmtParseGMN(args[2], &g, &m, &n)
     if (g < 1 || m < 1 || n < 1)
         return RmtCmdFail("位置格式应为 g-m-n，例如 1-1-2")
-    if (!RmtTableItemByGMN(g, m, n, &tableItem))
+    if (!RmtTableItemByGMN(g, m, n, &tableItem, &index))
         return RmtCmdFail("分组、模块或宏不存在: " args[2])
+    n := index
     item := tableItem.Items[n]
     switch cmd {
         case "--status":
@@ -1071,7 +1080,7 @@ RmtCmdLauncherText() {
         return "@echo off`r`nsetlocal EnableExtensions`r`n"
             . "set `"RMT_EXE=" . exe . "`"`r`n"
             . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
-            . "    start `"`" `"%RMT_EXE%`" -min`r`n"
+            . "    start `"`" `"%RMT_EXE%`" --min`r`n"
             . "    exit /b 0`r`n"
             . ")`r`n"
             . "`"%RMT_EXE%`" %*`r`n"
@@ -1081,7 +1090,7 @@ RmtCmdLauncherText() {
         . "set `"RMT_HOST=" . RmtPaths.Interpreter . "`"`r`n"
         . "set `"RMT_SCRIPT=" . RmtPaths.ScriptFile . "`"`r`n"
         . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
-        . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" -min`r`n"
+        . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" --min`r`n"
         . "    exit /b 0`r`n"
         . ")`r`n"
         . "`"%RMT_HOST%`" `"%RMT_SCRIPT%`" %*`r`n"

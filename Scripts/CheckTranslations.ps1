@@ -55,7 +55,7 @@ Write-Host "========================================================" -Foregroun
 
 $ahkFiles = Get-ChildItem -Path $Root -Filter "*.ahk" -Recurse | Where-Object {
     $relative = $_.FullName.Substring($Root.Length)
-    $relative -notmatch '\\(?:Test|\.git)\\'
+    $relative -notmatch '[\\/](?:Test|\.git)[\\/]' -and $relative -notmatch '^[\\/]*Cache[\\/]'
 }
 
 $codeKeys = [System.Collections.Generic.HashSet[string]]::new()

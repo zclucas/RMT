@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP **1.3F8.2** 适配 RMT **1.3F8**。提供 42 个编辑器入口，保留搜索Pro、搜索All 两个兼容入口，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP **1.3F8.3** 适配 RMT **1.3F8**。覆盖 40 个菜单入口，另提供增量移动、后台鼠标、搜索Pro 和搜索All 的兼容指南，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 MCP 版本由 RMT 版本和末尾的修订号组成。可从 `initialize` 的 `serverInfo.version` 查看，也可用 `rmt_instruction_schema` 同时查询 `mcp_version` 和 `rmt_version`。配置文件继续记录 RMT 版本。
 
@@ -141,7 +141,7 @@ Windows 外部 MCP 宿主可使用 [mcp.example.json](mcp.example.json) 启动�
 
 - 可选 `kind`：留空列出 editor_kinds、kinds 和 aliases。editor_kinds 为编辑器入口，kinds 还包含兼容名称及内部类型；例如 `browser`、`控件信息`、`mouse`、`AI判断`、`yolo`、`translate`、`process`、`prompt`、`block_comment`。
 - 返回 RMT 版本、指令类型、对应 TOML 文件、原生 `defaults`、`choices` 和 `enums`。有兼容别名，实际类别以 `kind` 返回值为准。
-- 浏览器打开网址时用 `UseCDP`（默认 1）和 `PersistProfile`（默认 0），均支持布尔值或 0/1。启用 CDP、选择持久化且非无痕模式时，RMT 会复用目录。显式 `UserDataDir` 优先。生成配置只保存选项，不读取浏览器数据。完整指令也可使用 `use_cdp`、`persist_profile`、`user_data_dir` 和 `open_mode`。
+- 浏览器打开网址时用 `UseDebugProtocol`（默认 1，兼容旧 `UseCDP`）和 `PersistProfile`（默认 0），均支持布尔值或 0/1。启用调试协议（Firefox 使用 BiDi，Chromium 使用 CDP）、选择持久化且非无痕模式时，RMT 会复用目录。显式 `UserDataDir` 优先。生成配置只保存选项，不读取浏览器数据。完整指令也可使用 `use_debug_protocol`（兼容 `use_cdp`）、`persist_profile`、`user_data_dir` 和 `open_mode`。
 - AI 判断的 `Question` 和 `Options` 需要文本。每行一个选项，至少两行，标签忽略大小写后不能重复。
 - 翻译的目标语言见 `choices.translateTargets`，选「自定义」时填写 `TargetCustom`。除剪切板外，来源都需要 `Text`。远程超时开关 `RemoteTimeout` 接受布尔值或 0、1。
 - 控件、YOLO、翻译和图形节点保存时会省略未启用的默认参数。控件旧字段 `ClickPoint`、YOLO 的 `Device` 和 `MaxDet`、翻译的 `Engine`、`Device` 和 `GlossaryItems` 不写入指令。旧图形节点仍可读取运行Pro，新建节点统一生成运行。

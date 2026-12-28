@@ -12,7 +12,7 @@ class AiDirectControl {
     static Catalog(includeLegacy := false) {
         catalog := Map(
             "搜索图片", {source: "搜索", help: "在屏幕范围找图并等待，path 为已有图片绝对路径；similar=0~100默认85；backend=auto/opencv/rmt（native同rmt），auto在OpenCV未命中或不可用时尝试RMT搜图；color_match可开启OpenCV颜色比较；fallback_text 可指定找图失败后改找的文字；timeout_ms=0~30000，interval_ms=100~2000；可传截图矩形。返回 found、匹配中心坐标 x/y、method、attempts；未找到不能据此点击。", fields: "path,similar,backend,color_match,ocr_engine,fallback_text,timeout_ms,interval_ms,x,y,end_x,end_y", required: "path"},
-            "搜索文本", {source: "搜索/等待", help: "OCR搜索 text（默认按字面量；regex=true按正则）；ocr_engine=auto/rapidocr/tesseract，auto未命中或报错切换引擎；等待出现后返回屏幕 x,y。timeout_ms=0~30000默认3000，interval_ms=100~2000默认300；可传截图矩形。返回 found，找不到时改用控件或观察，不要猜坐标。", fields: "text,regex,ocr_engine,timeout_ms,interval_ms,x,y,end_x,end_y", required: "text"},
+            "搜索文本", {source: "搜索/等待", help: "在当前屏幕用 OCR 定位文字、等待出现，传 text（默认按字面量；regex=true按正则）；ocr_engine=auto/rapidocr/tesseract，auto未命中或报错切换引擎；等待出现后返回屏幕 x,y。timeout_ms=0~30000默认3000，interval_ms=100~2000默认300；可传截图矩形。返回 found，找不到时改用控件或观察，不要猜坐标。", fields: "text,regex,ocr_engine,timeout_ms,interval_ms,x,y,end_x,end_y", required: "text"},
             "控件列表", {source: "控件信息", help: "枚举指定 hwnd 窗口的控件，返回 name、selector、位置和可用状态；filter 可按文字过滤，limit=1~150默认80。selector来自本工具，勿编造。", fields: "hwnd,filter,limit", required: "hwnd"},
             "控件操作", {source: "控件操作", help: "selector 为控件列表返回的字符串；action=点击控件/聚焦控件/写入控件值/读取控件值/等待控件出现/检测控件存在/读取位置/宽高；写入时传 value；timeout_ms=1~30000默认3000。优先语义操作；不支持时返回错误，可改用OCR、按键或坐标。", fields: "selector,action,value,timeout_ms", required: "selector,action"},
             "诊断环境", {source: "插件诊断", help: "检查OpenCV与运行库、OCR加载、控件接口可用性，返回实际错误与替代建议；不下载、不安装。", fields: "", required: ""},
@@ -26,7 +26,7 @@ class AiDirectControl {
             "输入文本", {source: "输出", help: "将 text 作为纯文本输入当前焦点，不解释快捷键。", fields: "text", required: "text"},
             "等待", {source: "等待", help: "condition=duration/window_exists/window_closed/file_exists/file_deleted；duration 的 ms=0~30000，其余 target 为窗口 HWND 或文件绝对路径；timeout_ms=1~30000，interval_ms=20~1000。返回 matched/timed_out。", fields: "condition,ms,target,timeout_ms,interval_ms", required: "condition"},
             "YOLO训练", {source: "YOLO", help: "把玩家指定的样本复制到本地训练项目并打开标注窗口。model 为自定义模型名，target 为目标名，samples 为1~12个对象的数组，每项 path 为图片绝对路径，boxes 可省略或为多个 [左,上,右,下]，相对整图归一到0~1000。仅标注看得清的目标，无法确定就留空。玩家核对后点击开始训练。", fields: "model,target,samples", required: "model,target,samples"},
-            "Excel读取", {source: "Excel", help: "使用现有 Excel DLL 读取，不生成配置。path 为绝对工作簿路径；sheet 为工作表名或1起序号，默认1；row/column 为1起坐标；end_row/end_column 默认起点，最多400格。返回按行排列的 values。", fields: "path,sheet,row,column,end_row,end_column", required: "path,row,column"},
+            "Excel读取", {source: "Excel", help: "使用现有 Excel DLL 读取，不生成配置。path 为绝对工作簿路径；sheet 为实际工作表名或1起序号，默认1。注意区分名称与泛称“表”，指定工作表时不可用默认表代替；row/column 为1起坐标；end_row/end_column 默认起点，最多400格。返回按行排列的 values 和可用时的实际表名 sheet_name，核对后可复用。", fields: "path,sheet,row,column,end_row,end_column", required: "path,row,column"},
             "Excel写入", {source: "Excel", help: "使用现有 Excel DLL 写入并保存。path/sheet/row/column 同读取；values 必须为二维数组，最多400格，字符串以等号开头时是公式；可随后 Excel读取验证。", fields: "path,sheet,row,column,values", required: "path,row,column,values"},
             "截图", {source: "截图/AI判断", help: "截取屏幕矩形 x,y,end_x,end_y（省略时主屏全屏），保存 PNG 并返回 OCR 文字及 ocr_items 屏幕坐标，可用于定位文字后点击。path 可指定输出绝对路径。OCR不是视觉判断，判断图片请调用 AI判断。", fields: "x,y,end_x,end_y,path", required: ""},
             "AI判断", {source: "AI判断", help: "调用当前已配置的模型判断屏幕图像或OCR文字。question 为问题；options 至少两行，每行 标签|返回值；source=image（默认，需要视觉模型）或text（OCR）；屏幕矩形 x,y,end_x,end_y 可省略。返回 value，失败不会假定为否。timeout_ms=1000~60000。", fields: "question,options,source,x,y,end_x,end_y,timeout_ms", required: "question,options"}
@@ -403,9 +403,18 @@ class AiDirectControl {
                 throw Error("单次最多读取400格。")
             values := ""
         }
-        if (!ExcelDllRun(path, sheet, "RowRange", write, row, col, endRow, endCol, values, &raw, item, true))
+        sheetName := ""
+        try completed := ExcelDllRun(path, sheet, "RowRange", write, row, col, endRow, endCol, values, &raw, item, true, &sheetName)
+        catch as e {
+            if (InStr(e.Message, "8002000B") || (e is OSError && e.Number == -2147352565))
+                throw Error("Excel 索引越界，请核对 sheet 的实际名称或序号及单元格范围。不要改用其他表写入。" e.Message)
+            throw e
+        }
+        if (!completed)
             throw Error("Excel 操作已取消或未完成；写入是否已保存请重新读取核对。")
         result := Map("path", path, "sheet", sheet, "row", row, "column", col)
+        if (sheetName != "")
+            result["sheet_name"] := sheetName
         if (write)
             result["written_cells"] := size
         else {

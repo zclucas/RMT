@@ -26,10 +26,9 @@
           <pe-file path="Browser/RMT_Browser.dll">
             <authenticode-sign />
           </pe-file>
-          <directory path="L2dHost">
+          <directory path="PetHost">
             <pe-file-set>
-              <include path="L2dHost.exe" />
-              <include path="Pet2Host.exe" />
+              <include path="PetHost.exe" />
               <for-each>
                 <authenticode-sign />
               </for-each>
@@ -190,10 +189,9 @@
           <pe-file path="Browser/RMT_Browser.dll">
             <authenticode-sign />
           </pe-file>
-          <directory path="L2dHost">
+          <directory path="PetHost">
             <pe-file-set>
-              <include path="L2dHost.exe" />
-              <include path="Pet2Host.exe" />
+              <include path="PetHost.exe" />
               <for-each>
                 <authenticode-sign />
               </for-each>

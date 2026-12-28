@@ -6,11 +6,11 @@
 ; 本文件两层，职责不混：
 ;   class TtsEngine   DLL 宿主层。LoadLibrary、模型路径探测、全部 DllCall 都在这。
 ;                     契约以 Plugins\Voice\src\VoiceDll.h 的 Tts_* 为准。
-;   class TtsVoice    会话编排层。什么时候预热、说什么、口型怎么跟着电平动。
+;   class TtsVoice    会话编排层。负责预热、播报和停止。
 ;                     不持有窗口、不碰控件、不弹提示，一个 DllCall 都没有。
 ;
-; 合成与播放都在 DLL 内部线程完成：这里只负责投喂文本、每 40ms 读一次电平。
-; 引擎缺失（DLL / 模型没装）时整体静默降级，桌宠照常跑，其余功能不受影响。
+; 合成与播放都在 DLL 内部线程完成：这里只负责提交文本。
+; 对话结果可在模型未就绪时使用 Windows 本地语音，普通动作仍只使用桌宠模型。
 ;
 ; 用法：
 ;   tts := TtsVoice()
@@ -153,16 +153,6 @@ class TtsEngine {
             return 0
     }
 
-    ; 最近一块的播放电平 0~1，口型用它开合
-    Level() {
-        if (!this.IsDllReady() || this.State() != 1)
-            return 0.0
-        try
-            return DllCall(this.DllPath "\Tts_GetLevel", "CDecl Float")
-        catch
-            return 0.0
-    }
-
     SampleRate() {
         if (!this.IsDllReady())
             return 0
@@ -214,24 +204,17 @@ class TtsEngine {
 }
 
 ; =================================================================
-; 会话编排：预热、说话、口型
-;
-; 口型单独一条定时器：40ms 读一次 DLL 的电平，折算成 0~1 的开合发给桌宠宿主。
-; 宿主那边只认 lipsync(open)，不认识 TTS，也不该认识。
+; 会话编排：预热、说话
 ; =================================================================
 class TtsVoice {
-    ; 电平 → 张口幅度。RMS 一般在 0.02~0.3 之间，乘系数拉到视觉可辨的区间。
-    static LipGain := 3.5
-
     __New() {
         this.Engine := TtsEngine(false)
         this.ready := false
         this.enabled := false
         this.enabledSet := false
-        this.pollTimer := 0
+        this.systemVoice := 0
         this.initTries := 0
         this.initTimer := ""
-        this.lastSayTick := 0
     }
 
     ; 宿主可用：模型与 DLL 是否都齐（决定要不要显示"语音"相关入口）
@@ -239,7 +222,7 @@ class TtsVoice {
         return this.Engine.HasModel() && this.Engine._TryLoadDll()
     }
 
-    ; 启停总开关：关掉时立刻静音并收口型。
+    ; 启停总开关：关掉时立刻停止播放。
     SetEnabled(on) {
         this.enabledSet := true
         this.enabled := !!on
@@ -297,10 +280,17 @@ class TtsVoice {
 
     IsReady() => this.ready && this.Engine.IsReady()
 
-    IsSpeaking() => this.IsReady() && this.Engine.State() == 1
+    IsSpeaking() {
+        if this.systemVoice {
+            try {
+                if !this.systemVoice.WaitUntilDone(0)
+                    return true
+            }
+        }
+        return this.IsReady() && this.Engine.State() == 1
+    }
 
-    ; 说话。语音没启用/没就绪时返回 false，调用方据此决定要不要退化成气泡。
-    Say(text) {
+    Say(text, allowSystem := false) {
         if (text == "")
             return false
         ; 首次使用读取配置，之后保留按钮或设置页指定的静音状态。
@@ -308,16 +298,21 @@ class TtsVoice {
             this.SetEnabled(this._ConfigEnabled())
         if (!this.enabled)
             return false
-        if (!this.ready && !this.EnsureReady())
+        if ((this.ready || this.EnsureReady()) && this.Engine.Speak(text, 0, this.Speed()))
+            return true
+        if !allowSystem
             return false
-        ; 正在加载模型：这一句直接放弃，不要排队（否则模型好了突然说一段旧话）
-        if (!this.ready)
+        ; 仅朗读当前结果，不排队等模型加载。异步、清空旧队列、按纯文本处理。
+        try {
+            if !this.systemVoice
+                this.systemVoice := ComObject("SAPI.SpVoice")
+            this.systemVoice.Rate := Round(10 * Log(this.Speed()) / Log(2))
+            this.systemVoice.Speak(text, 1 | 2 | 16)
+            return true
+        } catch {
+            this.systemVoice := 0
             return false
-        if (!this.Engine.Speak(text, 0, this.Speed()))
-            return false
-        this.lastSayTick := A_TickCount
-        this._StartLip()
-        return true
+        }
     }
 
     ; 设置里「说话」的实际取值：没配置时按开处理。
@@ -325,64 +320,31 @@ class TtsVoice {
         global MainSoftData
         if (!IsSet(MainSoftData) || !IsObject(MainSoftData))
             return true
-        return !MainSoftData.HasProp("L2dTtsEnabled") || MainSoftData.L2dTtsEnabled
+        return !MainSoftData.HasProp("PetTtsEnabled") || MainSoftData.PetTtsEnabled
     }
 
     ; 语速倍数：设置里存的是百分比，没配置或越界按原速。
     Speed() {
         global MainSoftData
-        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("L2dTtsSpeed"))
+        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("PetTtsSpeed"))
             return 1.0
-        v := Integer(MainSoftData.L2dTtsSpeed)
+        v := Integer(MainSoftData.PetTtsSpeed)
         if (v < 50 || v > 200)
             return 1.0
         return v / 100
     }
 
     Stop() {
-        this._StopLip()
+        if this.systemVoice
+            try this.systemVoice.Speak("", 1 | 2 | 16)
         if (this.Engine.IsDllReady())
             this.Engine.Stop()
     }
 
-    ; 口型：只跟说话有关，40ms 一拍；说完自动收口。
-    _StartLip() {
-        if (this.pollTimer != 0)
-            return
-        this.pollTimer := ObjBindMethod(this, "_TickLip")
-        SetTimer(this.pollTimer, 40)
-    }
-
-    _StopLip() {
-        if (this.pollTimer != 0) {
-            SetTimer(this.pollTimer, 0)
-            this.pollTimer := 0
-        }
-        try L2dHost.LipSync(0)
-    }
-
-    _TickLip(*) {
-        if (!this.Engine.IsDllReady()) {
-            this._StopLip()
-            return
-        }
-        if (this.Engine.State() != 1) {
-            ; 状态已经回空闲，再留两拍让口型落回闭合，避免尾巴僵在半张
-            if (A_TickCount - this.lastSayTick > 160)
-                this._StopLip()
-            else
-                try L2dHost.LipSync(0)
-            return
-        }
-        open := this.Engine.Level() * TtsVoice.LipGain
-        if (open > 1.0)
-            open := 1.0
-        try L2dHost.LipSync(open)
-    }
-
     Close() {
+        this.Stop()
+        this.systemVoice := 0
         this._StopInitTimer()
-        this._StopLip()
         this.Engine.Close()
     }
 }
@@ -404,8 +366,8 @@ TtsVoiceShared() {
 ; 模型没装时 Available() 为假，这里什么也不做。
 PetVoiceWarmup() {
     global MainSoftData
-    if (!L2dHost.AnyEnabled())
+    if (!PetHost.Enabled)
         return
     ; 静音时只同步开关，不加载语音 DLL。启用时由 EnsureReady 检查模型。
-    TtsVoiceShared().SetEnabled(!MainSoftData.HasProp("L2dTtsEnabled") || MainSoftData.L2dTtsEnabled)
+    TtsVoiceShared().SetEnabled(!MainSoftData.HasProp("PetTtsEnabled") || MainSoftData.PetTtsEnabled)
 }

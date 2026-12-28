@@ -178,8 +178,8 @@ class TimingScheduler {
         }
 
         ; Rebuild 不丟失仍有效的固定時長截止時間。
-        for id, deadline in this._durationDeadlines
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "CDecl Int")
+        for key, task in this._durationDeadlines
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", task.deadline, "Int", 2, "Int64", 0, "Int64", key, "Int64", 0, "CDecl Int")
 
         this.ScheduleEndCheck()
         this.ScheduleNext()
@@ -247,7 +247,7 @@ class TimingScheduler {
                     case 3:
                         this._ProcessEndCheck(now)
                     case 2:
-                        this._ProcessDuration({ time: evTime, itemID: String(evItemId) }, now)
+                        this._ProcessDuration({ time: evTime, key: evItemId }, now)
                 }
             }
         }
@@ -310,11 +310,13 @@ class TimingScheduler {
         if (!item)
             return
         id := String(item.ID)
+        ; DLL 只回传整数键，停止宏时仍需用原始条目 ID 定位。
+        key := this._DurationKey(id)
         mode := Data.HasOwnProp("DurationMode") ? CmdEnumTimingDuration(Data.DurationMode) : "无限制"
         if (mode != "固定时长") {
-            if (this._durationDeadlines.Has(id))
-                this._durationDeadlines.Delete(id)
-            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 2, "Int64", this._DurationKey(id), "CDecl Int")
+            if (this._durationDeadlines.Has(key))
+                this._durationDeadlines.Delete(key)
+            DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 2, "Int64", key, "CDecl Int")
             return
         }
 
@@ -322,21 +324,21 @@ class TimingScheduler {
         if (secs < 1)
             return
         deadline := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64") + secs
-        this._durationDeadlines[id] := deadline
-        DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", this._DurationKey(id), "Int64", 0, "CDecl Int")
+        this._durationDeadlines[key] := {id: id, deadline: deadline}
+        DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", deadline, "Int", 2, "Int64", 0, "Int64", key, "Int64", 0, "CDecl Int")
     }
 
     _ProcessDuration(event, now) {
-        id := event.itemID
-        if (!this._durationDeadlines.Has(id) || this._durationDeadlines[id] != event.time)
+        key := event.key
+        if (!this._durationDeadlines.Has(key) || this._durationDeadlines[key].deadline != event.time)
             return
         if (event.time > DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64"))
             return
 
-        this._durationDeadlines.Delete(id)
+        task := this._durationDeadlines.Delete(key)
         tableItem := this._GetTable()
         if (tableItem)
-            this._StopTimedTask(tableItem, id)
+            this._StopTimedTask(tableItem, task.id)
     }
 
     _StopTimedTask(tableItem, itemID) {

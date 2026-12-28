@@ -50,6 +50,61 @@ LoadTranslationSettings() {
         MainSoftData.TranslateTimeoutMs := 30000
 }
 
+; 主进程在加载设置前迁移旧键。按键是否存在判断，保留已清空的热键和已关闭的开关。
+MigratePetSettings(file) {
+    section := "UserSettings"
+    old := CfgSection(file, section)
+    for from, target in Map("ShowPet2", "ShowPet", "Pet2Hotkey", "PetHotkey"
+        , "Pet2ShowButtons", "PetShowButtons", "Pet2HideFullscreen", "PetHideFullscreen"
+        , "Pet2SayKind", "PetSayKind"
+        , "L2dWake", "PetWake", "L2dWakeWords", "PetWakeWords"
+        , "L2dSilentMs", "PetSilentMs", "L2dListenMs", "PetListenMs"
+        , "L2dMicId", "PetMicId", "L2dBarge", "PetBarge"
+        , "L2dTtsEnabled", "PetTtsEnabled", "L2dTtsSpeed", "PetTtsSpeed") {
+        if !old.Has(from)
+            continue
+        if !old.Has(target)
+            CfgWrite(old[from], file, section, target)
+        CfgDelete(file, section, from)
+    }
+
+    ; 旧外设与桌宠共用大小。外设保留原百分比，只有桌宠需要从 80 基准换算到 100。
+    base := old.Get("Pet2ScaleBase", 80) == 100 ? 100 : 80
+    raw := old.Get("Pet2Scale", base)
+    scale := IsInteger(raw) ? Max(40, Min(150, Integer(raw))) : base
+    if old.Get("PeripheralDisplayType", "") == "" {
+        shown := old.Get("ShowPeripheral", "")
+        mode := old.Get("Pet2Mode", 1)
+        if shown != "" {
+            prev := old.Get("PeripheralMode", 1)
+            display := shown && IsInteger(prev) && prev >= 1 && prev <= 3 ? Integer(prev) + 1 : 1
+            CfgWrite(display, file, section, "PeripheralDisplayType")
+        } else if IsInteger(mode) && mode >= 2 && mode <= 4 {
+            CfgWrite(old.Get("ShowPet2", false) ? Integer(mode) : 1, file, section, "PeripheralDisplayType")
+            if !old.Has("PeripheralScale")
+                CfgWrite(scale, file, section, "PeripheralScale")
+            if !old.Has("ShowPet")
+                CfgWrite(0, file, section, "ShowPet")
+        }
+    }
+    if old.Has("Pet2Scale") && !old.Has("PetScale") {
+        CfgWrite(Min(150, Round(scale * 100 / base)), file, section, "PetScale")
+        CfgWrite(100, file, section, "PetScaleBase")
+    }
+    ; 第一代桌宠独立启停，不能用它的开关或热键覆盖当前桌宠。
+    for key in ["Pet2Scale", "Pet2ScaleBase", "Pet2Mode", "Pet2Theme", "Pet2Animate", "Pet2Interval"
+        , "ShowL2dMascot", "L2dMascotHotkey", "L2dSayKind", "L2dScale", "L2dShowButtons"]
+        if old.Has(key)
+            CfgDelete(file, section, key)
+
+    reminder := CfgSection(file, "SupportReminder")
+    if reminder.Has("Pet2PurseUTC") {
+        if !reminder.Has("PetPurseUTC")
+            CfgWrite(reminder["Pet2PurseUTC"], file, "SupportReminder", "PetPurseUTC")
+        CfgDelete(file, "SupportReminder", "Pet2PurseUTC")
+    }
+}
+
 LoadMainSetting() {
     global MainSoftData, MySoftData
     global SettingSection := "UserSettings"
@@ -197,51 +252,24 @@ LoadMainSetting() {
     ; §23 网络触发：监听端口（默认 16888，NetworkNormalizePort 钳制 1-65535）
     MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
-    for key, fallback in Map("ShowPet2", false, "Pet2ShowButtons", true, "Pet2Theme", true
-        , "Pet2HideFullscreen", false, "Pet2SayKind", true, "PeripheralShowPet", true)
+    for key, fallback in Map("ShowPet", false, "PetShowButtons", true
+        , "PetHideFullscreen", false, "PetSayKind", true, "PeripheralShowPet", true)
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
-    MainSoftData.Pet2Hotkey := CfgRead(SettingFile, SettingSection, "Pet2Hotkey", "")
-    ; 旧版桌宠2以 80 对应 270 DIP。旧外设迁移仍读取原比例，之后再换算桌宠。
-    petScaleBase := CfgRead(SettingFile, SettingSection, "Pet2ScaleBase", 80) == 100 ? 100 : 80
+    MainSoftData.PetHotkey := CfgRead(SettingFile, SettingSection, "PetHotkey", "")
     for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralKeyType", [1, 1, 3]
-        , "PeripheralScale", [100, 40, 150], "Pet2Scale", [petScaleBase, 40, 150]) {
+        , "PeripheralScale", [100, 40, 150], "PetScale", [100, 40, 150]) {
         raw := CfgRead(SettingFile, SettingSection, key, spec[1])
         MainSoftData.%key% := IsInteger(raw) ? Max(spec[2], Min(spec[3], Integer(raw))) : spec[1]
     }
-    ; 新配置默认不显示。仅迁移用户原先已启用的外设，旧编号不可直接套用新下拉框。
-    if CfgRead(SettingFile, SettingSection, "PeripheralDisplayType", "") == "" {
-        shown := CfgRead(SettingFile, SettingSection, "ShowPeripheral", "")
-        legacy := CfgRead(SettingFile, SettingSection, "Pet2Mode", 1)
-        if shown != "" {
-            oldMode := CfgRead(SettingFile, SettingSection, "PeripheralMode", 1)
-            if shown && IsInteger(oldMode) && oldMode >= 1 && oldMode <= 3
-                MainSoftData.PeripheralDisplayType := Integer(oldMode) + 1
-        } else if IsInteger(legacy) && legacy >= 2 && legacy <= 4 {
-            MainSoftData.PeripheralDisplayType := MainSoftData.ShowPet2 ? Integer(legacy) : 1
-            MainSoftData.PeripheralScale := MainSoftData.Pet2Scale
-            MainSoftData.ShowPet2 := false
-            CfgWrite(0, SettingFile, SettingSection, "ShowPet2")
-            CfgWrite(MainSoftData.PeripheralScale, SettingFile, SettingSection, "PeripheralScale")
-        }
-        if shown != "" || (IsInteger(legacy) && legacy >= 2 && legacy <= 4)
-            CfgWrite(MainSoftData.PeripheralDisplayType, SettingFile, SettingSection, "PeripheralDisplayType")
-    }
-    if petScaleBase == 80
-        MainSoftData.Pet2Scale := Min(150, Round(MainSoftData.Pet2Scale * 100 / 80))
-    MainSoftData.ShowL2dMascot := !!CfgRead(SettingFile, SettingSection, "ShowL2dMascot", false)
-    MainSoftData.L2dMascotHotkey := CfgRead(SettingFile, SettingSection, "L2dMascotHotkey", "")
-    ; 桌宠：按钮条、宏起止说话、唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。
-    MainSoftData.L2dShowButtons := !!CfgRead(SettingFile, SettingSection, "L2dShowButtons", true)
-    MainSoftData.L2dSayKind := !!CfgRead(SettingFile, SettingSection, "L2dSayKind", true)
-    MainSoftData.L2dWake := !!CfgRead(SettingFile, SettingSection, "L2dWake", true)
-    MainSoftData.L2dWakeWords := Trim(CfgRead(SettingFile, SettingSection, "L2dWakeWords", "小兔小兔,若小兔"))
-    MainSoftData.L2dSilentMs := Max(300, Min(3000, Integer(CfgRead(SettingFile, SettingSection, "L2dSilentMs", 900))))
-    MainSoftData.L2dListenMs := Max(3000, Min(60000, Integer(CfgRead(SettingFile, SettingSection, "L2dListenMs", 15000))))
-    MainSoftData.L2dMicId := CfgRead(SettingFile, SettingSection, "L2dMicId", "")
-    MainSoftData.L2dBarge := !!CfgRead(SettingFile, SettingSection, "L2dBarge", false)
-    MainSoftData.L2dTtsEnabled := !!CfgRead(SettingFile, SettingSection, "L2dTtsEnabled", true)
-    MainSoftData.L2dTtsSpeed := Max(50, Min(200, Integer(CfgRead(SettingFile, SettingSection, "L2dTtsSpeed", 100))))
-    MainSoftData.L2dScale := Max(40, Min(150, Integer(CfgRead(SettingFile, SettingSection, "L2dScale", 80))))
+    ; 桌宠：唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。
+    MainSoftData.PetWake := !!CfgRead(SettingFile, SettingSection, "PetWake", true)
+    MainSoftData.PetWakeWords := Trim(CfgRead(SettingFile, SettingSection, "PetWakeWords", "小兔小兔,若小兔"))
+    MainSoftData.PetSilentMs := Max(300, Min(3000, Integer(CfgRead(SettingFile, SettingSection, "PetSilentMs", 900))))
+    MainSoftData.PetListenMs := Max(3000, Min(60000, Integer(CfgRead(SettingFile, SettingSection, "PetListenMs", 15000))))
+    MainSoftData.PetMicId := CfgRead(SettingFile, SettingSection, "PetMicId", "")
+    MainSoftData.PetBarge := !!CfgRead(SettingFile, SettingSection, "PetBarge", false)
+    MainSoftData.PetTtsEnabled := !!CfgRead(SettingFile, SettingSection, "PetTtsEnabled", true)
+    MainSoftData.PetTtsSpeed := Max(50, Min(200, Integer(CfgRead(SettingFile, SettingSection, "PetTtsSpeed", 100))))
     MainSoftData.CheckForeground := CfgRead(SettingFile, SettingSection, "CheckForeground", false)
     MainSoftData.BGMouseCursor := !!CfgRead(SettingFile, SettingSection, "BGMouseCursor", false)
     MainSoftData.ScreenShotType := CfgRead(SettingFile, SettingSection, "ScreenShotType", 3)

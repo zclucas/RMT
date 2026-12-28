@@ -34,7 +34,7 @@ class AiDirectObserve {
             code := "invalid_arguments", next := ["list_instructions"]
         if (code == "permission_denied")
             return AiAssist.PermissionResult("完全访问")
-        return JSON.stringify(Map("ok", JSON.false, "command", command, "error", message, "error_code", code, "error_location", error.What, "error_trace", SubStr(error.Stack, 1, 4000),
+        return JSON.stringify(Map("ok", JSON.false, "command", command, "error", message, "error_code", code, "error_location", error.What,
             "suggested_commands", next, "guidance", "先核对参数和实际状态，同一路径最多重试2次；无效时改用建议方式。插件缺失先诊断，补齐后重试加载；不要下载来源不明的DLL。已发生的操作不会自动撤销。"), 0)
     }
 

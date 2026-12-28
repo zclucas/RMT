@@ -277,6 +277,8 @@ CommandDefaultRules(cmd, data, defaults) {
             use("ArgsType ArgsName", kind == "包含" || kind == "赋值" || kind == "插入" || kind == "追加")
             use("SaveType", kind == "取值" || kind == "移除" || kind == "移除最后")
             use("SaveName", kind == "克隆" || kind == "包含" || kind == "长度" || kind == "取值" || kind == "移除" || kind == "移除最后")
+        case "如果":
+            use("SaveToggle SaveName TrueValue FalseValue", true)
         case "宏操作":
             use("InsertCount", value("CallType") == "插入到当前宏")
         case "进程管理":
@@ -343,10 +345,25 @@ CommandDefaultValues(cmd, data) {
     return defaults
 }
 
+; F7 的宏目标和浏览器调试开关已改名。合并导出可能直接压缩旧对象。
+UpgradeCommandFieldNames(cmd, data) {
+    if (cmd == "浏览器" && data.HasOwnProp("UseCDP")) {
+        if (!data.HasOwnProp("UseDebugProtocol"))
+            data.UseDebugProtocol := data.UseCDP
+        data.DeleteProp("UseCDP")
+    }
+    if (cmd == "宏操作" && data.HasOwnProp("MacroSerial")) {
+        if (!data.HasOwnProp("Serial"))
+            data.Serial := data.MacroSerial
+        data.DeleteProp("MacroSerial")
+    }
+}
+
 ; 先还原旧配置语义，再补齐上述可省略字段；不补齐迁移版本标记。
 RestoreCommandDefaults(cmd, data) {
     if (!IsObject(data))
         return data
+    UpgradeCommandFieldNames(cmd, data)
     ; 先确定旧配置的语义，再补新版字段；迁移和资源扫描也会经过这里。
     if (cmd == "搜索" || cmd == "搜索Pro" || cmd == "搜索All" || cmd == "搜索Combo") {
         data.SearchMode := SearchModeValue(data, cmd)
@@ -390,6 +407,7 @@ RestoreCommandDefaults(cmd, data) {
 
 CompactCommandData(cmd, data) {
     result := data.Clone()
+    UpgradeCommandFieldNames(cmd, result)
     switch cmd {
         case "YOLO":
             for field in ["Device", "MaxDet"]

@@ -146,9 +146,7 @@
             pageId := "appearance"
         else if RegExMatch(ctrl, "i)^(Cmb)?Peripheral")
             pageId := "trigger"
-        else if RegExMatch(ctrl, "i)^(Chk|Edit|Cmb)Pet2")
-            pageId := "pet2"
-        else if (RegExMatch(ctrl, "i)^(ChkL2d|EditL2d|CmbL2d)"))
+        else if RegExMatch(ctrl, "i)^(Chk|Edit|Cmb)Pet")
             pageId := "pet"
         else if (RegExMatch(ctrl, "i)^(Yolo|CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
@@ -306,27 +304,25 @@
             {id: "soft", fields: [{key: "IsBootStart", def: false, ctrl: "ChkBootStart", kind: "chk", hook: "boot"}, {key: "IsAdminStart", def: false, ctrl: "ChkAdminStart", kind: "chk", hook: "admin"}, {key: "IsDataReport", def: true, ctrl: "ChkDataReport", kind: "chk"}, {key: "EnableStatusReport", def: false, ctrl: "ChkEnableStatusReport", kind: "chk"}, {key: "RegisterCliCommand", def: false, ctrl: "ChkRegisterCliCommand", kind: "chk"}, {key: "Lang", def: "简中", ctrl: "CmbLang", kind: "cmbText"}, {key: "PreferredMacroEditor", def: 1, ctrl: "CmbPreferredEditor", kind: "cmb"}, {key: "IsModalSubGui", def: true, ctrl: "ChkModalSubGui", kind: "chk"}]},
             {id: "general", fields: [{key: "SharedCopy", def: false, ctrl: "ChkSharedCopy", kind: "chk"}, {key: "BGMouseCursor", def: false, ctrl: "ChkBGMouseCursor", kind: "chk"}, {key: "ShowMacroGroups", def: false, ctrl: "ChkMacroGroups", kind: "chk"}, {key: "SplitBranch", def: true, ctrl: "ChkSplitBranch", kind: "chk"}, {key: "ScreenShotType", def: 3, ctrl: "CmbScreenShot", kind: "cmb"}, {key: "MutiThreadNum", def: -1, ctrl: "EditMutiThreadNum", kind: "num"}, {key: "NetworkPort", def: 16888, ctrl: "EditNetPort", kind: "num"}, {key: "RemarkAutoType", def: 2, ctrl: "CmbRemarkAuto", kind: "cmb"}]},
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
-            {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
             {id: "peripheral", fields: [{key: "PeripheralDisplayType", def: 1, ctrl: "CmbPeripheralMode", kind: "cmb"},
                 {key: "PeripheralKeyType", def: 1, ctrl: "CmbPeripheralKeyType", kind: "cmb"},
                 {key: "PeripheralShowPet", def: true, ctrl: "ChkPeripheralShowPet", kind: "chk"},
                 {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
-            {id: "pet2", fields: [{key: "ShowPet2", def: false, ctrl: "ChkPet2Show", kind: "chk"},
-                {key: "Pet2Scale", def: 100, ctrl: "EditPet2Scale", kind: "num"},
-                {key: "Pet2Theme", def: true, ctrl: "ChkPet2Theme", kind: "chk"},
-                {key: "Pet2HideFullscreen", def: false, ctrl: "ChkPet2Fullscreen", kind: "chk"},
-                {key: "Pet2ShowButtons", def: true, ctrl: "ChkPet2Buttons", kind: "chk"},
-                {key: "Pet2SayKind", def: true, ctrl: "ChkPet2SayKind", kind: "chk"}]},
-            {id: "petWake", fields: [{key: "L2dWake", def: true, ctrl: "ChkL2dWake", kind: "chk", hook: "l2dWake"}, {key: "L2dWakeWords", def: "小兔小兔,若小兔", ctrl: "EditL2dWakeWords", kind: "txt"}]},
-            {id: "petChat", fields: [{key: "L2dSilentMs", def: 900, ctrl: "EditL2dSilentMs", kind: "num"}, {key: "L2dListenMs", def: 15000, ctrl: "EditL2dListenMs", kind: "num"}]},
-            {id: "petVoice", fields: [{key: "L2dMicId", def: "", ctrl: "CmbL2dMic", kind: "petMic"}, {key: "L2dBarge", def: false, ctrl: "ChkL2dBarge", kind: "chk", hook: "l2dBarge"}, {key: "L2dTtsEnabled", def: true, ctrl: "ChkL2dTts", kind: "chk", hook: "l2dTts"}, {key: "L2dTtsSpeed", def: 100, ctrl: "EditL2dTtsSpeed", kind: "num"}]},
+            {id: "pet", fields: [{key: "ShowPet", def: false, ctrl: "ChkPetShow", kind: "chk"},
+                {key: "PetScale", def: 100, ctrl: "PetScaleCon", val: "EditPetScale", kind: "sld"},
+                {key: "PetHideFullscreen", def: false, ctrl: "ChkPetFullscreen", kind: "chk"},
+                {key: "PetShowButtons", def: true, ctrl: "ChkPetButtons", kind: "chk"},
+                {key: "PetSayKind", def: true, ctrl: "ChkPetSayKind", kind: "chk"}]},
+            {id: "petWake", fields: [{key: "PetWake", def: true, ctrl: "ChkPetWake", kind: "chk", hook: "petWake"}, {key: "PetWakeWords", def: "小兔小兔,若小兔", ctrl: "EditPetWakeWords", kind: "txt"}]},
+            {id: "petChat", fields: [{key: "PetMicId", def: "", ctrl: "CmbPetMic", kind: "petMic"}, {key: "PetSilentMs", def: 900, ctrl: "EditPetSilentMs", kind: "num"}, {key: "PetListenMs", def: 15000, ctrl: "EditPetListenMs", kind: "num"}]},
+            {id: "petVoice", fields: [{key: "PetBarge", def: false, ctrl: "ChkPetBarge", kind: "chk", hook: "petBarge"}, {key: "PetTtsEnabled", def: true, ctrl: "ChkPetTts", kind: "chk", hook: "petTts"}, {key: "PetTtsSpeed", def: 100, ctrl: "PetTtsSpeedCon", val: "EditPetTtsSpeed", kind: "sld"}]},
             {id: "trig", fields: [{key: "CheckForeground", def: false, ctrl: "ChkForeground", kind: "chk"}, {key: "AutoLoosenModifier", def: true, ctrl: "ChkAutoLoosen", kind: "chk"}, {key: "ContinuousTrigger", def: true, ctrl: "ChkContinuous", kind: "chk"}, {key: "MacroStopType", def: 1, ctrl: "CmbMacroStop", kind: "cmb"}, {key: "KeyDownDownType", def: 1, ctrl: "CmbKeyDownDown", kind: "cmb"}, {key: "TimingTimezone", def: "local", ctrl: "CmbTimingTimezone", kind: "timingTz"}, {key: "NoVariableTip", def: false, ctrl: "ChkNoVariable", kind: "chk"}]},
             {id: "audio", fields: [{key: "StartTipAudio", def: RmtPaths.App("Audio\Start.wav"), ctrl: "StartTipAudioCon", kind: "txt"}, {key: "EndTipAudio", def: RmtPaths.App("Audio\End.wav"), ctrl: "EndTipAudioCon", kind: "txt"}, {key: "StopTipAudio", def: RmtPaths.App("Audio\Stop.wav"), ctrl: "StopTipAudioCon", kind: "txt"}]},
             {id: "joy", fields: [{key: "TriggerJoyType", def: "Xbox", ctrl: "CmbTriggerJoyType", kind: "cmbText"}, {key: "JoyType", def: "ViGEm-Xbox", ctrl: "CmbJoyType", kind: "cmbText"}, {key: "JoyLtRtAsButton", def: true, ctrl: "ChkJoyLtRtAsButton", kind: "chk"}]},
             {id: "float", fields: [{key: "HoldFloat", def: 0, ctrl: "EditHoldFloat", kind: "num"}, {key: "PreIntervalFloat", def: 0, ctrl: "EditPreIntervalFloat", kind: "num"}, {key: "IntervalFloat", def: 0, ctrl: "EditIntervalFloat", kind: "num"}, {key: "CoordXFloat", def: 0, ctrl: "EditCoordXFloat", kind: "num"}, {key: "CoordYFloat", def: 0, ctrl: "EditCoordYFloat", kind: "num"}]},
             {id: "recCommon", fields: [{key: "RecordShowBorder", def: true, ctrl: "ShowBorderCon", kind: "chk"}, {key: "RecordShowToolbar", def: true, ctrl: "ShowToolbarCon", kind: "chk"}, {key: "RecordHoldMuti", def: true, ctrl: "HoldMutiCon", kind: "chk"}, {key: "RecordAutoLoosen", def: true, ctrl: "AutoLoosenCon", kind: "chk"}, {key: "RecordKeyboard", def: true, ctrl: "KeyboardTogCon", kind: "chk"}, {key: "RecordMouse", def: true, ctrl: "MouseTogCon", kind: "chk"}, {key: "RecordJoy", def: false, ctrl: "JoyTogCon", kind: "chk"}, {key: "RecordBackground", def: false, ctrl: "BackgroundTogCon", kind: "chk"}]},
             {id: "recOptions", fields: [{key: "RecordMouseTrail", def: 1, ctrl: "MouseTrailModeCon", kind: "cmb0"}, {key: "RecordMouseTrailSpeed", def: 95, ctrl: "MouseTrailSpeedCon", kind: "num"}, {key: "RecordJoyInterval", def: 100, ctrl: "JoyIntervalCon", kind: "num"}, {key: "RecordBackgroundWin", def: "{宏设置窗口绑定}", ctrl: "BackgroundWinCon", kind: "txt"}]},
-            {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "L2dMascotHotkey", def: "", ctrl: "Val_L2dMascotHotkey", kind: "hk"}, {key: "Pet2Hotkey", def: "", ctrl: "Val_Pet2Hotkey", kind: "hk"}]},
+            {id: "hk1", fields: [{key: "GlobalSearchHotkey", def: "^f", ctrl: "Val_GlobalSearchHotkey", kind: "hk"}, {key: "SuspendHotkey", def: "!p", ctrl: "Val_SuspendHotkey", kind: "hk"}, {key: "PauseHotkey", def: "!i", ctrl: "Val_PauseHotkey", kind: "hk"}, {key: "KillMacroHotkey", def: "!k", ctrl: "Val_KillMacroHotkey", kind: "hk"}, {key: "ToolRecordMacroHotKey", def: "!r", ctrl: "Val_ToolRecordMacroHotKey", kind: "hk"}, {key: "ToolCheckHotkey", def: "!o", ctrl: "Val_ToolCheckHotkey", kind: "hk"}, {key: "VoiceInputHotkey", def: "", ctrl: "Val_VoiceInputHotkey", kind: "hk"}, {key: "PetHotkey", def: "", ctrl: "Val_PetHotkey", kind: "hk"}]},
             {id: "hk2", fields: toolHotkeyFields},
             {id: "hk3", fields: [{key: "DebugRunHotkey", def: "f5", ctrl: "Val_DebugRunHotkey", kind: "hk"}, {key: "DebugStepOverHotkey", def: "f10", ctrl: "Val_DebugStepOverHotkey", kind: "hk"}, {key: "DebugStepHotkey", def: "f11", ctrl: "Val_DebugStepHotkey", kind: "hk"}, {key: "DebugStepOutHotkey", def: "+f11", ctrl: "Val_DebugStepOutHotkey", kind: "hk"}, {key: "DebugRunToCursorHotkey", def: "^f10", ctrl: "Val_DebugRunToCursorHotkey", kind: "hk"}, {key: "DebugToggleSkipHotkey", def: "^/", ctrl: "Val_DebugToggleSkipHotkey", kind: "hk"}, {key: "DebugRunAllHotkey", def: "^f5", ctrl: "Val_DebugRunAllHotkey", kind: "hk"}, {key: "DebugRestartHotkey", def: "^+f5", ctrl: "Val_DebugRestartHotkey", kind: "hk"}]},
             {id: "cmdTip", fields: [{key: "CMDShowKeys", def: true, ctrl: "CmdTipShowKeysCon", kind: "chk"}, {key: "MonitorHideFromRemote", def: false, ctrl: "MonitorHideRemoteCon", kind: "chk"}, {key: "CMDWidth", defFn: "cmdW", ctrl: "CmdTipWidthCon", kind: "sld", val: "CmdTipWidthVal"}, {key: "CMDHeight", def: 420, ctrl: "CmdTipHeightCon", kind: "sld", val: "CmdTipHeightVal"}, {key: "CMDPosX", defFn: "cmdX", ctrl: "CmdTipPosXCon", kind: "num"}, {key: "CMDPosY", def: GetDefaultCMDTipY(), ctrl: "CmdTipPosYCon", kind: "num"}, {key: "CMDTransparency", def: 50, ctrl: "CmdTipAlphaCon", kind: "sld", val: "CmdTipAlphaVal"}]},
@@ -462,13 +458,13 @@
         if (modId == "aiAssist")
             MainSoftData.AiModelList := ""
         if (modId == "peripheral") {
-            PeripheralHost.Stop()
+            PeripheralHost.ApplyDisplayType()
             CfgWrite(1, SettingFile, SettingSection, "PeripheralDisplayType")
             CfgWrite(1, SettingFile, SettingSection, "PeripheralKeyType")
         }
-        if (modId == "pet2") {
-            Pet2Host.ApplyEnabled(false)
-            CfgWrite(0, SettingFile, SettingSection, "ShowPet2")
+        if (modId == "pet") {
+            PetHost.ApplyEnabled(false)
+            CfgWrite(0, SettingFile, SettingSection, "ShowPet")
         }
         if (modId == "yolo")
             this._RefreshYoloSettings()
@@ -478,9 +474,6 @@
             StartTipAudio := MainSoftData.StartTipAudio
             EndTipAudio := MainSoftData.EndTipAudio
             StopTipAudio := MainSoftData.StopTipAudio
-        } else if (modId == "general") {
-            CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
-            CfgWrite(MainSoftData.L2dMascotHotkey, SettingFile, SettingSection, "L2dMascotHotkey")
         } else if (modId == "theme" || modId == "palette") {
             this._RefreshAllSettingModules()
             return
@@ -502,15 +495,11 @@
                     OnBootStartChanged("")
                 else if (f.HasOwnProp("hook") && f.hook == "admin")
                     OnAdminStartChanged("")
-                else if (f.HasOwnProp("hook") && f.hook == "l2d")
-                    L2dHost.ApplyEnabled(!!def)
-                else if (f.HasOwnProp("hook") && f.hook == "l2dBtn")
-                    L2dButtons.First.ApplyShowButtons(!!def)
-                else if (f.HasOwnProp("hook") && f.hook == "l2dWake")
-                    L2dHost._SyncWakeWords()
-                else if (f.HasOwnProp("hook") && f.hook == "l2dBarge" && !def)
-                    L2dChat.StopBarge()
-                else if (f.HasOwnProp("hook") && f.hook == "l2dTts") {
+                else if (f.HasOwnProp("hook") && f.hook == "petWake")
+                    PetHost._SyncWakeWords()
+                else if (f.HasOwnProp("hook") && f.hook == "petBarge" && !def)
+                    PetChat.StopBarge()
+                else if (f.HasOwnProp("hook") && f.hook == "petTts") {
                     ; try 后面跟 else 会被当成语句块结束，这里必须用花括号
                     try TtsVoiceShared().SetEnabled(!!def)
                 }
@@ -606,16 +595,16 @@
                 MainSoftData.%f.key% := def
                 shown := (f.key == "LogDir") ? CMDLogPathDisplay(def) : String(def)
                 try this.ui.Update(f.ctrl, "Text", shown)
-                if (f.key == "L2dWakeWords")
-                    L2dHost._SyncWakeWords()
+                if (f.key == "PetWakeWords")
+                    PetHost._SyncWakeWords()
             case "pwd":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "Password", String(def))
             case "hk":
                 MainSoftData.%f.key% := def
                 try this.ui.Update(f.ctrl, "Text", (def == "" ? GetLang("无") : FormatHotkeyDisplay(def)))
-                if (f.key == "L2dMascotHotkey" || f.key == "Pet2Hotkey")
-                    BindL2dMascotHotkey()
+                if (f.key == "PetHotkey")
+                    BindPetHotkey()
                 else if (f.key == "GlobalSearchHotkey")
                     this._ApplyGlobalSearchHotkey()
             case "theme":
@@ -700,18 +689,29 @@
         return Integer(Round(value))
     }
 
+    _ApplySliderValue(fieldName, value) {
+        stored := this._ConvertSettingSliderValue(fieldName, value)
+        if (MainSoftData.%fieldName% == stored)
+            return false
+        MainSoftData.%fieldName% := stored
+        if fieldName == "PeripheralScale"
+            PeripheralHost.Configure()
+        else if fieldName == "PetScale" && PetHost.Enabled {
+            ; 拖动时只同步数值，停稳后按最终尺寸重开一次。
+            static resizePet := (*) => (PetHost.Enabled && PetHost.ApplyScale())
+            SetTimer(resizePet, -250)
+        }
+        return true
+    }
+
     ; 滑块 → 写字段 + 同步数值框
     OnSettingSlider(fieldName, valName, mn, mx, state, ctrl, event) {
         v := state.Get(ctrl, "")
         if (!IsNumber(v))
             return
         v := this._SettingSliderInput(v, mn, mx)
-        stored := this._ConvertSettingSliderValue(fieldName, v)
-        if (MainSoftData.%fieldName% == stored)
+        if !this._ApplySliderValue(fieldName, v)
             return
-        MainSoftData.%fieldName% := stored
-        if fieldName == "PeripheralScale"
-            PeripheralHost.Configure()
         this.MarkSettingDirty(ctrl)
         try this.ui.Update(valName, "Text", String(v))
     }
@@ -726,10 +726,8 @@
             return
         }
         v := this._SettingSliderInput(t, mn, mx)
-        MainSoftData.%fieldName% := this._ConvertSettingSliderValue(fieldName, v)
-        if fieldName == "PeripheralScale"
-            PeripheralHost.Configure()
-        this.MarkSettingDirty(name)
+        if this._ApplySliderValue(fieldName, v)
+            this.MarkSettingDirty(name)
         try this.ui.BatchUpdate([
             {ControlName: name, PropertyName: "Value", Value: String(v)},
             {ControlName: ctrl, PropertyName: "Text", Value: String(v)}])
@@ -803,8 +801,8 @@
             if (InStr(fieldName, "Debug") == 1)
                 MacroDebugHotkeys.Refresh()
             try this.ui.Update("Val_" fieldName, "Text", (newVal == "" ? GetLang("无") : FormatHotkeyDisplay(newVal)))
-            if (fieldName == "L2dMascotHotkey" || fieldName == "Pet2Hotkey") {
-                BindL2dMascotHotkey()
+            if (fieldName == "PetHotkey") {
+                BindPetHotkey()
                 CfgWrite(newVal, SettingFile, SettingSection, fieldName)
             } else if (fieldName == "GlobalSearchHotkey") {
                 this._ApplyGlobalSearchHotkey()
@@ -1038,7 +1036,7 @@
             MainSoftData.ThemeColors := colors
             AppThemeUtil.ApplyToRuntime(colors)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
-            try Pet2Host.Configure()
+            try PetHost.Configure()
             try PeripheralHost.Configure()
             this._RenderSettingPalette()
             this._UpdateSettingThemeManageButtons()
@@ -1047,7 +1045,7 @@
         } catch as e {
             AppThemeUtil.FallBackToDefault("OnSettingThemeChanged: " e.Message)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
-            try Pet2Host.Configure()
+            try PetHost.Configure()
             try PeripheralHost.Configure()
             try this._RefreshSettingThemeCombo()
             try this._RenderSettingPalette()
@@ -1096,7 +1094,7 @@
             MainSoftData.ThemeColors := colors
             AppThemeUtil.ApplyToRuntime(colors)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, colors)
-            try Pet2Host.Configure()
+            try PetHost.Configure()
             try PeripheralHost.Configure()
             this._RefreshSettingThemeCombo()
             this._RenderSettingPalette()
@@ -1105,7 +1103,7 @@
         } catch as e {
             AppThemeUtil.FallBackToDefault("_ApplySettingThemeSelection: " e.Message)
             try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
-            try Pet2Host.Configure()
+            try PetHost.Configure()
             try PeripheralHost.Configure()
             try this._RefreshSettingThemeCombo()
             try this._RenderSettingPalette()
@@ -1200,7 +1198,7 @@
         MainSoftData.ThemeColors[key] := AppThemeUtil.NormalizeArgb(result.Color)
         AppThemeUtil.ApplyToRuntime(MainSoftData.ThemeColors)
         try AppThemeUtil.ApplyWinThemeToXaml(this.ui, MainSoftData.ThemeColors)
-        try Pet2Host.Configure()
+        try PetHost.Configure()
         try PeripheralHost.Configure()
         this._RenderSettingPalette()
         this._UpdateSettingThemeManageButtons()
@@ -1372,11 +1370,6 @@
             return
         MainSoftData.%fieldName% := Max(mn, Min(mx, Integer(v)))
         try this.ui.Update(ctrl, "Text", String(MainSoftData.%fieldName%))
-        ; 宿主只在启动时算一次尺寸，大小改了要重开才看得见
-        if (fieldName == "L2dScale")
-            try L2dHost.ApplyScale()
-        if (fieldName == "Pet2Scale" && Pet2Host.Enabled)
-            Pet2Host.ApplyScale()
         this.MarkSettingDirty(ctrl)
     }
 
@@ -1410,11 +1403,11 @@
             ; 自动检查不重建未变化的下拉框。手动刷新仍重新打开设备。
             if (!reopen && this._SamePetMics(choices))
                 return
-            updates := [{ControlName: "CmbL2dMic", PropertyName: "ClearItems", Value: ""}]
+            updates := [{ControlName: "CmbPetMic", PropertyName: "ClearItems", Value: ""}]
             for label in choices.names
-                updates.Push({ControlName: "CmbL2dMic", PropertyName: "AddXamlItem", Value: this._PetMicItem(label)})
-            updates.Push({ControlName: "CmbL2dMic", PropertyName: "SelectedIndex", Value: choices.selected - 1})
-            updates.Push({ControlName: "CmbL2dMic", PropertyName: "ToolTip", Value: choices.names[choices.selected]})
+                updates.Push({ControlName: "CmbPetMic", PropertyName: "AddXamlItem", Value: this._PetMicItem(label)})
+            updates.Push({ControlName: "CmbPetMic", PropertyName: "SelectedIndex", Value: choices.selected - 1})
+            updates.Push({ControlName: "CmbPetMic", PropertyName: "ToolTip", Value: choices.names[choices.selected]})
             this._petMics := choices
             this.ui.BatchUpdate(updates)
         } finally this._petMicUpdating := false
@@ -1591,8 +1584,8 @@
             EndTipAudio := MainSoftData.EndTipAudio
         } else if (fieldName == "StopTipAudio")
             StopTipAudio := MainSoftData.StopTipAudio
-        else if (fieldName == "L2dWakeWords")
-            L2dHost._SyncWakeWords()   ; 唤醒词一改就重建 KWS 关键词集
+        else if (fieldName == "PetWakeWords")
+            PetHost._SyncWakeWords()   ; 唤醒词一改就重建 KWS 关键词集
         this.MarkSettingDirty(ctrl)
     }
 
@@ -1798,43 +1791,22 @@
             this.MarkSettingDirty(ctrl)
             return
         }
-        if (fieldName == "ShowPet2") {
-            Pet2Host.ApplyEnabled(MainSoftData.ShowPet2)
-            CfgWrite(MainSoftData.ShowPet2 ? 1 : 0, SettingFile, SettingSection, "ShowPet2")
+        if (fieldName == "ShowPet") {
+            PetHost.ApplyEnabled(MainSoftData.ShowPet)
+            CfgWrite(MainSoftData.ShowPet ? 1 : 0, SettingFile, SettingSection, "ShowPet")
             this._RefreshAllSettingModules()
             return
         }
-        if (SubStr(fieldName, 1, 4) == "Pet2") {
-            if (fieldName == "Pet2ShowButtons")
-                L2dButtons.Second.ApplyShowButtons(MainSoftData.Pet2ShowButtons)
-            else
-                Pet2Host.Configure()
-            this.MarkSettingDirty(ctrl)
-            return
-        }
-        if (fieldName == "ShowL2dMascot") {
-            L2dHost.ApplyEnabled(MainSoftData.ShowL2dMascot)
-            CfgWrite(MainSoftData.ShowL2dMascot ? 1 : 0, SettingFile, SettingSection, "ShowL2dMascot")
-            this._RefreshAllSettingModules()
-            return
-        }
-        ; 桌宠的三个即时开关：按钮条、唤醒词、出声，改完当场生效，不用重启
-        if (fieldName == "L2dShowButtons") {
-            L2dButtons.First.ApplyShowButtons(MainSoftData.L2dShowButtons)
-            this.MarkSettingDirty(ctrl)
-            return
-        }
-        if (fieldName == "L2dWake") {
-            L2dHost._SyncWakeWords()
-            this.MarkSettingDirty(ctrl)
-            return
-        }
-        if (fieldName == "L2dBarge" && !MainSoftData.L2dBarge)
-            L2dChat.StopBarge()
-        if (fieldName == "L2dTtsEnabled") {
-            try TtsVoiceShared().SetEnabled(MainSoftData.L2dTtsEnabled)
-            this.MarkSettingDirty(ctrl)
-            return
+        if (fieldName == "PetShowButtons")
+            PetButtons.Instance.ApplyShowButtons(MainSoftData.PetShowButtons)
+        else if (fieldName == "PetHideFullscreen")
+            PetHost.Configure()
+        else if (fieldName == "PetWake")
+            PetHost._SyncWakeWords()
+        else if (fieldName == "PetBarge" && !MainSoftData.PetBarge)
+            PetChat.StopBarge()
+        else if (fieldName == "PetTtsEnabled") {
+            try TtsVoiceShared().SetEnabled(MainSoftData.PetTtsEnabled)
         }
         this.MarkSettingDirty(ctrl)
         if (fieldName == "ShowMacroGroups")

@@ -39,9 +39,9 @@ global MyHotReloadBus := HotReloadBus()
 #Include Util\RmtUpdate.ahk
 #Include Util\RmtSettingsHistory.ahk
 #Include RMTUtil.ahk
-#Include L2dHost.ahk
-#Include L2dButtons.ahk
-#Include L2dChat.ahk
+#Include PetHost.ahk
+#Include PetButtons.ahk
+#Include PetChat.ahk
 #Include WorkPool.ahk
 #Include ..\Gui\InputFileDialog.ahk
 #Include MainWindowXaml.ahk
@@ -197,6 +197,7 @@ try AppThemeUtil.EnsureThemesLoaded()  ; 装载 Themes\builtin 与 Themes\user�
 catch as e {
     try AppThemeUtil.FallBackToDefault("启动装载主题: " e.Message, false)
 }
+MigratePetSettings(SettingFile)
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
 LoadMainWindowTheme()
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类

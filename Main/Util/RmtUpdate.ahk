@@ -105,6 +105,8 @@ class RmtUpdate {
         result := this.CheckResult
         if (IsObject(result))
             return Format(GetLang("有新版本 {}"), "RMTv" result.version.label)
+        if (result == "error")
+            return GetLang("检查或启动更新失败。")
         if (result == "current")
             return GetLang("已是最新版本")
         return ""
@@ -118,9 +120,9 @@ class RmtUpdate {
             {ControlName: "HelpUpdateStatus", PropertyName: "Visibility", Value: status != "" ? "Visible" : "Collapsed"}])
     }
 
-    ; 检查失败与没有新版共用同一状态，同时清除上次检查留下的更新提示。
-    static SetCheckResult(latest := "", asset := "") {
-        this.CheckResult := IsObject(latest) ? latest : "current"
+    ; 省略结果表示检查失败，成功检查后没有更高版本才显示已是最新。
+    static SetCheckResult(latest := unset, asset := "") {
+        this.CheckResult := !IsSet(latest) ? "error" : IsObject(latest) ? latest : "current"
         this.Available := asset
         this.SyncHelp()
     }

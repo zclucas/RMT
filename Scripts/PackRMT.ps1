@@ -555,8 +555,8 @@ function New-Release {
 
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x64"
 
-        Write-Log "复制 L2dHost ..." "Gray"
-        Copy-L2dHost -ReleaseDir $releaseDir
+        Write-Log "复制 PetHost ..." "Gray"
+        Copy-PetHost -ReleaseDir $releaseDir
     }
 
     if ($Type -eq "x86" -or $Type -eq "both") {
@@ -646,8 +646,8 @@ function New-Release {
 
         Copy-RuntimePlugins -ReleaseDir $releaseDir -Arch "x86"
 
-        Write-Log "复制 L2dHost ..." "Gray"
-        Copy-L2dHost -ReleaseDir $releaseDir
+        Write-Log "复制 PetHost ..." "Gray"
+        Copy-PetHost -ReleaseDir $releaseDir
     }
 
     # 输出目录：命令行 -OutDir 优先，默认桌面\RMTRelease
@@ -1107,22 +1107,22 @@ function Copy-LiveSubtitle {
     [IO.File]::WriteAllText($notice, $Matches[1] + "`n", [Text.UTF8Encoding]::new($false))
 }
 
-# 看板娘是可选的独立进程，不进运行时插件清单，也不进资源修复包。
-# 缺文件只警告：主程序启动时会自己关掉看板娘。
-function Copy-L2dHost {
+# 桌宠是可选的独立进程，不进运行时插件清单，也不进资源修复包。
+# 缺文件只警告：主程序启动时会自己关掉桌宠。
+function Copy-PetHost {
     param([string]$ReleaseDir)
 
-    $names = @("L2dHost.exe", "Pet2Host.exe")
-    $srcDir = Join-Path $ProjectRoot "Plugins\L2dHost"
-    $dstDir = Join-Path $ReleaseDir "Plugins\L2dHost"
+    $names = @("PetHost.exe")
+    $srcDir = Join-Path $ProjectRoot "Plugins\PetHost"
+    $dstDir = Join-Path $ReleaseDir "Plugins\PetHost"
     foreach ($name in $names) {
         $src = Join-Path $srcDir $name
         if (-not (Test-Path -LiteralPath $src)) {
-            Write-Log "  [WARN] 未找到: L2dHost/$name" "Yellow"
+            Write-Log "  [WARN] 未找到: PetHost/$name" "Yellow"
             continue
         }
         Copy-IntoRelease -Source $src -Destination (Join-Path $dstDir $name)
-        Write-Log "  已复制: L2dHost/$name" "Gray"
+        Write-Log "  已复制: PetHost/$name" "Gray"
     }
 }
 

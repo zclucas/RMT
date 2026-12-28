@@ -354,31 +354,25 @@ class MainConfig {
         this.CMDFontSize := "12"        ; CMD 字体大小
         this.CMDFontColor := "5C3317"   ; CMD 字体颜色 (由主题同步)
         this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
-        this.ShowL2dMascot := false     ; 独立进程看板娘（不进 RMT.dll / XAML 守护进程）
-        this.L2dMascotHotkey := ""      ; 显示/隐藏看板娘快捷键（空=不绑定）
-        ; 桌宠2独立保存显示和交互选项，共用下方的语音设置。
-        this.ShowPet2 := false
-        this.Pet2Hotkey := ""
+        this.ShowPet := false
+        this.PetHotkey := ""
         this.PeripheralDisplayType := 1
         this.PeripheralKeyType := 1
         this.PeripheralScale := 100
         this.PeripheralShowPet := true
-        this.Pet2Scale := 100
-        this.Pet2Theme := true
-        this.Pet2HideFullscreen := false
-        this.Pet2ShowButtons := true
-        this.Pet2SayKind := true
-        ; ========== 桌宠（设置页「桌宠」） ==========
-        this.L2dShowButtons := true     ; 鼠标靠近时显示控制按钮条
-        this.L2dSayKind := true         ; 宏开始/结束时说一句话
-        this.L2dWake := true            ; 语音唤醒：说出唤醒词即开麦
-        this.L2dWakeWords := "小兔小兔,若小兔"   ; 唤醒词，逗号分隔
-        this.L2dSilentMs := 900         ; 说话停住多久算一句说完（毫秒）
-        this.L2dListenMs := 15000       ; 单句最长采集时长（毫秒）
-        this.L2dMicId := ""             ; 空值跟随 Windows 默认通信输入设备
-        this.L2dBarge := false          ; 播报期间使用麦克风检测打断
-        this.L2dTtsEnabled := true      ; 桌宠出声（关了只出气泡）
-        this.L2dTtsSpeed := 100         ; 语速百分比，100 为原速
+        this.PetScale := 100
+        this.PetHideFullscreen := false
+        this.PetShowButtons := true
+        this.PetSayKind := true
+        ; ========== 桌宠语音与对话 ==========
+        this.PetWake := true            ; 语音唤醒：说出唤醒词即开麦
+        this.PetWakeWords := "小兔小兔,若小兔"   ; 唤醒词，逗号分隔
+        this.PetSilentMs := 900         ; 说话停住多久算一句说完（毫秒）
+        this.PetListenMs := 15000       ; 单句最长采集时长（毫秒）
+        this.PetMicId := ""             ; 空值跟随 Windows 默认通信输入设备
+        this.PetBarge := false          ; 播报期间使用麦克风检测打断
+        this.PetTtsEnabled := true      ; 桌宠出声（关了只出气泡）
+        this.PetTtsSpeed := 100         ; 语速百分比，100 为原速
         ; ========== 宏提示音文件 ==========
         this.StartTipAudio := ""        ; 开始提示音文件路径（空=内置 Audio\\Start.wav）
         this.EndTipAudio := ""          ; 结束提示音文件路径（空=内置 Audio\\End.wav）
@@ -1087,6 +1081,10 @@ class CompareData {
         this.FalseControlType := "无"   ;流程控制：1无 2循环-跳过本轮 3循环-跳出 4分支-跳出
         this.TrueMacro := ""
         this.FalseMacro := ""
+        this.SaveToggle := 0
+        this.SaveName := GetLang("结果")
+        this.TrueValue := 1
+        this.FalseValue := 0
         this.LogicalType := "且"
     }
 }
@@ -1548,7 +1546,7 @@ class BrowserData {
     __New() {
         this.SerialStr := ""
         this.ActionType := "打开网址"
-        this.BrowserType := "默认浏览器" ; 默认浏览器/Chrome/Edge/Brave/Vivaldi/Opera/Chromium/自定义路径
+        this.BrowserType := "默认浏览器" ; 默认浏览器/Chrome/Edge/Firefox/Brave/Vivaldi/Opera/Chromium/自定义路径
         this.CurrentTabAction := "刷新"
         this.TabMatchMode := "标签页ID"
         this.TabCloseMode := "匹配标签页"

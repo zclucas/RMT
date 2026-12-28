@@ -132,7 +132,7 @@ GetArrayVariableNames() {
 TryGetArrValue(&ResArr, ArrName, variTip := true) {
     if (!MySoftData.ArrayMap.Has(ArrName)) {
         if (variTip && MainSoftData.NoVariableTip)
-            RMTErrorShow(GetLang("当前环境不存在数组") ArrName, RMT_LV_WARN, "宏")
+            RMTErrorShow(GetLang("当前环境不存在数组") " " ArrName, RMT_LV_WARN, "宏")
         return false
     }
 
@@ -144,7 +144,7 @@ ResolveCommandArray(Data, tableItem, index, variTip := true) {
     ResArr := MySoftData.ArrayMap.Get(Data.Name, "")
     if (ResArr == "") {
         if (variTip && MainSoftData.NoVariableTip)
-            RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
+            RMTErrorShow(GetLang("当前环境不存在数组") " " Data.Name, RMT_LV_WARN, "宏")
         return ""
     }
 
@@ -158,7 +158,7 @@ ResolveCommandArray(Data, tableItem, index, variTip := true) {
         if (!ArrayIndexInRange(Value, ResArr.Length)) {
             if (variTip && MainSoftData.NoVariableTip) {
                 str1 := Format(GetLang("数组：{}  长度：{}"), Data.Name, ResArr.Length)
-                str2 := Format("无法获取第{}的值", Value)
+                str2 := Format(GetLang("无法获取第{}的值"), Value)
                 RmtDialog.Info(str1 "`n" str2)
             }
             return ""
@@ -238,7 +238,7 @@ ArrayContainsValue(Data, tableItem, index) {
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
             if (MainSoftData.NoVariableTip)
-                RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
+                RMTErrorShow(GetLang("当前环境不存在数组") " " Data.Name, RMT_LV_WARN, "宏")
             return
         }
 
@@ -271,7 +271,7 @@ ArrayGetElement(Data, tableItem, index) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
             tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
             str1 := subArrayIndex == 0 ? tip1 : tip2
-            str2 := Format("无法获取第{}的值", GetIndex)
+            str2 := Format(GetLang("无法获取第{}的值"), GetIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
         return ""
@@ -299,7 +299,7 @@ ArraySetElement(Data, tableItem, index) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
             tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
             str1 := subArrayIndex == 0 ? tip1 : tip2
-            str2 := Format("无法修改第{}的值", SetIndex)
+            str2 := Format(GetLang("无法修改第{}的值"), SetIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
         return ""
@@ -314,7 +314,7 @@ ArraySetElement(Data, tableItem, index) {
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
             if (MainSoftData.NoVariableTip)
-                RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
+                RMTErrorShow(GetLang("当前环境不存在数组") " " Data.Name, RMT_LV_WARN, "宏")
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
@@ -337,7 +337,7 @@ ArrayInsertElement(Data, tableItem, index) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
             tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
             str1 := subArrayIndex == 0 ? tip1 : tip2
-            str2 := Format("无法在第{}位置插入数据", InsertIndex)
+            str2 := Format(GetLang("无法在第{}位置插入数据"), InsertIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
         return ""
@@ -352,7 +352,7 @@ ArrayInsertElement(Data, tableItem, index) {
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
             if (MainSoftData.NoVariableTip)
-                RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
+                RMTErrorShow(GetLang("当前环境不存在数组") " " Data.Name, RMT_LV_WARN, "宏")
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
@@ -376,7 +376,7 @@ ArrayAppendElement(Data, tableItem, index) {
     else if (Data.ArgsType == "数组") {
         if (!MySoftData.ArrayMap.Has(Data.ArgsName)) {
             if (MainSoftData.NoVariableTip)
-                RMTErrorShow(GetLang("当前环境不存在数组") Data.Name, RMT_LV_WARN, "宏")
+                RMTErrorShow(GetLang("当前环境不存在数组") " " Data.Name, RMT_LV_WARN, "宏")
             return
         }
         Value := MySoftData.ArrayMap[Data.ArgsName]
@@ -399,7 +399,7 @@ ArrayRemoveElement(Data, tableItem, index) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
             tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
             str1 := subArrayIndex == 0 ? tip1 : tip2
-            str2 := Format("无法移除第{}位置的数据", RemoveIndex)
+            str2 := Format(GetLang("无法移除第{}位置的数据"), RemoveIndex)
             RmtDialog.Info(str1 "`n" str2)
         }
         return
@@ -417,7 +417,7 @@ ArrayRemoveLastElement(Data, tableItem, index) {
             tip1 := Format(GetLang("数组：{} 长度：{}"), Data.Name, SourceArr.Length)
             tip2 := Format(GetLang("数组：{}  子数组{}  长度：{}"), Data.Name, subArrayIndex, SourceArr.Length)
             str1 := subArrayIndex == 0 ? tip1 : tip2
-            str2 := Format("无法移除末尾的数据")
+            str2 := GetLang("无法移除末尾的数据")
             RmtDialog.Info(str1 "`n" str2)
         }
         return

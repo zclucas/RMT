@@ -6,6 +6,8 @@
 ; =====================================================================
 
 class ArrayGui {
+    static ActionKeys := ["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"]
+
     __new() {
         this.ParentTile := ""
         this.ui := ""
@@ -87,7 +89,7 @@ class ArrayGui {
             .VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize()).Foreground("{DynamicResource InputText}")
             .Background("{DynamicResource InputBg}").BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
             .SnapsToDevicePixels("True")
-        for t in GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"])
+        for t in GetLangArr(ArrayGui.ActionKeys)
             tc.Add("ComboBoxItem").Content(t)
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(3).VerticalAlignment("Center").HorizontalAlignment("Left")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -294,7 +296,7 @@ class ArrayGui {
         this.DLVariableArr := GetGuiVarReferences("all")
         this.DLArrayArr := GetArrayVariableNames()
 
-        this._SetDDL("TypeCombo", GetLangArr(["创建", "克隆", "删除", "包含", "取值", "赋值", "插入", "追加", "移除", "移除最后", "反转", "长度"]), GetLang(this.Data.Type))
+        this._SetDDL("TypeCombo", GetLangArr(ArrayGui.ActionKeys), GetLang(this.Data.Type))
         this.ui.Update("IsIgnoreExist", "IsChecked", this.Data.IsIgnoreExist ? "True" : "False")
         this._SetCombo("NameCon", this.DLArrayArr, this.Data.Name)
         useSubArray := this.Data.MainIndex != 0 && this.Data.MainIndex != ""
@@ -527,18 +529,18 @@ class ArrayGui {
     SaveSubMacroData() {
         isCreate := this._ArrayActionText() == GetLang("创建")
         this.Data.IsIgnoreExist := isCreate ? (this.ui.Query("IsIgnoreExist") == "True") : 0
-        this.Data.Type := GetLangKey(this._ArrayActionText())
+        this.Data.Type := GetConfigKey(this._ArrayActionText(), ArrayGui.ActionKeys)
         this.Data.Name := this.ui.Query("NameCon")
         this.Data.InitArr := ParseArrayText(this.ui.Query("InitArrCon"))
         subArrayIndex := this.ui.Query("UseSubArray") == "True" ? VariableInputText(this.ui.Query("MainIndexCon")) : 0
         this.Data.MainIndex := subArrayIndex == "" ? 1 : subArrayIndex
         this.Data.ArgsIndex := VariableInputText(this.ui.Query("ArgsIndexCon"))
-        this.Data.ArgsType := GetLangKey(this.ui.Query("ArgsTypeCon"))
+        this.Data.ArgsType := GetConfigKey(this.ui.Query("ArgsTypeCon"), ["变量或值", "数组"])
         if (this.Data.ArgsType == "数组")
             this.Data.ArgsName := VariableSelectionName(this.ui.Query("ArgsNameCon"))
         else
             StoreVariableInput(this.Data, "ArgsName", this.ui.Query("ArgsNameCon"))
-        this.Data.SaveType := GetLangKey(this.ui.Query("SaveTypeCon"))
+        this.Data.SaveType := GetConfigKey(this.ui.Query("SaveTypeCon"), ["变量", "数组"])
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCon"))
         RegisterArrayOutputName(this.Data)
         RegisterArrayOutputVariable(this.Data)

@@ -4,6 +4,10 @@
     }
 
     _AiHistPushMap(t, m) {
+        if (PetChatPopup.Tab == t) {
+            PetChatPopup.Messages.Push(m)
+            return
+        }
         if (!IsObject(this._aiHist))
             this._aiHist := Map()
         if (!this._aiHist.Has(t))
@@ -375,9 +379,11 @@
                 selectedIndex := idx
         }
         systemPrompt := AiAssist.BuildSystemPrompt(t, selectedIndex)
+        if (PetChatPopup.Tab == t)
+            systemPrompt .= "`n最终回复用于桌宠气泡和朗读。按指定语言用一句简短的纯文本直接回答或说明实际结果，中文尽量不超过25字。失败或部分完成时先说限制。省略操作过程、寒暄和 Markdown。"
         msgs.Push(Map("role", "system", "content", systemPrompt))
-        if (IsObject(this._aiHist) && this._aiHist.Has(t)) {
-            arr := this._aiHist[t]
+        if (PetChatPopup.Tab == t || (IsObject(this._aiHist) && this._aiHist.Has(t))) {
+            arr := PetChatPopup.Tab == t ? PetChatPopup.Messages : this._aiHist[t]
             start := 1
             maxKeep := 24
             if (arr.Length > maxKeep)
@@ -389,6 +395,18 @@
                 if (Type(first) = "Map" && first.Has("role") && first["role"] = "user")
                     break
                 start--
+            }
+            ; 当前轮本身已超过条数限制时，仍携带上一轮问题与最终答复。
+            if (start > 1 && this.HasOwnProp("_aiTaskHistoryStart") && start == this._aiTaskHistoryStart) {
+                prev := start - 1
+                while (prev > 0 && arr[prev].Get("role", "") != "user")
+                    prev--
+                if (prev > 0) {
+                    msgs.Push(this._AiApiMessage(arr[prev]))
+                    last := arr[start - 1]
+                    if (last.Get("role", "") == "assistant" && !last.Has("tool_calls"))
+                        msgs.Push(this._AiApiMessage(last))
+                }
             }
             i := start
             while (i <= arr.Length) {

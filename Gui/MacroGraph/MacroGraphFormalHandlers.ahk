@@ -78,7 +78,7 @@ class MacroGraphFormalHandlersMixin {
         data := this._FormalCommandData(id)
         if (data == "")
             return
-        originalType := SubMacroGui.CanonicalMacroType(data.MacroType)
+        originalType := SubMacroGui.CanonicalMacroType(data.MacroType, data.CallType)
         macroType := originalType
         targets := this._subMacroTargets.Get(id, "")
         switch field {
@@ -87,14 +87,16 @@ class MacroGraphFormalHandlersMixin {
                 if (!targets || macroType == "当前宏" || !targets.Groups.Has(idx) || targets.Groups[idx] == targets.GroupID)
                     return
                 targets.GroupID := targets.Groups[idx]
-                if (targets.GroupID == "*" || data.Serial == "" || SubMacroGui.TargetGroup(macroType, data.Serial) == targets.GroupID) {
+                targetID := SubMacroGui.TargetID(data)
+                tableID := data.HasOwnProp("TableSymbol") ? data.TableSymbol : ""
+                if (targets.GroupID == "*" || targetID == "" || SubMacroGui.TargetGroup(macroType, targetID, tableID) == targets.GroupID) {
                     this._RefreshSubMacroInline(id, this._FormalDFromId(id), targets.GroupID)
                     return
                 }
-                data.Serial := ""
+                data.Serial := data.TableSymbol := data.FoldID := ""
                 data.Index := 0
             case "Call":
-                callKey := SubMacroGui.CallKey(this._ComboSelectedIndex("SubCallCmb_" id))
+                callKey := SubMacroGui.CallKey(this._ComboSelectedIndex("SubCallCmb_" id), data.CallType)
                 if (callKey == "" || data.CallType == callKey)
                     return
                 macroType := SubMacroGui.PreferredType(callKey, data.CallType, macroType, targets ? targets.ExternalType : "触发宏")
@@ -110,14 +112,21 @@ class MacroGraphFormalHandlersMixin {
                 if (!targets || targets.Type != macroType || !targets.IDs.Has(idx))
                     return
                 targetID := targets.IDs[idx]
-                tableItem := GetMacroTypeTargetTable(macroType, targetID)
-                if (!tableItem || (targets.GroupID != "*" && SubMacroGui.TargetGroup(macroType, targetID) != targets.GroupID))
-                    return
-                actualIndex := GetItemIndexInTable(tableItem, targetID)
-                if (!actualIndex || (data.Serial == targetID && data.Index == actualIndex))
-                    return
-                data.Serial := targetID
-                data.Index := actualIndex
+                if (macroType == "模块" || macroType == "宏") {
+                    choice := SubMacroGui.ToggleTarget(macroType, targets.GroupID, targets.Tables[idx], targetID)
+                    if (!choice || (SubMacroGui.TargetID(data) == targetID && data.HasOwnProp("TableSymbol") && data.TableSymbol == choice.TableSymbol))
+                        return
+                    SubMacroGui.SetToggleTarget(data, macroType, choice)
+                } else {
+                    tableItem := GetMacroTypeTargetTable(macroType, targetID)
+                    if (!tableItem || (targets.GroupID != "*" && SubMacroGui.TargetGroup(macroType, targetID) != targets.GroupID))
+                        return
+                    actualIndex := GetItemIndexInTable(tableItem, targetID)
+                    if (!actualIndex || (data.Serial == targetID && data.Index == actualIndex))
+                        return
+                    data.Serial := targetID
+                    data.Index := actualIndex
+                }
             case "Count":
                 if (data.CallType != "插入到当前宏")
                     return
@@ -134,7 +143,7 @@ class MacroGraphFormalHandlersMixin {
         }
         data.MacroType := macroType
         if (macroType != originalType) {
-            data.Serial := ""
+            data.Serial := data.TableSymbol := data.FoldID := ""
             data.Index := 0
         }
         SaveMacroCMDData(data)
@@ -213,7 +222,7 @@ class MacroGraphFormalHandlersMixin {
         extTypes := GetLangArr(["屏幕", "剪切板", "窗口"])
         this._EnsureComboInState(state, "ExTypeCmb_" id, extTypes)
         if (state.Has("ExTypeCmb_" id) && state["ExTypeCmb_" id] != "")
-            data.ExtractType := GetLangKey(state["ExTypeCmb_" id])
+            data.ExtractType := GetConfigKey(state["ExTypeCmb_" id], CmdEnumExtractNames())
         data.AllowLineBreaks := this._FormalReadToggle(state, "ExLines_" id, data.AllowLineBreaks)
         if (state.Has("ExWin_" id))
             data.WinInfo := state["ExWin_" id]
@@ -708,7 +717,7 @@ class MacroGraphFormalHandlersMixin {
         if (ctrl == "TxtTypeCmb_" id || RegExMatch(ctrl, "^TxtArgsTypeCmb_\d+_" id "$")) {
             if (ctrl == "TxtTypeCmb_" id) {
                 ttTxt := this._ComboText(ctrl, state, this._FormalTextOpsTypeNames())
-                if (ttTxt == "" || data.Type == (tt := GetLangKey(ttTxt)))
+                if (ttTxt == "" || data.Type == (tt := GetConfigKey(ttTxt, TextOpsTypeNames())))
                     return
                 data.Type := tt, mode := TextOpsDefaultMode(tt)
                 data.ArgsType := (tt == "文本拼接") ? "拼接文本" : mode
@@ -723,7 +732,7 @@ class MacroGraphFormalHandlersMixin {
                 atTxt := this._ComboText(ctrl, state, this._FormalTextOpsArgsTypes(tt))
                 if (atTxt == "")
                     return
-                newMode := GetLangKey(atTxt)
+                newMode := GetConfigKey(atTxt, TextOpsModes(tt))
                 if (tt == "文本拼接" && newMode == "自定义")
                     newMode := "拼接文本"
                 if (data.ArgsType == newMode)
@@ -824,9 +833,9 @@ class MacroGraphFormalHandlersMixin {
         atTxt := this._ComboText("ArrTypeCmb_" id, unset, typeNames)
         agtTxt := this._ComboText("ArrArgsTypeCmb_" id, unset, argsTypes)
         stTxt := this._ComboText("ArrSaveTypeCmb_" id, unset, saveTypes)
-        at := atTxt != "" ? GetLangKey(atTxt) : ""
-        agt := agtTxt != "" ? GetLangKey(agtTxt) : ""
-        st := stTxt != "" ? GetLangKey(stTxt) : ""
+        at := atTxt != "" ? GetConfigKey(atTxt, ArrayGui.ActionKeys) : ""
+        agt := agtTxt != "" ? GetConfigKey(agtTxt, ["变量或值", "数组"]) : ""
+        st := stTxt != "" ? GetConfigKey(stTxt, ["变量", "数组"]) : ""
         return { at: at, agt: agt, st: st }
     }
 
@@ -943,9 +952,9 @@ class MacroGraphFormalHandlersMixin {
         if (state.Has("BgmTitle_" id))
             data.TargetTitle := state["BgmTitle_" id]
         if (state.Has("BgmOpCmb_" id) && state["BgmOpCmb_" id] != "")
-            data.OperateType := GetLangKey(state["BgmOpCmb_" id])
+            data.OperateType := GetConfigKey(state["BgmOpCmb_" id], CmdEnumBgOperNames())
         if (state.Has("BgmMouseCmb_" id) && state["BgmMouseCmb_" id] != "")
-            data.MouseType := GetLangKey(state["BgmMouseCmb_" id])
+            data.MouseType := GetConfigKey(state["BgmMouseCmb_" id], CmdEnumBGMouseNames())
         this._PullEditTextIntoState(state, "BgmTime_" id)
         if (state.Has("BgmTime_" id) && state["BgmTime_" id] != "")
             data.ClickTime := state["BgmTime_" id]
@@ -959,7 +968,7 @@ class MacroGraphFormalHandlersMixin {
             data.ScrollH := state["BgmSH_" id]
         this._EnsureComboInState(state, "BgmMode_" id, GetLangArr(["绝对移动", "相对移动"]))
         if (state.Has("BgmMode_" id) && state["BgmMode_" id] != "")
-            data.MouseMoveMode := GetLangKey(state["BgmMode_" id])
+            data.MouseMoveMode := GetConfigKey(state["BgmMode_" id], ["绝对移动", "相对移动"])
         for prefix, field in Map("BgmSpeed_", "Speed", "BgmEndX_", "EndPosVarX", "BgmEndY_", "EndPosVarY") {
             this._PullEditTextIntoState(state, prefix id)
             if (state.Has(prefix id) && state[prefix id] != "")
@@ -1051,7 +1060,7 @@ class MacroGraphFormalHandlersMixin {
             atTxt := this._ComboText(ctrl, state, actions)
             if (atTxt == "")
                 return
-            at := this._FormalLangKeyFromCombo(actions, atTxt)
+            at := GetConfigKey(atTxt, WindowCommandActionKeys("窗口管理"))
             data := this._FormalCommandData(id)
             if (data == "")
                 return
@@ -1261,8 +1270,8 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏", ct)
         showTarget := !SubMacroGui.IsJump(ct)
         this._FormalSetVis(id, "SubTypeRow_" id, showTarget)
         for row in ["SubGroupRow_", "SubIdxRow_"] {
@@ -2120,19 +2129,19 @@ class MacroGraphFormalHandlersMixin {
         this._EnsureComboInState(state, "WcTermCmb_" id, termItems)
         this._EnsureComboInState(state, "WcPauseBtnCmb_" id, pauseItems)
         if (state.Has("WcTypeCmb_" id) && state["WcTypeCmb_" id] != "")
-            data.Type := GetLangKey(state["WcTypeCmb_" id])
+            data.Type := GetConfigKey(state["WcTypeCmb_" id], WaitGui.ConfirmModes)
         if (state.Has("WcPauseCmb_" id) && state["WcPauseCmb_" id] != "")
-            data.PauseType := GetLangKey(state["WcPauseCmb_" id])
+            data.PauseType := GetConfigKey(state["WcPauseCmb_" id], ["暂停当前宏", "暂停所有宏"])
         if (state.Has("WcPrompt_" id))
             data.Prompt := state["WcPrompt_" id]
         if (state.Has("WcTimeout_" id))
             data.TimeoutMs := state["WcTimeout_" id]
         if (state.Has("WcToActCmb_" id) && state["WcToActCmb_" id] != "")
-            data.TimeoutAction := GetLangKey(state["WcToActCmb_" id])
+            data.TimeoutAction := GetConfigKey(state["WcToActCmb_" id], ["无", "自动继续", "自动终止", "自动暂停"])
         if (state.Has("WcTermCmb_" id) && state["WcTermCmb_" id] != "")
-            data.TerminateType := GetLangKey(state["WcTermCmb_" id])
+            data.TerminateType := GetConfigKey(state["WcTermCmb_" id], ["终止当前宏", "终止所有宏"])
         if (state.Has("WcPauseBtnCmb_" id) && state["WcPauseBtnCmb_" id] != "")
-            data.PauseBtnType := GetLangKey(state["WcPauseBtnCmb_" id])
+            data.PauseBtnType := GetConfigKey(state["WcPauseBtnCmb_" id], ["暂停当前宏", "暂停所有宏"])
         SaveMacroCMDData(data)
         this._RefreshWaitConfirmVisibility(id)
         this._SaveGraphAndNotifyParent()
@@ -2461,17 +2470,20 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _UpdateSubMacroFields(id, d, groupID) {
-        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏")
         ct := d.HasOwnProp("callType") ? d.callType : SubMacroData.DefaultCallType
+        mt := SubMacroGui.CanonicalMacroType(d.HasOwnProp("macroType") ? d.macroType : "触发宏", ct)
         ins := d.HasOwnProp("insertCount") ? d.insertCount : "1"
         macroTypes := SubMacroGui.MacroTypes(ct, mt)
+        this.ui.Update("SubCallCmb_" id, "ClearItems", "")
+        for key in SubMacroGui.CallKeys(ct)
+            this.ui.Update("SubCallCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(key).ToString())
         this.ui.Update("SubCallCmb_" id, "SelectedIndex", SubMacroGui.CallIndex(ct))
         this.ui.Update("SubTypeCmb_" id, "ClearItems", "")
         for macroType in macroTypes
             this.ui.Update("SubTypeCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(macroType).ToString())
         this.ui.Update("SubTypeCmb_" id, "SelectedIndex", SubMacroGui.OptionIndex(macroTypes, mt))
         this.ui.Update("SubIns_" id, "Text", GetVariableComboText(VariableInputItems("count"), ins))
-        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "", groupID)
+        target := this._FormalSubMacroTargets(id, mt, d.HasOwnProp("macroSerial") ? d.macroSerial : "", groupID, d.HasOwnProp("targetTable") ? d.targetTable : "")
         this.ui.Update("SubGroupCmb_" id, "ClearItems", "")
         for gid in target.Groups
             this.ui.Update("SubGroupCmb_" id, "AddXamlItem", SubMacroGui.ChoiceItem(gid, "", true).ToString())

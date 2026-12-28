@@ -1,10 +1,13 @@
 
-    _AiSendTabInput(t) {
-        text := ""
-        try text := this.ui.Query("AiInput_" t)
-        if (Trim(text," `t`r`n") == "" && this._AiAttachList(t).Length < 1)
-            return
-        if (this._AiAnyBusy()) {
+    _AiSendTabInput(t, petText := "", fromWake := false) {
+        fromPet := petText != ""
+        text := petText
+        if !fromPet {
+            try text := this.ui.Query("AiInput_" t)
+            if (Trim(text," `t`r`n") == "" && this._AiAttachList(t).Length < 1)
+                return
+        }
+        if (this._AiAnyBusy() || (PetChat.IsBusy() && !fromWake)) {
             Toast.Info(GetLang("正在等待上一条回复…"))
             return
         }
@@ -36,35 +39,42 @@
         this._aiToolGuard := AiToolLoopGuard()
         this._aiTaskStarted := A_TickCount
         this._AiClearToolNotes(t)
-        this._AiSetSendMode(t, true)
-        this._AiShowThinking(t, false, GetLang("正在分析你的问题"))
-        try this.ui.Update("AiInput_" t, "Text", "")
+        if fromPet
+            PetChatPopup.Begin(t, fromWake)
+        else {
+            this._AiSetSendMode(t, true)
+            this._AiShowThinking(t, false, GetLang("正在分析你的问题"))
+            try this.ui.Update("AiInput_" t, "Text", "")
+        }
         try {
             this._aiAgent := AiAgentTools()
             ; 只展开附件栏中的文件，普通文本和历史链接不能触发文件读取或上传。
             this._aiRequestImages := []
             this._aiImageCache := Map()
-            for attachment in this._AiAttachList(t) {
+            for attachment in (fromPet ? [] : this._AiAttachList(t)) {
                 path := attachment["path"]
                 if (this._AiIsImageFile(path))
                     this._aiRequestImages.Push(path)
                 else
                     this._aiRequestContent .= this._AiReadAttachBody(path)
             }
-            attTxt := this._AiConsumeAttachText(t)
+            attTxt := fromPet ? "" : this._AiConsumeAttachText(t)
             if (attTxt != "")
                 text := Trim(text attTxt)
-            this._FitAiInput(t)
-            try this._AiAppendMsg(t, true, text)
-            catch
-                this._AiAppendMsg(t, true, this._AiPlainAttachLabel(text))
-            try this._AiHistPush(t, "user", text)
-            this._aiTaskHistoryStart := this._aiHist[t].Length
+            if !fromPet {
+                this._FitAiInput(t)
+                try this._AiAppendMsg(t, true, text)
+                catch
+                    this._AiAppendMsg(t, true, this._AiPlainAttachLabel(text))
+            }
+            this._AiHistPush(t, "user", text)
+            this._aiTaskHistoryStart := fromPet ? PetChatPopup.Messages.Length : this._aiHist[t].Length
         } catch as e {
             this._AiFinishChat(t, "", this._AiErrText(e))
             return
         }
         SetTimer(this.aiStartTick, -1)
+        return true
     }
 
     _AiStartChat(*) {
@@ -137,6 +147,8 @@
             return
         }
         if (st == 1) {
+            if (PetChatPopup.Tab == t)
+                return
             if (preparing != "")
                 this._aiThinkDetail[t] := preparing
             else if (this._aiThinkDetail.Has(t) && (this._aiThinkDetail[t] == GetLang("正在准备本地推理组件") || this._aiThinkDetail[t] == GetLang("正在加载本地模型")))
@@ -218,7 +230,7 @@
             this._aiToolGuard := AiToolLoopGuard()
         this._AiShowThinking(t, true, GetLang("正在调用工具"))
         content := payload.Has("content") ? String(payload["content"]) : ""
-        if (Trim(content) != "")
+        if (PetChatPopup.Tab != t && Trim(content) != "")
             this._AiCommitReply(t, content)
         tcParts := ""
         for call in calls {
@@ -347,7 +359,8 @@
         this._aiToolGuard := ""
         if (!IsObject(this._aiBusy))
             this._aiBusy := Map()
-        if (cancelled || this._AiCancelRequested(t)) {
+        cancelled := cancelled || this._AiCancelRequested(t)
+        if (cancelled || errMsg != "") {
             this._aiBusy[t] := false
             if (!IsObject(this._aiCancel))
                 this._aiCancel := Map()
@@ -356,25 +369,15 @@
                 this._aiToolRound[t] := 0
             this._AiSetSendMode(t, false)
             this._AiHideThinking(t)
-            msg := GetLang("（已取消）")
-            if (this._aiStream.Has(t) && this._aiStream[t].text != "")
-                msg := this._aiStream[t].text "`n`n" msg
-            this._AiCommitReply(t, msg)
-            try this._AiHistPush(t, "assistant", msg)
-            this._AiClearToolNotes(t)
-            return
-        }
-        if (errMsg != "") {
-            this._aiBusy[t] := false
-            if (IsObject(this._aiToolRound) && this._aiToolRound.Has(t))
-                this._aiToolRound[t] := 0
-            this._AiSetSendMode(t, false)
-            this._AiHideThinking(t)
-            fail := GetLang("请求失败") "：`n" errMsg
-            if (this._aiStream.Has(t) && this._aiStream[t].text != "")
-                fail := this._aiStream[t].text "`n`n" fail
-            this._AiCommitReply(t, fail)
-            try this._AiHistPush(t, "assistant", fail)
+            msg := cancelled ? GetLang("（已取消）") : GetLang("请求失败") "：`n" errMsg
+            if (PetChatPopup.Tab == t)
+                PetChatPopup.Finish(t, cancelled ? "" : GetLang("请求失败"), false)
+            else {
+                if (this._aiStream.Has(t) && this._aiStream[t].text != "")
+                    msg := this._aiStream[t].text "`n`n" msg
+                this._AiCommitReply(t, msg)
+                try this._AiHistPush(t, "assistant", msg)
+            }
             this._AiClearToolNotes(t)
             return
         }
@@ -402,8 +405,12 @@
         asst := Map("role", "assistant", "content", reply)
         if (reason != "")
             asst["reasoning_content"] := reason
-        try this._AiHistPushMap(t, asst)
-        this._AiCommitReply(t, reply)
+        if (PetChatPopup.Tab == t)
+            PetChatPopup.Finish(t, reply)
+        else {
+            try this._AiHistPushMap(t, asst)
+            this._AiCommitReply(t, reply)
+        }
         this._AiClearToolNotes(t)
     }
 
@@ -440,6 +447,8 @@
     }
 
     _AiSetSendMode(t, busy) {
+        if (PetChatPopup.Tab == t)
+            return
         glyph := busy ? Chr(0xE769) : Chr(0xE724)
         tip := busy ? GetLang("取消") : "Enter：" GetLang("发送")
         try this.ui.Update("AiSend_" t, "Content", glyph)
@@ -456,6 +465,8 @@
     }
 
     _AiShowThinking(t, editing := false, detail := "") {
+        if (PetChatPopup.Tab == t)
+            return
         if (!IsObject(this._aiThinkPhase))
             this._aiThinkPhase := Map()
         if (!IsObject(this._aiThinkMode))
@@ -494,6 +505,8 @@
     }
 
     _AiHideThinking(t) {
+        if (PetChatPopup.Tab == t)
+            return
         if (IsObject(this._aiThinkMode) && this._aiThinkMode.Has(t))
             this._aiThinkMode[t] := "think"
         if (IsObject(this._aiThinkDetail) && this._aiThinkDetail.Has(t))

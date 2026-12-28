@@ -337,7 +337,15 @@ class RmtExtensionCatalog {
             files := entry.files.Clone()
             if (entry.HasOwnProp("defaults"))
                 files.Push(entry.defaults*)
-            if (RmtExtractAssetBundle(job.targetPath, files, RmtSilentDownloadProgress()) != "ok") {
+            installed := false
+            try {
+                if (entry.kind == "bundle" && entry.category == "ocr")
+                    RmtAttachModelDigests([files], entry.archive)
+                installed := RmtExtractAssetBundle(job.targetPath, files, RmtSilentDownloadProgress()) == "ok"
+            } catch as err {
+                RMTLog(RMT_LV_WARN, "system", "InstallAsset", err.Message)
+            }
+            if (!installed) {
                 job.status := "failed"
                 job.error := GetLang("扩展解压失败，请重试")
                 ; 下次点击下载或切换来源时不能再次命中同一份损坏的 ZIP。

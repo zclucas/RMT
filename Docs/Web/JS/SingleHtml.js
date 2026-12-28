@@ -211,6 +211,18 @@ function validateCommandHandbook(parts) {
 
 function mdToHtml(md, isCommandDoc = false) {
   let html = marked.parse(fixImagePaths(md));
+  // 单文件帮助不带源码目录。站内文档跳转到路由，两份资源附件随页离线提供。
+  html = html.replace(/<a href="([^"]+)"/g, (anchor, href) => {
+    const doc = DOC_FILES.find(item => !SPLIT_BY_H2.has(item.title)
+      && (item.md === href || encodeURIComponent(item.md) === href));
+    if (doc) return '<a href="#' + encodeURIComponent(doc.title) + '"';
+    const attachment = href.match(/^\.\.\/\.\.\/Images\/Avatars\/(sources\.json|README\.md)$/);
+    if (!attachment) return anchor;
+    const name = attachment[1];
+    const type = name.endsWith('.json') ? 'application/json' : 'text/markdown';
+    const data = fs.readFileSync(path.join(ROOT_DIR, 'Images', 'Avatars', name)).toString('base64');
+    return '<a download="' + name + '" href="data:' + type + ';base64,' + data + '"';
+  });
   if (isCommandDoc) {
     html = html.replace(/<p>(?=<img src="Images\/MacroCMD\/)/g, '<p class="cmd-config-screenshots">');
   }

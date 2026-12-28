@@ -559,10 +559,8 @@ _OpenStdInFileHandle(filePath, sa) {
     static OPEN_EXISTING := 3
     static FILE_ATTRIBUTE_NORMAL := 0x80
     static INVALID_HANDLE_VALUE := -1
-    if (filePath = "" || !FileExist(filePath)) {
-        try RMTLog.Warn("macro", "StdInFile not found or empty: " filePath)
-        return 0
-    }
+    if (filePath = "" || !FileExist(filePath))
+        throw Error(GetLang("文件不存在"),, filePath)
     hFile := DllCall("Kernel32\CreateFileW"
         , "Str", filePath
         , "UInt", GENERIC_READ
@@ -572,10 +570,8 @@ _OpenStdInFileHandle(filePath, sa) {
         , "UInt", FILE_ATTRIBUTE_NORMAL
         , "Ptr", 0
         , "Ptr")
-    if (hFile = 0 || hFile = INVALID_HANDLE_VALUE) {
-        try RMTLog.Warn("macro", "CreateFileW failed for StdInFile: " filePath " LastError=" A_LastError)
-        return 0
-    }
+    if (hFile = 0 || hFile = INVALID_HANDLE_VALUE)
+        throw OSError(A_LastError,, filePath)
     return hFile
 }
 
@@ -597,15 +593,19 @@ OnRunFile(tableItem, cmd, index) {
     envVars := (Data.HasOwnProp("EnvVars") && IsObject(Data.EnvVars)) ? Data.EnvVars : []
     stdinSrc := (Data.HasOwnProp("StdInSrc") && Data.StdInSrc = "file") ? "file" : "text"
     stdinFile := ""
-    if (stdinSrc = "file" && Data.HasOwnProp("StdIn")) {
-        stdinFile := Data.StdIn
-        GetSmartReplaceVarText(tableItem, index, &stdinFile)
-    }
     modeZh := CmdEnumZh(Data.Mode, CmdEnumRunModeNames())
+    if (stdinSrc = "file" && (modeZh == "不等待+输入" || modeZh == "等待+输入输出")) {
+        stdinFile := Data.HasOwnProp("StdIn") ? Data.StdIn : ""
+        GetSmartReplaceVarText(tableItem, index, &stdinFile)
+        if (Trim(stdinFile) == "")
+            throw Error(GetLang("请输入文件路径"))
+    }
     switch modeZh {
         case "不等待":
             if (runAsAdmin)
                 Run("*RunAs " target, workingDir, optFlag)
+            else if (envVars.Length)
+                _RunWaitInterruptible(target, optFlag, tableItem.Items[index], envVars, false, workingDir, false)
             else
                 Run(target, workingDir, optFlag)
 
@@ -632,7 +632,7 @@ OnRunFile(tableItem, cmd, index) {
     }
 }
 
-_RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false, workingDir := "") {
+_RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false, workingDir := "", waitForExit := true) {
     static CREATE_UNICODE_ENVIRONMENT := 0x00000400
     ; 直接启动的进程保留原始句柄，避免短命进程在按 PID 取句柄前退出。
     if (target == "")
@@ -662,6 +662,13 @@ _RunWaitInterruptible(target, optFlag, item, envVars := "", runAsAdmin := false,
             hProcess := NumGet(pi, 0, "Ptr")
             DllCall("Kernel32\CloseHandle", "Ptr", NumGet(pi, A_PtrSize, "Ptr"))
         }
+    }
+    if (!waitForExit) {
+        if (hProcess)
+            DllCall("Kernel32\CloseHandle", "Ptr", hProcess)
+        else
+            Run(target, workingDir, optFlag)
+        return
     }
     if (!hProcess && !_RunWaitOpenShell(action, verb, showWindow, &hProcess, workingDir))
         return RunWait(runAsAdmin ? ("*RunAs " target) : target, workingDir, optFlag)
@@ -892,11 +899,11 @@ _RunCommand(commandLine, showWindow, encoding, stdinText, &stdout, &stderr, item
         stdout := _DecodePipe(output, encoding.Out)
         stderr := _DecodePipe(errors, encoding.Err)
 
-    } catch as e {
-        throw e
-
     } finally {
-        input.Close()
+        if (hStdInFile)
+            DllCall("Kernel32\CloseHandle", "Ptr", hStdInFile)
+        if (IsObject(input))
+            input.Close()
         if (stdoutRd)
             DllCall("Kernel32\CloseHandle", "Ptr", stdoutRd)
         if (stdoutWr)
@@ -1519,6 +1526,16 @@ OnSubMacro(tableItem, cmd, index) {
     global MySoftData
     paramArr := StrSplit(cmd, "_")
     Data := GetMacroCMDData(paramArr[1])
+    ; F7 的跳转和旧条件升级生成的分支尾仍引用宏操作。
+    if (Data.MacroType == "当前宏") {
+        action := Data.CallType
+        if (action == "循环-跳过本轮" || action == "循环-跳出本轮")
+            action := "循环-下一轮"
+        if (action == "循环-下一轮" || action == "循环-跳出" || action == "分支-跳出") {
+            HandleControlType(tableItem, index, action)
+            return
+        }
+    }
     if (Data.MacroType == "其他宏") {
         if (Data.CallType == "暂停")
             SetPauseState(true, tableItem.ID, tableItem.Items[index].ID)
@@ -2542,9 +2559,9 @@ ApplyBootStartRegistry(enable) {
         return !IsBootStart()
 
     regPath := "HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"
-    cmd := '"' RmtPaths.ScriptFile '" -min'
+    cmd := '"' RmtPaths.ScriptFile '" --min'
     if (MainSoftData.IsAdminStart)
-        cmd .= " -admin"
+        cmd .= " --admin"
     try {
         RegWrite(cmd, "REG_SZ", regPath, "RMT")
     } catch as e {

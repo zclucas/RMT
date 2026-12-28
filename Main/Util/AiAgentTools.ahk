@@ -21,9 +21,9 @@ class AiAgentTools {
             return definitions
         query := '[{"name":"query","type":"string","desc":"空格分隔关键词或准确名称","req":true}]'
         for raw in [
-            AiAssist._ToolDef("search_tools", "查找并加载具体操作工具，最多返回五项。可按功能、RMT指令名或 MCP 工具名搜索，下一轮直接调用。", query),
-            AiAssist._ToolDef("search_skills", "查找技能，传 * 列出前20项。", query),
-            AiAssist._ToolDef("read_skill", "按 name 读取技能，reference 可指定返回的参考文件，offset 为已读字符数。", '[{"name":"name","type":"string","req":true},{"name":"reference","type":"string"},{"name":"offset","type":"integer"}]'),
+            AiAssist._ToolDef("search_tools", "每条新用户消息重置操作工具。用空格分隔函数名或关键词，一次加载最多五项，下一轮直接调用。", query),
+            AiAssist._ToolDef("search_skills", "查找任务流程说明，不加载操作工具。传 * 列出前20项。", query),
+            AiAssist._ToolDef("read_skill", "按 name 原值读取技能，遵守用户指定的交付格式并保留模板标点。reference 可指定返回的参考文件，offset 为已读字符数。", '[{"name":"name","type":"string","req":true},{"name":"reference","type":"string"},{"name":"offset","type":"integer"}]'),
             AiAssist._KnowledgeTool()
         ] {
             fn := JSON.parse(raw, true)["function"]
@@ -81,16 +81,23 @@ class AiAgentTools {
 
     static Aliases(name) {
         static keywords := Map("rmt_wait","延时 延迟 间隔 暂停 sleep delay duration",
-            "rmt_press_keys","键盘 快捷键 组合键 热键 keyboard shortcut hotkey ctrl shift alt",
+            "rmt_press_keys","直接按键 按住 松开 键盘 快捷键 组合键 热键 keyboard shortcut hotkey ctrl shift alt",
             "rmt_type_text","键入 输入文字 打字 keyboard input typing text",
             "rmt_launch","打开 启动 open run","rmt_mouse_move","移动鼠标 鼠标移动",
             "rmt_mouse_click","点击鼠标 鼠标点击 单击 双击","rmt_find_image","找图 识图",
+            "rmt_find_text","找字 搜字 找文字 查找文字 搜索文字 文字定位 定位文字 等待文字 识别文字 文字坐标 OCR",
+            "rmt_list_windows","枚举窗口 查找窗口 窗口标题 窗口句柄",
+            "rmt_window_action","窗口最小化 取消置顶 窗口移动 恢复窗口",
+            "rmt_list_controls","枚举控件 查找控件 列出按钮 输入框 编辑框",
+            "rmt_control_action","修改控件 填写输入框 写入文本框 读取控件",
             "read_file","读文件 读取文件 查看文件 文件读取 读取文本 读取文本文件 文件内容 文本文件 文件 file",
             "write_file","写文件 写入文件 创建文件 新建文件 保存文件 文件写入 保存文本 写入文本 文本文件 文件 file",
             "list_dir","目录 列目录 列出目录 文件夹 文件列表 列出文件 文件 目录列表 folder directory",
-            "run_macro","运行宏 执行宏 启动宏 宏运行 宏执行",
+            "macro-runner","启动 运行 顺序执行 等待结束 宏联动",
+            "desktop-actions","按键 控件 窗口 最小化 找图 搜索文本",
+            "run_macro","运行宏 执行宏 启动宏 宏运行 宏执行 顺序运行 连续启动",
             "macro_run_status","宏运行状态 宏执行状态 查询运行状态",
-            "validate_macro","检查宏 校验宏 验证宏 静态检查 宏校验 宏检查",
+            "validate_macro","检查宏 校验宏 验证宏 静态检查 宏校验 宏检查 静态检查宏 检查错误 macro-editor",
             "list_instructions","直接指令 指令列表 指令参数 查询指令",
             "rmt_read_excel","读取Excel 读Excel 读取表格 读表格 工作簿",
             "rmt_write_excel","写入Excel 写Excel 写入表格 写表格 工作簿",
@@ -213,6 +220,18 @@ class AiAgentTools {
                 terms[StrLower(word)] := true
         }
         hits := []
+        ; 明确给出的函数名不需要模糊扩展，避免挤掉已加载的定义。
+        for term in terms {
+            if (!catalog.Has(term)) {
+                hits := []
+                break
+            }
+            hits.Push({name:term, score:100})
+            if (hits.Length == limit)
+                break
+        }
+        if (hits.Length)
+            return hits
         for name, entry in catalog {
             score := query == "*" ? 1 : 0
             aliases := AiAgentTools.Aliases(name)
@@ -259,6 +278,8 @@ class AiAgentTools {
     IndexSkills() {
         if (this.skills.Count)
             return
+        this.skills["macro-runner"] := {label:"宏运行", description:"启动已有宏、等待结束、顺序执行多个宏及查询运行状态，不修改配置"}
+        this.skills["desktop-actions"] := {label:"桌面操作", description:"一次性按键、输入、窗口和控件操作、截图、找图和文字定位"}
         this.skills["macro-editor"] := {label:"宏编辑", description:"创建、读取、修改和验证 RMT 宏与步骤"}
         this.skills["drawing"] := {label:"绘图", description:"draw_image 图片绘制、图层和几何参数"}
         root := AiAgentTools.SkillRoot()
@@ -293,9 +314,15 @@ class AiAgentTools {
         if (ref != "" && !this.skills[name].HasOwnProp("path"))
             throw Error("该技能没有独立参考文件。")
         switch name {
+            case "macro-runner":
+                body := "用户要求本次执行已有宏时，用 search_tools 分别加载 read_macro、run_macro、macro_run_status。按页签和序号读取，传回原始 ID、配置名和正文及各钩子原文。"
+                    . "按顺序执行时，先用返回的 run_id 等待结束，检查错误和目标结果，再启动下一个。不要写入永久触发关系。仅查询状态时不要启动。"
+            case "desktop-actions":
+                body := "用 search_tools 按名称加载直接工具。窗口用 rmt_list_windows 查真实句柄，控件用 rmt_list_controls 查状态与 selector。按键用 rmt_press_keys，文字输入用 rmt_type_text，先确认输入目标。"
+                    . "视觉定位用 rmt_find_image 或 rmt_find_text，确认返回 found 和位置。只定位时不要点击。单次操作无需创建宏。"
             case "macro-editor":
-                body := "用 search_tools 加载所需工具。list_macros 定位页签。新增用 add_macro。修改已有宏先 read_macro，再用 update_macro 传 tab、index、item_id 和要改的字段，省略未修改字段。整宏写回用 mcp_build_macro 和完整 commands。"
-                    . "单步修改用 read_macro_step、preview_macro_step_edit、apply_macro_step_edit，启用或跳过用 set_macro_step_enabled。修改后回读并 validate_macro。独立配置用 mcp_generate_rmt_config。生成配置不代表授权运行。"
+                body := "仅在用户明确要求保存或修改宏时写配置。临时运行请查 macro-runner，单次电脑操作请查 desktop-actions。用 search_tools 加载所需工具。list_macros 定位页签。新增用 add_macro 传 trigger_key 和 commands。点击含松开。只在要求导出独立包时才生成配置文件。修改已有宏先 read_macro，再用 update_macro 传 tab、index、item_id 和要改的字段，省略未修改字段。整宏写回用 mcp_build_macro 和完整 commands。"
+                    . "单步修改用 read_macro_step、preview_macro_step_edit、apply_macro_step_edit，启用或跳过用 set_macro_step_enabled。检查保存回执中的字段和 validation，缺少必要信息时再回读或 validate_macro。独立配置用 mcp_generate_rmt_config。生成配置不代表授权运行。"
             case "drawing":
                 body := AiAssist.DrawingGuide()
             default:
@@ -349,17 +376,26 @@ class AiAgentTools {
             this.IndexSkills()
         catalog := tools ? this.catalog : this.skills
         results := []
+        alreadyLoaded := true
         hits := AiAgentTools.Matches(catalog, query, tools ? 5 : 20)
         termsCount := StrSplit(query, [" ",",","，","、"]).Length
         for hit in hits {
             if (tools && hits[1].score > hit.score * 4 && termsCount == 1)
                 break
             item := catalog[hit.name]
-            if (tools)
+            if (tools) {
+                if (!this.active.Has(hit.name))
+                    alreadyLoaded := false
                 this.Load(hit.name,item)
-            results.Push(Map("name",hit.name,"label",item.label,"description",SubStr(item.description,1,56)))
+            }
+            summary := Map("name",hit.name,"description",SubStr(item.description,1,80))
+            if (item.label != hit.name)
+                summary["label"] := item.label
+            results.Push(summary)
         }
         response := Map("ok",JSON.true,"results",results)
+        if (tools && results.Length && alreadyLoaded)
+            response["guidance"] := "这些函数已加载，本次没有新增工具。请直接使用定义或已有结果。"
         if (tools && this.mcpError != "")
             response["mcp_error"] := this.mcpError
         return JSON.stringify(response,0)
@@ -369,7 +405,7 @@ class AiAgentTools {
     Resolve(&name, &raw) {
         this.RefreshAccess()
         if (!this.offered.Has(name) || (!this.coreTools.Has(name) && !this.active.Has(name)))
-            throw Error("未加载该工具，请调用 search_tools 查看当前权限下可用的函数。")
+            throw Error("本轮未加载 " name "。用 search_tools 查询该名称，确认返回后再调用。")
         args := AiAssist.ParseArguments(raw, true)
         schema := this.offered[name]["parameters"]
         for field in schema.Get("required",[])

@@ -256,7 +256,7 @@ class WindowManageGui {
         ; 操作类型：按 GetLangKey 匹配选中项（兼容非中文语言）；无匹配保持未选中（与原生 DDL.Text 行为一致）
         actIdx := -1
         for i, it in this.ActionTypeArr {
-            if (GetLangKey(it) == WindowActionGroup(this.Data.ActionType)) {
+            if (GetConfigKey(it, WindowCommandActionKeys(this.CmdKey)) == WindowActionGroup(this.Data.ActionType)) {
                 actIdx := i - 1
                 break
             }
@@ -302,7 +302,7 @@ class WindowManageGui {
     }
 
     _SelectedAction() {
-        return WindowActionFromMode(GetLangKey(this.ui.Query("ActionTypeCon")), this.ui.Query("WindowModeCon"))
+        return WindowActionFromMode(GetConfigKey(this.ui.Query("ActionTypeCon"), WindowCommandActionKeys(this.CmdKey)), this.ui.Query("WindowModeCon"))
     }
 
     OnActionChange(state := "", ctrl := "", event := "") {
@@ -316,7 +316,7 @@ class WindowManageGui {
             values := ui.Query("ActionTypeCon", "WindowModeCon")
             if (this.ui != ui)
                 return
-            group := GetLangKey(values.Get("ActionTypeCon", ""))
+            group := GetConfigKey(values.Get("ActionTypeCon", ""), WindowCommandActionKeys(this.CmdKey))
             groupChanged := this._modeGroup != group
             actionKey := groupChanged ? WindowGroupActions(group)[1] : WindowActionFromMode(group, values.Get("WindowModeCon", ""))
             ; 回填模式也会触发 SelectionChanged，当前动作已渲染时跳过。
@@ -708,14 +708,16 @@ class WindowManageGui {
     }
 }
 
-WindowCommandActions(key) {
+WindowCommandActions(key) => GetLangArr(WindowCommandActionKeys(key))
+
+WindowCommandActionKeys(key) {
     info := ["位置与宽高", "标题类名句柄", "进程信息", "窗口状态", "匹配窗口列表"]
     actions := ["窗口操作", "移动窗口", "调整尺寸", "显示状态", "置顶", "修改标题", "修改可见度", "鼠标穿透"]
     if (key == "窗口信息")
-        return GetLangArr(info)
+        return info
     if (key == "窗口管理") {
         for action in info
             actions.Push(action)
     }
-    return GetLangArr(actions)
+    return actions
 }

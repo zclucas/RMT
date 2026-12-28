@@ -6,6 +6,8 @@
 ; =====================================================================
 
 class OutputGui {
+    static OutputKeys := ["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"]
+
     _autoRemark := ""
     __new() {
         this.ParentTile := ""
@@ -175,7 +177,6 @@ class OutputGui {
 
     ; 非编辑 ComboBox：设置候选项 + 按文本选中
     _SetDDL(comboName, items, text) {
-        static outputKeys := ["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"]
         if (!IsObject(this.ui))
             return
         this._ComboPush(comboName, "ClearItems", "")
@@ -183,7 +184,7 @@ class OutputGui {
             if (it == "")
                 continue
             if (comboName == "OutputTypeCombo")
-                this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it, outputKeys[i]))
+                this._ComboPush(comboName, "AddXamlItem", this._OutputTypeItemXml(it, OutputGui.OutputKeys[i]))
             else
                 this._ComboPush(comboName, "AddItem", it)
         }
@@ -239,7 +240,7 @@ class OutputGui {
             this.Data.VariableName := "Data"
 
         this.ui.Update("TextCon", "Text", GetLangStr(this.Data.Text, 1))
-        this._SetDDL("OutputTypeCombo", GetLangArr(["发送内容", "粘贴内容", "悬浮显示", "宏监视器", "复制到剪切板"]), GetLang(this.Data.OutputType))
+        this._SetDDL("OutputTypeCombo", GetLangArr(OutputGui.OutputKeys), GetLang(this.Data.OutputType))
         this._SetDDL("HudPosCombo", HudPosLabels(), this.Data.HudPos)
         this._SetCombo("VariableNameCombo", GetGuiVarArr(), GetLang(this.Data.VariableName))
         this._SetDDL("VarTypeCombo", GetLangArr(["变量", "数组"]), GetLang("变量"))
@@ -275,7 +276,7 @@ class OutputGui {
         if (!IsObject(ui))
             return
         ; 仅悬浮显示需要选位置，其它输出类型无此配置
-        isHud := GetLangKey(ui.Query("OutputTypeCombo")) == "悬浮显示"
+        isHud := GetConfigKey(ui.Query("OutputTypeCombo"), OutputGui.OutputKeys) == "悬浮显示"
         if (this.ui == ui)
             ui.Update("HudPosRow", "Visibility", isHud ? "Visible" : "Collapsed")
     }
@@ -331,7 +332,7 @@ class OutputGui {
         if (this.ui != ui || ui.wpfHwnd != hwnd || values.Count != 5)
             return ""
         this.Data.Text := GetLangStr(values["TextCon"], 2)
-        this.Data.OutputType := GetLangKey(values["OutputTypeCombo"])
+        this.Data.OutputType := GetConfigKey(values["OutputTypeCombo"], OutputGui.OutputKeys)
         this.Data.VariableName := GetVarName(values["VariableNameCombo"])
         this.Data.HudPos := values["HudPosCombo"]
         CommandStr := this.GetCommandStr(values["RemarkCon"], true)

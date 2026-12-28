@@ -1,46 +1,29 @@
 #Requires AutoHotkey v2.0
-; 桌宠悬浮按钮条。桌宠1悬停显示竖排按钮，桌宠2右键切换侧边按钮。
+; 右键点击桌宠切换侧边按钮条。
 ;
 ; 为什么自绘：宿主整窗用 UpdateLayeredWindow 画，AHK 控件画不进分层窗口；
 ; 这里同样用一层独立分层窗口 + GDI+ 自绘，按钮之间全透明，
 ; 空白处交给 WM_NCHITTEST 返回 HTTRANSPARENT，点击照旧落到桌宠身上。
 ;
 ; 生命周期跟着桌宠走：宿主就绪才开始画，宿主没了、桌宠开关关了自动收摊。
-class L2dButtons {
-    static First {
+class PetButtons {
+    static Instance {
         get {
-            static bar := L2dButtons(false)
-            return bar
-        }
-    }
-    static Second {
-        get {
-            static bar := L2dButtons(true)
+            static bar := PetButtons()
             return bar
         }
     }
 
-    __New(second) {
-        this.Secondary := second
-        this.Host := second ? Pet2Host : L2dHost
-        this.HostClass := second ? "ahk_class RMT_Pet2Host" : "ahk_class RMT_L2dHost"
+    __New() {
+        this.Host := PetHost
+        this.HostClass := "ahk_class RMT_PetHost"
         this.Timer := ObjBindMethod(this, "_Tick")
     }
-
-    ShadowColor := 0xB0000000
-    GlyphFont := "Segoe MDL2 Assets"
 
     ApplyPalette(accent, colors := 0) {
         slot(id, fallback) => colors ? AppThemeUtil.ResolveColor(colors, "Theme_Color" id) : fallback
         argb(hex) => Integer("0xFF" SubStr(hex, -6))
-        ink := argb(slot("14", "#FFFFFFFF"))
         text := slot("10", "#FF191525")
-        foreground(bg) {
-            for candidate in [ink, argb(text), argb(slot("06", "#FFFFFFFF"))]
-                if AppThemeUtil._ContrastOn(bg, candidate) >= 3
-                    return candidate
-            return AppThemeUtil._ContrastOn(bg, 0xFFFFFF) >= 3 ? 0xFFFFFFFF : 0xFF191525
-        }
         bg := slot("06", "#FFF0F0F0")
         dark := AppThemeUtil.RgbLuma(bg) < 140
         this.BackColor := argb(bg)
@@ -48,22 +31,14 @@ class L2dButtons {
         this.Accent := argb(accent)
         this.BackHover := argb(AppThemeUtil.ButtonStateBg(bg, accent, text, dark ? 0.30 : 0.22, 28))
         this.BackPressed := argb(AppThemeUtil.ButtonStateBg(bg, accent, text, dark ? 0.44 : 0.34, 45))
-        this.ChatColors := Map()
-        for state, id in Map("listening", "16", "followup", "20", "speaking", "15", "thinking", "17") {
-            bg := argb(slot(id, accent))
-            this.ChatColors[state] := {bg: bg, fg: foreground(bg)}
-        }
         this.IconColor := argb(text)
         this.TipDirty := true
         this.IconDimColor := (this.IconColor & 0xFFFFFF) | 0xA0000000
         this.Dirty := true
     }
 
-    ChatColors := Map()
     IconColor := 0xFFFFFFFF
     IconDimColor := 0xFFA0A0A0
-    HoverColor := 0xFF6FC3FF
-    PressColor := 0xFFBFE6FF
 
     TipGui := 0
     TipDirty := false
@@ -83,27 +58,20 @@ class L2dButtons {
     Hover := 0
     Pressed := 0
     Dirty := true
-    HideAt := 0
     LastSpeaking := false
     LastChat := ""
     Token := 0
     Hooked := false
-    ; 麦克风按钮的按住/点按判定：按住超过这么久，松手就收尾
-    MicIndex := 1
-    MicHoldMs := 350
-    DownAt := 0
-    WasListening := false
-
     ; ===== 生命周期 =====
 
     Start() {
         global MainSoftData
-        if (this.Secondary ? !MainSoftData.Pet2ShowButtons : !MainSoftData.L2dShowButtons)
+        if (!MainSoftData.PetShowButtons)
             return false
         if (this.Hwnd && DllCall("IsWindow", "Ptr", this.Hwnd))
             return true
         this.Dpi := A_ScreenDPI / 96
-        this.BtnSize := Round((this.Secondary ? 34 : 24) * this.Dpi)
+        this.BtnSize := Round(34 * this.Dpi)
         this.Gap := Round(4 * this.Dpi)
         this.Edge := Round(4 * this.Dpi)
         this._InitItems()
@@ -114,25 +82,19 @@ class L2dButtons {
         this.Token := Gdip_Startup()
         if (!this.Token)
             return false
-        if this.Secondary && !this.HasOwnProp("BorderColor")
+        if !this.HasOwnProp("BorderColor")
             this.ApplyPalette("#FF9873CE")
-        if this.Secondary
-            this._LoadIcons()
+        this._LoadIcons()
         this._CreateWindow()
         this.Visible := false
         this.Hover := 0
         this.Pressed := 0
-        this.HideAt := 0
         this.LastSpeaking := TtsVoiceShared().IsSpeaking()
         this.Dirty := true
-        ; 每个按钮条持有固定的绑定回调，避免相互取消定时器。
-        if !this.Secondary
-            SetTimer(this.Timer, 100)
         return true
     }
 
     Close() {
-        this._CancelPress()
         SetTimer(this.Timer, 0)
         this._HideTip()
         for name, path in this.IconPaths
@@ -150,7 +112,6 @@ class L2dButtons {
         this.Visible := false
         this.Hover := 0
         this.Pressed := 0
-        this.HideAt := 0
     }
 
     ; 设置页「显示按钮条」开关：关掉立刻收摊，打开时桌宠在就补起来。
@@ -173,24 +134,9 @@ class L2dButtons {
                 "100,30|91,31|82,32|73,35|65,39|51,50|40,65|35,73|32,81|31,90|30,99|31,109|32,117|35,126|39,134|40,137|32,168|62,160|64,160|66,161|75,166|86,169|96,170|107,170|117,168|127,165|137,160|145,153|153,146|159,137|164,128|168,118|170,107|170,97|169,86|166,76|161,66|155,57|148,49|140,43|131,37|121,33|111,31|100,30",
                 "105,110|108,111|110,115|109,118|106,120|75,120|72,119|70,115|71,112|74,110|75,110|105,110",
                 "125,80|128,81|130,85|129,88|126,90|75,90|72,89|70,85|71,82|74,80|75,80|125,80"],
-            "mic", [
-                "100,130|106,129|112,128|117,125|121,121|125,117|128,112|129,106|130,100|130,50|129,44|128,38|125,33|121,29|117,25|112,22|106,21|100,20|94,21|88,22|83,25|79,29|75,33|72,38|71,44|70,50|70,100|71,106|72,112|75,117|79,121|83,125|88,128|94,129|100,130",
-                "100,120|92,119|86,114|81,108|80,100|80,50|81,42|86,36|92,31|100,30|108,31|114,36|119,42|120,50|120,100|119,108|114,114|108,119|100,120",
-                "50,95|54,96|55,100|57,112|61,123|68,132|77,139|88,144|100,145|112,143|123,139|132,132|139,123|144,112|145,100|147,96|150,95|154,96|155,100|154,114|149,126|141,137|130,146|118,152|105,155|105,175|104,179|100,180|97,179|95,175|95,155|82,152|70,146|59,137|51,126|46,114|45,100|47,97|50,95"],
             "stop", [
                 "155,40|159,41|160,45|160,155|159,159|155,160|45,160|41,159|40,155|40,45|41,41|45,40|155,40",
-                "45,30|39,31|34,34|31,39|30,45|30,155|31,161|34,166|39,169|45,170|155,170|161,169|166,166|169,161|170,155|170,45|169,39|166,34|161,31|155,30|45,30"],
-            "speaker_2", [
-                "120,30|119,26|117,23|114,21|110,20|107,21|103,23|64,59|61,60|35,60|29,61|24,64|21,69|20,75|20,125|21,131|24,136|29,139|35,140|61,140|64,141|103,177|107,179|110,180|114,179|117,177|119,174|120,170|120,30",
-                "71,66|110,30|110,170|71,134|66,131|61,130|35,130|31,129|30,125|30,75|31,71|35,70|61,70|66,69|71,66",
-                "152,46|154,45|156,45|160,47|166,54|171,63|175,71|178,81|180,90|180,100|180,110|178,119|175,129|171,137|166,146|160,153|156,155|153,154|151,150|152,147|158,140|162,133|166,125|168,117|170,108|170,100|170,92|168,83|166,75|162,67|158,60|152,53|151,50|152,46",
-                "141,129|139,126|139,122|143,112|145,100|143,88|139,78|138,75|139,72|141,70|143,70|146,71|148,72|153,86|154,93|155,100|154,107|153,114|148,128|144,130|142,130|141,129"],
-            "speaker_mute", [
-                "120,30|119,26|117,23|114,21|110,20|107,21|103,23|64,59|61,60|35,60|29,61|24,64|21,69|20,75|20,125|21,131|24,136|29,139|35,140|61,140|64,141|103,177|107,179|110,180|114,179|117,177|119,174|120,170|120,30",
-                "71,66|110,30|110,170|71,134|66,131|61,130|35,130|31,129|30,125|30,75|31,71|35,70|61,70|66,69|71,66",
-                "132,76|135,75|138,76|155,93|172,76|175,75|179,77|180,80|178,84|162,100|178,116|180,120|179,123|175,125|172,124|155,107|138,124|136,125|134,125|131,124|130,121|130,119|132,116|148,100|132,84|130,80|132,76"],
-            "dismiss", [
-                "41,42|42,42|45,40|48,41|100,93|152,42|155,40|158,41|158,42|160,45|159,48|107,100|158,152|160,155|159,158|158,158|155,160|152,159|100,107|48,158|45,160|42,159|42,158|40,155|41,152|93,100|42,48|40,45|41,42|42,42|41,42"])
+                "45,30|39,31|34,34|31,39|30,45|30,155|31,161|34,166|39,169|45,170|155,170|161,169|166,166|169,161|170,155|170,45|169,39|166,34|161,31|155,30|45,30"])
         for name, contours in outlines {
             path := Gdip_CreatePath(1)
             for points in contours
@@ -201,69 +147,18 @@ class L2dButtons {
 
     _InitItems() {
         this.Items := []
-        if this.Secondary {
-            this.Items.Push({glyph: "chat", tip: GetLang("对话"), act: (*) => this._OpenChat()})
-        }
-        this.MicIndex := this.Items.Length + 1
-        ; 语音：点一下开麦，说完自动接模型；再说一句就打断。颜色跟着会话状态走。
+        this.Items.Push({glyph: "chat", tip: GetLang("对话"), act: (*) => this._OpenChat()})
         this.Items.Push({
-            glyph: this.Secondary ? "mic" : Chr(0xE720),
-            tip: this.Secondary ? GetLang("语音") : GetLang("对话"),
-            color: () => (L2dChat.State == "listening") ? 0xFFFF6B6B
-                : (L2dChat.State == "followup" ? 0xFF70E0A0
-                : (L2dChat.State == "speaking" ? 0xFFFFC766
-                : (L2dChat.State == "thinking" ? 0xFF6FC3FF : 0)))
-        })
-        this.Items.Push({
-            glyph: this.Secondary ? "stop" : Chr(0xE71A),
+            glyph: "stop",
             tip: GetLang("停止"),
-            enabled: () => L2dChat.IsBusy() || TtsVoiceShared().IsSpeaking(),
-            act: (*) => L2dChat.Abort()
-        })
-        ; 静音：图标跟着总开关走（喇叭 / 划掉的喇叭）。
-        this.Items.Push({
-            glyph: () => this.Secondary ? (TtsVoiceShared().enabled ? "speaker_2" : "speaker_mute")
-                : Chr(TtsVoiceShared().enabled ? 0xE767 : 0xE74F),
-            tip: GetLang("静音"),
-            act: (*) => this._ToggleMute()
-        })
-        if !this.Secondary {
-            ; 动作与表情直接发管道：L2dHost.Motion 有"同一状态不重复"的守卫，绕开它。
-            this.Items.Push({
-                glyph: Chr(0xE768),
-                tip: GetLang("动作"),
-                act: (*) => this.Host.Send(Map("cmd", "motion", "name", ["Nod", "Shake"][Random(1, 2)]))
-            })
-            this.Items.Push({
-                glyph: Chr(0xE76E),
-                tip: GetLang("表情"),
-                act: (*) => this.Host.Send(Map("cmd", "expression"
-                    , "name", ["smile", "shy", "surprised", "angry"][Random(1, 4)]))
-            })
-        }
-        this.Items.Push({
-            glyph: this.Secondary ? "dismiss" : Chr(0xE711),
-            tip: GetLang("关闭"),
-            act: (*) => this._HidePet()
+            enabled: () => PetChatPopup.Tab || PetChatPopup.Dictating() || PetChat.IsBusy() || TtsVoiceShared().IsSpeaking(),
+            act: (*) => PetChatPopup.Stop()
         })
     }
 
     _OpenChat() {
         this._Hide()
-        ; 退出鼠标消息回调后再恢复主窗，沿用若小兔的指令权限、历史和草稿。
-        SetTimer((*) => (RefreshGui(), WaitMainWinReady((*) => MyMainWin.OpenPetChat())), -1)
-    }
-
-    _ToggleMute() {
-        voice := TtsVoiceShared()
-        voice.SetEnabled(!voice.enabled)
-        this.Dirty := true
-    }
-
-    ; 与桌宠热键同义：关掉开关、写回配置、收摊。
-    _HidePet() {
-        if this.Host.Enabled
-            (this.Secondary ? OnPet2Hotkey() : OnL2dMascotHotkey())
+        SetTimer(ObjBindMethod(PetChatPopup, "Show"), -1)
     }
 
     ; ===== 窗口 =====
@@ -280,8 +175,7 @@ class L2dButtons {
             OnMessage(0x84, ObjBindMethod(this, "_HitTest"))
             OnMessage(0x201, ObjBindMethod(this, "_OnDown"))
             OnMessage(0x202, ObjBindMethod(this, "_OnUp"))
-            if this.Secondary
-                OnMessage(0x82B2, ObjBindMethod(this, "_ToggleBar")) ; Pet2Host WM_APP + 0x2B2
+            OnMessage(0x82B2, ObjBindMethod(this, "_ToggleBar")) ; PetHost WM_APP + 0x2B2
             this.Hooked := true
         }
     }
@@ -292,17 +186,16 @@ class L2dButtons {
         this._Paint()
         try this.GuiObj.Show("NA x" this.X " y" this.Y " w" this.W " h" this.H)
         ; 显示期间跑快一点：拖动桌宠时按钮条才跟得上，隐藏后降回低频看家。
-        SetTimer(this.Timer, this.Secondary ? 20 : 30)
+        SetTimer(this.Timer, 20)
     }
 
     _Hide() {
-        this._CancelPress()
         this.Visible := false
         this.Hover := 0
         this.Pressed := 0
         this._HideTip()
         try this.GuiObj.Hide()
-        SetTimer(this.Timer, this.Secondary ? 0 : 100)
+        SetTimer(this.Timer, 0)
     }
 
     ; ===== 跟随与交互 =====
@@ -337,22 +230,16 @@ class L2dButtons {
 
         ; 松开消息可能落在别的窗口上，别让按下态卡住。
         if (this.Pressed && !GetKeyState("LButton", "P")) {
-            if (this.Pressed == this.MicIndex)
-                this._OnUp(0, 0, 0, this.Hwnd)
-            else {
-                this.Pressed := 0
-                this.Dirty := true
-            }
+            this.Pressed := 0
+            this.Dirty := true
         }
-
-        speaking := TtsVoiceShared().IsSpeaking()
+        speaking := PetChatPopup.Tab || PetChatPopup.Dictating() || TtsVoiceShared().IsSpeaking()
         if (speaking != this.LastSpeaking) {
             this.LastSpeaking := speaking
             this.Dirty := true
         }
-        ; 会话状态一变（正在听 / 正在想）就重画，麦克风按钮的颜色靠它更新。
-        if (L2dChat.State != this.LastChat) {
-            this.LastChat := L2dChat.State
+        if (PetChat.State != this.LastChat) {
+            this.LastChat := PetChat.State
             this.Dirty := true
         }
 
@@ -381,24 +268,11 @@ class L2dButtons {
             && mx >= this.X && mx < this.X + this.W
             && my >= this.Y && my < this.Y + this.H
 
-        if this.Secondary {
-            ; 允许从角色跨过空白区移到按钮条，移出时不自动收起。
-            if !this.Pressed && (GetKeyState("Escape", "P") || (!overBar && (GetKeyState("LButton", "P")
-                || (!overHost && GetKeyState("RButton", "P"))))) {
-                this._Hide()
-                return
-            }
-        } else if (overHost || overBar || this.Pressed) {
-            this.HideAt := 0
-            if (!this.Visible)
-                this._Show()
-        } else if (this.Visible) {
-            if (!this.HideAt)
-                this.HideAt := A_TickCount + 700
-            else if (A_TickCount >= this.HideAt) {
-                this.HideAt := 0
-                this._Hide()
-            }
+        ; 允许从角色跨过空白区移到按钮条，移出时不自动收起。
+        if !this.Pressed && (GetKeyState("Escape", "P") || (!overBar && (GetKeyState("LButton", "P")
+            || (!overHost && GetKeyState("RButton", "P"))))) {
+            this._Hide()
+            return
         }
 
         index := overBar ? this._Hit(mx - this.X, my - this.Y) : 0
@@ -411,10 +285,7 @@ class L2dButtons {
             this.TipDirty := false
             this._HideTip()
             if index {
-                if this.Secondary
-                    this._ShowTip(index)
-                else
-                    ToolTip(this.Items[index].tip, mx + 16, my + 20)
+                this._ShowTip(index)
             }
         }
 
@@ -426,8 +297,7 @@ class L2dButtons {
         if this.TipGui {
             this.TipGui.Destroy()
             this.TipGui := 0
-        } else if !this.Secondary
-            ToolTip()
+        }
     }
 
     _ShowTip(index) {
@@ -474,17 +344,12 @@ class L2dButtons {
 
     ; 待机帧耳尖约在第 34 行，脚底在第 284 行，宿主按 1.05 倍绘制。
     _Place(hx, hy, hw, hh) {
-        area := this._WorkArea(hx + hw // 2, hy + (this.Secondary ? hh - hw // 2 : hh // 2))
-        if this.Secondary {
-            left := hx + Round(hw * 0.17) - Round(4 * this.Dpi) - this.W
-            right := hx + Round(hw * 0.83) + Round(10 * this.Dpi)
-            this.OnLeft := left >= area[1] || right + this.W > area[3]
-            x := this.OnLeft ? left : right
-            y := hy + hh - Round(hw * (284 - 34) * 1.05 / 320)
-        } else {
-            x := hx + Round(hw * 0.32)
-            y := hy + (56 * A_ScreenDPI + 48) // 96 + Round(4 * this.Dpi)
-        }
+        area := this._WorkArea(hx + hw // 2, hy + hh - hw // 2)
+        left := hx + Round(hw * 0.17) - Round(4 * this.Dpi) - this.W
+        right := hx + Round(hw * 0.83) + Round(10 * this.Dpi)
+        this.OnLeft := left >= area[1] || right + this.W > area[3]
+        x := this.OnLeft ? left : right
+        y := hy + hh - Round(hw * (284 - 34) * 1.05 / 320)
         x := Max(area[1], Min(x, area[3] - this.W))
         y := Max(area[2], Min(y, area[4] - this.H))
         this.X := x
@@ -515,12 +380,6 @@ class L2dButtons {
         return (off < this.BtnSize) ? index : 0
     }
 
-    _CancelPress() {
-        if (this.Pressed == this.MicIndex)
-            L2dChat.ReleaseMic(false, true)
-        this.Pressed := 0
-    }
-
     _OnDown(wParam, lParam, msg, hwnd) {
         if (!this.Visible || !hwnd || hwnd != this.Hwnd)
             return
@@ -530,12 +389,6 @@ class L2dButtons {
         if (index < 1)
             return
         this.Pressed := index
-        this.DownAt := A_TickCount
-        ; 麦克风：按下就开麦。点一下和按住说的区别只在松手时怎么收
-        if (index == this.MicIndex) {
-            this.WasListening := L2dChat.State == "listening"
-            L2dChat.PressMic()
-        }
         this.Dirty := true
         this._Paint()
         return 0
@@ -551,18 +404,11 @@ class L2dButtons {
         CoordMode("Mouse", "Screen")
         MouseGetPos(&mx, &my)
         if (this._Hit(mx - this.X, my - this.Y) != index || hwnd != this.Hwnd) {
-            if (index == this.MicIndex)
-                L2dChat.ReleaseMic(false, true)
             this._Paint()
             return
         }
         item := this.Items[index]
         this._Paint()
-        if (index == this.MicIndex) {
-            dur := A_TickCount - this.DownAt
-            L2dChat.ReleaseMic(dur >= this.MicHoldMs || this.WasListening)
-            return 0
-        }
         if (!item.HasProp("enabled") || item.enabled.Call())
             try item.act.Call(item)
         return 0
@@ -631,38 +477,17 @@ class L2dButtons {
         Gdip_GraphicsClear(g, 0)
 
         step := this.BtnSize + this.Gap
-        fontSize := Round((this.Secondary ? 21 : 14) * this.Dpi)
-        if this.Secondary
-            this._Box(g, 0, 0, this.W, this.H, 9, this.BackColor, this.BorderColor)
+        fontSize := Round(21 * this.Dpi)
+        this._Box(g, 0, 0, this.W, this.H, 9, this.BackColor, this.BorderColor)
         for index, item in this.Items {
             pos := this.Edge + (index - 1) * step
             on := !item.HasProp("enabled") || item.enabled.Call()
-            glyph := IsObject(item.glyph) ? item.glyph.Call() : item.glyph
-            if this.Secondary {
-                active := on && (index == this.Pressed || index == this.Hover)
-                chat := index == this.MicIndex && !active ? this.ChatColors.Get(L2dChat.State, 0) : 0
-                bg := chat ? chat.bg : active ? (index == this.Pressed ? this.BackPressed : this.BackHover) : this.BackColor
-                this._Box(g, this.Edge, pos, this.BtnSize, this.BtnSize, 5, bg, active ? this.Accent : this.BorderColor)
-                color := chat ? chat.fg : on ? this.IconColor : this.IconDimColor
-                this._FluentGlyph(g, glyph, pos, fontSize, color)
-                continue
-            }
-            by := pos
-            color := (index == this.Pressed) ? this.PressColor
-                : (index == this.Hover) ? this.HoverColor
-                : (on ? this.IconColor : this.IconDimColor)
-            if (index != this.Pressed && index != this.Hover && item.HasProp("color")) {
-                custom := item.color.Call()
-                if (custom)
-                    color := custom
-            }
-            ; 不用 vCenter：Gdip_TextToGraphics 的垂直居中分支对浮点高度会抛 Integer 错，
-            ; 这里按字号自己算基线，图标字形高度约为 1.2 倍字号。
-            gy := by + Round((this.BtnSize - fontSize * 1.2) / 2)
-            shadow := Max(1, Round(this.Dpi))
-            for offset in [[-shadow, 0], [shadow, 0], [0, -shadow], [0, shadow]]
-                this._Glyph(g, glyph, this.Edge + offset[1], gy + offset[2], fontSize, this.ShadowColor)
-            this._Glyph(g, glyph, this.Edge, gy, fontSize, color)
+            glyph := item.glyph
+            active := on && (index == this.Pressed || index == this.Hover)
+            bg := active ? (index == this.Pressed ? this.BackPressed : this.BackHover) : this.BackColor
+            this._Box(g, this.Edge, pos, this.BtnSize, this.BtnSize, 5, bg, active ? this.Accent : this.BorderColor)
+            color := on ? this.IconColor : this.IconDimColor
+            this._FluentGlyph(g, glyph, pos, fontSize, color)
         }
     }
 
@@ -711,13 +536,6 @@ class L2dButtons {
         }
     }
 
-    _Glyph(g, glyph, x, y, fontSize, color) {
-        Gdip_TextToGraphics(g, glyph
-            , "x" x " y" y " w" this.BtnSize " h" fontSize * 2
-                " Center c" Format("{:08X}", color) " s" fontSize
-            , this.GlyphFont)
-    }
-
     ; 图标之间的空白必须穿透，否则这块透明窗口会挡住桌宠的摸头、拖动。
     _HitTest(wParam, lParam, msg, hwnd) {
         if (!this.Visible || hwnd != this.Hwnd)
@@ -730,5 +548,239 @@ class L2dButtons {
             sy -= 0x10000
         idx := this._Hit(sx - this.X, sy - this.Y)
         return idx ? 1 : -1
+    }
+}
+
+; 复用主窗的工具和权限。临时消息只在当前请求的工具轮次之间传递。
+class PetChatPopup {
+    static ui := 0
+    static Tab := 0
+    static Messages := []
+    static FromWake := false
+    static Draft := 0
+    static MicHeld := false
+    static Voice := 0
+
+    static Show(*) {
+        if !PetHost.Enabled || PetHost.Hidden
+            return
+        if this.ui {
+            this.Focus()
+            return
+        }
+        main := XAML_Generator("Grid")
+        main.Rows("*", "Auto")
+        editor := main.Add("Grid").Margin("12,10,12,0")
+        editor.Add("TextBox").Name("PetInput").Style("{StaticResource RmtMultiLineTextBox}").Padding("5,4")
+        editor.Add("Grid", '<TextBlock Text="' EscapeXamlXml(GetLang("输入指令或问题…")) '" Margin="12,9" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}">'
+            . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
+            . '<Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=PetInput}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>'
+            . '</Style></TextBlock.Style></TextBlock>').IsHitTestVisible("False")
+        row := main.Add("Grid").Grid_Row(1).Margin("12,8,12,12")
+        row.Cols("*", "Auto", "Auto")
+        row.Add("TextBlock").Name("PetVoiceStatus").Text(GetLang("临时对话，不保存记录"))
+            .VerticalAlignment("Center").TextTrimming("CharacterEllipsis").Foreground("{DynamicResource TextSub}")
+        mic := row.Add("Button").Name("PetMic").Grid_Column(1).Margin("8,0,0,0").MinHeight(32).Padding("8,2")
+            .ToolTip(GetLang("语音输入")).Add("StackPanel").Orientation("Horizontal")
+        mic.Add("TextBlock").Name("PetMicIcon").FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+            .Text(Chr(0xE720)).VerticalAlignment("Center")
+        mic.Add("TextBlock").Name("PetMicLabel").Text(GetLang("语音输入")).Margin("5,0,0,0").VerticalAlignment("Center")
+        row.Add("Button").Name("PetSend").Grid_Column(2).Margin("8,0,0,0").MinWidth(64).MinHeight(32)
+            .Content(GetLang("发送")).ToolTip("Enter：" GetLang("发送"))
+        this.ui := XamlWin.Create(GetLang("若小兔"), main, 460, 200)
+        this.ui.xaml := StrReplace(this.ui.xaml, 'ShowInTaskbar="False"', 'ShowInTaskbar="False" Topmost="True" MinWidth="360" MinHeight="160"')
+        this.Voice := VoiceInput()
+        this.Voice.OnText := XamlWin.BindCurrent(this, "OnVoiceText")
+        this.Voice.OnState := XamlWin.BindCurrent(this, "OnVoiceState")
+        this.Voice.OnNotify := XamlWin.BindCurrent(this, "OnVoiceNotify")
+        for entry in [["PetMic","Click","ToggleVoice"], ["Window","Closing","Closed"], ["Window","LoadedHwnd","Loaded"],
+            ["Window","PreviewKeyDown:Escape","Close"],
+            ["PetInput","PreviewKeyDown:Return","Submit"], ["PetSend","Click","Submit"]]
+            this.ui.OnEvent(entry[1], entry[2], XamlWin.BindCurrent(this, entry[3]))
+        if !XamlWin.Open(this.ui)
+            this.Closed()
+    }
+
+    static Loaded(*) {
+        XamlWin.OnLoadTheme(this.ui)
+        this.VoiceStatus("")
+        try this.Voice.Warmup()
+        this.Refresh()
+        this.Focus()
+    }
+
+    static Focus() {
+        hwnd := this.ui.wpfHwnd
+        host := WinExist("ahk_class RMT_PetHost")
+        if !hwnd || !host
+            return
+        WinGetPos(&x, &y, &w, &h, "ahk_id " host)
+        WinGetPos(, , &pw, &ph, "ahk_id " hwnd)
+        area := PetButtons.Instance._WorkArea(x+w//2, y+h//2)
+        left := x - pw + Round(w*.12)
+        right := x + Round(w*.88)
+        px := left >= area[1] || right+pw > area[3] ? left : right
+        py := y + (h-ph)//2
+        WinMove(Max(area[1], Min(px, area[3]-pw)), Max(area[2], Min(py, area[4]-ph)), , , "ahk_id " hwnd)
+        try WinActivate("ahk_id " hwnd)
+        this.ui.Update("PetInput", "Focus", "True")
+    }
+
+    static Close(*) {
+        if this.ui
+            try this.ui.Update("Window", "Close", "")
+    }
+
+    static Closed(*) {
+        this.Draft := 0
+        this.ui := 0
+        try {
+            if this.Voice
+                this.Voice.Close()
+        } finally {
+            this.Voice := 0
+            this.ReleaseMic()
+        }
+    }
+
+    static ReleaseMic() {
+        if this.MicHeld {
+            this.MicHeld := false
+            PetChat._ReleaseMic()
+        }
+    }
+
+    static VoiceStatus(text) {
+        label := text == "" ? GetLang("临时对话，不保存记录") : text
+        this.ui.Update("PetVoiceStatus", "Text", label)
+        this.ui.Update("PetVoiceStatus", "ToolTip", label)
+        this.ui.Update("PetVoiceStatus", "Foreground", text == "" ? "{DynamicResource TextSub}" : "{DynamicResource TextMain}")
+    }
+
+    static Dictating() => this.Voice && (this.Voice.IsRecording() || this.Voice.IsWaiting())
+
+    static Stop() {
+        if this.FromWake
+            PetChat.Abort()
+        else if this.Tab
+            MyMainWin._AiCancelFromUser(this.Tab)
+        else if this.Dictating()
+            this.ToggleVoice()
+        else
+            PetChat.Abort()
+    }
+
+    static ToggleVoice(*) {
+        if this.Tab
+            return
+        if this.Dictating() {
+            this.VoiceStatus("")
+            this.Voice.Toggle()
+            return
+        }
+        if PetChat.IsBusy()
+            PetChat.Abort()
+        this.Draft := 0
+        this.VoiceStatus(GetLang("正在加载识别模型…"))
+        this.Voice.deviceId := PetMicrophones.Current()
+        ; 和唤醒对话一样，听写期间暂停关键词监听，结束或关窗后归还麦克风。
+        PetChat._TakeMic()
+        this.MicHeld := true
+        try {
+            if !this.Voice.Start() && this.MicHeld {
+                this.ReleaseMic()
+                this.VoiceStatus(GetLang("语音引擎未就绪"))
+            }
+        } catch as e {
+            this.Voice.CancelWait()
+            this.OnVoiceNotify("startFailed", e.Message)
+        }
+    }
+
+    static OnVoiceState(state) {
+        recording := state == "recording"
+        if recording {
+            this.Draft := VoiceDraft(this.ui, "PetInput")
+            this.VoiceStatus(GetLang("正在聆听…"))
+        } else {
+            this.ReleaseMic()
+            if this.Draft
+                this.VoiceStatus(this.Draft.last == "" ? GetLang("未识别到文字") : "")
+            this.Draft := 0
+        }
+        this.ui.Update("PetMicIcon", "Text", Chr(recording ? 0xE71A : 0xE720))
+        this.ui.Update("PetMicLabel", "Text", recording ? GetLang("停止录音") : GetLang("语音输入"))
+        this.ui.Update("PetMic", "ToolTip", recording ? GetLang("停止录音") : GetLang("语音输入"))
+        this.ui.Update("PetInput", "Focus", "True")
+    }
+
+    static OnVoiceText(text) {
+        if this.Draft
+            this.Draft.Render(text)
+    }
+
+    static OnVoiceNotify(key, detail := "") {
+        if key == "loading" {
+            this.ui.Update("PetMic", "ToolTip", GetLang("正在加载识别模型…"))
+        } else if key == "loadFailed" || key == "startFailed" {
+            this.OnVoiceState("idle")
+            this.VoiceStatus(key == "loadFailed" ? GetLang("语音模型加载失败，请重试")
+                : GetLang("开始录音失败：") InitSttEngine()._ErrText(detail, false))
+        }
+    }
+
+    static Refresh() {
+        if !this.ui
+            return
+        this.ui.Update("PetSend", "Content", this.Tab ? GetLang("停止") : GetLang("发送"))
+        this.ui.Update("PetSend", "ToolTip", this.Tab ? GetLang("停止") : "Enter：" GetLang("发送"))
+        this.ui.Update("PetInput", "IsReadOnly", this.Tab ? "True" : "False")
+        this.ui.Update("PetMic", "IsEnabled", this.Tab ? "False" : "True")
+    }
+
+    static Submit(state, ctrl, *) {
+        if this.Tab {
+            if ctrl == "PetSend"
+                this.Stop()
+            return
+        }
+        if this.Voice.IsWaiting()
+            this.ToggleVoice()
+        if this.Voice.IsRecording()
+            this.Voice.Commit()
+        text := Trim(this.ui.Query("PetInput"), " `t`r`n")
+        if text == ""
+            return
+        if !MainWinHwndReady() {
+            RefreshGui()
+            WaitMainWinReady(XamlWin.BindCurrent(this, "Submit", state, ctrl))
+            return
+        }
+        if PetChat.State == "speaking"
+            PetChat.Abort()
+        MyMainWin.SendPetChat(text)
+    }
+
+    static Begin(t, fromWake := false) {
+        this.Tab := t
+        this.FromWake := fromWake
+        this.Messages := fromWake ? PetChat.History.Clone() : []
+        if fromWake {
+            try this.Refresh()
+        } else {
+            this.Close()
+            PetChat._Bubble(GetLang("正在思考…"), 60000)
+        }
+    }
+
+    static Finish(t, text, success := true) {
+        if this.Tab != t
+            return
+        this.Messages := []
+        this.Tab := 0
+        wake := this.FromWake
+        this.FromWake := false
+        try this.Refresh()
+        PetChat.TaskFinished(text, success, wake)
     }
 }

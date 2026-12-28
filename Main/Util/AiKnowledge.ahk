@@ -51,10 +51,20 @@ class AiKnowledge {
                 files[RmtPaths.Script("README.md")] := RmtPaths.Script("README.md")
             }
         }
+        ; 高频旧名称可能占满全部摘录。查用法时优先当前手册，版本问题仍按原分数检索。
+        historyQuery := RegExMatch(query, "i)更新|版本|变更|新增|修复|改动|历史|发布|日志|changelog|release|version|\d+\.\d+")
         for path, source in files {
+            commandManual := !historyQuery && source == path && RegExMatch(path, "i)\\(?:Manual|Web)\\指令手册\.md$")
+            historyFile := !historyQuery && source == path && RegExMatch(path, "i)\\(?:Manual|Web)\\更新日志\.md$")
             try stream := FileOpen(path, "r", "UTF-8")
             catch
                 continue
+            SplitPath(path, , , , &title)
+            titleScore := InStr(title, query) ? 12 : 0
+            for term in terms {
+                if (StrLen(term) >= 2 && InStr(title, term))
+                    titleScore := Min(20, titleScore + 3)
+            }
             offset := 1, excerpt := ""
             while (!stream.AtEOF) {
                 more := stream.Read(1400 - StrLen(excerpt))
@@ -62,7 +72,7 @@ class AiKnowledge {
                     break
                 excerpt .= more
                 anchor := InStr(excerpt, query)
-                score := anchor ? 12 : 0
+                score := anchor ? (commandManual ? 18 : 12) : 0
                 if (subject != "" && InStr(excerpt, subject)) {
                     score += 12
                     if (RegExMatch(excerpt, "im)^## +\d+ +" subject "[ \t]*\r?$"))
@@ -81,10 +91,13 @@ class AiKnowledge {
                     }
                 }
                 if (score > 0 && (!customOnly || score >= 2 || terms.Count == 1)) {
+                    score += titleScore
                     if (source != path)
                         score += 3
                     if (InStr(path, "\Manual\") || InStr(path, "\Web\") && !InStr(path, "\Knowledge\"))
                         score += 2
+                    if (historyFile)
+                        score := Max(1, score - 8)
                     at := 1
                     while (at <= hits.Length && hits[at]["score"] >= score)
                         at++
@@ -112,6 +125,6 @@ class AiKnowledge {
         if (customOnly && !hits.Length)
             return ""
         return JSON.stringify(Map("ok", JSON.true, "query", query, "results", hits,
-            "note", "按正文回答并注明文档名；无匹配不代表软件没有该功能，可换用简短关键词。"))
+            "note", "按正文回答并注明文档名；无匹配不代表软件没有该功能，可换用简短关键词。"), 0)
     }
 }

@@ -20,6 +20,7 @@ namespace RMT
         private int writePhase;
         private string error = "";
         private string[] result;
+        private string sheetName = "";
         private bool lookupDenied;
         private Action checkConnection;
 
@@ -299,6 +300,9 @@ namespace RMT
                 {
                     sheets = book.Sheets;
                     sheet = sheets[sheetIdentifier];
+                    // Metadata is optional and must not fail a successful cell operation.
+                    try { sheetName = (string)sheet.Name; }
+                    catch (COMException) { sheetName = ""; }
                     if (!write)
                     {
                         if (ownsApp)
@@ -326,6 +330,8 @@ namespace RMT
                 }
             }
         }
+
+        public string GetSheetName() { return sheetName; }
 
         private void StartWrite()
         {

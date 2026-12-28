@@ -26,7 +26,7 @@
 
 // ABI 版本：宿主可用 Voice_ApiVersion() 校验 DLL 是否与本头文件匹配。
 // 历史：2 = 有 SttStream_InitAsync/InitState 的异步加载版；3 = 明确 cdecl + 收尾自等尾音；
-//       4 = 增加 Tts_*（本地合成 + WASAPI 播放 + 口型电平）。
+//       4 = 增加 Tts_*（本地合成 + WASAPI 播放 + 播放电平）。
 //       5 = 增加桌宠播报时的回声消除与语音打断。
 //       6 = 可按 Windows 录音端点 ID 选择输入设备，空字符串跟随系统。
 //       7 = Voice_IsListening 返回关键词采集和解码链路状态。
@@ -164,14 +164,14 @@ VOICE_API int VOICE_CALL SttStream_TestWav(const wchar_t* wavPath, char* out, in
 // ---------------------------------------------------------------------
 // 文本转语音（Tts_*）—— 桌宠说话
 //
-// 链路：Init(模型) → Speak(文本) → 宿主每 40ms 读 GetLevel 驱动口型 → 播完自然回到 IDLE。
+// 链路：Init(模型) → Speak(文本) → 播完自然回到 IDLE。
 // 合成与播放都在 DLL 内部线程：合成线程生成一段 PCM 就交给播放线程，
 // 播放线程负责重采样到设备速率、写入 WASAPI；宿主不接触音频缓冲。
 //
 // · Init 同步加载（VITS 首次约 1~3 秒），InitAsync 立即返回，进度看 InitState。
 // · Speak 立即返回，文本进入合成队列；连续调用按顺序播，不会互相截断。
 // · Stop 清空队列并静音，已在跑的合成无法中断，其结果会被丢弃。
-// · GetLevel 返回最近一块的播放电平（0~1），静音/未播放时为 0，用于口型开合。
+// · GetLevel 返回最近一块的播放电平（0~1），静音/未播放时为 0。
 // ---------------------------------------------------------------------
 // 桌面宠物的说话状态
 typedef enum {
@@ -208,7 +208,7 @@ VOICE_API void VOICE_CALL Tts_Stop(void);
 // 当前状态（TtsState）。合成线程空闲且播放队列空了才回到 IDLE。
 VOICE_API int VOICE_CALL Tts_GetState(void);
 
-// 最近一块的播放电平 0~1（已做短时平滑）。宿主拿来驱动 Live2D 口型。
+// 最近一块的播放电平 0~1（已做短时平滑）。
 VOICE_API float VOICE_CALL Tts_GetLevel(void);
 
 // 合成采样率（Init 成功后有效，供宿主换算时长；播放侧已自动重采样）。

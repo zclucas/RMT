@@ -41,6 +41,8 @@
     }
 
     static SettingSliders := [
+        ["PetScale", "PetScaleCon", "EditPetScale", 40, 150],
+        ["PetTtsSpeed", "PetTtsSpeedCon", "EditPetTtsSpeed", 50, 200],
         ["PeripheralScale", "PeripheralScaleCon", "PeripheralScaleVal", 40, 150],
         ["YoloMaxDet", "YoloMaxDetCon", "YoloMaxDetVal", 1, 100],
         ["CMDWidth", "CmdTipWidthCon", "CmdTipWidthVal", 320, 800],
@@ -82,15 +84,8 @@
             "AiProviderCon", "E753", "AiBaseUrlCon", "E774", "AiApiKeyCon", "E72E",
             "AiModelCon", "E99A", "AiAccessCon", "E8D7",
             "TranslateEngineCon", "E99A", "TranslateGlossarySummary", "E8F1",
-            "VarMonitorInteractCon", "E7C9", "ChkL2dMascot", "E77B",
-            "ChkL2dButtons", "E7C9", "ChkL2dSayKind", "E767", "ChkL2dWake", "E720",
-            "EditL2dWakeWords", "E8F2", "EditL2dSilentMs", "E916", "EditL2dListenMs", "E917",
-            "ChkL2dTts", "E767", "ChkL2dBarge", "E720", "EditL2dTtsSpeed", "E916",
-            "EditL2dScale", "E71E",
-            "ChkPet2Show", "E77B", "ChkPeripheralShowPet", "E77B", "CmbPeripheralMode", "E7FC", "CmbPeripheralKeyType", "E765", "EditPet2Scale", "E71E",
-            "ChkPet2Theme", "E790",
-            "PeripheralScaleCon", "E71E",
-            "ChkPet2Fullscreen", "E740", "ChkPet2Buttons", "E7C9", "ChkPet2SayKind", "E767",
+            "VarMonitorInteractCon", "E7C9",
+            "CmbPeripheralMode", "E7FC", "CmbPeripheralKeyType", "E765", "PeripheralScaleCon", "E71E",
             "LogChannel_system", "E9D9", "CmbLogWarnMode", "E7BA", "LogDirCon", "E8B7",
             "CmbLogErrorMode", "EA39", "BtnLogCenter", "E8FD")
         if glyphs.Has(name)
@@ -106,7 +101,7 @@
     }
 
     _SettingRowIcon(name, iconFont, fallback := "", label := "") {
-        if (name == "CmbOCRType" || name == "CmbOCRModel" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || name == "CmbLiveSubtitleLanguage" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
+        if (this._setSearchPage == "pet" || name == "ChkPeripheralShowPet" || name == "CmbOCRType" || name == "CmbOCRModel" || name == "CmbOcrLayout" || name == "AiKnowledgeDate" || name == "CmbLiveSubtitleAudioSource" || name == "CmbLiveSubtitleLanguage" || RegExMatch(name, "^(Val_|Translate|EditTranslate|Yolo|BtnYolo)")) {
             parent := XAML_Generator("Grid")
             RmtFormLabel._AddGlyph(parent, RmtFormLabel.GlyphFor(label), 18)
             return parent.ToString()
@@ -214,7 +209,7 @@
     ; 设置页的唯一清单：导航按钮、页签切换、搜索过滤、事件绑定都从这里取。
     ; 各处各写一份，漏一项就是整页空白（桌宠页就这么白过）。
     _SettingPageDefs() {
-        return [["behavior", "&#xE713;", "系统"], ["pet", "&#xE77B;", "桌宠"], ["pet2", "&#xE77B;", "桌宠2"]
+        return [["behavior", "&#xE713;", "系统"], ["pet", "桌宠", "桌宠"]
             , ["macro", "&#xE768;", "宏"], ["record", "&#xE7C8;", "指令录制"]
             , ["trigger", "&#xE7F4;", "界面"], ["hotkey", "&#xEDA7;", "快捷键"]
             , ["appearance", "&#xE790;", "主题"], ["extensions", "&#xEA86;", "扩展"]
@@ -498,20 +493,44 @@
             return row(label, '<Grid HorizontalAlignment="Left"><Grid.ColumnDefinitions><ColumnDefinition Width="' optionWidth '"/><ColumnDefinition Width="9"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions><Slider Name="' name '" Width="' optionWidth '" Height="28" Minimum="' mn '" Maximum="' mx '" Value="' val '" TickFrequency="' tk '" IsSnapToTickEnabled="True" VerticalAlignment="Center" Cursor="Hand"/>'
                 . '<TextBox Grid.Column="2" Name="' valName '" Text="' val '" Width="80" Style="{StaticResource RmtSingleLineTextBox}"/></Grid>', tip)
         }
+        settingGlyph(key, color, gap) {
+            g := XAML_Generator("Grid").Margin("0,0," gap ",0").VerticalAlignment("Center")
+                .TextElement_Foreground("{DynamicResource " color "}")
+            RmtFormLabel._AddGlyph(g, RmtFormLabel.GlyphFor(key), 17)
+            return g.ToStringAndRelease()
+        }
         card(title, glyph, body, margin := "0", headerRight := "", modId := "") {
             ; 同一模块的开关按原顺序置顶；列数交给 AdaptiveUniform，宽屏两列、窄屏一列。
-            switchCells := "", switchCount := 0
+            switches := []
             while (RegExMatch(body, "@@SET_SWITCH_(\d+)@@", &switchMatch)) {
-                switchRow := this._setSwitchRows[Integer(switchMatch[1])]
+                switches.Push(this._setSwitchRows[Integer(switchMatch[1])])
                 body := StrReplace(body, switchMatch[0], "")
-                ; 底部分割线保留行感；最后一项的线会在下方统一清掉。
-                switchCells .= '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="0,0,0,0.5">' switchRow '</Border>'
-                switchCount += 1
             }
-            if (switchCount) {
+            ; 每张卡的最后一行不画下分隔线；前面的行保留，用于所有类别的统一布局。
+            if (!InStr(body, 'Tag="SetHotkeyGroup"'))
+                body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
+            if switches.Length {
                 this._setSwitchGridSeq += 1
                 switchGridName := "SetSwitchGrid_" this._setSwitchGridSeq
-                body := '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' (body == "" ? '0' : '0,0,0,0.5') '"><UniformGrid Name="' switchGridName '" Tag="SetSwitchGroup" Columns="2">' switchCells '</UniformGrid></Border>' body
+                ; 组内按实际列数隐藏末行各单元的底线，组外框负责与下一项之间的整行分隔线。
+                cells := ""
+                for i, switchRow in switches {
+                    if i == switches.Length {
+                        cells .= switchRow
+                        continue
+                    }
+                    triggers := ""
+                    for cols in [2, 3] {
+                        if (i - 1) // cols == (switches.Length - 1) // cols
+                            triggers .= '<DataTrigger Binding="{Binding Columns, RelativeSource={RelativeSource AncestorType=UniformGrid}}" Value="' cols '"><Setter Property="BorderThickness" Value="0"/></DataTrigger>'
+                    }
+                    cells .= '<Border BorderBrush="{DynamicResource ControlBorder}" SnapsToDevicePixels="True">'
+                        . '<Border.Style><Style TargetType="Border"><Setter Property="BorderThickness" Value="0,0,0,0.5"/>'
+                        . '<Style.Triggers>' triggers '</Style.Triggers></Style></Border.Style>' switchRow '</Border>'
+                }
+                groupLine := body == "" ? "0" : "0,0,0,0.5"
+                body := '<Border BorderBrush="{DynamicResource ControlBorder}" BorderThickness="' groupLine '">'
+                    . '<UniformGrid Name="' switchGridName '" Tag="SetSwitchGroup" Columns="2">' cells '</UniformGrid></Border>' body
             }
             this._setCardSeq += 1
             cardId := "SetCard_" this._setCardSeq
@@ -524,12 +543,11 @@
                     item.card := cardId
                     item.cardTitle := title
                 }
-            ; 每张卡的最后一行不画下分隔线；前面的行保留，用于所有类别的统一布局。
-            if (!InStr(body, 'Tag="SetHotkeyGroup"'))
-                body := RegExReplace(body, 's)(.*)<Border([^>]*?)BorderThickness="0,0,0,0\.5"', '$1<Border$2BorderThickness="0"')
             ; 卡片头用内容面弱底 + 主文字，不用 L1 标题栏色（见 Gui/UI_LAYERS.md）。
             g := glyph == "" ? "" : '<TextBlock Text="' glyph '" FontFamily="' iconFont '" Foreground="{DynamicResource TextLink}" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>'
-            if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
+            if (this._setSearchPage == "pet")
+                g := settingGlyph(glyph, "TextLink", 8)
+            else if (glyph == "VariableMonitor" || glyph == "MacroMonitor")
                 g := '<Grid Margin="0,0,8,0">' RmtMonitorIcons.Xaml(glyph == "VariableMonitor" ? "variable" : "macro", "{Binding (TextElement.FontSize), RelativeSource={RelativeSource AncestorType=Grid}}", "{DynamicResource TextLink}") '</Grid>'
             if (modId != "")
                 headerRight := '<Button Name="BtnSetReset_' modId '" Style="{StaticResource SetIconBtn}" Content="&#xE72C;" FontFamily="' iconFont '" FontSize="12" Width="24" Height="24" MinHeight="24" Padding="0" Margin="0,0,2,0" VerticalAlignment="Center" ToolTip="' this._XmlEsc(GetLang("重置")) '" Visibility="Visible"/>' headerRight
@@ -557,7 +575,9 @@
 
         navItem(id, glyph, text, checked := false) {
             ; 不再用 Viewbox 缩字号：列宽已随内容自适应，长文案改为省略号 + 悬停看全称。
-            return '<RadioButton Name="SetNav_' id '" GroupName="SetNav" Style="{StaticResource SetNavItem}"' (checked ? ' IsChecked="True"' : '') '><DockPanel Margin="12,0,8,0"><TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" FontSize="14" Foreground="{DynamicResource TextMain}" Margin="0,0,9,0" VerticalAlignment="Center"/><TextBlock Name="SetNavText_' id '" Text="' this._XmlEsc(text) '" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(text) '"/></DockPanel></RadioButton>'
+            navIcon := id == "pet" ? settingGlyph(glyph, "TextMain", 9)
+                : '<TextBlock DockPanel.Dock="Left" Text="' glyph '" FontFamily="' iconFont '" FontSize="14" Foreground="{DynamicResource TextMain}" Margin="0,0,9,0" VerticalAlignment="Center"/>'
+            return '<RadioButton Name="SetNav_' id '" GroupName="SetNav" Style="{StaticResource SetNavItem}"' (checked ? ' IsChecked="True"' : '') '><DockPanel Margin="12,0,8,0">' navIcon '<TextBlock Name="SetNavText_' id '" Text="' this._XmlEsc(text) '" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(text) '"/></DockPanel></RadioButton>'
         }
         pending(body) {
             return '<Expander Header="' GetLang("待确认的原有功能") '" IsExpanded="False" Margin="0,20,0,0" Foreground="{DynamicResource TextSub}"><StackPanel Margin="12">' body '</StackPanel></Expander>'
@@ -646,50 +666,43 @@
         ; ---------- 页：桌宠 ----------
         ; 参数全部落在 MainSoftData，改动即时生效：开关类当场生效，数值类下一次用就生效。
         this._setSearchPage := "pet"
-        petCore := card(GetLang("桌宠"), "&#xE77B;"
-            , tog(GetLang("显示桌宠"), "ChkL2dMascot", MainSoftData.ShowL2dMascot
-                , GetLang("独立窗口显示若梦兔，不影响宏运行") . "`n" . GetLang("桌宠实时显示键鼠操作，输入密码前请关闭。") . "`n`n" . GetLang("关掉后唤醒词与按钮条同时停止。"))
-            . tog(GetLang("显示按钮条"), "ChkL2dButtons", MainSoftData.L2dShowButtons, GetLang("鼠标移到桌宠上时，左上角出现竖排控制按钮"))
-            . tog(GetLang("宏起止说话"), "ChkL2dSayKind", MainSoftData.L2dSayKind, GetLang("宏开始与结束时让她说一句话"))
-            . num(GetLang("桌宠大小"), "EditL2dScale", MainSoftData.L2dScale
-                , GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
+        petDuration(label, name, value, tip) {
+            box := '<StackPanel Orientation="Horizontal"><TextBox Name="' name '" Text="' value '" Width="' optionWidth '" Style="{StaticResource RmtSingleLineTextBox}" Height="32" FontSize="12"/>'
+                . '<TextBlock Text="ms" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            return row(label, box, tip)
+        }
+        petCore := card(GetLang("桌宠"), "桌宠"
+            , tog(GetLang("显示桌宠"), "ChkPetShow", MainSoftData.ShowPet, GetLang("双击桌宠左半边向左走，右半边向右走，拖动可随时停止。"))
+            . sld(GetLang("桌宠大小"), "PetScaleCon", "EditPetScale", MainSoftData.PetScale, 40, 150, 1, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
+            . tog(GetLang("全屏隐藏"), "ChkPetFullscreen", MainSoftData.PetHideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
+            . tog(GetLang("显示按钮条"), "ChkPetButtons", MainSoftData.PetShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
+            . tog(GetLang("宏起止说话"), "ChkPetSayKind", MainSoftData.PetSayKind, GetLang("宏开始与结束时让她说一句话"))
             , "0", "", "pet")
-        petWake := card(GetLang("唤醒"), "&#xE720;"
-            , tog(GetLang("语音唤醒"), "ChkL2dWake", MainSoftData.L2dWake, GetLang("说出唤醒词即开始听你说话；关掉后只能点按钮开麦"))
-            . txtRow(GetLang("唤醒词"), "EditL2dWakeWords", MainSoftData.L2dWakeWords
+        petWake := card(GetLang("唤醒"), "语音唤醒"
+            , tog(GetLang("语音唤醒"), "ChkPetWake", MainSoftData.PetWake, GetLang("说出唤醒词即可开始语音对话"))
+            . txtRow(GetLang("唤醒词"), "EditPetWakeWords", MainSoftData.PetWakeWords
                 , GetLang("多个唤醒词用逗号分隔，用纯中文，避免生僻字"))
             , "0,10,0,0", "", "petWake")
-        petChat := card(GetLang("对话"), "&#xE8BD;"
-            , num(GetLang("断句静音"), "EditL2dSilentMs", MainSoftData.L2dSilentMs
-                , GetLang("说话停住这么久就当作一句说完，单位毫秒（300~3000）"))
-            . num(GetLang("最长听音"), "EditL2dListenMs", MainSoftData.L2dListenMs
-                , GetLang("单句话最长采集时长，单位毫秒（3000~60000）"))
-            , "0,10,0,0", "", "petChat")
         this._petMics := PetMicrophones.Choices()
         micItems := ""
         for micName in this._petMics.names
             micItems .= this._PetMicItem(micName)
-        micControl := '<StackPanel Orientation="Horizontal"><ComboBox Name="CmbL2dMic" Width="350" Height="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' (this._petMics.selected - 1) '" ToolTip="' this._XmlEsc(this._petMics.names[this._petMics.selected]) '">' micItems '</ComboBox>'
-            . '<Button Name="BtnL2dMicRefresh" Width="32" Margin="6,0,0,0" ToolTip="' this._XmlEsc(GetLang("刷新")) '"><TextBlock FontFamily="' iconFont '" Text="&#xE72C;" VerticalAlignment="Center"/></Button></StackPanel>'
-        petVoice := card(GetLang("语音"), "&#xE767;"
-            , row(GetLang("麦克风"), micControl, GetLang("用于桌宠唤醒、对话、语音打断和语音宏。跟随系统时优先使用默认通信设备，切换后下次开麦生效。"), , , , , false, true)
-            . tog(GetLang("说话"), "ChkL2dTts", MainSoftData.L2dTtsEnabled, GetLang("用本地语音把回复念出来；关掉只显示气泡"))
-            . tog(GetLang("语音打断"), "ChkL2dBarge", MainSoftData.L2dBarge, GetLang("播报时开启麦克风，直接说话即可打断；周围人声也可能触发"))
-            . num(GetLang("语速"), "EditL2dTtsSpeed", MainSoftData.L2dTtsSpeed
+        micControl := '<StackPanel Orientation="Horizontal"><ComboBox Name="CmbPetMic" Width="' apiFieldWidth '" Height="32" VerticalContentAlignment="Center" FontSize="12" SelectedIndex="' (this._petMics.selected - 1) '" ToolTip="' this._XmlEsc(this._petMics.names[this._petMics.selected]) '">' micItems '</ComboBox>'
+            . '<Button Name="BtnPetMicRefresh" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0" Margin="6,0,0,0" VerticalAlignment="Center" FontFamily="' iconFont '" FontSize="15" Content="&#xE72C;" ToolTip="' this._XmlEsc(GetLang("刷新")) '"/></StackPanel>'
+        petChat := card(GetLang("语音输入"), "麦克风"
+            , row(GetLang("麦克风"), micControl, GetLang("用于桌宠唤醒、对话、语音打断和语音宏。跟随系统时优先使用默认通信设备，切换后下次开麦生效。"))
+            . petDuration(GetLang("断句静音"), "EditPetSilentMs", MainSoftData.PetSilentMs
+                , GetLang("说话停住这么久就当作一句说完，单位毫秒（300~3000）"))
+            . petDuration(GetLang("最长听音"), "EditPetListenMs", MainSoftData.PetListenMs
+                , GetLang("单句话最长采集时长，单位毫秒（3000~60000）"))
+            , "0,10,0,0", "", "petChat")
+        petVoice := card(GetLang("语音播报"), "说话"
+            , tog(GetLang("说话"), "ChkPetTts", MainSoftData.PetTtsEnabled, GetLang("用本地语音把回复念出来；关掉只显示气泡"))
+            . tog(GetLang("语音打断"), "ChkPetBarge", MainSoftData.PetBarge, GetLang("播报时开启麦克风，直接说话即可打断；周围人声也可能触发"))
+            . sld(GetLang("语速"), "PetTtsSpeedCon", "EditPetTtsSpeed", MainSoftData.PetTtsSpeed, 50, 200, 1
                 , GetLang("百分比，100 为原速（50~200）"))
             , "0,10,0,0", "", "petVoice")
         petPage := page("pet", twoCol(petCore . petWake . petChat . petVoice))
-        this._setSearchPage := "pet2"
-        pet2Core := card(GetLang("桌宠2"), "&#xE77B;"
-            , tog(GetLang("显示桌宠"), "ChkPet2Show", MainSoftData.ShowPet2, GetLang("双击桌宠左半边向左走，右半边向右走，拖动可随时停止。"))
-            . num(GetLang("桌宠大小"), "EditPet2Scale", MainSoftData.Pet2Scale, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
-            . tog(GetLang("跟随主题"), "ChkPet2Theme", MainSoftData.Pet2Theme)
-            . tog(GetLang("全屏隐藏"), "ChkPet2Fullscreen", MainSoftData.Pet2HideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
-            . tog(GetLang("显示按钮条"), "ChkPet2Buttons", MainSoftData.Pet2ShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
-            . tog(GetLang("宏起止说话"), "ChkPet2SayKind", MainSoftData.Pet2SayKind, GetLang("宏开始与结束时让她说一句话"))
-            . '<Button Name="BtnPet2Voice" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,5" Content="' this._XmlEsc(GetLang("共享语音设置")) '"/>'
-            , "0", "", "pet2")
-        pet2Page := page("pet2", twoCol(pet2Core))
 
         ; ---------- 页：宏 ----------
         this._setSearchPage := "macro"
@@ -775,8 +788,7 @@
                 {f: "ToolRecordMacroHotKey", l: "指令录制", t: false, glyph: "&#xE7C8;"},
                 {f: "ToolCheckHotkey", l: "鼠标信息", t: false, glyph: "&#xE962;"},
                 {f: "VoiceInputHotkey", l: "按住说话", t: true, glyph: "&#xE720;"},
-                {f: "L2dMascotHotkey", l: "桌宠", t: true, glyph: "&#xE77B;"},
-                {f: "Pet2Hotkey", l: "桌宠2", t: true, glyph: "&#xE77B;"}]},
+                {f: "PetHotkey", l: "桌宠", t: true}]},
             {title: "工具", glyph: "&#xE90F;", defs: ToolShortcutDefs()},
             {title: "调试", glyph: "&#xEBE8;", defs: [
                 {f: "DebugRunHotkey", l: "播放/继续", t: true, glyph: "&#xE768;"},
@@ -1040,7 +1052,7 @@
         navAll := ""
         for ni, nd in navDefs
             navAll .= navItem(nd[1], nd[2], GetLang(nd[3]) (dirtyPages.Has(nd[1]) ? " *" : ""), ni == 1)
-        pagesAll := behaviorPage . petPage . pet2Page . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
+        pagesAll := behaviorPage . petPage . macroPage . recordPage . triggerPage . hotkeyPage . themePage . extensionPage . logPage
         ; 左侧导航底部「还原本页」：把当前设置页的字段恢复默认值。
         ; 搜索时隐藏（那时所有页混在一起，没有「当前页」的概念）。
         resetNavBtn := '<Button Name="BtnSetPageReset" Content="' this._XmlEsc(GetLang("还原本页")) '" Margin="8,8,8,8" Height="32" MinHeight="32" HorizontalAlignment="Stretch" Cursor="Hand" Visibility="Visible" Background="Transparent" Foreground="{DynamicResource TextMain}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">'
@@ -1227,30 +1239,21 @@
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
         this._Bind("CountDownShowNameCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowName"))
         this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
-        this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
-        this._Bind("ChkPet2Show", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet2"))
+        this._Bind("ChkPetShow", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet"))
         this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
         this._Bind("CmbPeripheralKeyType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralKeyType"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
-        this._Bind("EditPet2Scale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "Pet2Scale", 40, 150))
-        this._Bind("ChkPet2Theme", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2Theme"))
-        this._Bind("ChkPet2Fullscreen", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2HideFullscreen"))
-        this._Bind("ChkPet2Buttons", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2ShowButtons"))
-        this._Bind("ChkPet2SayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2SayKind"))
-        this._Bind("BtnPet2Voice", "Click", ObjBindMethod(this, "OnSettingNavClick", "pet"))
-        ; ---- 设置中心：桌宠 ----
-        this._Bind("ChkL2dButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dShowButtons"))
-        this._Bind("ChkL2dSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dSayKind"))
-        this._Bind("ChkL2dWake", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dWake"))
-        this._Bind("EditL2dWakeWords", "LostFocus", ObjBindMethod(this, "OnTextEdit", "L2dWakeWords"))
-        this._Bind("EditL2dSilentMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dSilentMs", 300, 3000))
-        this._Bind("EditL2dListenMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dListenMs", 3000, 60000))
-        this._Bind("CmbL2dMic", "SelectionChanged", ObjBindMethod(this, "OnPetMicSelected"))
-        this._Bind("BtnL2dMicRefresh", "Click", ObjBindMethod(this, "RefreshPetMics", true))
-        this._Bind("ChkL2dBarge", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dBarge"))
-        this._Bind("ChkL2dTts", "Click", ObjBindMethod(this, "OnCheckEdit", "L2dTtsEnabled"))
-        this._Bind("EditL2dTtsSpeed", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dTtsSpeed", 50, 200))
-        this._Bind("EditL2dScale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "L2dScale", 40, 150))
+        this._Bind("ChkPetFullscreen", "Click", ObjBindMethod(this, "OnCheckEdit", "PetHideFullscreen"))
+        this._Bind("ChkPetButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "PetShowButtons"))
+        this._Bind("ChkPetSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "PetSayKind"))
+        this._Bind("ChkPetWake", "Click", ObjBindMethod(this, "OnCheckEdit", "PetWake"))
+        this._Bind("EditPetWakeWords", "LostFocus", ObjBindMethod(this, "OnTextEdit", "PetWakeWords"))
+        this._Bind("EditPetSilentMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "PetSilentMs", 300, 3000))
+        this._Bind("EditPetListenMs", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "PetListenMs", 3000, 60000))
+        this._Bind("CmbPetMic", "SelectionChanged", ObjBindMethod(this, "OnPetMicSelected"))
+        this._Bind("BtnPetMicRefresh", "Click", ObjBindMethod(this, "RefreshPetMics", true))
+        this._Bind("ChkPetBarge", "Click", ObjBindMethod(this, "OnCheckEdit", "PetBarge"))
+        this._Bind("ChkPetTts", "Click", ObjBindMethod(this, "OnCheckEdit", "PetTtsEnabled"))
         this._Bind("ChkSharedCopy", "Click", ObjBindMethod(this, "OnCheckEdit", "SharedCopy"))
 
         for spec in MainWin.SettingSliders {

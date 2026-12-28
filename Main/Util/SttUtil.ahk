@@ -725,7 +725,10 @@ class VoiceInput {
     _Acquire() {
         prev := VoiceInput.Active
         if (IsObject(prev) && prev != this) {
-            try prev.Stop(true)
+            if prev.IsWaiting()
+                prev.CancelWait()
+            else
+                try prev.Stop(true)
         }
         VoiceInput.Active := this
     }
@@ -806,8 +809,11 @@ class VoiceInput {
         st := this._InitState()
         if (st == 1) {                      ; 还在加载
             this.waitTicks++
-            if (this.waitTicks > 300)       ; 30 秒还没好：放弃（正常 1~3 秒）
+            if (this.waitTicks > 300) {     ; 超时后通知界面退出加载状态并归还麦克风
                 this._EndWait()
+                this._Notify("loadFailed")
+                this._SetState("idle")
+            }
             return
         }
         SetTimer(this.waitTimer, 0)
@@ -874,5 +880,33 @@ class VoiceInput {
         engine := ""
         try engine := InitSttEngine()
         return IsObject(engine) ? engine : ""
+    }
+}
+
+; 识别器回传整轮文本。用户编辑过输入框后只追加新识别的部分。
+class VoiceDraft {
+    __New(ui, name) {
+        this.ui := ui
+        this.name := name
+        this.last := ""
+        this.rendered := ""
+    }
+
+    Render(text) {
+        if text == this.last
+            return
+        cur := this.ui.Query(this.name)
+        if this.last == "" {
+            this.prefix := cur (cur != "" && !RegExMatch(cur, "\s$") ? " " : "")
+            this.edited := false
+        } else if cur != this.rendered
+            this.edited := true
+        result := this.edited ? cur SubStr(text, StrLen(this.last)+1) : this.prefix text
+        this.last := text
+        this.rendered := result
+        if result == cur
+            return
+        this.ui.Update(this.name, "Text", result)
+        this.ui.Update(this.name, "CaretIndex", StrLen(result))
     }
 }

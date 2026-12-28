@@ -410,7 +410,8 @@ class MacroGraphDataMixin {
             d.macroType := data.MacroType
             d.callType := data.CallType
             d.insertCount := data.InsertCount
-            d.macroSerial := data.Serial
+            d.macroSerial := SubMacroGui.TargetID(data)
+            d.targetTable := data.HasOwnProp("TableSymbol") ? data.TableSymbol : ""
         } else if (cmdKey == "变量") {
             d.isIgnoreExist := data.IsIgnoreExist
             loop 4 {

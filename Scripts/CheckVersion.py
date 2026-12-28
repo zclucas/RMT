@@ -39,15 +39,40 @@ def save(path, rows):
         csv.writer(stream).writerows(rows)
 
 
-def snapshot(where):
+def tracked_files():
     for name in git("ls-files", "-z", "--cached").split("\0"):
-        if not name or not Path(name).is_file():
+        if not name or Path(name).parts[0].lower() in {"test", "cache", "setting", "log"}:
             continue
-        if Path(name).parts[0].lower() in {"test", "cache", "setting", "log"}:
-            continue
+        if (ROOT / name).is_file():
+            yield name
+
+
+def file_stamp(path):
+    stat = path.stat()
+    return stat.st_size, stat.st_mtime_ns
+
+
+def snapshot(where, stamps):
+    for name in tracked_files():
         target = where / name
         target.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copy2(name, target)
+        shutil.copy2(ROOT / name, target)
+        stamps[name] = file_stamp(target)
+
+
+def report_changes(run, stamps):
+    current = set(tracked_files())
+    rows = [["路径", "构建快照后变化"]]
+    for name in sorted(current | stamps.keys()):
+        if name not in current:
+            rows.append([name, "已删除或移出索引"])
+        elif name not in stamps:
+            rows.append([name, "新增"])
+        elif file_stamp(ROOT / name) != stamps[name]:
+            rows.append([name, "大小或修改时间变化"])
+    if len(rows) > 1:
+        save(run / "workspace-changes.csv", rows)
+        print(f"注意：快照后有 {len(rows)-1} 个路径发生变化，需复核 workspace-changes.csv", flush=True)
 
 
 def history(run, base, mcp, version):
@@ -82,7 +107,8 @@ def release_notes(run, version):
 
 
 def audit_zip(run, out, version, arch):
-    layout = json.loads(read("Scripts/ResourceLayout.json"))
+    stage = run / "src"
+    layout = json.loads(read(stage / "Scripts/ResourceLayout.json"))
     assets = out / ("RMTAssets_" + arch)
     expected = set(layout["required_by_arch"][arch])
     actual = {x.name for x in assets.glob("*.zip")}
@@ -107,22 +133,23 @@ def audit_zip(run, out, version, arch):
                 machine = int.from_bytes(data[pe+4:pe+6], "little")
                 if data[pe:pe+4] != b"PE\0\0" or machine != {"x86": 332, "x64": 34404}[arch]:
                     raise ValueError(f"{exe} 架构不符")
-            for source in [*Path("Lang").glob("*.txt"), *Path("Plugins/RMTMcps").glob("*.dll"),
+            for source in [*(p.relative_to(stage) for pattern in ("Lang/*.txt", "Plugins/RMTMcps/*.dll")
+                             for p in stage.glob(pattern)),
                            Path("Plugins/YOLO/models/yolo26n.onnx"), Path("Plugins/YOLO/models/yolo26n-LICENSE.txt"),
                            *(Path(f"Plugins/YOLO/{arch}") / dll for dll in
                              ("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")),
                            Path("Images/Soft/rabbitYolo.ico"), Path(f"Plugins/KeyboardCore/{arch}/KeyboardCore.dll")]:
-                if z.read(source.as_posix()) != source.read_bytes():
+                if z.read(source.as_posix()) != (stage / source).read_bytes():
                     raise ValueError(f"包内文件不一致 {source}")
-            kb = Path("Docs/Knowledge")
+            kb = stage / "Docs/Knowledge"
             for prefix in ["Docs/", "Thread/UpgradeDocs/"]:
                 if z.read(prefix + "index.html") != (run / "src/Docs/Web/index.html").read_bytes():
                     raise ValueError(f"{prefix} 离线页与本次生成结果不同")
                 index = z.read(prefix + "Knowledge/files.txt").decode("utf-8-sig").splitlines()
                 articles = {p.relative_to(kb).as_posix(): p for p in kb.rglob("*.md")}
-                articles.update({"Manual/" + p.name: p for p in Path("Docs/Web").glob("*.md")
+                articles.update({"Manual/" + p.name: p for p in (stage / "Docs/Web").glob("*.md")
                                  if p.name != "图片资源.md"})
-                articles["Manual/README.md"] = Path("README.md")
+                articles["Manual/README.md"] = stage / "README.md"
                 listed = [x.replace("\\", "/") for x in index]
                 packed = {n.removeprefix(prefix + "Knowledge/") for n in names
                           if n.startswith(prefix + "Knowledge/") and n.endswith(".md")}
@@ -207,11 +234,13 @@ def main():
                           ("encoding", [".github/scripts/check-encoding.ps1"]),
                           ("signpath", [".github/scripts/signpath-artifacts.ps1", "-Mode", "Check"])]:
         step(label, lambda: execute(label, "pwsh", "-NoProfile", "-File", *params))
-    ready = step("R7 跟踪文件快照", lambda: snapshot(stage))
+    stamps = {}
+    ready = step("R7 跟踪文件快照", lambda: snapshot(stage, stamps))
 
     def help_page():
+        original = read(stage / "Docs/Web/index.html")
         execute("html", "node", "Docs/Web/JS/SingleHtml.js", cwd=stage)
-        if read(stage / "Docs/Web/index.html") != read("Docs/Web/index.html"):
+        if read(stage / "Docs/Web/index.html") != original:
             raise ValueError("离线帮助已过期，运行 node Docs/Web/JS/SingleHtml.js")
     step("R9 离线帮助", help_page, ready)
     step("R2 R11 菜单与配置注册", lambda: commands.inventory(run))
@@ -274,6 +303,8 @@ def main():
     step("R7 CI 发行元数据", lambda: execute("metadata", "pwsh", "-File",
          ".github/scripts/check-release-package.ps1", "-Directory", artifact,
          "-ExpectedSha", args.expected_sha, "-ExpectedTag", "v" + version), artifact)
+    if ready:
+        report_changes(run, stamps)
     failed = sum(row[1] == "失败" for row in results)
     print(f"失败 {failed} 项，未执行 {sum(row[1]=='未执行' for row in results)} 项。人工清单见 {run / 'checks.csv'}")
     return int(bool(failed))

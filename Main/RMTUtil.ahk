@@ -90,17 +90,15 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("BGMouseCursor", MainSoftData.BGMouseCursor)
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
-    CheckAndAddDirty("Pet2ScaleBase", 100)
-    for _k in ["ShowPet2", "Pet2Hotkey", "Pet2Scale", "Pet2Theme"
-        , "Pet2HideFullscreen", "Pet2ShowButtons", "Pet2SayKind"
+    CheckAndAddDirty("PetScaleBase", 100)
+    for _k in ["ShowPet", "PetHotkey", "PetScale"
+        , "PetHideFullscreen", "PetShowButtons", "PetSayKind"
         , "PeripheralDisplayType", "PeripheralKeyType", "PeripheralScale", "PeripheralShowPet"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
-    CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
-    CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")
-    ; 桌宠页：按钮条、宏起止说话、唤醒、断句、语速、大小
-    for _k, _def in Map("L2dShowButtons", true, "L2dSayKind", true, "L2dWake", true
-        , "L2dWakeWords", "小兔小兔,若小兔", "L2dSilentMs", 900, "L2dListenMs", 15000
-        , "L2dMicId", "", "L2dBarge", false, "L2dTtsEnabled", true, "L2dTtsSpeed", 100, "L2dScale", 80)
+    ; 桌宠页：唤醒、断句、语速
+    for _k, _def in Map("PetWake", true
+        , "PetWakeWords", "小兔小兔,若小兔", "PetSilentMs", 900, "PetListenMs", 15000
+        , "PetMicId", "", "PetBarge", false, "PetTtsEnabled", true, "PetTtsSpeed", 100)
         CheckAndAddDirty(_k, MainSoftData.HasProp(_k) ? MainSoftData.%_k% : _def)
     CheckAndAddDirty("ScreenShotType", MainSoftData.ScreenShotType)
     CheckAndAddDirty("SearchImageType", MainSoftData.SearchImageType)
@@ -1119,6 +1117,12 @@ SetMacroMonitorCollapsed(value) {
     SetCMDTipValue(MySoftData.CMDTip)
 }
 
+; Click 只响应用户操作，底栏同步 IsChecked 不会反向触发显隐。
+OnOverlayClick(state, ctrl, event) {
+    host := ctrl == "StatusPet" ? PetHost : PeripheralHost
+    host.SetVisible(MyMainWin.ui.Query(ctrl ">IsChecked") == "True")
+}
+
 OnMonitorCheckChanged(state, ctrl, event) {
     ; 回写勾选状态也会异步触发事件，忽略重复通知和快速切换时已过期的通知。
     enabled := event == "Checked"
@@ -1152,6 +1156,11 @@ ToggleVariableMonitor(*) {
 SyncMonitorButtons() {
     if (!IsSet(MyMainWin) || !IsObject(MyMainWin) || !IsObject(MyMainWin.ui))
         return
+    try MyMainWin.ui.Update("StatusPeripheralGlyph", "Text", PeripheralHost.StatusGlyph())
+    for ctrl, host in Map("StatusPet", PetHost, "StatusPeripheral", PeripheralHost) {
+        try MyMainWin.ui.Update(ctrl, "Visibility", host.Enabled ? "Visible" : "Collapsed")
+        try MyMainWin.ui.Update(ctrl, "IsChecked", host.Hidden ? "False" : "True")
+    }
     try MyMainWin.ui.Update("StatusVariableMonitor", "IsChecked", MainSoftData.IsOpenListenVar ? "True" : "False")
     try MyMainWin.ui.Update("StatusMacroMonitor", "IsChecked", MySoftData.CMDTip ? "True" : "False")
 }
@@ -2542,17 +2551,18 @@ HandleOpenArg() {
     loop A_Args.Length {
         argIndex := A_Index
         arg := A_Args[argIndex]
-        if (arg == "-min") {
+        flag := RmtCmdLaunchFlag(arg)
+        if (flag == "--min") {
             MainSoftData.IsMinStart := true
             continue
         }
-        if (arg == "-admin") {
+        if (flag == "--admin") {
             if (!A_IsAdmin) {
                 ElevateToAdmin()
             }
             continue
         }
-        if (arg == "-elevated") {
+        if (flag == "--elevated") {
             continue
         }
         ; §3 命令行：首个其它 "-" 参数视为命令起始，收集该命令及其全部参数，
@@ -2590,11 +2600,12 @@ ElevateToAdmin() {
     args := ""
     loop A_Args.Length {
         arg := A_Args[A_Index]
-        if (arg != "-admin" && arg != "-elevated")
-            args .= ' "' arg '"'
+        flag := RmtCmdLaunchFlag(arg)
+        if (flag != "--admin" && flag != "--elevated")
+            args .= " " RmtCmdQuote(arg)
     }
     try {
-        Run("*RunAs " RmtCmdHostCommand() " -elevated" args, RmtPaths.Script())
+        Run("*RunAs " RmtCmdHostCommand() " --elevated" args, RmtPaths.Script())
         ExitApp()
     }
 }
@@ -2643,7 +2654,7 @@ UpdateMacroRunningCount(LastState, State) {
         MySoftData.IsMacroWorking := curState
         UpdateMacroTrayIcon()
         MyCMDTipGui.OnToggleMacroWorkState()
-        L2dHost.OnMacroWorking(curState)
+        PetHost.OnMacroWorking(curState)
     }
 }
 

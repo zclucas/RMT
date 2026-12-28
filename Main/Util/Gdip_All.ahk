@@ -2088,18 +2088,40 @@ Gdip_SetBitmapToClipboard(pBitmap)
 {
 	off1 := A_PtrSize = 8 ? 52 : 44, off2 := A_PtrSize = 8 ? 32 : 24
 	hBitmap := Gdip_CreateHBITMAPFromBitmap(pBitmap)
-	oi := Buffer(A_PtrSize = 8 ? 104 : 84, 0)
-	DllCall("GetObject", "UPtr", hBitmap, "Int", oi.Size, "UPtr", oi.Ptr)
-	hdib := DllCall("GlobalAlloc", "UInt", 2, "UPtr", 40+NumGet(oi, off1, "UInt"), "UPtr")
-	pdib := DllCall("GlobalLock", "UPtr", hdib, "UPtr")
-	DllCall("RtlMoveMemory", "UPtr", pdib, "UPtr", oi.Ptr+off2, "UPtr", 40)
-	DllCall("RtlMoveMemory", "UPtr", pdib+40, "UPtr", NumGet(oi, off2 - (A_PtrSize ? A_PtrSize : 4), "UPtr"), "UPtr", NumGet(oi, off1, "UInt"))
-	DllCall("GlobalUnlock", "UPtr", hdib)
-	DllCall("DeleteObject", "UPtr", hBitmap)
-	DllCall("OpenClipboard", "UPtr", 0)
-	DllCall("EmptyClipboard")
-	DllCall("SetClipboardData", "UInt", 8, "UPtr", hdib)
-	DllCall("CloseClipboard")
+	if !hBitmap
+		return false
+	hdib := 0
+	try {
+		oi := Buffer(A_PtrSize = 8 ? 104 : 84, 0)
+		if DllCall("GetObject", "Ptr", hBitmap, "Int", oi.Size, "Ptr", oi) < oi.Size
+			return false
+		size := NumGet(oi, off1, "UInt")
+		bits := NumGet(oi, off2 - A_PtrSize, "Ptr")
+		if !size || !bits
+			return false
+		hdib := DllCall("GlobalAlloc", "UInt", 2, "UPtr", 40 + size, "Ptr")
+		if !hdib
+			return false
+		pdib := DllCall("GlobalLock", "Ptr", hdib, "Ptr")
+		if !pdib
+			return false
+		try {
+			DllCall("RtlMoveMemory", "Ptr", pdib, "Ptr", oi.Ptr + off2, "UPtr", 40)
+			DllCall("RtlMoveMemory", "Ptr", pdib + 40, "Ptr", bits, "UPtr", size)
+		} finally DllCall("GlobalUnlock", "Ptr", hdib)
+		if !DllCall("OpenClipboard", "Ptr", A_ScriptHwnd)
+			return false
+		try {
+			if !DllCall("EmptyClipboard") || !DllCall("SetClipboardData", "UInt", 8, "Ptr", hdib, "Ptr")
+				return false
+			hdib := 0  ; 写入成功后由系统接管。
+			return true
+		} finally DllCall("CloseClipboard")
+	} finally {
+		if hdib
+			DllCall("GlobalFree", "Ptr", hdib)
+		DllCall("DeleteObject", "Ptr", hBitmap)
+	}
 }
 
 ;#####################################################################################

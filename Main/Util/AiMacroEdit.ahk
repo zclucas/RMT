@@ -414,6 +414,10 @@ class AiMacroEdit {
                 CfgInvalidate(edit.file)
             throw e
         }
+        ; 保存可能自动清理最后一处引用。仅允许撤销时补回本次被清理的记录。
+        edit.oldKey := info.kind info.number
+        edit.removedBySave := CfgRead(edit.file, SettingSection, edit.oldKey, "") == ""
+            && CfgRead(edit.file, SettingSection, info.serial, "") == ""
         edit.newCommand := cmd
         edit.serial := serial
         edit.saved := saved
@@ -438,8 +442,10 @@ class AiMacroEdit {
         if (AiMacroEdit.lastEdit != edit)
             throw Error("最近一次参数修改已变化")
         idx := AiMacroEdit.Current(edit, edit.newCommand)
-        if (AiMacroEdit.ReadData(edit.info).raw !== edit.raw
-            || CfgRead(edit.file, SettingSection, edit.serial, "") !== edit.saved)
+        missing := edit.removedBySave && CfgRead(edit.file, SettingSection, edit.oldKey, "") == ""
+            && CfgRead(edit.file, SettingSection, edit.info.serial, "") == ""
+        if (CfgRead(edit.file, SettingSection, edit.serial, "") !== edit.saved
+            || (!missing && AiMacroEdit.ReadData(edit.info).raw !== edit.raw))
             throw Error("指令配置已有其他改动，无法直接撤销")
         step := edit.step
         AiMacroEdit.CheckPanelBinding(step, AiMacroEdit.ParseCommand(edit.newCommand))
@@ -449,7 +455,14 @@ class AiMacroEdit {
             bp := StrReplace(step.item.Breakpoints, "," edit.serial ",", ",")
             fields["Breakpoints"] := bp == "," ? "" : bp
         }
-        AiAssist._SaveMacroFields(step.table, step.item, fields)
+        if (missing)
+            CfgWrite(edit.raw, edit.file, SettingSection, edit.oldKey)
+        try AiAssist._SaveMacroFields(step.table, step.item, fields)
+        catch as e {
+            if (missing && CfgRead(edit.file, SettingSection, edit.oldKey, "") == edit.raw)
+                try CfgDelete(edit.file, SettingSection, edit.oldKey)
+            throw e
+        }
         AiMacroEdit.lastEdit := ""
         ; 新配置可能已被复制到别的步骤，撤销只恢复本步骤引用。
         return idx

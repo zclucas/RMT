@@ -155,7 +155,7 @@ class ProcessManageGui {
     _FieldRow(body, label, right, tip := "") {
         labelWidth := CmdEditorForm.LabelWidth()
         row := body.Add("Grid").Grid_Column(right ? 2 : 0).VerticalAlignment("Center").Cols(labelWidth, CmdEditorForm.FieldWidth)
-        caption := CmdEditorForm.Label(row, label).Margin("0").VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
+        caption := CmdEditorForm.Label(row, label).Margin("0").VerticalAlignment("Center").TextWrapping("Wrap")
         if (tip != "")
             caption.ToolTip(tip)
         return row

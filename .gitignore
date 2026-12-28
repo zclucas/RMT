@@ -36,8 +36,8 @@ _bmad-output
 优化.md
 Plugins/SupportQr/bin/
 Plugins/SupportQr/obj/
-Plugins/L2dHost/*.pos
-Plugins/L2dHost/*.obj
+Plugins/PetHost/*.pos
+Plugins/PetHost/*.obj
 .workbuddy/
 Cache/
 .arch/

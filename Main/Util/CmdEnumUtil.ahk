@@ -376,11 +376,15 @@ CmdEnumNorm(cmd, Data) {
                 Data.OutputType := "宏监视器"
         case "宏操作":
             CmdEnumSetNum(Data, "MacroType", ["当前宏", "按键宏", "字串宏", "轮盘宏", "定时宏", "宏", "触发宏", "手势宏", "语音宏", "网络宏", "浮窗宏", "所有宏", "其他宏", "模块"])
+            if (Data.HasProp("MacroType") && Data.MacroType == "所有宏")
+                Data.MacroType := "其他宏"
             if (Data.HasProp("MacroType") && Data.MacroType == "菜单宏")
                 Data.MacroType := "轮盘宏"
             if (Data.HasProp("MacroType") && Data.MacroType == "界面宏")
                 Data.MacroType := "浮窗宏"
             CmdEnumSetNum(Data, "CallType", ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "启用", "禁用"])
+            if (Data.HasProp("CallType") && (Data.CallType == "循环-跳过本轮" || Data.CallType == "循环-跳出本轮"))
+                Data.CallType := "循环-下一轮"
         case "窗口信息":
             Data.ActionType := CurrentCommandChoice(Data.ActionType, ["位置与宽高", "标题类名句柄", "进程信息", "窗口状态", "匹配窗口列表"])
         case "窗口管理", "窗口操作":

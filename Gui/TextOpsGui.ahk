@@ -559,7 +559,7 @@ class TextOpsGui {
     OnRefresh(*) {
         if (!IsObject(this.ui))
             return
-        type := GetLangKey(this._TextActionText())
+        type := GetConfigKey(this._TextActionText(), TextOpsTypeNames())
         if (type == "" || type == this._activeType)
             return
         saveName := this.ui.Query("SaveNameCon")
@@ -613,7 +613,7 @@ class TextOpsGui {
     OnRefreshArgsType(*) {
         if (!IsObject(this.ui) || this._activeType == "文本拼接")
             return
-        mode := GetLangKey(this._ProcessingModeText())
+        mode := GetConfigKey(this._ProcessingModeText(), TextOpsModes(this._activeType))
         if (mode == "" || mode == this._activeMode)
             return
         this._activeMode := mode
@@ -855,7 +855,7 @@ class TextOpsGui {
     }
 
     SaveTextOpsData() {
-        this.Data.Type := GetLangKey(this._TextActionText())
+        this.Data.Type := GetConfigKey(this._TextActionText(), TextOpsTypeNames())
         if (this.Data.Type == "文本拼接") {
             if (this.ui.Query("ConcatSource") == GetLang("数组")) {
                 this.Data.ArgsType := "数组"
@@ -867,7 +867,7 @@ class TextOpsGui {
                 ArgsName := this.ui.Query("ConcatCon")
             }
         } else {
-            this.Data.ArgsType := GetLangKey(this._ProcessingModeText())
+            this.Data.ArgsType := GetConfigKey(this._ProcessingModeText(), TextOpsModes(this.Data.Type))
             if (TextOpsUsesArraySource(this.Data.Type, this.Data.ArgsType))
                 this.Data.Name := Trim(this.ui.Query("NameCon"))
             else

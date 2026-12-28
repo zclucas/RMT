@@ -129,7 +129,7 @@ GetRmtExcelEditor() {
     return editor
 }
 
-ExcelDllRun(path, sheet, mode, write, row, col, endRow, endCol, values, &result, item, throwOnFailure := false) {
+ExcelDllRun(path, sheet, mode, write, row, col, endRow, endCol, values, &result, item, throwOnFailure := false, &resolvedSheet := unset) {
     try {
         if (item && item.Killed)
             return false
@@ -167,6 +167,9 @@ ExcelDllRun(path, sheet, mode, write, row, col, endRow, endCol, values, &result,
         }
         if (!write)
             result := job.GetResult()
+        ; 较旧的 DLL 或提升权限的独立进程可能没有回传表名。
+        if (IsSet(resolvedSheet))
+            try resolvedSheet := String(job.GetSheetName())
         return true
     } catch as e {
         failure := e.Message

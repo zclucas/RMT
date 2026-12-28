@@ -3,14 +3,16 @@
         if (A_IsCompiled)
             return ""
         root := RmtPaths.App("Main\DevTools\Fluent\")
-        this._fluentSingle := JSON.parse(FileRead(root "candidates.json", "UTF-8"))
+        single := JSON.parse(FileRead(root "candidates.json", "UTF-8"))
+        this._fluentSingles := [single["pet"], single]
+        this._fluentSingle := this._fluentSingles[1]
         this._fluentSets := [JSON.parse(FileRead(root "series.json", "UTF-8")),
             JSON.parse(FileRead(root "mouse-series.json", "UTF-8")),
             JSON.parse(FileRead(root "drag-series.json", "UTF-8")),
             JSON.parse(FileRead(root "transfer-series.json", "UTF-8"))]
         this._fluentSetIndex := 4
         this._fluentGroups := this._fluentSets[this._fluentSetIndex]["groups"]
-        if (this._fluentSets[1]["groups"].Length != 7 || this._fluentSets[2]["groups"].Length != 9 || this._fluentSets[3]["groups"].Length != 2 || this._fluentGroups.Length != 2 || this._fluentSingle["icons"].Length != 30)
+        if (this._fluentSets[1]["groups"].Length != 7 || this._fluentSets[2]["groups"].Length != 9 || this._fluentSets[3]["groups"].Length != 2 || this._fluentGroups.Length != 2 || this._fluentSingle["icons"].Length != 30 || single["icons"].Length != 30)
             throw Error("Fluent 候选配置不完整")
         for series in this._fluentSets {
             for group in series["groups"] {
@@ -37,7 +39,8 @@
             . '<WrapPanel Name="FluentGroupPanel">' chain '</WrapPanel><TextBlock Text="' GetLang("点击上方项目切换 30 个候选。鼠标拖拽提供手势、指针和起终点路径图标；系列卡片显示预览。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,2,0,4"/>'
             . '<TextBlock Text="' GetLang("逐项确定后复制当前系列结果；鼠标九项须用不同图标。切换系列、模式或重新打开会清空上一轮选择。") '" TextWrapping="Wrap" Foreground="{DynamicResource TextSub}" Margin="0,0,0,12"/></StackPanel>'
             . '<StackPanel Orientation="Horizontal" Margin="0,0,0,10">' label.ToString()
-            . '<TextBox Name="FluentTarget" Text="' EscapeXamlXml(GetLang(this._fluentTarget)) '" IsReadOnly="True" Width="150" Style="{StaticResource RmtSingleLineTextBox}"/>'
+            . '<ComboBox Name="FluentSingleSet" Width="150" SelectedIndex="0"><ComboBoxItem Content="' this._XmlEsc(GetLang("桌宠")) '"/><ComboBoxItem Content="' this._XmlEsc(GetLang("结果变量")) '"/></ComboBox>'
+            . '<TextBox Name="FluentTarget" Visibility="Collapsed" Text="' EscapeXamlXml(GetLang(this._fluentTarget)) '" IsReadOnly="True" Width="150" Style="{StaticResource RmtSingleLineTextBox}"/>'
             . '<TextBlock Text="' GetLang("30 个候选 · Fluent / 组合") '" VerticalAlignment="Center" Margin="16,0,0,0" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><Grid Name="FluentCandidates">' this._FluentTilesXaml() '</Grid></ScrollViewer>'
             . '<WrapPanel Name="FluentSeriesActions" Margin="0,12,0,0"><Button Name="FluentConfirm" Content="' GetLang("确定此项") '" Padding="12,4" Margin="0,0,8,6" IsEnabled="False"/>'
@@ -73,6 +76,7 @@
             return
         this._Bind("FluentModeSeries", "Click", ObjBindMethod(this, "_OnFluentMode", "series"))
         this._Bind("FluentModeSingle", "Click", ObjBindMethod(this, "_OnFluentMode", "single"))
+        this._Bind("FluentSingleSet", "SelectionChanged", ObjBindMethod(this, "_OnFluentSingleSet"))
         this._Bind("FluentSeriesSet", "SelectionChanged", ObjBindMethod(this, "_OnFluentSet"))
         this._BindFluentGroups()
         this._Bind("FluentConfirm", "Click", ObjBindMethod(this, "_OnFluentConfirm"))
@@ -86,6 +90,15 @@
     _BindFluentTiles() {
         loop 30
             this._Bind("FluentTile_" A_Index, "Click", ObjBindMethod(this, "_OnFluentPick", A_Index))
+    }
+
+    _OnFluentSingleSet(*) {
+        index := this.ui.Query("FluentSingleSet>SelectedIndex")
+        if !IsInteger(index) || index < 0 || index >= this._fluentSingles.Length
+            return
+        this._ClearFluentSelection()
+        this._fluentSingle := this._fluentSingles[index + 1]
+        this._OnFluentMode("single")
     }
 
     _OnFluentMode(mode, *) {
@@ -136,7 +149,7 @@
         icon := this._fluentCandidates[index]
         if (this._fluentMode == "single") {
             this._fluentSingleSelected := index
-            if (this._fluentTarget == "结果变量")
+            if (this._fluentTarget == "结果变量" || this._fluentTarget == "桌宠")
                 RmtFormLabel.PreviewGlyph(RmtFormLabel.GlyphFor(this._fluentTarget), icon["data"])
             A_Clipboard := this._fluentTarget " → " icon["symbol"]
         } else {
@@ -212,6 +225,8 @@
         series := this._fluentMode == "series"
         this._fluentSelected := this._FluentSelectedIndex()
         batch := [{ControlName: "FluentTarget", PropertyName: "Text", Value: GetLang(this._fluentTarget)},
+            {ControlName: "FluentSingleSet", PropertyName: "Visibility", Value: series ? "Collapsed" : "Visible"},
+            {ControlName: "FluentTarget", PropertyName: "Visibility", Value: series ? "Visible" : "Collapsed"},
             {ControlName: "FluentModeSeries", PropertyName: "IsChecked", Value: series ? "True" : "False"},
             {ControlName: "FluentModeSingle", PropertyName: "IsChecked", Value: series ? "False" : "True"},
             {ControlName: "FluentSeriesPanel", PropertyName: "Visibility", Value: series ? "Visible" : "Collapsed"},

@@ -1,4 +1,4 @@
-// 桌宠2。按资源包定义的顺序播放透明帧，交互层使用 320 DIP 画布。
+// 桌宠。按资源包定义的顺序播放透明帧，交互层使用 320 DIP 画布。
 #define NOMINMAX
 #include <windows.h>
 #include <gdiplus.h>
@@ -518,7 +518,7 @@ struct MiniPet {
             stroll=walk.load()?Stroll::Walking:Stroll::Done;
         }
         if(stroll!=Stroll::Walking)return nullptr;
-        constexpr DWORD trip=2*Walk::cycleMs;
+        constexpr DWORD trip=40000; // 每轮 40 秒，两轮共 80 秒，独立于步行动画帧率。
         DWORD elapsed=now-walkAt;
         if(elapsed>=2*trip){
             stroll=Stroll::Done;
@@ -616,7 +616,7 @@ struct MiniPet {
         Bitmap *frame=mode!=4 && resting && remaining<=0?strollFrame(now,right):nullptr;
         if(!frame)frame=resting?animationFrame(tick):idleFrame(tick-idleStart);
         constexpr float zoom=.132f;
-        oval(g,0x45000000,pos.X,pos.Y,10-lift*.2f,1.6f);
+        if(stroll!=Stroll::Walking)oval(g,0x45000000,pos.X,pos.Y,10-lift*.2f,1.6f);
         auto saved=g.Save();
         g.TranslateTransform(pos.X,pos.Y-lift);
         if(right)g.ScaleTransform(-1,1);
@@ -1098,7 +1098,7 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     scale=size/320.f;top=(float)padTop;
     canvas=new Bitmap(size,size+padTop,size*4,PixelFormat32bppPARGB,pixels);
     if(canvas->GetLastStatus()!=Ok)return 0;
-    auto root=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet2";
+    auto root=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet";
     if(!loadFrames(root/L"Idle"/L"RMT_idle_Pink.png",6,3,idleFrames)){
         if(peripheral)return 1;
         desk_close();
@@ -1115,32 +1115,34 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     purseAt=0;
     return 1;
 }
-extern "C" void desk_command(const char *cmd,const char *name,float x,float){
-    if(!_stricmp(cmd,"pet2")){
-        int m;
-        unsigned rgb;
-        int layout=0,visible=1,source=Both,joySlot=-1; // 旧配置默认显示桌宠并合并两种输入
-        unsigned extra[7]{};
-        int fields=sscanf_s(name,"%d,%*d,%*d,%x,%d,%x,%x,%x,%x,%x,%x,%x,%d,%d,%d",&m,&rgb,&layout,
-            &extra[0],&extra[1],&extra[2],&extra[3],&extra[4],&extra[5],&extra[6],&visible,&source,&joySlot);
-        if(fields<2)return;
-        for(auto &c:extra)c|=0xff000000;
-        if(source<Both || source>Macro)source=Both;
-        setVirtualSlot(joySlot);
-        if(mode!=m || ps5!=(layout==1) || showMini!=(visible!=0) || keySource!=source)mini=MiniPet{};
-        keySource=source;
-        showMini=visible!=0;
-        ps5=layout==1;
-        m=peripheral?std::clamp(m,2,keyboardOnly):1;
-        if(mode!=m){
-            mouseMotion={};
-            mouseX=mouseCenter;
-            mouseY=240;
-            mode=m;
-            keys={};
-        }
-        applyColors(rgb,fields>=10?extra:nullptr);
-    }else if(!_stricmp(cmd,"macro"))working=x!=0;
+extern "C" int desk_configure(const char *name){
+    int m;
+    unsigned rgb;
+    int layout=0,visible=1,source=Both,joySlot=-1; // 旧配置默认显示桌宠并合并两种输入
+    unsigned extra[7]{};
+    int fields=sscanf_s(name,"%d,%*d,%*d,%x,%d,%x,%x,%x,%x,%x,%x,%x,%d,%d,%d",&m,&rgb,&layout,
+        &extra[0],&extra[1],&extra[2],&extra[3],&extra[4],&extra[5],&extra[6],&visible,&source,&joySlot);
+    if(fields<2)return 0;
+    for(auto &c:extra)c|=0xff000000;
+    if(source<Both || source>Macro)source=Both;
+    setVirtualSlot(joySlot);
+    if(mode!=m || ps5!=(layout==1) || showMini!=(visible!=0) || keySource!=source)mini=MiniPet{};
+    keySource=source;
+    showMini=visible!=0;
+    ps5=layout==1;
+    m=peripheral?std::clamp(m,2,keyboardOnly):1;
+    if(mode!=m){
+        mouseMotion={};
+        mouseX=mouseCenter;
+        mouseY=240;
+        mode=m;
+        keys={};
+    }
+    applyColors(rgb,fields>=10?extra:nullptr);
+    return 1;
+}
+extern "C" void desk_set_working(int active){
+    working=active!=0;
 }
 // 0x82B3：键鼠传 VK，手柄传按钮掩码、方向或轴值。只改变外设可视化。
 extern "C" void desk_macro_input(WPARAM code,LPARAM value){

@@ -1,48 +1,61 @@
 #Requires AutoHotkey v2.0
-; Independent mascot host. GPU crash must not kill macros.
+; Independent pet host. GPU crash must not kill macros.
 ; AHK sends data/logic only; the host plays clips and draws the balloon.
-; Commands: ping / say / tips / quit  (motion / expression / look_at / lipsync optional)
-class L2dHost {
-    static ExeName := "L2dHost.exe"
-    static ShowKey := "ShowL2dMascot"
-    static ShowCtrl := "ChkL2dMascot"
-    static Bar => L2dButtons.First
-    static PollTimer => L2dHostPollReady
-    static Enabled => MainSoftData.ShowL2dMascot
-    static AnyEnabled() => L2dHost.Enabled || Pet2Host.Enabled
-
-    static Broadcast(msg) {
-        for host in [L2dHost, Pet2Host]
-            if host.Enabled
-                host.Send(msg)
-    }
-
-    static PipeName := "\\.\pipe\RMT_L2dHost"
-    static Pid := 0
-    static ProcessHandle := 0
-    static Talking := false
-    static WaitTries := 0
+; Commands: ping / say / tips / quit / macro / pet / visibility
+class PetHostBase {
     static StartLines := ["开始干活啦", "出发咯", "看好了哦", "交给我吧"]
     static EndLines := ["搞定啦", "休息一下", "辛苦啦", "收工了"]
     static HeadLines := ["头发要乱了", "摸头是奖励吗", "再摸要收费了", "耳朵很敏感的"]
     static BodyLines := ["不要戳那里", "有话好好说", "我在认真工作", "嗯？干什么"]
 
     static Dir() {
-        return RmtPaths.Script("Plugins\L2dHost")
+        return RmtPaths.Script("Plugins\PetHost")
+    }
+
+    ; 仅本次运行有效，配置和全屏避让均独立于底栏开关。
+    static Hidden := false
+    static SetVisible(show) {
+        if !this.Enabled || show == !this.Hidden
+            return
+        ; 以用户刚点击的状态为准，避免管道短暂占用时底栏勾选回弹。
+        this.Hidden := !show
+        if this.Bar && !show {
+            this.Bar._Hide()
+            PetChatPopup.Close()
+        }
+        this._SendVisibility(this.Hidden, 3)
+    }
+
+    static _SendVisibility(hidden, retries) {
+        if !this.Enabled || this.Hidden != hidden
+            return
+        ; 外设没有全屏避让，直接核对窗口实际状态。主桌宠允许被全屏应用临时遮蔽。
+        if !this.Bar && retries < 3 {
+            hwnd := this.WindowHandle()
+            if hwnd && !!DllCall("IsWindowVisible", "Ptr", hwnd) == !hidden
+                return
+        }
+        sent := this.Send(Map("cmd", "visibility", "hidden", hidden ? 1 : 0))
+        if sent && this.Bar
+            return
+        if retries
+            SetTimer(ObjBindMethod(this, "_SendVisibility", hidden, retries - 1), -70)
+        else if !sent && !this.IsRunning() && !hidden
+            this.Start()
     }
 
     static StartIfEnabled() {
         global MainSoftData
-        if (MainSoftData.HasProp("ShowL2dMascot") && MainSoftData.ShowL2dMascot)
-            this.Start()
-        if Pet2Host.Enabled
-            Pet2Host.Start()
+        if PetHost.Enabled
+            PetHost.Start()
         if PeripheralHost.Enabled
             PeripheralHost.Start()
         this._SyncWakeWords()
     }
 
     static ApplyEnabled(enabled) {
+        this.Hidden := false
+        SyncMonitorButtons()
         if (enabled) {
             this.Start()
             ; 桌宠是启用之后才开的，启动链早跑完了，语音模型在这里补一次预热
@@ -65,22 +78,14 @@ class L2dHost {
         return this.Pid && ProcessExist(this.Pid)
     }
 
-    ; 缩放百分比：配置缺失或越界按默认，L2dHost.exe 侧也会再钳一次。
-    ; 宿主只在启动时算一次尺寸，改大小要重开宿主（见 ApplyScale）。
-    static ScalePct() {
-        global MainSoftData
-        if (!IsSet(MainSoftData) || !IsObject(MainSoftData) || !MainSoftData.HasProp("L2dScale"))
-            return 80
-        return Max(40, Min(150, Integer(MainSoftData.L2dScale)))
-    }
-
     ; 设置里改大小：宿主在跑就按新尺寸重开一次，位置由宿主自己记住。
     static ApplyScale() {
         if (!this.IsAlive())
             return
         this.Stop()
         Sleep(120)
-        this.Start()
+        if this.Enabled
+            this.Start()
     }
 
     static Start() {
@@ -108,7 +113,7 @@ class L2dHost {
                 . " 目录=" . workDir . "）"
             wasSuppressed := IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify
             RMTLogSuppressNotify := true
-            try RMTLogUi("L2d", detail, RMT_LV_WARN)
+            try RMTLogUi("Pet", detail, RMT_LV_WARN)
             RMTLogSuppressNotify := wasSuppressed
             return this._FailStart()
         }
@@ -126,13 +131,14 @@ class L2dHost {
         SetTimer(this.PollTimer, 0)
         this.WaitTries := 0
         ; 先收会话再收按钮：会话还握着麦克风，得走 Close 才能把唤醒词监听还回去
-        if this.Bar && !this.AnyEnabled()
-            try L2dChat.Close()
+        if this.Bar && !PetHost.Enabled
+            try PetChat.Close()
+        if this.Bar
+            PetChatPopup.Close()
         if this.Bar
             try this.Bar.Close()
         if (this.IsAlive())
             this.Send(Map("cmd", "quit"), true)
-        this.Talking := false
         this._ReleaseProcess(80)
     }
 
@@ -154,40 +160,20 @@ class L2dHost {
         return this.Ping()
     }
 
-    static Motion(name) {
-        talking := (name = "talk")
-        if (talking == this.Talking && name != "blink" && name != "nod")
-            return
-        this.Talking := talking
-        this.Send(Map("cmd", "motion", "name", String(name)))
-    }
-
-    static Expression(name) {
-        this.Send(Map("cmd", "expression", "name", String(name)))
-    }
-
-    static LookAt(x, y) {
-        this.Send(Map("cmd", "look_at", "x", Number(x), "y", Number(y)))
-    }
-
-    static LipSync(open) {
-        this.Broadcast(Map("cmd", "lipsync", "open", Number(open)))
-    }
-
     static OnMacroWorking(working) {
         global MainSoftData
         if PeripheralHost.Enabled
             PeripheralHost.Send(Map("cmd", "macro", "active", working ? 1 : 0))
-        if (!this.AnyEnabled())
+        if (!PetHost.Enabled)
             return
-        this.Broadcast(Map("cmd", "macro", "active", working ? 1 : 0))
-        if (!(L2dHost.Enabled && MainSoftData.L2dSayKind) && !(Pet2Host.Enabled && MainSoftData.Pet2SayKind))
+        PetHost.Send(Map("cmd", "macro", "active", working ? 1 : 0))
+        if !MainSoftData.PetSayKind
             return
         this.SayKind(working ? "start" : "end")
     }
 
     static SayKind(kind) {
-        if (L2dChat.IsBusy())
+        if (PetChat.IsBusy())
             return
         keys := (kind = "start") ? this.StartLines : this.EndLines
         texts := []
@@ -196,11 +182,9 @@ class L2dHost {
         if (texts.Length < 1)
             return
         pick := texts[Random(1, texts.Length)]
-        msg := Map("cmd", "say", "kind", kind, "text", pick, "ms", 4500)
-        if L2dHost.Enabled && MainSoftData.L2dSayKind
-            L2dHost.Send(msg)
-        if Pet2Host.Enabled && MainSoftData.Pet2SayKind
-            Pet2Host.Send(msg)
+        msg := Map("cmd", "say", "text", pick, "ms", 4500)
+        if PetHost.Enabled && MainSoftData.PetSayKind
+            PetHost.Send(msg)
         ; 气泡和语音一起出：气泡保证看得到，语音负责「她真的在说话」。
         ; 语音没装或没启用时 Say 自己返回 false，气泡照旧。
         try TtsVoiceShared().Say(pick)
@@ -264,7 +248,7 @@ class L2dHost {
             return true
         } catch as e {
             if (!quiet)
-                try RMTLogUi("L2d", "桌宠通信失败: " e.Message, RMT_LV_WARN)
+                try RMTLogUi("Pet", "桌宠通信失败: " e.Message, RMT_LV_WARN)
             return false
         }
     }
@@ -278,6 +262,7 @@ class L2dHost {
             if (IsSet(MyMainWin) && IsObject(MyMainWin))
                 MyMainWin.ui.Update(this.ShowCtrl, this.Bar ? "IsChecked" : "SelectedIndex", this.Bar ? "False" : "0")
         }
+        SyncMonitorButtons()
         Toast.Warning(this.Bar ? GetLang("桌宠资源未找到") : GetLang("外设显示启动失败"), 2500)
         return false
     }
@@ -292,29 +277,24 @@ class L2dHost {
     }
 }
 
-L2dHostPollReady(*) {
-    L2dHost._PollReady()
-}
-
-class Pet2Host extends L2dHost {
-    static PipeName := "\\.\pipe\RMT_Pet2Host"
-    static ExeName := "Pet2Host.exe"
-    static ShowKey := "ShowPet2"
-    static ShowCtrl := "ChkPet2Show"
-    static Bar => L2dButtons.Second
-    static PollTimer => Pet2HostPollReady
-    static Enabled => MainSoftData.ShowPet2
+class PetHost extends PetHostBase {
+    static PipeName := "\\.\pipe\RMT_PetHost"
+    static ExeName := "PetHost.exe"
+    static ShowKey := "ShowPet"
+    static ShowCtrl := "ChkPetShow"
+    static Bar => PetButtons.Instance
+    static PollTimer => PetHostPollReady
+    static Enabled => MainSoftData.ShowPet
     static Pid := 0
     static ProcessHandle := 0
-    static Talking := false
     static WaitTries := 0
 
-    static ScalePct() => Max(40, Min(150, Integer(MainSoftData.Pet2Scale)))
+    static ScalePct() => Max(40, Min(150, Integer(MainSoftData.PetScale)))
 
     ; 只在实际选中支持页时计时，后台预加载不算停留。
     static SupportWindow := 0
     static SupportSince := 0
-    static SupportTick := ObjBindMethod(Pet2Host, "_CheckSupport")
+    static SupportTick := ObjBindMethod(PetHost, "_CheckSupport")
 
     static WatchSupport(hwnd, idx) {
         SetTimer(this.SupportTick, 0)
@@ -322,7 +302,7 @@ class Pet2Host extends L2dHost {
         this.SupportSince := 0
         if !hwnd || idx != GetTableIndexByID("Reward") || !this.Enabled
             return
-        last := CfgRead(SettingFile, "SupportReminder", "Pet2PurseUTC", "")
+        last := CfgRead(SettingFile, "SupportReminder", "PetPurseUTC", "")
         if last != "" && IsTime(last) && DateDiff(A_NowUTC, last, "Seconds") < 7 * 24 * 60 * 60
             return
         this.SupportWindow := hwnd
@@ -349,21 +329,21 @@ class Pet2Host extends L2dHost {
             return
         ; 宿主忙碌或未成功呈现时不消耗冷却，继续停留才会重试。
         this.SupportSince := now
-        if WinExist("ahk_class RMT_Pet2Host")
+        if WinExist("ahk_class RMT_PetHost")
             this.Send(Map("cmd", "purse", "window", String(hwnd)))
     }
 
     static _PurseShown(host, unused, msg, hwnd) {
-        if hwnd != A_ScriptHwnd || !host || host != WinExist("ahk_class RMT_Pet2Host")
+        if hwnd != A_ScriptHwnd || !host || host != WinExist("ahk_class RMT_PetHost")
             return
         this.WatchSupport(0, 0)
-        CfgWrite(A_NowUTC, SettingFile, "SupportReminder", "Pet2PurseUTC")
+        CfgWrite(A_NowUTC, SettingFile, "SupportReminder", "PetPurseUTC")
         Cfg_FlushFile(SettingFile)
     }
 
     ; 随宿主握手登记右键消息接收窗口，复用已有进程时也会刷新。
     static Ping(quiet := true) {
-        static registered := OnMessage(0x82B3, ObjBindMethod(Pet2Host, "_PurseShown"))
+        static registered := OnMessage(0x82B3, ObjBindMethod(PetHost, "_PurseShown"))
         return this.Send(Map("cmd", "ping", "pid", ProcessExist(), "buttons", String(A_ScriptHwnd)), quiet)
     }
 
@@ -376,20 +356,19 @@ class Pet2Host extends L2dHost {
         if !this.Enabled
             return
         color := "9873CE"
-        if MainSoftData.Pet2Theme
-            try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
-        this.Bar.ApplyPalette("#FF" color, MainSoftData.Pet2Theme ? MainSoftData.ThemeColors : 0)
-        this.Send(Map("cmd", "pet2", "name", "1,0,0," color, "purse", GetLang("咦？一分钱都没了……")
-            , "active", MainSoftData.Pet2HideFullscreen ? 1 : 0))
+        try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
+        this.Bar.ApplyPalette("#FF" color, MainSoftData.ThemeColors)
+        this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", "1,0,0," color, "purse", GetLang("咦？一分钱都没了……")
+            , "active", MainSoftData.PetHideFullscreen ? 1 : 0))
     }
 }
 
-Pet2HostPollReady(*) => Pet2Host._PollReady()
+PetHostPollReady(*) => PetHost._PollReady()
 
 ; 共用宿主程序，独立管道、进程、窗口和位置，不接入桌宠语音或交互按钮。
-class PeripheralHost extends L2dHost {
+class PeripheralHost extends PetHostBase {
     static PipeName := "\\.\pipe\RMT_PeripheralHost"
-    static ExeName := "Pet2Host.exe"
+    static ExeName := "PetHost.exe"
     static ShowKey := "PeripheralDisplayType"
     static ShowCtrl := "CmbPeripheralMode"
     static Bar => 0
@@ -403,7 +382,17 @@ class PeripheralHost extends L2dHost {
         return 1
     }
     static Enabled => MainSoftData.PeripheralDisplayType > 1
+    ; 与宏列表的键鼠、手柄触发入口保持一致，纯键盘单独显示。
+    static StatusGlyph() {
+        mode := MainSoftData.PeripheralDisplayType
+        return Chr(mode == 5 ? 0xE765 : mode == 4 ? 0xE7FC : 0xE92E)
+    }
+
+    static WindowHandle() => DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
+
     static ApplyDisplayType() {
+        this.Hidden := false
+        SyncMonitorButtons()
         if !this.Enabled
             this.Stop()
         else if this.IsRunning()
@@ -441,7 +430,7 @@ class PeripheralHost extends L2dHost {
             case "Reset": code := 264
             default: return
         }
-        hwnd := DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
+        hwnd := this.WindowHandle()
         if hwnd
             DllCall("PostMessageW", "Ptr", hwnd, "UInt", 0x82B3, "UPtr", code | ((this.JoySlot()+1) << 16), "Ptr", value)
     }
@@ -451,9 +440,36 @@ class PeripheralHost extends L2dHost {
         cmd := super._LaunchCommand()
         return cmd == "" ? "" : cmd " --peripheral"
     }
+    ; 管道可连接时窗口可能仍是透明的。复用宿主时也要确认本次配置已绘制。
+    static ReadyId := 0
+    static ReadyTries := 0
     static SendTips() {
+        this.ReadyId := Random(1, 0xFFFFFF) ; 宿主按 float 读取数字
+        this.ReadyTries := 0
+        SetTimer(PeripheralHostConfirmReady, 100)
         this.Configure()
-        this.Send(Map("cmd", "macro", "active", MySoftData.IsMacroWorking ? 1 : 0))
+    }
+    static Stop() {
+        SetTimer(PeripheralHostConfirmReady, 0)
+        this.ReadyId := 0
+        super.Stop()
+    }
+    static ConfirmReady() {
+        hwnd := this.WindowHandle()
+        if !this.Enabled || (hwnd && DllCall("GetPropW", "Ptr", hwnd, "Str", "RMT_PeripheralReady", "UPtr") == this.ReadyId) {
+            SetTimer(PeripheralHostConfirmReady, 0)
+            this.ReadyId := 0
+            return
+        }
+        if ++this.ReadyTries < 40 {
+            this.Configure()
+            return
+        }
+        ; 只取消本次显示，保留外设类型，底栏再次勾选时可重新启动。
+        this.Hidden := true
+        this.Stop()
+        SyncMonitorButtons()
+        Toast.Warning(GetLang("外设显示启动失败"), 2500)
     }
     static Configure() {
         if !this.Enabled
@@ -463,8 +479,10 @@ class PeripheralHost extends L2dHost {
         for slot in ["03", "06", "07", "08", "10", "14", "15"]
             options .= "," SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color" slot), -6)
         options .= "," (MainSoftData.PeripheralShowPet ? 1 : 0) "," MainSoftData.PeripheralKeyType "," this.JoySlot()
-        this.Send(Map("cmd", "pet2", "name", options, "scale", MainSoftData.PeripheralScale, "active", 0))
+        this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", options, "scale", MainSoftData.PeripheralScale,
+            "active", 0, "ready", this.ReadyId, "working", MySoftData.IsMacroWorking ? 1 : 0))
     }
 }
 
 PeripheralHostPollReady(*) => PeripheralHost._PollReady()
+PeripheralHostConfirmReady(*) => PeripheralHost.ConfirmReady()

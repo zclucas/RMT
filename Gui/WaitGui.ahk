@@ -446,7 +446,7 @@ class WaitGui {
         batch.Push({ControlName: "CommandTimeoutRow", PropertyName: "Visibility", Value: t == "等待时间" ? "Collapsed" : "Visible"})
         confirmation := t == "等待确定"
         if (confirmation)
-            this._confirmMode := GetLangKey(ui.Query("WaitConditionCon"))
+            this._confirmMode := GetConfigKey(ui.Query("WaitConditionCon"), WaitGui.ConfirmModes)
         batch.Push({ControlName: "ConfirmExtra", PropertyName: "Visibility", Value: this._confirmMode != "继续" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "ConfirmPauseBtnRow", PropertyName: "Visibility", Value: this._confirmMode == "继续&终止&暂停" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "BtnCmdPlay", PropertyName: "Visibility", Value: confirmation ? "Visible" : "Collapsed"})
@@ -801,11 +801,11 @@ class WaitGui {
         switch t {
             case "等待确定":
                 cfg := this.Data.ConfirmConfig
-                cfg.Type := GetLangKey(this.ui.Query("WaitConditionCon"))
+                cfg.Type := GetConfigKey(this.ui.Query("WaitConditionCon"), WaitGui.ConfirmModes)
                 cfg.Prompt := this.ui.Query("ConfirmPrompt")
                 for option in WaitGui.ConfirmOptions {
                     property := option[1]
-                    cfg.%property% := GetLangKey(this.ui.Query("Confirm" property))
+                    cfg.%property% := GetConfigKey(this.ui.Query("Confirm" property), option[3])
                 }
             case "等待变量值":
                 this.Data.Conditions := this._ReadConditions()

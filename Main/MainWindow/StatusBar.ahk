@@ -37,12 +37,21 @@
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         for spec in [["StatusYoloMonitor", "yolo", "YOLO监视器", IsObject(YoloMonitor.Timer)],
             ["StatusVariableMonitor", "variable", "变量监视器", MainSoftData.IsOpenListenVar],
+            ["StatusPeripheral", "peripheral", "外设", !PeripheralHost.Hidden],
+            ["StatusPet", "pet", "显示桌宠", !PetHost.Hidden],
             ["StatusMacroMonitor", "macro", "宏监视器", MySoftData.CMDTip]] {
             monitor := statusButtons.Add("CheckBox").Name(spec[1]).Tag(GetLang(spec[3]))
                 .Style("{StaticResource StatusMonitorSwitch}").IsChecked(spec[4] ? "True" : "False")
                 .FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(15)
                 .Width(34).Height(32).Margin("0,0,4,0")
-            if (spec[2] == "yolo")
+            if (spec[2] == "pet" || spec[2] == "peripheral") {
+                host := spec[2] == "pet" ? PetHost : PeripheralHost
+                monitor.Visibility(host.Enabled ? "Visible" : "Collapsed").ToolTip(GetLang(spec[3]))
+                if (spec[2] == "pet")
+                    RmtFormLabel._AddGlyph(monitor, RmtFormLabel.GlyphFor("桌宠"), 19)
+                else
+                    monitor.Add("TextBlock").Name("StatusPeripheralGlyph").Text(PeripheralHost.StatusGlyph())
+            } else if (spec[2] == "yolo")
                 monitor.ToolTip(GetLang(spec[3])).Add("TextBlock").Text(Chr(0xE7B3))
             else
                 RmtMonitorIcons.Add(monitor, spec[2])

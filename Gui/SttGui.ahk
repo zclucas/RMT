@@ -224,7 +224,7 @@ class SttGui {
         this.holdSource := ""
         this.spaceDown := false
         this.spacePassKeys := []
-        this.baseText := ""
+        this.draft := 0
         this.audioLevel := 0.0
         this.recordStartTick := 0
         this.lastLiveText := ""        ; 上一次 Poll 到的文本（避免重复入队）
@@ -373,7 +373,7 @@ class SttGui {
         CmdEditorForm.IconButton(actions, "BtnCopy", 0xE8C8, "复制").FontSize(16).Margin("0,0,4,0").Focusable("False")
         CmdEditorForm.DangerIconButton(actions, "BtnClear", 0xE74D, "清空").FontSize(16).Focusable("False")
         body.Add("TextBox").Grid_Row(1).Name("EdResult").Style("{StaticResource RmtMultiLineTextBox}")
-            .TextWrapping("Wrap").IsReadOnly("True").VerticalContentAlignment("Top")
+            .TextWrapping("Wrap").AcceptsReturn("True").VerticalContentAlignment("Top")
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
             .ScrollViewer_VerticalScrollBarVisibility("Auto")
@@ -400,7 +400,7 @@ class SttGui {
         this.ui.OnEvent("BtnHold", "PreviewMouseLeftButtonDown", ObjBindMethod(this, "OnHoldMouseDown"))
         this.ui.OnEvent("BtnHold", "PreviewMouseLeftButtonUp", ObjBindMethod(this, "OnHoldMouseUp"))
         this.ui.OnEvent("Window", "Deactivated", ObjBindMethod(this, "OnHoldFocusLost"))
-        this.ui.OnEvent("Window", "PreviewKeyDown:Space", ObjBindMethod(this, "OnHoldSpaceDown"))
+        this.ui.OnEvent("Window", "KeyDown:Space", ObjBindMethod(this, "OnHoldSpaceDown"))
         this.ui.OnEvent("Window", "PreviewKeyUp:Space", ObjBindMethod(this, "OnHoldSpaceUp"))
         this.ui.OnEvent("BtnCopy", "Click", ObjBindMethod(this, "OnCopyClick"))
         this.ui.OnEvent("BtnClear", "Click", ObjBindMethod(this, "OnClearClick"))
@@ -743,12 +743,7 @@ class SttGui {
         this._RenderResult(this.shownText)
     }
 
-    ; 写结果框并滚到末尾
-    _RenderResult(t) {
-        text := this.baseText (this.baseText != "" && t != "" && !RegExMatch(this.baseText, "\s$") ? " " : "") t
-        this.ui.Update("EdResult", "Text", text)
-        try this.ui.Update("EdResult", "CaretIndex", StrLen(text))
-    }
+    _RenderResult(t) => this.draft.Render(t)
 
     ; 最终文本（精修结果/回溯修正）：整段落地，不走动画
     _SetFinalText(t) {
@@ -773,7 +768,7 @@ class SttGui {
     }
 
     OnHoldSpaceDown(*) {
-        if (this.spaceDown)
+        if (this.spaceDown || this.ui.Query("Window>FocusEditable") == "1")
             return
         this.spaceDown := true
         this._BeginHold("space")
@@ -856,7 +851,7 @@ class SttGui {
             return
         }
         this.recording := true
-        this.baseText := this.ui.Query("EdResult")
+        this.draft := VoiceDraft(this.ui, "EdResult")
         this.lastLiveText := ""
         this.shownText := ""
         this.pendingText := ""
@@ -896,7 +891,7 @@ class SttGui {
     OnClearClick(state := "", ctrl := "", event := "") {
         if (this.recording || this.loading)
             return
-        this.baseText := ""
+        this.draft := 0
         this.ui.Update("EdResult", "Text", "")
         this.ui.Update("EdResult", "Foreground", "{DynamicResource InputText}")
         this.lastLiveText := ""
@@ -1111,6 +1106,7 @@ class SttGui {
 
     ; ---------- 关闭 ----------
     _Cleanup() {
+        this.draft := 0
         if (this != SttGui.activeDownload)
             SetTimer(this.timerFunc, 0)
         SetTimer(this.preloadFunc, 0)

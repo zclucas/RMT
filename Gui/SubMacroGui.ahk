@@ -182,13 +182,16 @@ class SubMacroGui {
         this._ComboPush(comboName, "Text", text)
     }
 
-    static CallKey(selectedIndex) {
-        keys := this.CallKeys()
+    static CallKey(selectedIndex, savedCall := "") {
+        keys := this.CallKeys(savedCall)
         index := IsInteger(selectedIndex) ? Integer(selectedIndex) + 1 : 0
         return keys.Has(index) ? keys[index] : ""
     }
 
-    static CanonicalMacroType(macroType) {
+    static CanonicalMacroType(macroType, callKey := "") {
+        ; 启用、禁用的「宏」指具体条目，不是旧子宏表。
+        if (macroType == "宏" && (callKey == "启用" || callKey == "禁用"))
+            return "宏"
         ; 合并后所有模块都在「宏」页签，同一个名字要按模块种类归一成该种类的标签。
         ; 「宏」（原子宏表）没有单独类型，已并入触发宏，所以旧的「宏」也归到「触发宏」。
         name := String(macroType)
@@ -245,9 +248,34 @@ class SubMacroGui {
         return ids
     }
 
-    static TargetGroup(macroType, targetID) {
+    static TargetID(data) {
+        field := data.MacroType == "模块" ? "FoldID" : "Serial"
+        return data.HasOwnProp(field) ? data.%field% : ""
+    }
+
+    ; 下拉框打开后列表可能重排。按原表与目标 ID 回查，不能按新序号另选目标。
+    static ToggleTarget(macroType, groupID, tableID, targetID) {
+        for choice in this.Targets(macroType, groupID) {
+            if (choice.ID == targetID && (tableID == "" || choice.TableSymbol == tableID))
+                return choice
+        }
+        return ""
+    }
+
+    static SetToggleTarget(data, macroType, choice) {
+        data.TableSymbol := choice.TableSymbol
+        data.FoldID := macroType == "模块" ? choice.ID : ""
+        data.Serial := macroType == "宏" ? choice.ID : ""
+        data.Index := 0
+    }
+
+    static TargetGroup(macroType, targetID, tableID := "") {
         if (macroType == "当前宏" || targetID == "" || targetID == "-1")
             return "*"
+        if (macroType == "模块" || macroType == "宏") {
+            choice := this.ToggleTarget(macroType, "*", tableID, targetID)
+            return choice && MySoftData.MacroGroups.Has(choice.GroupID) ? choice.GroupID : "*"
+        }
         table := GetMacroTypeTargetTable(macroType, targetID)
         if (!table)
             return "*"
@@ -291,7 +319,7 @@ class SubMacroGui {
                     groupTitle := (group != "" && foldTitle != "") ? group " · " foldTitle : (group != "" ? group : foldTitle)
                     title := Trim(item.Remark) != "" ? item.Remark : item.ID
                     targets.Push({ID: item.ID, TableSymbol: tableItem.ID, Number: number, Label: title,
-                        GroupID: item.FoldID, Group: groupTitle, Detail: ""})
+                        GroupID: IsObject(fold) ? fold.GroupID : "", Group: groupTitle, Detail: ""})
                 }
             }
             return targets
@@ -337,8 +365,12 @@ class SubMacroGui {
         return targets
     }
 
-    static CallKeys() {
-        return ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "启用", "禁用"]
+    static CallKeys(savedCall := "") {
+        keys := ["插入到当前宏", "触发", "暂停", "取消暂停", "终止", "启用", "禁用"]
+        ; 仅为已有跳转回填原选项。新跳转由流程控制指令创建。
+        if (this.IsJump(savedCall))
+            keys.Push(savedCall)
+        return keys
     }
 
     static CallLabel(key) {
@@ -388,7 +420,7 @@ class SubMacroGui {
     }
 
     static CallIndex(callKey) {
-        return this.OptionIndex(this.CallKeys(), callKey == "调用" ? "插入到当前宏" : callKey)
+        return this.OptionIndex(this.CallKeys(callKey), callKey == "调用" ? "插入到当前宏" : callKey)
     }
 
     static OptionIndex(options, value) {
@@ -405,20 +437,20 @@ class SubMacroGui {
         this._ComboPush("RemarkCon", "Text", cmdArr.Length >= 2 ? cmdArr[2] : "")
         this.Data := GetMacroCMDData(this.SerialStr).Clone()
         this._newCommand := cmdArr.Length == 0
-        this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType)
+        this.Data.MacroType := SubMacroGui.CanonicalMacroType(this.Data.MacroType, this.Data.CallType)
         this._autoRemark := ReadCommandAutoRemark(this.Data, this._GenerateRemark.Bind(this))
         this.DLVariableArr := VariableInputItems("count")
 
         this._groupIDs := SubMacroGui.GroupIDs()
-        this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, this.Data.HasOwnProp("Serial") ? this.Data.Serial : "")
+        this._groupID := SubMacroGui.TargetGroup(this.Data.MacroType, SubMacroGui.TargetID(this.Data), this.Data.HasOwnProp("TableSymbol") ? this.Data.TableSymbol : "")
         for id in this._groupIDs
             this._ComboPush("GroupCombo", "AddXamlItem", SubMacroGui.ChoiceItem(id, "", true).ToStringAndRelease())
         this._ComboPush("GroupCombo", "SelectedIndex", String(SubMacroGui.OptionIndex(this._groupIDs, this._groupID)))
-        for key in SubMacroGui.CallKeys()
+        for key in SubMacroGui.CallKeys(this.Data.CallType)
             this._ComboPush("CallTypeCombo", "AddXamlItem", SubMacroGui.ChoiceItem(key).ToStringAndRelease())
         callIndex := SubMacroGui.CallIndex(GetLangKey(this.Data.CallType))
         this._ComboPush("CallTypeCombo", "SelectedIndex", String(callIndex))
-        this._ApplyCallOptions(SubMacroGui.CallKey(callIndex), this.Data.MacroType, true)
+        this._ApplyCallOptions(SubMacroGui.CallKey(callIndex, this.Data.CallType), this.Data.MacroType, true)
         this._SetCombo("InsertCountCombo", this.DLVariableArr, GetLang(this.Data.InsertCount))
     }
 
@@ -474,18 +506,21 @@ class SubMacroGui {
         }
         targetID := ""
         if (this._syncing && this.Data.MacroType == macroType)
-            targetID := macroType == "模块" ? (this.Data.HasOwnProp("FoldID") ? this.Data.FoldID : "") : (this.Data.HasOwnProp("Serial") ? this.Data.Serial : "")
+            targetID := SubMacroGui.TargetID(this.Data)
         this._FillTargets(targetID, this._syncing && this._newCommand)
     }
 
     _FillTargets(targetID, selectFirst := false) {
         this._targetIDs := []
+        this._targetTables := []
         items := SubMacroGui.Targets(this._targetType, this._groupID)
         ; 仅新建时预选。已有目标失效或筛选后被排除时，保持空选。
         selectedIndex := selectFirst && items.Length ? 0 : -1
         for i, item in items {
             this._targetIDs.Push(item.ID)
-            if (item.ID == targetID)
+            tableID := item.HasOwnProp("TableSymbol") ? item.TableSymbol : ""
+            this._targetTables.Push(tableID)
+            if (item.ID == targetID && (!this._syncing || tableID == "" || !this.Data.HasOwnProp("TableSymbol") || this.Data.TableSymbol == "" || this.Data.TableSymbol == tableID))
                 selectedIndex := i - 1
         }
         this._ComboPush("DropDownIndexCombo", "SearchItems", SubMacroGui.TargetPayload(items, selectedIndex))
@@ -540,19 +575,13 @@ class SubMacroGui {
             RmtDialog.Info(GetLang("请选择操作方式"))
             return false
         }
-        if (macroType == "模块") {
-            if (!this._targetIDs.Has(targetIndex)) {
-                RmtDialog.Info(GetLang("请选择目标模块"))
-                return false
-            }
-            return true
-        }
-        if (macroType == "宏") {
-            if (!this._targetIDs.Has(targetIndex)) {
-                RmtDialog.Info(GetLang("请重新选择宏操作的目标宏"))
-                return false
-            }
-            return true
+        if (macroType == "模块" || macroType == "宏") {
+            if (this._targetIDs.Has(targetIndex))
+                target := SubMacroGui.ToggleTarget(macroType, this._groupID, this._targetTables[targetIndex], this._targetIDs[targetIndex])
+            if (target)
+                return true
+            RmtDialog.Info(macroType == "模块" ? GetLang("请选择目标模块") : GetLang("请重新选择宏操作的目标宏"))
+            return false
         }
         if (macroType != "当前宏" && !SubMacroGui.IsGlobalType(macroType)) {
             if (this._targetIDs.Has(targetIndex)) {
@@ -617,22 +646,12 @@ class SubMacroGui {
             this.Data.InsertCount := count
         }
         this.Data.MacroType := macroType
-        this.Data.Index := target ? target.Index : 0
         this.Data.CallType := callKey
 
-        if (macroType == "模块") {
-            items := SubMacroGui.Targets("模块", this._groupID)
-            chosen := items.Has(targetIndex) ? items[targetIndex] : ""
-            this.Data.TableSymbol := chosen ? chosen.TableSymbol : ""
-            this.Data.FoldID := chosen ? chosen.ID : ""
-            this.Data.Serial := ""
-        } else if (macroType == "宏") {
-            items := SubMacroGui.Targets("宏", this._groupID)
-            chosen := items.Has(targetIndex) ? items[targetIndex] : ""
-            this.Data.TableSymbol := chosen ? chosen.TableSymbol : ""
-            this.Data.FoldID := ""
-            this.Data.Serial := chosen ? chosen.ID : ""
+        if (macroType == "模块" || macroType == "宏") {
+            SubMacroGui.SetToggleTarget(this.Data, macroType, target)
         } else {
+            this.Data.Index := target ? target.Index : 0
             this.Data.TableSymbol := ""
             this.Data.FoldID := ""
             this.Data.Serial := target ? target.Item.ID : ""

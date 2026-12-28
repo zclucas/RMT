@@ -6,7 +6,7 @@
 
 - RMT 源码基线 `2e73eb186e4c6237f70296896a61ba70b5a7ccfe`
 - MCP 源码基线 `7a1e365157cade2d8fc9829b13ca474e4466b691`
-- 随包版本为 MCP 1.3F8.2。下一轮从上述两个提交检查增量，表内保留各项回归重点。
+- 随包候选版本为 MCP 1.3F8.3。两仓库改动尚未提交，保留原验收基线。下一轮从上述两个提交检查增量，表内保留各项回归重点。
 
 ## 版本号规则
 
@@ -106,7 +106,7 @@ python -B Scripts/CheckMcpChanges.py
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
 | 间隔 | 待核对 | 间隔 | IntervalGui.ahk | 固定、随机上下限及变量；仅改为异步开窗，核对初始化与参数回读，执行格式不变 |
-| 按键 | 待更新 | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口及异步开窗回读；核对若小兔拒绝无效动作、旧数字和合法中文动作通过；核对安装 Interception 时 VIIPER 键盘首次输出挂载及后续复用，参数不变；核对外设按键来源筛选，仅增加显示通知 |
+| 按键 | 待更新 | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口及异步开窗回读；核对若小兔拒绝无效动作、旧数字和合法中文动作通过；核对安装 Interception 时 VIIPER 键盘首次输出挂载及后续复用，参数不变；核对外设按键来源筛选，仅增加显示通知；图标键标题仅在空间不足时缩小，不改变参数或执行逻辑 |
 | 手柄 | 待核对 | 手柄,按键 | JoyGui.ahk,JoyNameUtil.ahk | 按钮与模拟轴；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
 | 搜索 | 待更新 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchComboGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试；搜索Combo 目标未读全时保留原配置，仅改编辑器取值 |
 | 搜索Pro | 待更新 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
@@ -115,41 +115,41 @@ python -B Scripts/CheckMcpChanges.py
 | 移动 | 待核对 | 移动,鼠标移动 | MouseMoveGui.ahk,MouseMoveUtil.ahk | 绝对与相对坐标；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
 | 鼠标 | 待更新 | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变；核对安装 Interception 时 VIIPER 鼠标首次输出挂载及后续复用，参数不变；核对外设宏点击显示，不改变鼠标输出 |
 | 增量移动 | 待核对 | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 后台鼠标 | 待更新 | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向。本次仅调整虚拟光标透明绘制和图标偏移，指令参数与实际点击坐标不变；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 输入 | 待更新 | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存；异步开窗，不改变指令格式；仅单选、多选保存选项，漏读时阻止保存和增删；补绑初始选项删除事件，仅改编辑器交互和取值 |
-| 输出 | 待核对 | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义；异步开窗，不改变指令格式 |
+| 后台鼠标 | 待更新 | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向。本次仅调整虚拟光标透明绘制和图标偏移，指令参数与实际点击坐标不变；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变；核对宏图按键与操作类型的多语言回读，枚举不变 |
+| 输入 | 待更新 | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存；异步开窗，不改变指令格式；仅单选、多选保存选项，漏读时阻止保存和增删；补绑初始选项删除事件，仅改编辑器交互和取值；核对多语言选择目录、状态、暂停和取消仅按本字段选项回写，枚举不变 |
+| 输出 | 待更新 | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义；异步开窗，不改变指令格式；核对发送和粘贴内容的多语言回读，枚举不变 |
 | 提示 | 待核对 | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 提示类型、时长、倒计时结束分支；异步开窗，指令参数和执行逻辑不变 |
 | 循环 | 待更新 | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件；逻辑树共享粘贴拒绝直接及间接自引用；异步开窗，不改变指令格式 |
-| 宏操作 | 待核对 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式 |
+| 宏操作 | 待更新 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式；旧 MacroSerial 转 Serial，所有宏转其他宏，旧跳转和分支尾兼容；回填原跳转，核对启用禁用在编辑器及宏图中按 TableSymbol、FoldID、Serial 定位，不新增选项 |
 | 变量 | 待核对 | 变量 | VariableGui.ahk,VariableAssignment.ahk | 赋值、随机数、作用域和多行数组；异步开窗，不改变指令格式 |
-| 变量提取 | 待更新 | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试；模板字段未读全时阻止确认，仅改编辑器取值 |
-| 如果 | 待核对 | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支；异步开窗，指令参数和执行逻辑不变 |
+| 变量提取 | 待更新 | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试；模板字段未读全时阻止确认，仅改编辑器取值；核对宏图窗口来源的多语言回读，枚举不变 |
+| 如果 | 待更新 | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支；异步开窗，指令参数和执行逻辑不变；补齐缺省的结果开关、变量名与真假值，保留已有值 |
 | 如果Pro | 待更新 | 如果Pro,流程控制 | ComparePro*Gui.ahk,CompareUtil.ahk | 分支顺序、默认分支和比较符；删除条件同步移除 ControlTypeArr 对应项；异步开窗，不改变指令格式 |
-| 流程控制 | 待核对 | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量；异步开窗，不改变指令格式 |
+| 流程控制 | 待更新 | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量；异步开窗，不改变指令格式；核对旧宏操作跳转和迁移分支尾的单层标志 |
 | 运算 | 待核对 | 运算 | Operation*Gui.ahk,ExpressUtil.ahk,Expression.cs | 表达式和结果数组；异步开窗，不改变指令格式 |
-| 运行 | 待核对 | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；异步开窗，不改变指令格式 |
+| 运行 | 待更新 | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；验证不等待模式传递环境、文件输入回读及缺失时拒绝启动 |
 | 文件读写 | 待核对 | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式 |
-| Excel | 待核对 | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 工作表、行列范围和条件标记；异步开窗，不改变指令格式 |
+| Excel | 待更新 | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 核对直接读写回执 sheet_name 与实际工作表，验证序号、名称及旧组件兼容；工作表、行列范围和条件标记；异步开窗，不改变指令格式 |
 | 网络请求 | 待核对 | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | URL、Header、Body、超时与响应；异步开窗，不改变指令格式 |
-| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变 |
-| 文本处理 | 待核对 | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式 |
-| 数组 | 待核对 | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗，不改变指令格式 |
-| RMT指令 | 待核对 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 指令类别、动作与模块定位；异步开窗，不改变指令格式 |
-| 窗口信息 | 待核对 | 窗口信息,窗口操作 | WindowManageGui.ahk,WindowBinding.ahk | 匹配方式和结果变量顺序；仅释放编辑窗口构建树，指令参数和执行逻辑不变 |
-| 窗口操作 | 待核对 | 窗口操作,窗口管理 | WindowManageGui.ahk,WindowBinding.ahk | 位置、尺寸和透明度；仅释放编辑窗口构建树，指令参数和执行逻辑不变 |
+| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变；旧 UseCDP 转 UseDebugProtocol，显式关闭按普通模式打开，验证 Firefox 枚举 |
+| 文本处理 | 待更新 | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式；核对文本提取和处理模式的多语言回读，枚举不变 |
+| 数组 | 待更新 | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗及数组错误提示本地化，字段与执行语义不变；核对操作类型和参数类型的多语言回读，枚举不变 |
+| RMT指令 | 待更新 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位 |
+| 窗口信息 | 待更新 | 窗口信息,窗口操作 | WindowManageGui.ahk,WindowBinding.ahk | 匹配方式和结果变量顺序；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变 |
+| 窗口操作 | 待更新 | 窗口操作,窗口管理 | WindowManageGui.ahk,WindowBinding.ahk | 位置、尺寸和透明度；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变 |
 | 按键检测 | 待核对 | 按键检测,手柄检测 | KeyCheckGui.ahk | 键名、状态和组合条件；异步开窗，不改变指令格式 |
 | 手柄检测 | 待核对 | 手柄检测,按键检测 | JoyCheckGui.ahk,JoyNameUtil.ahk | 按钮、轴值及阈值；仅释放编辑窗口构建树，指令参数和执行逻辑不变 |
-| 等待 | 待核对 | 等待,等待确定,时间 | WaitGui.ahk,WaitUtil.ahk,TimeGui.ahk,TimeUtil.ahk | 时间、按键、条件和超时；异步开窗，不改变指令格式 |
+| 等待 | 待更新 | 等待,等待确定,时间 | WaitGui.ahk,WaitUtil.ahk,TimeGui.ahk,TimeUtil.ahk | 时间、按键、条件和超时；异步开窗，不改变指令格式；核对等待确定编辑器及宏图的暂停和终止范围多语言回读，枚举不变 |
 | 注释 | 待核对 | 注释 | CommentGui.ahk | 多行内容、摘要和分隔符；仅改为异步开窗，核对初始化与参数回读，执行格式不变 |
 | 区块注释 | 待核对 | 区块注释,流程控制 | BlockCommentGui.ahk | 区块标题、颜色和可执行主体；异步开窗，不改变指令格式 |
-| 抓图 | 待更新 | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变 |
+| 抓图 | 待更新 | 抓图 | ScreenShotGui.ahk | 截图来源、区域和输出位置；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变；Gdip_All.ahk 修复剪贴板失败时的位图释放，复核 ToClipboard=1 成功、占用和写入失败，文件路径输出不变 |
 | 控件信息 | 待核对 | 控件信息,控件操作 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 选择器、坐标结果及非活动默认值省略；同文件仅调整 AI 判断的 F1 框选，核对控件拾取仍走独立选择器；异步开窗，不改变指令格式 |
 | 控件操作 | 待核对 | 控件操作,控件信息 | ClassifierCommandGui.ahk,WindowControlUtil.ahk,CommandStorage.cs | 点击、写入、等待、错误结果及非活动默认值省略；同文件仅调整 AI 判断的 F1 框选，核对控件拾取仍走独立选择器；异步开窗，不改变指令格式 |
 | AI判断 | 待更新 | AI判断 | ClassifierCommandGui.ahk,AiDecisionUtil.ahk | 来源、问题和选项类型、否定条件、编号范围与结果回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，不改变指令格式 |
-| YOLO | 待更新 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；图形节点复制时真、假分支指令独立；编辑器建窗后初始化目标列表，核对回读 |
+| YOLO | 待更新 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；图形节点复制时真、假分支指令独立；编辑器建窗后初始化目标列表，核对回读；验证移动并右击及旧右击名称兼容 |
 | 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 聊天不改写原文，独立翻译指令核对来源、目标和自定义语言、本地繁转简字形映射与 80 字边界、混合文本、远程超时、全局引擎及术语表的保存边界；图形节点新增与复制使用独立序列号；异步开窗，不改变指令格式 |
-| 进程管理 | 待核对 | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果；异步开窗，不改变指令格式 |
-| 定时配置 | 待更新 | Timing | TimingGui.ahk | 周期、时间戳和起止时间；保存后热重载，核对单次和周期改时、毫秒时间向上取整不重复触发、时区及下次触发提示 |
+| 进程管理 | 待核对 | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果；异步开窗，不改变指令格式；长标签仅调整为换行显示，不改变参数或执行逻辑 |
+| 定时配置 | 待更新 | Timing | TimingGui.ahk | 周期、时间戳和起止时间；保存后热重载，核对单次和周期改时、毫秒时间向上取整不重复触发、时区及下次触发提示；核对固定时长到期按原条目 ID 停止，重建调度后仍有效 |
 | 图形节点 | 待更新 | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出；复制保留间隔和按键内联参数，翻译与 YOLO 分支应独立存储 |
 
 ## MCP 工具与配置流程
@@ -158,7 +158,7 @@ python -B Scripts/CheckMcpChanges.py
 
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
-| 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标 |
+| 版本与构建 | 待更新 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；核对 1.3F8.3 目录、原生字段和随包 DLL |
 | rmt_instruction_schema | 待核对 | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version |
 | generate_rmt_instruction | 待核对 | 工具 | AiInstructionBuilder.ahk | 回执改用 search_tools 引导查找直接操作，核对单条生成、结构参数冲突和失败清理 |
 | generate_rmt_config | 待核对 | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 验证 MCP 已拒绝的参数不得回退保存；检索加载配置工具后验证 spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理 |
@@ -174,15 +174,15 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | 待更新 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试 |
-| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、知识摘录 limit 与 max_chars（默认 5 段，每段 1400 字，验证显式覆盖）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
+| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（默认 5 段，每段 1400 字，验证显式覆盖）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、知识摘录、宏间隔与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类
 
 - 时间轴自适应粘贴按光标处可用轨道计算扩容差额，仅调整编辑器生成的等待时长，指令格式、运行时语义和 MCP 参数不变。
 
-- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。主桌宠在 18 帧待机与 30 帧「没钱了」之间各播放 5 帧过渡（每帧 70 毫秒，待机和主动作每帧 100 毫秒），主桌宠呼吸时鼠标靠近半秒后持续向各方向注视，移远后回正，双击向右走最多三轮，拖动可中止，核对单击、屏幕边界和缩放，仅影响桌宠交互，不新增配置。仅在「支持我们」前台连续停留超 10 秒翻钱包并显示本地化对白，外设不播放。SupportReminder.Pet2PurseUTC 记录呈现时间，核对切页、最小化、重启及 7 天冷却。仅影响显示，保留语音。Pet2ScaleBase=100 时 Pet2Scale 默认及重置为 100，旧基准 80 按比例转换并限制在 40～150，核对旧配置保存重载及外设比例。Pet2ShowButtons 开启时右键切换侧边单列按钮，按钮和提示跟随主题，取消悬停展开，对话按钮聚焦已有 AI 输入框，语音独立。角色缩放采样和提示框圆角仅影响绘制，MCP 工具参数不变。核对双宠独立启停和设置重置。
-- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。新增 PeripheralKeyType（1 物理+宏按键，默认；2 物理按键；3 宏按键），核对旧配置、切换、保存与重置，以及键鼠、手柄和迷你桌宠的来源过滤。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。迷你桌宠2随键盘和手柄按键跳动，鼠标仅保留自身反馈，空闲时播放休闲动画，新增 PeripheralShowPet（默认开启），核对旧配置、即时切换、保存与重置，独立于 ShowPet2。未更改宏指令和 MCP 工具参数。
+- 桌宠待更新。宿主、资源目录、通信命令和配置字段统一改名，核对旧键迁移、新键优先、窗口位置与提示冷却。核对 PetWake、PetWakeWords、PetSilentMs、PetListenMs、PetMicId、PetBarge、PetTtsEnabled、PetTtsSpeed 的迁移、即时生效与重置。显示配置包括 ShowPet、PetHotkey、PetScale、PetHideFullscreen、PetShowButtons 和 PetSayKind。主桌宠在 18 帧待机与 30 帧「没钱了」之间各播放 5 帧过渡（每帧 70 毫秒，待机和主动作每帧 100 毫秒），主桌宠呼吸时鼠标靠近半秒后持续向各方向注视，移远后回正，双击向右走最多三轮，拖动可中止，核对单击、屏幕边界和缩放，仅影响桌宠交互，不新增配置。仅在「支持我们」前台连续停留超 10 秒翻钱包并显示本地化对白，外设不播放。SupportReminder.PetPurseUTC 记录呈现时间，核对切页、最小化、重启及 7 天冷却。仅影响显示，保留语音。PetScaleBase=100 时 PetScale 默认及重置为 100，旧基准 80 按比例转换并限制在 40～150，核对旧配置保存重载及外设比例。PetShowButtons 开启时右键切换侧边单列按钮，按钮和提示跟随主题，取消悬停展开，对话按钮打开桌宠旁的输入窗，沿用若小兔工具与权限，临时请求不读取或保存主窗对话记录，核对工具轮次、停止、失败及草稿附件隔离。标题使用软件图标，弹窗支持多行输入及识别状态，加载时保留麦克风图标和文字。手动发送受理后关窗，手动及唤醒任务均用单条短气泡反馈，回复气泡下移并同步点击区域，仅调整显示，核对播报开关、模型未就绪时的系统语音和停止，宏指令参数不变。唤醒后说完自动交给若小兔处理，沿用当前工具权限与目标宏，只在连续语音期间保留追问上下文，核对取消和权限拒绝。听写时暂停唤醒，核对加载超时、回填和关窗归还麦克风。右键仅留对话与停止，语音唤醒和说话由设置控制。核对对话窗与工具页语音输入的手动编辑、听写追加及空格输入，仅调整输入界面。底栏仅临时显隐桌宠和外设，不写设置。桌宠设置沿用系统页列宽，麦克风与 API URL 等宽，随语音输入卡片重置。开关组分割线横跨整行，麦克风刷新按钮带边框，仅调整设置页样式，配置和指令不变。桌宠大小（40～150）和语速（50～200）改用滑块和数值框，核对联动、越界回填与重置，配置键和范围不变。桌宠统一使用线框爪印图标，工具页可预览其他候选，仅影响显示。角色缩放采样和提示框圆角仅影响绘制，MCP 工具参数不变。启动迁移清理废弃的独立显示、热键、缩放和动画参数，保留当前桌宠设置。移除已停用的口型轮询和动作消息，核对语音播放、点击气泡和宏状态，MCP 参数不变。取消主题开关，固定跟随主题。核对旧配置、热键、主题切换、桌宠页唤醒、语音、对话的搜索与重置及外设独立启停。
+- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。新增 PeripheralKeyType（1 物理+宏按键，默认；2 物理按键；3 宏按键），核对旧配置、切换、保存与重置，以及键鼠、手柄和迷你桌宠的来源过滤。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。迷你桌宠随键盘和手柄按键跳动，鼠标仅保留自身反馈，空闲时播放休闲动画，新增 PeripheralShowPet（默认开启），核对旧配置、即时切换、保存与重置，独立于 ShowPet。键盘空闲 30 秒后小兔往返两轮共 80 秒，走动时隐藏脚下阴影，仅影响动画显示。核对底栏取消勾选、快速切换、键盘与键鼠及手柄图标联动。核对外设启动首帧确认、配置丢失重试和临时隐藏，仅影响显示。未更改宏指令和 MCP 工具参数。
 
 - 翻译模型（仅界面）在下载页提示推荐内存、CPU 支持和 GPU 加速显存，未改变设备选择、指令参数或推理逻辑。
 

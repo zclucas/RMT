@@ -244,6 +244,7 @@ class AiModelAdapter {
             budget -= AiModelAdapter.Cost(AiAssist._BuildMessagesJson([messages[A_Index]]))
         first := messages.Length + 1
         loop turns.Length {
+            remaining := budget
             candidate := turns[turns.Length - A_Index + 1]
             loop first - candidate {
                 msg := messages[first - A_Index]
@@ -251,13 +252,35 @@ class AiModelAdapter {
                 if (budget < 0)
                     break
             }
-            if (budget < 0 && first <= messages.Length)
+            if (budget < 0 && first <= messages.Length) {
+                ; 上一轮工具回执过长时，优先保留用户原话和完整的最终答复。
+                if (first == turns[-1]) {
+                    prior := [messages[candidate]]
+                    last := messages[first - 1]
+                    if (last.Get("role", "") == "assistant" && !last.Has("tool_calls"))
+                        prior.Push(last)
+                    ; 当前工具链占满预算时仍保留上一轮的短文本约束，不重新携带附件。
+                    reserve := this.PriorText(messages[candidate]) ? 1 : 0
+                    while (prior.Length > reserve && AiModelAdapter.Cost(AiAssist._BuildMessagesJson(prior)) > remaining)
+                        prior.Pop()
+                    result := messages.Clone()
+                    result.RemoveAt(start, first - start)
+                    if (prior.Length)
+                        result.InsertAt(start, prior*)
+                    if (this.runtime && reserve && AiModelAdapter.Cost(AiAssist._BuildMessagesJson(prior)) > remaining)
+                        return this.FitToolResults(result, toolsJson)
+                    return result
+                }
                 break
-            if (budget < 0 && this.runtime)
-                return this.FitToolResults(messages, toolsJson, start, candidate)
+            }
+            if (budget < 0) {
+                result := messages.Clone()
+                result.RemoveAt(start, candidate - start)
+                if (turns.Length > 1 && this.PriorText(messages[turns[-2]]))
+                    result.InsertAt(start, messages[turns[-2]])
+                return this.runtime ? this.FitToolResults(result, toolsJson) : result
+            }
             first := candidate
-            if (budget < 0)
-                break
         }
         if (start == first)
             return messages
@@ -266,12 +289,14 @@ class AiModelAdapter {
         return result
     }
 
+    PriorText(msg) {
+        body := msg.Get("content", "")
+        return Type(body) == "String" && !msg.Has("localImages") && AiModelAdapter.Cost(body) <= 4096
+    }
+
     ; 长工具链可能单轮就超过本地上下文。只改发送副本，保留原文、参数与所有调用 ID。
     ; 优先精简较早的长回执，最新结果仅在其自身过长时截取首尾。
-    FitToolResults(messages, toolsJson, start, current) {
-        result := messages.Clone()
-        if (current > start)
-            result.RemoveAt(start, current - start)
+    FitToolResults(result, toolsJson) {
         excess := AiModelAdapter.Cost(toolsJson) + AiModelAdapter.Cost(AiAssist._BuildMessagesJson(result)) - 56000
         for i, msg in result {
             if (excess <= 0)

@@ -2,6 +2,8 @@
 
 ; 标准弹窗复用功能图标；显式传入的标题图标由标题栏优先保留。
 RmtWindowTitleIcon(title) {
+    if (title == GetLang("若小兔"))
+        return "Images\Soft\rabbit.png"
     static icons := [
         ["变量监视器", "monitor:variable"],
         ["宏监视器", "monitor:macro"],
