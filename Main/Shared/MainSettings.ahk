@@ -130,8 +130,9 @@ LoadMainSetting() {
     MainSoftData.SplitBranch := (rawSplitBranch != 0 && rawSplitBranch != "0" && rawSplitBranch != "false" && rawSplitBranch != "")
     MainSoftData.FixedMenuWheel := CfgRead(SettingFile, SettingSection, "FixedMenuWheel", false)
     MainSoftData.MenuWheelSelectMode := CfgRead(SettingFile, SettingSection, "MenuWheelSelectMode", 2)
-    MainSoftData.MenuWheelShowTooltip := CfgRead(SettingFile, SettingSection, "MenuWheelShowTooltip", false)
+    MainSoftData.MenuWheelShowTooltip := CfgRead(SettingFile, SettingSection, "MenuWheelShowTooltip", true)
     MainSoftData.MenuWheelScale := CfgRead(SettingFile, SettingSection, "MenuWheelScale", 100)
+    MainSoftData.MenuWheelAlpha := CfgRead(SettingFile, SettingSection, "MenuWheelAlpha", 100)
     MainSoftData.Theme := CfgRead(SettingFile, SettingSection, "Theme", "RMT_Light")
     MainSoftData.TrayTipShown := (CfgRead(SettingFile, SettingSection, "TrayTipShown", "0") == "1")
     ; 界面浮窗配置（非颜色）

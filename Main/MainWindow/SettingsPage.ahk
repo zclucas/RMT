@@ -50,6 +50,7 @@
         ["VarListenHeight", "VarMonitorHeightCon", "VarMonitorHeightVal", 320, 1200],
         ["VarListenTransparency", "VarMonitorAlphaCon", "VarMonitorAlphaVal", 0, 100],
         ["MenuWheelScale", "WheelScaleCon", "WheelScaleVal", 50, 200],
+        ["MenuWheelAlpha", "WheelAlphaCon", "WheelAlphaVal", 0, 100],
         ["UIPanelBtnWidth", "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", 40, 250],
         ["UIPanelBtnHeight", "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", 20, 60],
         ["UIPanelCols", "UIPanelColsCon", "UIPanelColsVal", 1, 6],
@@ -856,7 +857,8 @@
         wheelCard := card(GetLang("轮盘宏-轮盘"), "&#xEB05;", tog(GetLang("固定位置"), "WheelFixedPosCon", MainSoftData.FixedMenuWheel, GetLang("固定在屏幕中下方"))
                     . tog(GetLang("显示扇区名称"), "WheelShowTooltipCon", MainSoftData.MenuWheelShowTooltip, GetLang("悬停显示扇区名称"))
                     . cmb(GetLang("选择模式"), "WheelSelectModeCon", GetLangArr(["点击选择", "划线选择"]), MainSoftData.MenuWheelSelectMode)
-                    . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10), "0", "", "wheel")
+                    . sld(GetLang("轮盘大小"), "WheelScaleCon", "WheelScaleVal", MainSoftData.MenuWheelScale, 50, 200, 10)
+                    . sld(GetLang("背景可见度"), "WheelAlphaCon", "WheelAlphaVal", MainSoftData.MenuWheelAlpha, 0, 100, 1, GetLang("0 为完全透明，100 为完全不透明。")), "0", "", "wheel")
         uiPanelCard := card(GetLang("宏浮窗"), "&#xE737;", tog(GetLang("界面激活时显示"), "UIPanelShowOnActiveCon", MainSoftData.UIPanelShowOnActive)
                     . sld(GetLang("按钮宽度"), "UIPanelBtnWidthCon", "UIPanelBtnWidthVal", MainSoftData.UIPanelBtnWidth, 40, 250, 5)
                     . sld(GetLang("按钮高度"), "UIPanelBtnHeightCon", "UIPanelBtnHeightVal", MainSoftData.UIPanelBtnHeight, 20, 60, 2)

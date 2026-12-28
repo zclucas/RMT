@@ -166,7 +166,7 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("CMDFontSize", MainSoftData.CMDFontSize)
     ; 内联设置不再经过各独立设置窗口的 SaveData，统一保存这些字段。
     for key in ["LogDir", "StartTipAudio", "EndTipAudio", "StopTipAudio",
-        "FixedMenuWheel", "MenuWheelShowTooltip", "MenuWheelSelectMode", "MenuWheelScale",
+        "FixedMenuWheel", "MenuWheelShowTooltip", "MenuWheelSelectMode", "MenuWheelScale", "MenuWheelAlpha",
         "UIPanelShowOnActive",
         "UIPanelBtnWidth", "UIPanelBtnHeight", "UIPanelFontSize", "UIPanelCols", "UIPanelBall", "UIPanelBallPos", "UIPanelPos",
         "CountDownFontSize", "CountDownBackgroundAlpha", "CountDownStyle", "CountDownPadZero", "CountDownShowName", "CountDownShowBackground"]

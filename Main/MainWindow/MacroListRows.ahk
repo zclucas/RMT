@@ -809,15 +809,21 @@
 
     _BuildFoldTriggerEditor(virtual, t := 0, f := 0) {
         fold := virtual ? "" : MySoftData.TableInfo[t].Folds[f]
-        text := virtual ? "{Binding FoldTriggerText}" : this._XmlEsc(FoldTriggerDisplay(fold))
+        rawText := virtual ? "" : FoldTriggerDisplay(fold)
+        text := virtual ? "{Binding FoldTriggerText}" : this._XmlEsc(rawText)
         glyphs := ["E92E", "E7FC", "E8D2", "E962", "EFA5", "E720"]
         glyph := virtual ? "{Binding FoldTriggerGlyph}" : "&#x" glyphs[FoldTriggerSourceIndex(fold) + 1] ";"
+        glyphVis := virtual ? "Visible" : (rawText != "" ? "Collapsed" : "Visible")
+        textVis := virtual ? "Visible" : (rawText != "" ? "Visible" : "Collapsed")
         attr := virtual ? 'Tag="FoldTriggerEdit"' : 'Name="FoldTriggerEdit_' t '_' f '"'
+        glyphElem := virtual
+            ? '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Margin="2,0,4,0" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding FoldTriggerText}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding FoldTriggerText}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>'
+            : '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Margin="2,0,4,0" VerticalAlignment="Center" Visibility="' glyphVis '"/>'
         xaml := this._BuildTriggerSourceCombo(virtual, t, f, true)
             . '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" Width="202" Margin="0,0,4,0" ToolTip="' GetLang("编辑") '"><Grid>'
             . '<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>'
-            . '<TextBlock Text="' glyph '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Margin="2,0,4,0" VerticalAlignment="Center"/>'
-            . '<TextBlock Grid.Column="1" Text="' text '" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>'
+            . glyphElem
+            . '<TextBlock Grid.Column="1" Text="' text '" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Visibility="' textVis '"/>'
             . '</Grid></Button>'
         visibility := virtual ? "{Binding FoldKeyVis}" : (FoldTriggerSourceIndex(fold) < 2 ? "Visible" : "Collapsed")
         typeAttr := virtual ? 'Tag="FoldTKType" SelectedIndex="{Binding FoldTKType}" IsEnabled="{Binding FoldTKTypeEnabled}"' : 'Name="FoldTKType_' t '_' f '" SelectedIndex="' (fold.TKType - 1) '" IsEnabled="' (GetFoldKind(fold, MySoftData.TableInfo[t]) == "Panel" ? "False" : "True") '"'

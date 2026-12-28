@@ -268,8 +268,8 @@ class MenuWheelGui {
 
         ; WPF 的尺寸与字号使用 DIP，由窗口 DPI 自动缩放，不能再预乘屏幕倍率。
         radius := Round(radius)
-        this._swipeRadius := radius
         innerR := Round(innerR)
+        this._swipeRadius := Round(innerR + (radius - innerR) * 0.5)
         iconSize := Round(iconSize)
         fontSize := Round(fontSize)
 
@@ -302,6 +302,8 @@ class MenuWheelGui {
         win.Width(winW).Height(winH)
         win.Left(winLeft).Top(winTop)
         win.WindowStyle("None").AllowsTransparency("True").Background("{x:Null}")
+        wheelAlpha := MainSoftData.HasProp("MenuWheelAlpha") ? Max(Min(MainSoftData.MenuWheelAlpha, 100), 0) : 100
+        win.Opacity(Format("{:.2f}", wheelAlpha / 100.0))
         win.ShowInTaskbar("False").ShowActivated("False").Topmost("True").ResizeMode("NoResize")
         win.WindowStartupLocation("Manual")
         ; 注入原生 WPF 悬停样式 + 圆角配置 + Tooltip 配置
@@ -502,13 +504,7 @@ class MenuWheelGui {
             h := MenuWheelGui._H(this, idx)
             this.ui.OnEvent("Wedge_" idx, "PreviewMouseLeftButtonDown", h.Select)
             this.ui.OnEvent("IconBg_" idx, "PreviewMouseLeftButtonDown", h.Select)
-            ; 划线模式需要悬停触发选中；MouseMove 限 30fps（leading+trailing，末帧必到）
-            if (RuntimeChoice.Key("MenuWheelSelectMode", this.selectMode) == "划线选择") {
-                this.ui.OnEvent("Wedge_" idx, "MouseMove", h.Hover).Limit(30)
-                this.ui.OnEvent("IconBg_" idx, "MouseMove", h.Hover).Limit(30)
-                this.ui.OnEvent("Wedge_" idx, "MouseLeave", h.Leave)
-                this.ui.OnEvent("IconBg_" idx, "MouseLeave", h.Leave)
-            }
+            ; 划线模式统一由 SwipeLine 的 WheelDirection 在内外圆中线触发，避免离开内圆即误触
         }
 
         if (RuntimeChoice.Key("MenuWheelSelectMode", this.selectMode) == "划线选择")
