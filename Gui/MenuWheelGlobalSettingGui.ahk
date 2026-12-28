@@ -186,12 +186,12 @@ class MenuWheelGlobalSettingGui {
     OnRevertClick(state, ctrl, event) {
         this.ui.Update("FixedPosCon", "IsChecked", "False")
         this.ui.Update("SelectModeCon", "SelectedIndex", "1")
-        this.ui.Update("ShowTooltipCon", "IsChecked", "False")
+        this.ui.Update("ShowTooltipCon", "IsChecked", "True")
         this.ui.Update("WheelScaleCon", "Value", "100")
         this.ui.Update("WheelScaleValText", "Text", "100%")
         this._fixedPos := false
         this._selectMode := 2
-        this._showTooltip := false
+        this._showTooltip := true
         this._wheelScale := 100
     }
 
