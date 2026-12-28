@@ -27,9 +27,28 @@ NotifyHoldKeyChange(tableItem, index, key, state, source := "") {
     }
 }
 
+; 主进程和 Worker 都可能发送按键。只向外设窗异步投递显示状态，不等待渲染。
+PeripheralKeyEvent(key, down, source := "") {
+    try {
+        hwnd := DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
+        if !hwnd || InStr(key, "Joy") == 1
+            return
+        if InStr(key, "BGKey:") == 1
+            key := StrSplit(key, ":", , 3)[3]
+        else if InStr(key, "BGMouse:") == 1
+            key := ["LButton", "MButton", "RButton"][Integer(StrSplit(key, ":")[3])]
+        if key == "NumpadEnter"
+            return
+        vk := GetKeyVK(key)
+        if vk > 0 && vk < 256
+            DllCall("PostMessageW", "Ptr", hwnd, "UInt", 0x82B3, "UPtr", vk, "Ptr", !!down | (source == "AHI" ? 2 : 0))
+    }
+}
+
 TrackDown(bucket, key, source, tableItem := "", index := 0) {
     if !MySoftData.OnlyDownKeyMap.Has(key) {
         bucket[key] := source
+        PeripheralKeyEvent(key, true, source)
         if (tableItem != "")
             NotifyHoldKeyChange(tableItem, index, key, 1, source)
     }
@@ -37,6 +56,7 @@ TrackDown(bucket, key, source, tableItem := "", index := 0) {
 
 TrackUp(bucket, key, tableItem := "", index := 0) {
     if !MySoftData.OnlyDownKeyMap.Has(key) {
+        PeripheralKeyEvent(key, false, bucket.Get(key, ""))
         if (bucket.Has(key))
             bucket.Delete(key)
         if (tableItem != "")

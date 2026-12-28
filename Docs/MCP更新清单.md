@@ -106,23 +106,23 @@ python -B Scripts/CheckMcpChanges.py
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
 | 间隔 | 待核对 | 间隔 | IntervalGui.ahk | 固定、随机上下限及变量；仅改为异步开窗，核对初始化与参数回读，执行格式不变 |
-| 按键 | 待更新 | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口及异步开窗回读；核对若小兔拒绝无效动作、旧数字和合法中文动作通过 |
+| 按键 | 待更新 | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口及异步开窗回读；核对若小兔拒绝无效动作、旧数字和合法中文动作通过；核对安装 Interception 时 VIIPER 键盘首次输出挂载及后续复用，参数不变；核对外设按键来源筛选，仅增加显示通知 |
 | 手柄 | 待核对 | 手柄,按键 | JoyGui.ahk,JoyNameUtil.ahk | 按钮与模拟轴；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 搜索 | 待更新 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
-| 搜索Pro | 待更新 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数 |
-| 搜索All | — | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式 |
-| 搜索Combo | 待更新 | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | 非空目标、满足数、各目标 OCR 和取样；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
+| 搜索 | 待更新 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchComboGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | 显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试；搜索Combo 目标未读全时保留原配置，仅改编辑器取值 |
+| 搜索Pro | 待更新 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | 新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
+| 搜索All | 待更新 | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
+| 搜索Combo | 待更新 | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | 非空目标、满足数、各目标 OCR 和取样；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；仅调整开窗与热键启用时机，参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
 | 移动 | 待核对 | 移动,鼠标移动 | MouseMoveGui.ahk,MouseMoveUtil.ahk | 绝对与相对坐标；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 鼠标 | 待更新 | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
+| 鼠标 | 待更新 | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 动作、对象、窗口基准、拖拽和滚轮；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变；核对安装 Interception 时 VIIPER 鼠标首次输出挂载及后续复用，参数不变；核对外设宏点击显示，不改变鼠标输出 |
 | 增量移动 | 待核对 | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
 | 后台鼠标 | 待更新 | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向。本次仅调整虚拟光标透明绘制和图标偏移，指令参数与实际点击坐标不变；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 输入 | 待核对 | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存；异步开窗，不改变指令格式 |
+| 输入 | 待更新 | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存；异步开窗，不改变指令格式；仅单选、多选保存选项，漏读时阻止保存和增删；补绑初始选项删除事件，仅改编辑器交互和取值 |
 | 输出 | 待核对 | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义；异步开窗，不改变指令格式 |
 | 提示 | 待核对 | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 提示类型、时长、倒计时结束分支；异步开窗，指令参数和执行逻辑不变 |
 | 循环 | 待更新 | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件；逻辑树共享粘贴拒绝直接及间接自引用；异步开窗，不改变指令格式 |
 | 宏操作 | 待核对 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式 |
 | 变量 | 待核对 | 变量 | VariableGui.ahk,VariableAssignment.ahk | 赋值、随机数、作用域和多行数组；异步开窗，不改变指令格式 |
-| 变量提取 | 待更新 | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变 |
+| 变量提取 | 待更新 | 变量提取 | ExVariable*Gui.ahk | 来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试；模板字段未读全时阻止确认，仅改编辑器取值 |
 | 如果 | 待核对 | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支；异步开窗，指令参数和执行逻辑不变 |
 | 如果Pro | 待更新 | 如果Pro,流程控制 | ComparePro*Gui.ahk,CompareUtil.ahk | 分支顺序、默认分支和比较符；删除条件同步移除 ControlTypeArr 对应项；异步开窗，不改变指令格式 |
 | 流程控制 | 待核对 | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量；异步开窗，不改变指令格式 |
@@ -131,7 +131,7 @@ python -B Scripts/CheckMcpChanges.py
 | 文件读写 | 待核对 | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式 |
 | Excel | 待核对 | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 工作表、行列范围和条件标记；异步开窗，不改变指令格式 |
 | 网络请求 | 待核对 | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | URL、Header、Body、超时与响应；异步开窗，不改变指令格式 |
-| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，指令参数和执行逻辑不变 |
+| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变 |
 | 文本处理 | 待核对 | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式 |
 | 数组 | 待核对 | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗，不改变指令格式 |
 | RMT指令 | 待核对 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 指令类别、动作与模块定位；异步开窗，不改变指令格式 |
@@ -149,7 +149,7 @@ python -B Scripts/CheckMcpChanges.py
 | YOLO | 待更新 | YOLO | YoloGui.ahk,YoloUtil.ahk,CommandStorage.cs | 模型、目标、置信度、坐标、分支与非活动默认值省略；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；图形节点复制时真、假分支指令独立；编辑器建窗后初始化目标列表，核对回读 |
 | 翻译 | 待更新 | 翻译 | TranslateGui.ahk,TranslateCommand.ahk,TranslateUtil.ahk,CommandStorage.cs | 聊天不改写原文，独立翻译指令核对来源、目标和自定义语言、本地繁转简字形映射与 80 字边界、混合文本、远程超时、全局引擎及术语表的保存边界；图形节点新增与复制使用独立序列号；异步开窗，不改变指令格式 |
 | 进程管理 | 待核对 | 进程管理 | ProcessManageGui.ahk,ProcessManageUtil.ahk | 匹配方式、进程信息和列表结果；异步开窗，不改变指令格式 |
-| 定时配置 | — | Timing | TimingGui.ahk | 周期、时间戳和起止时间 |
+| 定时配置 | 待更新 | Timing | TimingGui.ahk | 周期、时间戳和起止时间；保存后热重载，核对单次和周期改时、毫秒时间向上取整不重复触发、时区及下次触发提示 |
 | 图形节点 | 待更新 | 图形节点,图形开始节点,工具 | MacroGraph*.ahk,GraphMacroUtil.ahk,GraphEditing.cs,CommandStorage.cs | 节点 ID、连线、游离节点、布局偏移、嵌套指令和旧运行节点输入输出；复制保留间隔和按键内联参数，翻译与 YOLO 分支应独立存储 |
 
 ## MCP 工具与配置流程
@@ -179,8 +179,10 @@ python -B Scripts/CheckMcpChanges.py
 
 ## 新增与待归类
 
-- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。角色和外设迷你桌宠在 18 帧待机与 30 帧「没钱了」之间各播放 5 帧过渡（每帧 70 毫秒，待机和主动作每帧 100 毫秒），仅影响显示，保留语音和主题交互按钮。核对双宠独立启停和设置重置。
-- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。迷你桌宠2随键盘和手柄按键跳动，鼠标仅保留自身反馈，空闲时播放休闲动画，新增 PeripheralShowPet（默认开启），核对旧配置、即时切换、保存与重置，独立于 ShowPet2。未更改宏指令和 MCP 工具参数。
+- 时间轴自适应粘贴按光标处可用轨道计算扩容差额，仅调整编辑器生成的等待时长，指令格式、运行时语义和 MCP 参数不变。
+
+- 桌宠2新增 ShowPet2、Pet2Hotkey、Pet2Scale、Pet2Theme、Pet2HideFullscreen、Pet2ShowButtons 和 Pet2SayKind。主桌宠在 18 帧待机与 30 帧「没钱了」之间各播放 5 帧过渡（每帧 70 毫秒，待机和主动作每帧 100 毫秒），主桌宠呼吸时鼠标靠近半秒后持续向各方向注视，移远后回正，双击向右走最多三轮，拖动可中止，核对单击、屏幕边界和缩放，仅影响桌宠交互，不新增配置。仅在「支持我们」前台连续停留超 10 秒翻钱包并显示本地化对白，外设不播放。SupportReminder.Pet2PurseUTC 记录呈现时间，核对切页、最小化、重启及 7 天冷却。仅影响显示，保留语音。Pet2ScaleBase=100 时 Pet2Scale 默认及重置为 100，旧基准 80 按比例转换并限制在 40～150，核对旧配置保存重载及外设比例。Pet2ShowButtons 开启时右键切换侧边单列按钮，按钮和提示跟随主题，取消悬停展开，对话按钮聚焦已有 AI 输入框，语音独立。角色缩放采样和提示框圆角仅影响绘制，MCP 工具参数不变。核对双宠独立启停和设置重置。
+- 界面设置中增加外设卡片。PeripheralDisplayType（1 不显示、2 键鼠、3 键鼠游戏、4 手柄、5 仅键盘，键盘选项排在键鼠前），PeripheralScale（40～150）。新增 PeripheralKeyType（1 物理+宏按键，默认；2 物理按键；3 宏按键），核对旧配置、切换、保存与重置，以及键鼠、手柄和迷你桌宠的来源过滤。核对默认关闭、旧配置迁移、滑块联动、切换与重置。固定跟随主题、全屏不隐藏，手柄跟随 TriggerJoyType。迷你桌宠2随键盘和手柄按键跳动，鼠标仅保留自身反馈，空闲时播放休闲动画，新增 PeripheralShowPet（默认开启），核对旧配置、即时切换、保存与重置，独立于 ShowPet2。未更改宏指令和 MCP 工具参数。
 
 - 翻译模型（仅界面）在下载页提示推荐内存、CPU 支持和 GPU 加速显存，未改变设备选择、指令参数或推理逻辑。
 

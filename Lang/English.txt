@@ -2320,6 +2320,9 @@ Bug 反馈=Bug Report
 执行后=After execution
 VIIPER：虚拟 USB 键鼠。在「扩展」页下载，在「驱动」页安装，按提示完成驱动安装与重启。=VIIPER: Virtual USB keyboard and mouse. Download from Extensions, install from Drivers, and follow the prompts to install the driver and restart.
 按键类型=Key type
+物理+宏按键=Physical + macro keys
+物理按键=Physical keys
+宏按键=Macro keys
 执行前钩子=Before-run hook
 执行后钩子=After-run hook
 AHK Send=AHK Send
@@ -4287,6 +4290,8 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 模型暂时用不了，先不聊了=Model unavailable, let us talk later
 这个我没答上来=I could not answer that one
 桌宠实时显示键鼠操作，输入密码前请关闭。=The mascot shows keystrokes and clicks. Hide it before entering passwords.
+咦？一分钱都没了……=Huh? Not a penny left…
+双击桌宠左半边向左走，右半边向右走，拖动可随时停止。=Double-click the left or right half of the pet to walk in that direction. Drag to stop.
 显示桌宠=Show Mascot
 桌宠2=Desktop pet 2
 显示类型=Display type
@@ -4294,7 +4299,7 @@ Excel 的 AHK 兼容方式需要安装 Microsoft Excel；也可在设置中改�
 显示大小=Display size
 实时显示按键和鼠标操作，输入密码前请关闭。=Shows keystrokes and clicks in real time. Turn off before entering passwords.
 外设显示启动失败=Could not start the peripheral display.
-鼠标移到桌宠上时，左侧居中显示竖排按钮=Hover over the pet to show the buttons centered vertically on the left.
+右键点击桌宠展开或收起侧边按钮=Right-click the pet to show or hide the buttons beside it.
 键鼠游戏=Gaming keyboard & mouse
 共享语音设置=Shared voice settings
 全屏隐藏=Hide in full screen

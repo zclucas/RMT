@@ -1890,10 +1890,13 @@ class BrowserGui {
             names.Push("ClickType", "ClickHoldMs")
         if (this._HasFeature("elementWrite"))
             names.Push("ClearBefore", "Checked", "ElementWriteText", "ElementWriteValue", "ElementWriteKind")
-        if (this._HasFeature("input"))
-            names.Push("Text", "CoordX", "CoordY", "MouseBtn", "PointMode", "EndX", "EndY", "EndSelector", "EndSelectorType", "WheelPosX", "WheelPosY", "WheelX", "WheelY", "KeyHoldMs")
+        if (this._HasFeature("input")) {
+            names.Push("CoordX", "CoordY", "MouseBtn", "PointMode", "EndX", "EndY", "EndSelector", "EndSelectorType", "WheelPosX", "WheelPosY", "WheelX", "WheelY", "KeyHoldMs")
+            if (BrowserActions.IsKey(data.ActionType))
+                names.Push("Text")
+        }
         if (this._HasFeature("tool"))
-            names.Push("JsCode", "AttrName", "SavePath", "FullPage", "StorageType", "ToolBehavior", "Text")
+            names.Push("JsCode", "AttrName", "SavePath", "FullPage", "StorageType")
         state := this.ui.Query(names*)
         if (this._HasFeature("wait")) {
             data.WaitType := BrowserActions._Choice(state["WaitType"], BrowserGui.WaitTypes)
@@ -1964,15 +1967,15 @@ class BrowserGui {
             data.AttrName := state["AttrName"]
             data.StorageType := BrowserActions._Choice(state["StorageType"], BrowserGui.StorageTypes)
             data.FullPage := state["FullPage"] == "True"
-            data.Text := state[data.ActionType == "网页截图" ? "SavePath" : "Text"]
-            if (data.ActionType == "Cookie操作" || data.ActionType == "Storage操作")
+            if (data.ActionType == "网页截图")
+                data.Text := state["SavePath"]
+            else if (data.ActionType == "Cookie操作" || data.ActionType == "Storage操作")
                 data.Text := this._ReadToolBehavior(data.ActionType)
         }
         data.PageToolMatch := BrowserActions.IsPageTool(data.ActionType)
         if (this._HasFeature("input")) {
-            data.Text := state["Text"]
             if (BrowserActions.IsKey(data.ActionType))
-                data.Text := BrowserInput.DisplayKeys(data.Text)
+                data.Text := BrowserInput.DisplayKeys(state["Text"])
             data.KeyHoldMs := data.ActionType == "按键点击" ? Trim(state["KeyHoldMs"]) : 100
             data.CoordX := state["CoordX"]
             data.CoordY := state["CoordY"]

@@ -360,9 +360,10 @@ class MainConfig {
         this.ShowPet2 := false
         this.Pet2Hotkey := ""
         this.PeripheralDisplayType := 1
+        this.PeripheralKeyType := 1
         this.PeripheralScale := 100
         this.PeripheralShowPet := true
-        this.Pet2Scale := 80
+        this.Pet2Scale := 100
         this.Pet2Theme := true
         this.Pet2HideFullscreen := false
         this.Pet2ShowButtons := true

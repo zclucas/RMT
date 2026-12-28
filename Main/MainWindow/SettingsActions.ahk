@@ -308,10 +308,11 @@
             ; 桌宠四张卡：每张卡一个模块 id，重置按钮各管自己那张卡。
             {id: "pet", fields: [{key: "ShowL2dMascot", def: false, ctrl: "ChkL2dMascot", kind: "chk", hook: "l2d"}, {key: "L2dShowButtons", def: true, ctrl: "ChkL2dButtons", kind: "chk", hook: "l2dBtn"}, {key: "L2dSayKind", def: true, ctrl: "ChkL2dSayKind", kind: "chk"}, {key: "L2dScale", def: 80, ctrl: "EditL2dScale", kind: "num"}]},
             {id: "peripheral", fields: [{key: "PeripheralDisplayType", def: 1, ctrl: "CmbPeripheralMode", kind: "cmb"},
+                {key: "PeripheralKeyType", def: 1, ctrl: "CmbPeripheralKeyType", kind: "cmb"},
                 {key: "PeripheralShowPet", def: true, ctrl: "ChkPeripheralShowPet", kind: "chk"},
                 {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
             {id: "pet2", fields: [{key: "ShowPet2", def: false, ctrl: "ChkPet2Show", kind: "chk"},
-                {key: "Pet2Scale", def: 80, ctrl: "EditPet2Scale", kind: "num"},
+                {key: "Pet2Scale", def: 100, ctrl: "EditPet2Scale", kind: "num"},
                 {key: "Pet2Theme", def: true, ctrl: "ChkPet2Theme", kind: "chk"},
                 {key: "Pet2HideFullscreen", def: false, ctrl: "ChkPet2Fullscreen", kind: "chk"},
                 {key: "Pet2ShowButtons", def: true, ctrl: "ChkPet2Buttons", kind: "chk"},
@@ -463,6 +464,7 @@
         if (modId == "peripheral") {
             PeripheralHost.Stop()
             CfgWrite(1, SettingFile, SettingSection, "PeripheralDisplayType")
+            CfgWrite(1, SettingFile, SettingSection, "PeripheralKeyType")
         }
         if (modId == "pet2") {
             Pet2Host.ApplyEnabled(false)
@@ -2237,6 +2239,16 @@
     }
 
     OnComboIndex(fieldName, state, ctrl, event) {
+        if fieldName == "PeripheralKeyType" {
+            idx := this.ui.Query(ctrl ">SelectedIndex")
+            if !IsInteger(idx) || idx < 0 || idx > 2 || MainSoftData.PeripheralKeyType == idx + 1
+                return
+            MainSoftData.PeripheralKeyType := Integer(idx) + 1
+            PeripheralHost.Configure()
+            CfgWrite(MainSoftData.PeripheralKeyType, SettingFile, SettingSection, fieldName)
+            this.MarkSettingDirty(ctrl)
+            return
+        }
         if fieldName == "PeripheralDisplayType" {
             idx := this.ui.Query(ctrl ">SelectedIndex")
             if !IsInteger(idx) || idx < 0 || idx >= PeripheralHost.DisplayOrder.Length

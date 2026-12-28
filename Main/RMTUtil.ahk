@@ -90,9 +90,10 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("BGMouseCursor", MainSoftData.BGMouseCursor)
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
+    CheckAndAddDirty("Pet2ScaleBase", 100)
     for _k in ["ShowPet2", "Pet2Hotkey", "Pet2Scale", "Pet2Theme"
         , "Pet2HideFullscreen", "Pet2ShowButtons", "Pet2SayKind"
-        , "PeripheralDisplayType", "PeripheralScale", "PeripheralShowPet"]
+        , "PeripheralDisplayType", "PeripheralKeyType", "PeripheralScale", "PeripheralShowPet"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
     CheckAndAddDirty("ShowL2dMascot", MainSoftData.HasProp("ShowL2dMascot") ? MainSoftData.ShowL2dMascot : false)
     CheckAndAddDirty("L2dMascotHotkey", MainSoftData.HasProp("L2dMascotHotkey") ? MainSoftData.L2dMascotHotkey : "")
@@ -444,6 +445,7 @@ RmtJoyOutputClose(*) {
     ViGJoy := 0
     CurViGJoyType := ""
     RmtJoyDpadDirection := "None"
+    try PeripheralHost.JoyEvent("Reset", "", 0)
 }
 
 ; 切换驱动或类型时先松开并断开旧设备，避免残留设备占用 XInput 槽位。
@@ -1350,6 +1352,7 @@ ApplyJoyOutput(kind, key, value) {
         "UpRight",true, "UpLeft",true, "DownRight",true, "DownLeft",true)
     selected := RmtJoyOutputLabel(MainSoftData.JoyType)
     isViiper := InStr(selected, "VIIPER-") == 1
+    outputKey := key
     if (!IsInteger(value) && !(Type(value) == "String" && RegExMatch(value, "^\d{1,3}$")))
         return false
     value := Integer(value)
@@ -1391,6 +1394,7 @@ ApplyJoyOutput(kind, key, value) {
         }
         if (kind == "Dpad")
             RmtJoyDpadDirection := key
+        try PeripheralHost.JoyEvent(kind, kind == "Dpad" ? key : outputKey, value)
         JoyDebugLog(Format("output backend={} kind={} key={} value={}", selected, kind, key, value), "send")
         return true
     } catch as error {

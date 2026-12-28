@@ -139,7 +139,13 @@ class InputGui {
     }
 
     OnWindowLoad(state, ctrl, event) {
-        XamlWin.OnLoadTheme(this.ui)
+        ui := this.ui
+        XamlWin.OnLoadTheme(ui)
+        if (this.ui != ui)
+            return
+        ; 首次建窗时选项行在事件表下发后才插入，需补绑删除按钮。
+        loop this._options.Length
+            ui.BindEventBatched("DeleteChoice_" A_Index, "Click")
         this._playHotkeys := WinHotkey.Register(["!l"], XamlWin.BindCurrent(this, "TriggerMacro"), this.Hwnd(), true)
     }
 
@@ -260,18 +266,27 @@ class InputGui {
         this.ui.Update("CancelRow", "Visibility", IsGoOnAndCancel ? "Visible" : "Collapsed")
     }
 
-    _ReadOptions() {
-        if (this._options.Length == 0)
-            return []
-        if (this._options.Length == 1)
-            return [this.ui.Query("OptionLabel_1")]
-        fields := []
-        loop this._options.Length
+    _ReadOptions(expectedType := "") {
+        ui := this.ui, rows := this._options
+        ; 同时查询类型，单行时也返回 Map，区分空选项与缺失控件。
+        fields := ["TypeCombo"]
+        loop rows.Length
             fields.Push("OptionLabel_" A_Index)
-        state := this.ui.Query(fields*)
+        state := ui.Query(fields*)
+        if (this.ui != ui || this._options != rows)
+            return false
+        type := GetLangKey(state.Get("TypeCombo", ""))
+        if ((type != "单选" && type != "多选") || (expectedType != "" && type != expectedType))
+            return false
         options := []
-        loop this._options.Length
-            options.Push(state.Get("OptionLabel_" A_Index, ""))
+        loop rows.Length {
+            name := "OptionLabel_" A_Index
+            if (!state.Has(name)) {
+                RmtDialog.Info(GetLang("配置尚未保存，请稍后重试。"), "", this.Hwnd())
+                return false
+            }
+            options.Push(state[name])
+        }
         return options
     }
 
@@ -297,6 +312,8 @@ class InputGui {
 
     OnAddChoice(*) {
         options := this._ReadOptions()
+        if (!IsObject(options))
+            return
         options.Push("")
         this._RenderOptions(options)
         this.ui.Update("ChoicesScroll", "ScrollToEnd", "")
@@ -305,7 +322,7 @@ class InputGui {
 
     OnDeleteChoice(index, *) {
         options := this._ReadOptions()
-        if (options.Length <= 1 || !options.Has(index))
+        if (!IsObject(options) || options.Length <= 1 || !options.Has(index))
             return
         options.RemoveAt(index)
         this._RenderOptions(options)
@@ -315,6 +332,8 @@ class InputGui {
         if (!this.CheckIfValid())
             return
         CommandStr := this.SaveData(true)
+        if (CommandStr == "")
+            return
         action := this.SureBtnAction
         action(CommandStr)
         this._CloseWindow()
@@ -330,6 +349,8 @@ class InputGui {
 
     TriggerMacro(state := "", ctrl := "", event := "") {
         CommandStr := this.SaveData()
+        if (CommandStr == "")
+            return
         RunEditorMacroPreview(CommandStr)
 
         typeText := this.ui.Query("TypeCombo")
@@ -352,21 +373,28 @@ class InputGui {
     }
 
     SaveData(commitRemark := false) {
-        this.Data.Type := GetLangKey(this.ui.Query("TypeCombo"))
+        type := GetLangKey(this.ui.Query("TypeCombo"))
+        if (type == "")
+            return ""
+        if (type == "单选" || type == "多选") {
+            options := this._ReadOptions(type)
+            if (!IsObject(options))
+                return ""
+            text := ""
+            for option in options {
+                option := Trim(option)
+                if (option != "")
+                    text .= (text == "" ? "" : "`n") option
+            }
+            this.Data.Options := text == "" ? InputDefaultOptions() : text
+        }
+        this.Data.Type := type
         this.Data.PauseType := GetLangKey(this.ui.Query("PauseTypeCombo"))
         this.Data.CancelType := GetLangKey(this.ui.Query("CancelTypeCombo"))
         this.Data.SaveName := GetVarName(this.ui.Query("SaveNameCombo"))
         this.Data.Prompt := this.ui.Query("PromptCon")
         if (this.Data.Prompt == "")
             this.Data.Prompt := InputDefaultPrompt(this.Data.Type)
-        this.Data.Options := ""
-        for option in this._ReadOptions() {
-            option := Trim(option)
-            if (option != "")
-                this.Data.Options .= (this.Data.Options == "" ? "" : "`n") option
-        }
-        if (this.Data.Options == "")
-            this.Data.Options := InputDefaultOptions()
         this.Data.DefaultValue := this.ui.Query("DefaultCon")
         if (this.Data.Type == "状态" && this.Data.DefaultValue == "")
             this.Data.DefaultValue := "1"

@@ -226,7 +226,16 @@ class ExVariableEditGui {
         names := ["OriTextCon"]
         loop this._count
             names.Push("VarText" A_Index)
-        values := this.ui.Query(names*)
+        ui := this.ui
+        values := ui.Query(names*)
+        if (this.ui != ui || this._count + 1 != names.Length)
+            return
+        for name in names {
+            if (!values.Has(name)) {
+                RmtDialog.Info(GetLang("配置尚未保存，请稍后重试。"), "", this.Hwnd())
+                return
+            }
+        }
         items := []
         loop this._count
             items.Push(values["VarText" A_Index])

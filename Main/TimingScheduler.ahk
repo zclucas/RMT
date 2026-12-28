@@ -151,6 +151,11 @@ class TimingScheduler {
         return UnixNow()
     }
 
+    ; DLL 使用整秒，先将目标向上取整再计算秒差，避免提前唤醒后重复排入同一次触发。
+    _DueSecond(nowUtcSec, now, target) {
+        return nowUtcSec + (target + 999) // 1000 - now // 1000
+    }
+
     Rebuild() {
         if (!this._ts)
             return
@@ -169,7 +174,7 @@ class TimingScheduler {
             Data := GetMacroCMDData(item.TimingSerial)
             nextTime := CalculateNextStamp(Data, now)
             if (nextTime)
-                DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
+                DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", this._DueSecond(nowUtcSec, now, nextTime), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
         }
 
         ; Rebuild 不丟失仍有效的固定時長截止時間。
@@ -214,7 +219,7 @@ class TimingScheduler {
 
         if (nextEnd) {
             nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextEnd - now + 999) // 1000), "Int", 3, "Int64", 0, "Int64", 0, "Int64", 0, "CDecl Int")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", this._DueSecond(nowUtcSec, now, nextEnd), "Int", 3, "Int64", 0, "Int64", 0, "Int64", 0, "CDecl Int")
         } else {
             DllCall("TimingScheduler\TS_RemoveEvent", "Ptr", this._ts, "Int", 3, "Int64", 0, "CDecl Int")
         }
@@ -277,7 +282,7 @@ class TimingScheduler {
         nextTime := CalculateNextStamp(Data, now)
         if (nextTime) {
             nowUtcSec := DllCall("TimingScheduler\TS_UnixNowSec", "CDecl Int64")
-            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", nowUtcSec + ((nextTime - now + 999) // 1000), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
+            DllCall("TimingScheduler\TS_PushEvent", "Ptr", this._ts, "Int64", this._DueSecond(nowUtcSec, now, nextTime), "Int", 1, "Int64", index, "Int64", 0, "Int64", 0, "CDecl Int")
         }
     }
 

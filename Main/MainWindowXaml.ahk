@@ -1027,6 +1027,7 @@ class MainWin {
         if (this.closed || this.ui != ui || this._revealDone)
             return
         this._revealDone := true
+        Pet2Host.WatchSupport(ui.wpfHwnd, MainSoftData.TableIndex)
         this._QueueTabPreload(300)
         try {
             this._AfterHwndReady()
@@ -1062,6 +1063,7 @@ class MainWin {
     }
 
     OnWindowClosing(state, ctrl, event) {
+        Pet2Host.WatchSupport(0, 0)
         this._PauseTabPreload()
         try SaveCurWinPos(true)
         this._UnbindWindowHotkeys()
@@ -1154,6 +1156,7 @@ class MainWin {
         OnTabValueChanged()
         firstRender := !this._renderedTabs.Has(idx)
         this._RenderTabOnce(idx)
+        Pet2Host.WatchSupport(this.ui.wpfHwnd, idx)
         if (idx == GetTableIndexByID("Setting"))
             this._QueueSettingOptions(this._settingPageId, true)
         if (MySoftData.TableInfo[idx].Symbol == "Thank")

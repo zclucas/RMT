@@ -27,6 +27,17 @@ static const wchar_t *PET_CLASS = L"RMT_Pet2Host";
 static const wchar_t *PET_POS = L"Pet2Host.pos";
 static const wchar_t *PIPE_NAME = L"\\\\.\\pipe\\RMT_Pet2Host";
 void desk_peripheral(void);
+void desk_macro_input(WPARAM code, LPARAM value);
+void desk_attention(HWND hwnd, int busy, float dt);
+int desk_caption(void);
+void desk_purse(void);
+int desk_walk(HWND hwnd, int go_left);
+int desk_walk_x(int left, int cancel);
+static int g_double_press, g_click_x, g_click_y;
+static UINT_PTR g_click_timer;
+static HWND g_support_window;
+static char g_purse_text[SAY_LEN];
+static int g_purse_font;
 #else
 #define PET_FPS 30
 #define PET_CLASS L"RMT_L2dHost"
@@ -45,6 +56,9 @@ static char g_cmds[MAX_CMD][CMD_LEN];
 static int g_ncmd;
 static volatile int g_quit;
 static volatile DWORD g_parent_pid;
+#ifdef PET2
+static HWND g_button_receiver;
+#endif
 static HWND g_hwnd;
 static int g_drag, g_dx, g_dy, g_model_press;
 static int g_mw, g_mh, g_vw, g_vh;
@@ -453,6 +467,12 @@ static void draw_balloon(void) {
     {
         SIZE main, hint;
         int pad_x = dip(10), pad_y = dip(6), gap, tail = dip(7), fs = dip(13), hs = dip(10);
+#ifdef PET2
+        if (g_purse_font && !lstrcmpA(g_say_lines[g_say_i], g_purse_text)) {
+            fs = g_purse_font;
+            pad_x = dip(4);
+        }
+#endif
         main = measure_utf8(g_say_lines[g_say_i], fs);
         hint.cx = hint.cy = 0;
         if (g_say_hint[0])
@@ -473,6 +493,11 @@ static void draw_balloon(void) {
         by = dip(4);
         if (by + bh + tail > g_pad_top - 2)
             by = 2;
+#ifdef PET2
+        // 钱包对白贴近耳尖。原图耳尖离画布顶约 17%，按角色缩放留出间距。
+        if (g_purse_font && !lstrcmpA(g_say_lines[g_say_i], g_purse_text))
+            by = max(2, g_pad_top + g_mh * 15 / 100 - bh - tail - dip(3));
+#endif
         g_say_rc.left = bx;
         g_say_rc.top = by;
         g_say_rc.right = bx + bw;
@@ -616,11 +641,22 @@ static void apply_cmd(const char *line) {
     }
     if (ieq(cmd, "ping")) {
         float pid = 0;
+#ifdef PET2
+        char receiver[32];
+        if (!g_peripheral && json_str(line, "buttons", receiver, sizeof receiver))
+            g_button_receiver = (HWND)(UINT_PTR)_strtoui64(receiver, NULL, 10);
+#endif
         if (json_num(line, "pid", &pid) && pid > 0.f)
             g_parent_pid = (DWORD)pid;
         return;
     }
 #ifdef PET2
+    if (ieq(cmd, "purse")) {
+        char window[32];
+        if (!g_peripheral && json_str(line, "window", window, sizeof window))
+            g_support_window = (HWND)(UINT_PTR)_strtoui64(window, NULL, 10);
+        return;
+    }
     if (ieq(cmd, "pet2")) {
         if (json_num(line, "active", &x))
             g_hide_fullscreen = x != 0.f;
@@ -630,6 +666,12 @@ static void apply_cmd(const char *line) {
             g_keyboard_width = dip(MulDiv(405, g_scale_pct, 80));
         }
         json_str(line, "name", name, sizeof name);
+        if (!g_peripheral && json_str(line, "purse", g_purse_text, sizeof g_purse_text)) {
+            // 小尺寸桌宠按当前语言预先适配对白，避免每帧反复测量。
+            g_purse_font = dip(13);
+            while (g_purse_font > dip(9) && measure_utf8(g_purse_text, g_purse_font).cx > g_vw - dip(20) - 2 * dip(4))
+                --g_purse_font;
+        }
         desk_command(cmd, name, 0, 0);
         return;
     }
@@ -916,7 +958,12 @@ static void save_pos(HWND hwnd) {
 static int load_runtime(void) {
     tips_init();
     g_pad_top = max(40, dip(56));
-    g_vw = g_mw = g_mh = dip(MulDiv(270, g_scale_pct, 80));
+    int scale_base = 80;
+#ifdef PET2
+    if (!g_peripheral)
+        scale_base = 100;
+#endif
+    g_vw = g_mw = g_mh = dip(MulDiv(270, g_scale_pct, scale_base));
     g_vh = g_mh + g_pad_top;
 #ifdef PET2
     g_normal_width = g_vw;
@@ -932,6 +979,12 @@ static int load_runtime(void) {
 static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (int)(short)LOWORD(lp);
     int y = (int)(short)HIWORD(lp);
+#ifdef PET2
+    if (msg == WM_APP + 0x2B3 && g_peripheral) {
+        desk_macro_input(wp, lp);
+        return 0;
+    }
+#endif
     if (msg == WM_INPUT && !g_fs_hide)
         desk_input((HRAWINPUT)lp);
     if (msg == WM_NCHITTEST) {
@@ -947,6 +1000,23 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return HTTRANSPARENT;
         return HTCLIENT;
     }
+#ifdef PET2
+    if (msg == WM_TIMER && g_click_timer && wp == g_click_timer) {
+        KillTimer(hwnd, g_click_timer);
+        g_click_timer = 0;
+        if (!g_fs_hide && !g_drag)
+            on_model_click(g_click_x, g_click_y);
+        return 0;
+    }
+    if (msg == WM_LBUTTONDBLCLK) {
+        if (g_click_timer) {
+            KillTimer(hwnd, g_click_timer);
+            g_click_timer = 0;
+            g_double_press = 1;
+        }
+        msg = WM_LBUTTONDOWN;
+    }
+#endif
     if (msg == WM_LBUTTONDOWN) {
         POINT pt;
         RECT rc;
@@ -969,6 +1039,9 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT pt;
                 RECT rc;
                 g_drag = 1;
+#ifdef PET2
+                desk_walk_x(0, 1);
+#endif
                 GetCursorPos(&pt);
                 GetWindowRect(hwnd, &rc);
                 g_dx = pt.x - rc.left;
@@ -1005,11 +1078,25 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 say_clear();
             else if (g_model_press)
 #ifdef PET2
-                { if (!g_peripheral) on_model_click(x, y); }
+                {
+                    if (!g_peripheral && g_double_press) {
+                        if (!desk_walk(hwnd, x < g_mw / 2))
+                            on_model_click(x, y);
+                    } else if (!g_peripheral) {
+                        g_click_x = x;
+                        g_click_y = y;
+                        g_click_timer = SetTimer(hwnd, 1, GetDoubleClickTime(), NULL);
+                        if (!g_click_timer)
+                            on_model_click(x, y);
+                    }
+                }
 #else
                 on_model_click(x, y);
 #endif
         }
+#ifdef PET2
+        g_double_press = 0;
+#endif
         g_say_press = 0;
         g_model_press = 0;
         g_drag = 0;
@@ -1021,6 +1108,14 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_RBUTTONUP) {
         if (say_hit(x, y))
             say_clear();
+#ifdef PET2
+        else if (!g_peripheral && pixel_alpha(x, y) >= HIT_ALPHA) {
+            HWND receiver = g_button_receiver;
+            DWORD pid = 0;
+            if (receiver && GetWindowThreadProcessId(receiver, &pid) && pid == g_parent_pid)
+                PostMessageW(receiver, WM_APP + 0x2B2, (WPARAM)hwnd, g_say_n > 0);
+        }
+#endif
         return 0;
     }
     if (msg == WM_DESTROY) {
@@ -1078,6 +1173,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     CreateThread(NULL, 0, pipe_thread, NULL, 0, NULL);
 
     memset(&wc, 0, sizeof wc);
+#ifdef PET2
+    if (!g_peripheral)
+        wc.style = CS_DBLCLKS;
+#endif
     wc.lpfnWndProc = wndproc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
@@ -1159,14 +1258,33 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
             drain_cmds();
             tick_fullscreen(hwnd);
             if (g_fs_hide) {
+#ifdef PET2
+                g_support_window = NULL;
+                desk_walk_x(0, 1);
+#endif
                 Sleep(50);
                 continue;
             }
 #ifdef PET2
             g_vw = g_mw = g_mh = desk_fit(g_normal_width, g_keyboard_width);
             g_vh = g_vw + g_pad_top;
+            int notify_purse = 0;
+            if (!g_peripheral) {
+                desk_attention(hwnd, g_say_n || g_drag || g_model_press, dt);
+                if (g_support_window && g_support_window == GetForegroundWindow() && g_purse_text[0])
+                    desk_purse();
+                g_support_window = NULL;
+            }
 #endif
             desk_draw(dt);
+#ifdef PET2
+            if (!g_peripheral) {
+                int hold = desk_caption();
+                notify_purse = hold != 0;
+                if (hold > 0 && g_purse_text[0] && !g_say_n)
+                    say_set(g_purse_text, NULL, NULL, (float)hold);
+            }
+#endif
             draw_balloon();
             if (bits) {
                 int stride = bmi.bmiHeader.biWidth;
@@ -1180,6 +1298,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
             dst.x = rc.left;
             dst.y = rc.top;
 #ifdef PET2
+            dst.x = desk_walk_x(dst.x, g_drag);
             if (size.cx != g_vw) {
                 dst.x = rc.right - g_vw;
                 dst.y = rc.bottom - g_vh;
@@ -1193,7 +1312,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
                 }
             }
 #endif
-            UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src_pt, 0, &blend, ULW_ALPHA);
+            BOOL presented = UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src_pt, 0, &blend, ULW_ALPHA);
+#ifdef PET2
+            if (notify_purse && presented && IsWindowVisible(hwnd)) {
+                DWORD pid = 0;
+                if (g_button_receiver && GetWindowThreadProcessId(g_button_receiver, &pid) && pid == g_parent_pid)
+                    PostMessageW(g_button_receiver, WM_APP + 0x2B3, (WPARAM)hwnd, 0);
+            }
+#endif
         } else {
             LARGE_INTEGER due;
             LONGLONG remaining = (freq.QuadPart + PET_FPS - 1) / PET_FPS - (now.QuadPart - last.QuadPart);

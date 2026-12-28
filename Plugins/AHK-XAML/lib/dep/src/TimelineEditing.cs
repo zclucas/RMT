@@ -74,9 +74,26 @@ internal sealed partial class TimelineHost
     int editMode;
     internal long RoomEnd(TimelineItem key,long start){
         if(editMode==2 || (key==null && editMode==1))return long.MaxValue;
-        var row=key==null?autoRows.FirstOrDefault(r=>!r.Locked&&!r.Hidden):key.AutoRow;
-        if(row!=null)foreach(var b in row.Blocks){
-            if(b!=key && b.Start>=start && b.End>b.Start)return b.Start;
+        if(key!=null){
+            if(key.AutoRow!=null)foreach(var b in key.AutoRow.Blocks)
+                if(b!=key && b.Start>=start && b.End>b.Start)return b.Start;
+            return long.MaxValue;
+        }
+        // 跨过光标的按住不会因扩容让出起点。只用首条能从光标开始的轨道计算差额。
+        foreach(var row in autoRows){
+            if(row.Locked || row.Hidden)continue;
+            bool occupied=false;
+            foreach(var b in row.Blocks){
+                if(b.Start>=start){
+                    if(b.End>b.Start)return b.Start;
+                    continue;
+                }
+                if(b.End>start || (b.End==start && b.Dynamic)){
+                    occupied=true;
+                    break;
+                }
+            }
+            if(!occupied)return long.MaxValue;
         }
         return long.MaxValue;
     }

@@ -471,7 +471,7 @@ class TimingGui {
         if (typeName == "周期触发" && (!IsNumber(this._intervalText) || this._intervalText + 0 <= 0 || InStr(String(this._intervalText), ".")))
             return GetLang("不会触发：") GetLang("每次间隔需要是大于零的整数")
 
-        now := UnixNow()
+        now := MyTimingScheduler._ts ? MyTimingScheduler._NowMs() : UnixNow()
         next := 0
         try next := CalculateNextStamp(Data, now)
         if (next)
@@ -826,7 +826,14 @@ class TimingGui {
             return
         this.SaveTimingData()
         this._RefreshOwnerRow()
+        tip := this._DescribeNextTrigger()
         this.Close()
+        if (!MyTimingScheduler._ts)
+            Toast.Warning(GetLang("定时组件不可用，定时任务已停用。请重新解压发行包后重启。"))
+        else if (MainSoftData.IsSuspend || MainSoftData.IsPause)
+            Toast.Info(GetLang(MainSoftData.IsSuspend ? "软件休眠" : "暂停所有宏"))
+        else
+            Toast.Info(tip)
     }
 
     _RefreshOwnerRow() {

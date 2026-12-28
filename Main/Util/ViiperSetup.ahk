@@ -88,7 +88,8 @@ class RmtViiperSetup {
         if (!input && !this.NeedsService(true))
             return
         this.StartForSession()
-        if (!input || !this.IsRunning())
+        ; Interception 反复挂载会耗尽设备编号。首次输出时由 Key / Mouse 分别创建并复用设备。
+        if (!input || !this.IsRunning() || IsInterceptionInstalled())
             return
         for kind in ["mouse", "keyboard"] {
             if (ViiperInput.Streams.Has(kind) || (kind == "keyboard" && ViiperInput.KeyboardFailure != ""))

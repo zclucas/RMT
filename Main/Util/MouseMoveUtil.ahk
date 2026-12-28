@@ -59,17 +59,25 @@ MouseClickByKeyMode(keyMode, clickCount := 1, button := "LButton") {
         loop clickCount {
             try {
                 ViiperInput.Key(button, true)
+                PeripheralKeyEvent(button, true)
                 Sleep(30)
-            } finally ViiperInput.Key(button, false)
+            } finally {
+                ViiperInput.Key(button, false)
+                PeripheralKeyEvent(button, false)
+            }
             Sleep(30)
         }
         return true
     }
     if (keyMode == "AHI") {
-        AhiClick(button == "RButton" ? "R" : "L", clickCount)
+        PeripheralKeyEvent(button, true, "AHI")
+        try AhiClick(button == "RButton" ? "R" : "L", clickCount)
+        finally PeripheralKeyEvent(button, false, "AHI")
         return true
     }
-    Click(Format("{} {}", button == "RButton" ? "Right" : button == "MButton" ? "Middle" : "Left", clickCount))
+    PeripheralKeyEvent(button, true)
+    try Click(Format("{} {}", button == "RButton" ? "Right" : button == "MButton" ? "Middle" : "Left", clickCount))
+    finally PeripheralKeyEvent(button, false)
     return true
 }
 

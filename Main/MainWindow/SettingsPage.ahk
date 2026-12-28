@@ -87,7 +87,7 @@
             "EditL2dWakeWords", "E8F2", "EditL2dSilentMs", "E916", "EditL2dListenMs", "E917",
             "ChkL2dTts", "E767", "ChkL2dBarge", "E720", "EditL2dTtsSpeed", "E916",
             "EditL2dScale", "E71E",
-            "ChkPet2Show", "E77B", "ChkPeripheralShowPet", "E77B", "CmbPeripheralMode", "E7FC", "EditPet2Scale", "E71E",
+            "ChkPet2Show", "E77B", "ChkPeripheralShowPet", "E77B", "CmbPeripheralMode", "E7FC", "CmbPeripheralKeyType", "E765", "EditPet2Scale", "E71E",
             "ChkPet2Theme", "E790",
             "PeripheralScaleCon", "E71E",
             "ChkPet2Fullscreen", "E740", "ChkPet2Buttons", "E7C9", "ChkPet2SayKind", "E767",
@@ -681,11 +681,11 @@
         petPage := page("pet", twoCol(petCore . petWake . petChat . petVoice))
         this._setSearchPage := "pet2"
         pet2Core := card(GetLang("桌宠2"), "&#xE77B;"
-            , tog(GetLang("显示桌宠"), "ChkPet2Show", MainSoftData.ShowPet2)
+            , tog(GetLang("显示桌宠"), "ChkPet2Show", MainSoftData.ShowPet2, GetLang("双击桌宠左半边向左走，右半边向右走，拖动可随时停止。"))
             . num(GetLang("桌宠大小"), "EditPet2Scale", MainSoftData.Pet2Scale, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
             . tog(GetLang("跟随主题"), "ChkPet2Theme", MainSoftData.Pet2Theme)
             . tog(GetLang("全屏隐藏"), "ChkPet2Fullscreen", MainSoftData.Pet2HideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
-            . tog(GetLang("显示按钮条"), "ChkPet2Buttons", MainSoftData.Pet2ShowButtons, GetLang("鼠标移到桌宠上时，左侧居中显示竖排按钮"))
+            . tog(GetLang("显示按钮条"), "ChkPet2Buttons", MainSoftData.Pet2ShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
             . tog(GetLang("宏起止说话"), "ChkPet2SayKind", MainSoftData.Pet2SayKind, GetLang("宏开始与结束时让她说一句话"))
             . '<Button Name="BtnPet2Voice" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,5" Content="' this._XmlEsc(GetLang("共享语音设置")) '"/>'
             , "0", "", "pet2")
@@ -889,6 +889,7 @@
         monitorCountdownGroup := '<StackPanel VerticalAlignment="Top">' macroMonitorCard countdownCard '</StackPanel>'
         peripheralCard := card(GetLang("外设"), "&#xE7FC;"
             , cmb(GetLang("显示类型"), "CmbPeripheralMode", GetLangArr(["不显示", "键盘", "键鼠", "键鼠游戏", "手柄"]), PeripheralHost.DisplayIndex(), false, GetLang("实时显示按键和鼠标操作，输入密码前请关闭。"))
+            . cmb(GetLang("按键类型"), "CmbPeripheralKeyType", GetLangArr(["物理+宏按键", "物理按键", "宏按键"]), MainSoftData.PeripheralKeyType)
             . tog(GetLang("显示桌宠"), "ChkPeripheralShowPet", MainSoftData.PeripheralShowPet)
             . sld(GetLang("显示大小"), "PeripheralScaleCon", "PeripheralScaleVal", MainSoftData.PeripheralScale, 40, 150, 1, "40% – 150%")
             , "0", "", "peripheral")
@@ -1229,6 +1230,7 @@
         this._Bind("ChkL2dMascot", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowL2dMascot"))
         this._Bind("ChkPet2Show", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet2"))
         this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
+        this._Bind("CmbPeripheralKeyType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralKeyType"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
         this._Bind("EditPet2Scale", "LostFocus", ObjBindMethod(this, "OnPetIntEdit", "Pet2Scale", 40, 150))
         this._Bind("ChkPet2Theme", "Click", ObjBindMethod(this, "OnCheckEdit", "Pet2Theme"))

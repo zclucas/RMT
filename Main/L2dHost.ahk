@@ -311,6 +311,62 @@ class Pet2Host extends L2dHost {
 
     static ScalePct() => Max(40, Min(150, Integer(MainSoftData.Pet2Scale)))
 
+    ; 只在实际选中支持页时计时，后台预加载不算停留。
+    static SupportWindow := 0
+    static SupportSince := 0
+    static SupportTick := ObjBindMethod(Pet2Host, "_CheckSupport")
+
+    static WatchSupport(hwnd, idx) {
+        SetTimer(this.SupportTick, 0)
+        this.SupportWindow := 0
+        this.SupportSince := 0
+        if !hwnd || idx != GetTableIndexByID("Reward") || !this.Enabled
+            return
+        last := CfgRead(SettingFile, "SupportReminder", "Pet2PurseUTC", "")
+        if last != "" && IsTime(last) && DateDiff(A_NowUTC, last, "Seconds") < 7 * 24 * 60 * 60
+            return
+        this.SupportWindow := hwnd
+        this._CheckSupport()
+        SetTimer(this.SupportTick, 200)
+    }
+
+    static _CheckSupport(*) {
+        hwnd := this.SupportWindow
+        if !this.Enabled || !hwnd || !DllCall("IsWindow", "Ptr", hwnd) || MainSoftData.TableIndex != GetTableIndexByID("Reward") {
+            this.WatchSupport(0, 0)
+            return
+        }
+        if !WinActive("ahk_id " hwnd) || DllCall("IsIconic", "Ptr", hwnd) || !DllCall("IsWindowVisible", "Ptr", hwnd) {
+            this.SupportSince := 0
+            return
+        }
+        now := DllCall("GetTickCount64", "UInt64")
+        static previous := 0
+        if !this.SupportSince || now - previous > 1000
+            this.SupportSince := now
+        previous := now
+        if now - this.SupportSince <= 10000
+            return
+        ; 宿主忙碌或未成功呈现时不消耗冷却，继续停留才会重试。
+        this.SupportSince := now
+        if WinExist("ahk_class RMT_Pet2Host")
+            this.Send(Map("cmd", "purse", "window", String(hwnd)))
+    }
+
+    static _PurseShown(host, unused, msg, hwnd) {
+        if hwnd != A_ScriptHwnd || !host || host != WinExist("ahk_class RMT_Pet2Host")
+            return
+        this.WatchSupport(0, 0)
+        CfgWrite(A_NowUTC, SettingFile, "SupportReminder", "Pet2PurseUTC")
+        Cfg_FlushFile(SettingFile)
+    }
+
+    ; 随宿主握手登记右键消息接收窗口，复用已有进程时也会刷新。
+    static Ping(quiet := true) {
+        static registered := OnMessage(0x82B3, ObjBindMethod(Pet2Host, "_PurseShown"))
+        return this.Send(Map("cmd", "ping", "pid", ProcessExist(), "buttons", String(A_ScriptHwnd)), quiet)
+    }
+
     static SendTips() {
         super.SendTips()
         this.Configure()
@@ -323,7 +379,8 @@ class Pet2Host extends L2dHost {
         if MainSoftData.Pet2Theme
             try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
         this.Bar.ApplyPalette("#FF" color, MainSoftData.Pet2Theme ? MainSoftData.ThemeColors : 0)
-        this.Send(Map("cmd", "pet2", "name", "1,0,0," color, "active", MainSoftData.Pet2HideFullscreen ? 1 : 0))
+        this.Send(Map("cmd", "pet2", "name", "1,0,0," color, "purse", GetLang("咦？一分钱都没了……")
+            , "active", MainSoftData.Pet2HideFullscreen ? 1 : 0))
     }
 }
 
@@ -357,6 +414,38 @@ class PeripheralHost extends L2dHost {
     static Pid := 0
     static ProcessHandle := 0
     static WaitTries := 0
+    static JoySlot() {
+        global ViGJoy
+        if IsSet(ViGJoy) && IsObject(ViGJoy) && ViGJoy.HasProp("XInputSlot")
+            return ViGJoy.XInputSlot
+        return ViiperGamepad.XInputSlot
+    }
+
+    ; XInput 槽位用于排除本程序的虚拟手柄。同步输出值也支持不占 XInput 槽位的 PS 手柄。
+    static JoyEvent(kind, key, value) {
+        if MainSoftData.PeripheralDisplayType != 4
+            return
+        static buttons := Map("A",0x1000, "B",0x2000, "X",0x4000, "Y",0x8000, "LB",256, "RB",512,
+            "LS",64, "RS",128, "Back",32, "Start",16, "Guide",1024)
+        static directions := Map("None",0, "Up",1, "Down",2, "Left",4, "Right",8,
+            "UpLeft",5, "UpRight",9, "DownLeft",6, "DownRight",10)
+        static axes := Map("LX",258, "LY",259, "RX",260, "RY",261, "LT",262, "RT",263)
+        switch kind {
+            case "Btn":
+                code := 256
+                value := buttons.Get(JoyBackendButton(key, false), 0) * (value ? 1 : -1)
+            case "Dpad":
+                code := 257
+                value := directions.Get(key, 0)
+            case "Axis": code := axes[key]
+            case "Reset": code := 264
+            default: return
+        }
+        hwnd := DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
+        if hwnd
+            DllCall("PostMessageW", "Ptr", hwnd, "UInt", 0x82B3, "UPtr", code | ((this.JoySlot()+1) << 16), "Ptr", value)
+    }
+
     static ScalePct() => MainSoftData.PeripheralScale
     static _LaunchCommand() {
         cmd := super._LaunchCommand()
@@ -373,7 +462,7 @@ class PeripheralHost extends L2dHost {
         options := MainSoftData.PeripheralDisplayType ",0,0," color "," (MainSoftData.TriggerJoyType == "PS5" ? 1 : 0)
         for slot in ["03", "06", "07", "08", "10", "14", "15"]
             options .= "," SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color" slot), -6)
-        options .= "," (MainSoftData.PeripheralShowPet ? 1 : 0)
+        options .= "," (MainSoftData.PeripheralShowPet ? 1 : 0) "," MainSoftData.PeripheralKeyType "," this.JoySlot()
         this.Send(Map("cmd", "pet2", "name", options, "scale", MainSoftData.PeripheralScale, "active", 0))
     }
 }

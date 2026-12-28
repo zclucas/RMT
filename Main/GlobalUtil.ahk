@@ -2,6 +2,9 @@
 ; §3 命令行：单实例由 EnsureSingleInstance() 自管理（命名互斥+文件命令队列 IPC），
 ; 二次启动携带参数时转发给运行实例执行，不再用 #SingleInstance Force 的替换语义（会终止运行中的宏）
 #SingleInstance Off
+; MacroEditGui 会间接加载 MainGlobalUtil，须在调度器等订阅者构造前创建总线。
+#Include Util\HotReloadBus.ahk
+global MyHotReloadBus := HotReloadBus()
 ; 主题、编辑器预览及实时字幕只由主进程使用。
 #Include Util\ThemeUtil.ahk
 #Include Util\TranslationUtil.ahk
@@ -59,7 +62,6 @@
 #Include Util\ErrorHandler.ahk
 #Include Util\FixCompatUtil.ahk
 #Include Util\IniImportUtil.ahk
-#Include Util\HotReloadBus.ahk
 #Include Util\VoiceUtil.ahk
 #Include Util\SttUtil.ahk
 #Include Util\TtsUtil.ahk
@@ -213,7 +215,6 @@ global MyMacroSettingGui := MacroSettingGui()
 global MyVarListenGui := VarListenGui()
 global MyMacroGui := MacroEditGui()
 global MyMacroGraphGui := MacroGraphGui()
-global MyHotReloadBus := HotReloadBus()   ;配置热重载总线（编辑器广播变更，消费端空闲时重建；先于各消费端实例化以便 __new 订阅）
 global MyMenuWheel := MenuWheelGui()
 global MyMenuMacroSettingGui := MenuMacroSettingGui()
 global MyUIMacroGui := UIMacroGui()

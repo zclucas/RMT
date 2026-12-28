@@ -201,7 +201,10 @@ LoadMainSetting() {
         , "Pet2HideFullscreen", false, "Pet2SayKind", true, "PeripheralShowPet", true)
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
     MainSoftData.Pet2Hotkey := CfgRead(SettingFile, SettingSection, "Pet2Hotkey", "")
-    for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralScale", [100, 40, 150], "Pet2Scale", [80, 40, 150]) {
+    ; 旧版桌宠2以 80 对应 270 DIP。旧外设迁移仍读取原比例，之后再换算桌宠。
+    petScaleBase := CfgRead(SettingFile, SettingSection, "Pet2ScaleBase", 80) == 100 ? 100 : 80
+    for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralKeyType", [1, 1, 3]
+        , "PeripheralScale", [100, 40, 150], "Pet2Scale", [petScaleBase, 40, 150]) {
         raw := CfgRead(SettingFile, SettingSection, key, spec[1])
         MainSoftData.%key% := IsInteger(raw) ? Max(spec[2], Min(spec[3], Integer(raw))) : spec[1]
     }
@@ -223,6 +226,8 @@ LoadMainSetting() {
         if shown != "" || (IsInteger(legacy) && legacy >= 2 && legacy <= 4)
             CfgWrite(MainSoftData.PeripheralDisplayType, SettingFile, SettingSection, "PeripheralDisplayType")
     }
+    if petScaleBase == 80
+        MainSoftData.Pet2Scale := Min(150, Round(MainSoftData.Pet2Scale * 100 / 80))
     MainSoftData.ShowL2dMascot := !!CfgRead(SettingFile, SettingSection, "ShowL2dMascot", false)
     MainSoftData.L2dMascotHotkey := CfgRead(SettingFile, SettingSection, "L2dMascotHotkey", "")
     ; 桌宠：按钮条、宏起止说话、唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。

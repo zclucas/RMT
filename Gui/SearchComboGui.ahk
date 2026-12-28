@@ -743,7 +743,8 @@ class SearchComboGui {
             return
         if (!this._ConfirmImageEditor())
             return
-        this.SaveSearchData()
+        if (!this.SaveSearchData())
+            return
         ; SaveSearchData 重建了 Data.SearchTargetArr，重绑 TargetList 到新数组（元素值来自 UI 最新输入）
         this.TargetList := this.Data.SearchTargetArr
         last := this.TargetList[this.TargetList.Length]
@@ -786,7 +787,8 @@ class SearchComboGui {
         }
         if (!this._ConfirmImageEditor())
             return
-        this.SaveSearchData()
+        if (!this.SaveSearchData())
+            return
         this.TargetList := this.Data.SearchTargetArr
         this.TargetList.RemoveAt(n)
         if (n < this.CurTarget)
@@ -804,7 +806,8 @@ class SearchComboGui {
             return
         if (!this._ConfirmImageEditor())
             return
-        this.SaveSearchData()
+        if (!this.SaveSearchData())
+            return
         this.TargetList := this.Data.SearchTargetArr
         tmp := this.TargetList[n]
         this.TargetList[n] := this.TargetList[newIdx]
@@ -1109,7 +1112,8 @@ class SearchComboGui {
         valid := this.CheckIfValid()
         if (!valid)
             return
-        this.SaveSearchData()
+        if (!this.SaveSearchData())
+            return
         action := this.SureBtnAction
         action(this.GetCommandStr())
         this.OnGuiClose()
@@ -1277,7 +1281,8 @@ class SearchComboGui {
         valid := this.CheckIfValid()
         if (!valid)
             return
-        this.SaveSearchData()
+        if (!this.SaveSearchData())
+            return
         RunEditorMacroPreview(this.GetCommandStr(), false, this.WindowBindingContext)
     }
 
@@ -1336,6 +1341,9 @@ class SearchComboGui {
     }
 
     SaveSearchData() {
+        ui := this.ui, targets := this.TargetList, count := targets.Length
+        if (!IsObject(ui) || !count)
+            return false
         data := this.Data
         ; 在增删、排序前一次读取整个表单，避免逐字段跨进程查询。
         names := ["WinInfoCon", "SatisfyCountCon", "SearchCountCon", "SearchIntervalCon",
@@ -1346,7 +1354,16 @@ class SearchComboGui {
                 "EndPosX", "EndPosY", "Color", "Text", "ImagePath"]
                 names.Push(tn field)
         }
-        values := this.ui.Query(names*)
+        values := ui.Query(names*)
+        if (this.ui != ui || this.Data != data || this.TargetList != targets || targets.Length != count)
+            return false
+        ; 动态卡片可能还在重建，完整读取后才能替换旧目标。
+        for name in names {
+            if (!values.Has(name)) {
+                RmtDialog.Info(GetLang("配置尚未保存，请稍后重试。"), "", this.Hwnd())
+                return false
+            }
+        }
         data.SearchMode := 2
         data.WinInfo := values["WinInfoCon"]
         ; 收集目标数组
@@ -1407,6 +1424,7 @@ class SearchComboGui {
             MySoftData.GlobalVariMap[data.ResultSaveName] := true
 
         SaveMacroCMDData(data)
+        return true
     }
 
     OnClickPreviewArea(n, *) {

@@ -251,6 +251,9 @@ FindWinText(&ResX, &ResY, hwnd, X1, Y1, X2, Y2, text, mode, engine := "") {
 ; 窗口文本识别
 ; C++ 后台截图 -> OpenCv 转 Mat -> RapidOcr 识别 Mat
 GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, mode, engine := "") {
+    ; 最小化时客户区会缩小，本轮按未识别处理，窗口恢复后正常重试。
+    if DllCall("IsIconic", "Ptr", hwnd)
+        return ""
     if (OpenCvEnsure() != "")
         return ""
 
@@ -273,6 +276,9 @@ GetWinTextObjArr(hwnd, X1, Y1, X2, Y2, mode, engine := "") {
     ; DWM 对从未进入屏幕的窗口可能返回空帧，直接请求目标绘制客户区。
     ; 保持窗口位置与前台焦点，并沿用原搜索区域的相对坐标。
     WinGetClientPos(,, &clientW, &clientH, hwnd)
+    ; 截图期间也可能最小化。
+    if DllCall("IsIconic", "Ptr", hwnd)
+        return ""
     if (X1 < 0 || Y1 < 0 || searchW <= 0 || searchH <= 0
         || X2 > clientW || Y2 > clientH)
         throw Error("OCR 搜索区域超出窗口客户区。")
