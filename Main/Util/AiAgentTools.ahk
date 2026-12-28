@@ -23,7 +23,7 @@ class AiAgentTools {
         for raw in [
             AiAssist._ToolDef("search_tools", "每条新用户消息重置操作工具。用空格分隔函数名或关键词，一次加载最多五项，下一轮直接调用。", query),
             AiAssist._ToolDef("search_skills", "查找任务流程说明，不加载操作工具。传 * 列出前20项。", query),
-            AiAssist._ToolDef("read_skill", "按 name 原值读取技能，遵守用户指定的交付格式并保留模板标点。reference 可指定返回的参考文件，offset 为已读字符数。", '[{"name":"name","type":"string","req":true},{"name":"reference","type":"string"},{"name":"offset","type":"integer"}]'),
+            AiAssist._ToolDef("read_skill", "按 name 原值读取技能，按用户要求套用交付模板时只替换指定的内容，原有括号和标点原样保留。reference 可指定返回的参考文件，offset 为已读字符数。", '[{"name":"name","type":"string","req":true},{"name":"reference","type":"string"},{"name":"offset","type":"integer","desc":"从0开始，翻页传上次 next_offset，返回0即结束，不要猜偏移量"}]'),
             AiAssist._KnowledgeTool()
         ] {
             fn := JSON.parse(raw, true)["function"]
@@ -85,10 +85,14 @@ class AiAgentTools {
             "rmt_type_text","键入 输入文字 打字 keyboard input typing text",
             "rmt_launch","打开 启动 open run","rmt_mouse_move","移动鼠标 鼠标移动",
             "rmt_mouse_click","点击鼠标 鼠标点击 单击 双击","rmt_find_image","找图 识图",
-            "rmt_find_text","找字 搜字 找文字 查找文字 搜索文字 文字定位 定位文字 等待文字 识别文字 文字坐标 OCR",
+            "rmt_debug_status","侧栏节点 调试器 断点列表 读取调试状态",
+            "rmt_debug_action","打断点 设置断点 移除断点 侧栏调试 单步跳过",
+            "rmt_browser","当前页面 当前网页 网页表单 浏览器操作 网页输入 网页元素 勾选 复选框",
+            "rmt_ai_decision","图像判断 视觉判断 判断图形 OCR判断 识别状态",
+            "rmt_find_text","文字出现 等待出现 等待文本出现 找字 搜字 找文字 查找文字 搜索文字 文字定位 定位文字 等待文字 识别文字 文字坐标 OCR",
             "rmt_list_windows","枚举窗口 查找窗口 窗口标题 窗口句柄",
             "rmt_window_action","窗口最小化 取消置顶 窗口移动 恢复窗口",
-            "rmt_list_controls","枚举控件 查找控件 列出按钮 输入框 编辑框",
+            "rmt_list_controls","界面控件 窗口字段 枚举控件 查找控件 列出按钮 输入框 编辑框",
             "rmt_control_action","修改控件 填写输入框 写入文本框 读取控件",
             "read_file","读文件 读取文件 查看文件 文件读取 读取文本 读取文本文件 文件内容 文本文件 文件 file",
             "write_file","写文件 写入文件 创建文件 新建文件 保存文件 文件写入 保存文本 写入文本 文本文件 文件 file",
@@ -177,14 +181,19 @@ class AiAgentTools {
                             if (action != "执行JS" && !InStr(action,"脚本") && !InStr(action,"JavaScript"))
                                 actions.Push(action)
                         choices["ActionType"] := actions
-                    } else if (command == "网络请求")
+                    } else if (command == "网络请求") {
                         choices["Method"] := ["GET","POST","PUT","DELETE"]
-                    else if (command == "运行")
+                        choices["BodyType"] := ["JSON","表单","原始文本"]
+                    } else if (command == "运行")
                         choices["Mode"] := ["不等待"]
                     fields := Map()
                     for key, value in defaults {
                         fields[key] := choices.Has(key) && choices[key] is Array && choices[key].Length
                             ? Map("enum", choices[key]) : Map()
+                    }
+                    if (command == "网络请求") {
+                        fields["Headers"] := Map("type","string","description","可省略。每行一个 名称: 值，Content-Type 由 BodyType 自动设置。")
+                        fields["Body"] := Map("type","string","description","JSON 请求传序列化后的正文字符串，保留原始值类型。")
                     }
                     schema["properties"]["data"] := Map("type","object","properties",fields,"additionalProperties",JSON.false)
                     description := StrReplace(description, "先单独查询本指令取得defaults；", "需要默认值时用 list_instructions 查询；")
@@ -279,6 +288,7 @@ class AiAgentTools {
         if (this.skills.Count)
             return
         this.skills["macro-runner"] := {label:"宏运行", description:"启动已有宏、等待结束、顺序执行多个宏及查询运行状态，不修改配置"}
+        this.skills["screen-observation"] := {label:"屏幕识别", description:"当前画面、图像判断、视觉识别、OCR 文字定位和等待出现"}
         this.skills["desktop-actions"] := {label:"桌面操作", description:"一次性按键、输入、窗口和控件操作、截图、找图和文字定位"}
         this.skills["macro-editor"] := {label:"宏编辑", description:"创建、读取、修改和验证 RMT 宏与步骤"}
         this.skills["drawing"] := {label:"绘图", description:"draw_image 图片绘制、图层和几何参数"}
@@ -317,9 +327,13 @@ class AiAgentTools {
             case "macro-runner":
                 body := "用户要求本次执行已有宏时，用 search_tools 分别加载 read_macro、run_macro、macro_run_status。按页签和序号读取，传回原始 ID、配置名和正文及各钩子原文。"
                     . "按顺序执行时，先用返回的 run_id 等待结束，检查错误和目标结果，再启动下一个。不要写入永久触发关系。仅查询状态时不要启动。"
+            case "screen-observation":
+                body := "单次观察当前画面先用 search_tools 加载所需函数。找文字或等待文字出现用 rmt_find_text 的 text、timeout_ms，按 found 和命中文字核验。"
+                    . "判断图形用 rmt_ai_decision 的 source=image，按 OCR 文字判断用 source=text，提供 question 和候选 options。只需读屏可用 rmt_screenshot 的 ocr_items。"
+                    . "只有目标是匹配模板时才用 rmt_find_image。命中模板不能证明某段文字出现。屏幕结果不代表离线文件内容。"
             case "desktop-actions":
                 body := "用 search_tools 按名称加载直接工具。窗口用 rmt_list_windows 查真实句柄，控件用 rmt_list_controls 查状态与 selector。按键用 rmt_press_keys，文字输入用 rmt_type_text，先确认输入目标。"
-                    . "视觉定位用 rmt_find_image 或 rmt_find_text，确认返回 found 和位置。只定位时不要点击。单次操作无需创建宏。"
+                    . "屏幕视觉与文字判断见 screen-observation，确认返回 found 和位置。只定位时不要点击。单次操作无需创建宏。"
             case "macro-editor":
                 body := "仅在用户明确要求保存或修改宏时写配置。临时运行请查 macro-runner，单次电脑操作请查 desktop-actions。用 search_tools 加载所需工具。list_macros 定位页签。新增用 add_macro 传 trigger_key 和 commands。点击含松开。只在要求导出独立包时才生成配置文件。修改已有宏先 read_macro，再用 update_macro 传 tab、index、item_id 和要改的字段，省略未修改字段。整宏写回用 mcp_build_macro 和完整 commands。"
                     . "单步修改用 read_macro_step、preview_macro_step_edit、apply_macro_step_edit，启用或跳过用 set_macro_step_enabled。检查保存回执中的字段和 validation，缺少必要信息时再回读或 validate_macro。独立配置用 mcp_generate_rmt_config。生成配置不代表授权运行。"
@@ -352,9 +366,14 @@ class AiAgentTools {
         }
         offset := args.Get("offset",0)
         if (!IsInteger(offset) || offset < 0 || offset > StrLen(body))
-            throw Error("offset 超出技能范围。")
-        response := Map("ok",JSON.true,"name",name,"content",SubStr(body,offset+1,4000),
-            "next_offset",offset+4000 < StrLen(body) ? offset+4000 : 0)
+            throw Error("offset 超出技能范围，全文 " StrLen(body) " 字符。请按上一次 next_offset 读取。")
+        end := Min(offset + 4000, StrLen(body))
+        if (offset > 0 && offset < StrLen(body) && (code := Ord(SubStr(body, offset + 1, 1))) >= 0xDC00 && code <= 0xDFFF)
+            offset--
+        if (end < StrLen(body) && (code := Ord(SubStr(body, end, 1))) >= 0xD800 && code <= 0xDBFF)
+            end--
+        response := Map("ok",JSON.true,"name",name,"content",SubStr(body,offset+1,end-offset),
+            "total_chars",StrLen(body),"offset",offset,"next_offset",end < StrLen(body) ? end : 0)
         if (references.Count && ref == "") {
             response["references"] := []
             for file in references

@@ -117,7 +117,7 @@ python -B Scripts/CheckMcpChanges.py
 | 增量移动 | 待核对 | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
 | 后台鼠标 | 待更新 | 后台鼠标,鼠标 | MMProGui.ahk | 窗口绑定和滚轮方向。本次仅调整虚拟光标透明绘制和图标偏移，指令参数与实际点击坐标不变；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变；核对宏图按键与操作类型的多语言回读，枚举不变 |
 | 输入 | 待更新 | 输入 | InputGui.ahk,InputUtil.ahk | 输入种类、选项、取消与保存；异步开窗，不改变指令格式；仅单选、多选保存选项，漏读时阻止保存和增删；补绑初始选项删除事件，仅改编辑器交互和取值；核对多语言选择目录、状态、暂停和取消仅按本字段选项回写，枚举不变 |
-| 输出 | 待更新 | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义；异步开窗，不改变指令格式；核对发送和粘贴内容的多语言回读，枚举不变 |
+| 输出 | 待更新 | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义，核对发送内容的字面花括号与变量同名行为；异步开窗，不改变指令格式；核对发送和粘贴内容的多语言回读，枚举不变 |
 | 提示 | 待核对 | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 提示类型、时长、倒计时结束分支；异步开窗，指令参数和执行逻辑不变 |
 | 循环 | 待更新 | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件；逻辑树共享粘贴拒绝直接及间接自引用；异步开窗，不改变指令格式 |
 | 宏操作 | 待更新 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式；旧 MacroSerial 转 Serial，所有宏转其他宏，旧跳转和分支尾兼容；回填原跳转，核对启用禁用在编辑器及宏图中按 TableSymbol、FoldID、Serial 定位，不新增选项 |
@@ -130,8 +130,8 @@ python -B Scripts/CheckMcpChanges.py
 | 运行 | 待更新 | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；验证不等待模式传递环境、文件输入回读及缺失时拒绝启动 |
 | 文件读写 | 待核对 | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式 |
 | Excel | 待更新 | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 核对直接读写回执 sheet_name 与实际工作表，验证序号、名称及旧组件兼容；工作表、行列范围和条件标记；异步开窗，不改变指令格式 |
-| 网络请求 | 待核对 | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | URL、Header、Body、超时与响应；异步开窗，不改变指令格式 |
-| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变；旧 UseCDP 转 UseDebugProtocol，显式关闭按普通模式打开，验证 Firefox 枚举 |
+| 网络请求 | 待更新 | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | 核对 AI 工具 BodyType 枚举、Headers 逐行格式和 JSON 正文；URL、Header、Body、超时与响应；异步开窗，不改变指令格式 |
+| 浏览器 | 待更新 | 浏览器 | Browser*.ahk,CommandStorage.cs | 直接操作先读当前标签页与元素状态，核对只查不点击；动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变；旧 UseCDP 转 UseDebugProtocol，显式关闭按普通模式打开，验证 Firefox 枚举 |
 | 文本处理 | 待更新 | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式；核对文本提取和处理模式的多语言回读，枚举不变 |
 | 数组 | 待更新 | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗及数组错误提示本地化，字段与执行语义不变；核对操作类型和参数类型的多语言回读，枚举不变 |
 | RMT指令 | 待更新 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位 |
@@ -174,7 +174,7 @@ python -B Scripts/CheckMcpChanges.py
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
 | 导入导出与迁移 | 待更新 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试 |
-| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（默认 5 段，每段 1400 字，验证显式覆盖）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、知识摘录、宏间隔与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
+| 共享协议 | 待更新 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（若小兔工具默认 3 段，每段 800 字，验证显式覆盖至 5 段、每段 1400 字）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、屏幕识别技能、技能分页与知识摘录、宏间隔、触发类型名称与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类
