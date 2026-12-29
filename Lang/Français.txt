@@ -4829,3 +4829,11 @@ OCR 引擎切换失败=Échec du changement de moteur OCR
 文本解析失败，已自动撤销编辑=Échec de l’analyse du texte ; les modifications ont été annulées
 
 条件断点=Point d’arrêt conditionnel
+运算符优先级=Priorité des opérateurs
+由高到低依次计算=Évalué de la plus haute à la plus basse
+括号=Parenthèses
+一元运算=Unaire
+乘除取模=Multiplier, Diviser, Modulo
+加减=Additionner, Soustraire
+逻辑与=ET logique
+逻辑或=OU logique
