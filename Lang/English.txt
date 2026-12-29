@@ -3208,7 +3208,6 @@ CDP 会话与所选浏览器不匹配，请重新打开网址。=The CDP session
 当前配置名称无效=Current configuration name is invalid
 正在打包当前配置…=Packaging current configuration…
 自定义截图=Custom screenshot
-截图保存到剪切板=Save screenshot to clipboard
 截图范围=Screenshot range
 命名方式=Naming method
 截图保存路径，留空时只保存截图，不写入变量。=Screenshot save path; if left blank, only the screenshot is saved and no variable is written.

@@ -3226,7 +3226,6 @@ CDP 会话与所选浏览器不匹配，请重新打开网址。=La session CDP 
 当前配置名称无效=Le nom de la configuration actuelle est invalide
 正在打包当前配置…=Empaquetage de la configuration actuelle en cours…
 自定义截图=Capture d'écran personnalisée
-截图保存到剪切板=Enregistrer la capture dans le presse-papiers
 截图范围=Plage de capture
 命名方式=Mode de nommage
 截图保存路径，留空时只保存截图，不写入变量。=Chemin d'enregistrement de la capture ; si vide, seule la capture est enregistrée sans écrire dans une variable.

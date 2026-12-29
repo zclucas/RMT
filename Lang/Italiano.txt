@@ -3173,7 +3173,6 @@ F1：拾取窗口控件=F1: preleva controllo finestra
 当前配置名称无效=Il nome della configurazione corrente non è valido
 正在打包当前配置…=Creazione del pacchetto della configurazione corrente in corso…
 自定义截图=Cattura schermo personalizzata
-截图保存到剪切板=Salva cattura schermo negli appunti
 截图范围=Area cattura schermo
 命名方式=Metodo di denominazione
 截图保存路径，留空时只保存截图，不写入变量。=Percorso di salvataggio cattura schermo; se vuoto salva solo la cattura senza scrivere variabili.
