@@ -71,7 +71,7 @@ class IntervalGui {
 
         body := main.Add("Grid").Grid_Row(1).Margin("16,10,16,12").ClipToBounds("False")
         ; 时间B：Grid 行 Auto（Collapsed 收成 0），行内 Height=36 与上下固定行同间隔
-        body.Rows("36", "36", "36", "Auto", "28", "44")
+        body.Rows("36", "36", "36", "Auto", "44")
         body.Cols(CmdEditorForm.SingleColumns()*)
 
         CmdEditorForm.Label(body, "备注").Grid_Row(0).Grid_Column(0).VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
@@ -89,7 +89,7 @@ class IntervalGui {
         combo.Add("ComboBoxItem").Content(GetLang("固定")).Tag("1")
         combo.Add("ComboBoxItem").Content(GetLang("随机")).Tag("2")
 
-        CmdEditorForm.Label(body, "时间A").Grid_Row(2).Grid_Column(0).Name("TimeTip1")
+        CmdEditorForm.Label(body, "时间(ms)").Grid_Row(2).Grid_Column(0).Name("TimeTip1")
             .ToolTip(GetLang("等待的毫秒数；随机模式下为最短时长。")).VerticalAlignment("Center")
             .Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         body.Add("ComboBox").Grid_Row(2).Grid_Column(1).Name("TimeVarCon1").Height(26).MinHeight(26).IsEditable("True")
@@ -100,17 +100,14 @@ class IntervalGui {
         timeRow2 := body.Add("Grid").Name("TimeRow2").Grid_Row(3).Grid_ColumnSpan(2)
             .Height(36).MinHeight(36).Visibility("Collapsed")
         timeRow2.Cols(CmdEditorForm.SingleColumns()*)
-        CmdEditorForm.Label(timeRow2, "时间B").Grid_Column(0).ToolTip(GetLang("随机等待的最长毫秒数。"))
+        CmdEditorForm.Label(timeRow2, "最大(ms)").Grid_Column(0).ToolTip(GetLang("随机等待的最长毫秒数。"))
             .VerticalAlignment("Center").Foreground("{DynamicResource TextMain}").FontSize(CmdEditorForm.FontSize())
         timeRow2.Add("ComboBox").Grid_Column(1).Name("TimeVarCon2").Height(26).MinHeight(26).IsEditable("True")
             .VerticalAlignment("Center").VerticalContentAlignment("Center").FontSize(CmdEditorForm.FontSize())
             .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        body.Add("TextBlock").Grid_Row(4).Grid_ColumnSpan(2).Text(GetLang("单位：毫秒"))
-            .VerticalAlignment("Center").Foreground("{DynamicResource TextSub}").FontSize(CmdEditorForm.FontSize())
-
-        btnRow := body.Add("StackPanel").Grid_Row(5).Grid_ColumnSpan(2).Orientation("Horizontal")
+        btnRow := body.Add("StackPanel").Grid_Row(4).Grid_ColumnSpan(2).Orientation("Horizontal")
             .HorizontalAlignment("Center").VerticalAlignment("Bottom").Margin("0,0,0,4")
         AddCmdOkBtn(btnRow)
 
@@ -231,6 +228,7 @@ class IntervalGui {
         if (!IsObject(this.ui))
             return
         showTime2 := this._SelectedIntervalMode() == "随机"
+        this.ui.Update("TimeTip1", "Text", GetLang(showTime2 ? "最小(ms)" : "时间(ms)"))
         this.ui.Update("TimeRow2", "Visibility", showTime2 ? "Visible" : "Collapsed")
         ; 显隐时间B后按内容定高（最大化/拖边后若已 Manual，写回才会跟着变）
         try this.ui.Update("Window", "SizeToContent", "Height")
@@ -259,7 +257,7 @@ class IntervalGui {
 
             if (IsNumber(this.ui.Query("TimeVarCon1")) && IsNumber(this.ui.Query("TimeVarCon2"))) {
                 if (this.ui.Query("TimeVarCon1") >= this.ui.Query("TimeVarCon2")) {
-                    RmtDialog.Info(GetLang("时间A 需要小于 时间B"))
+                    RmtDialog.Info(GetLang("最小(ms) 需要小于 最大(ms)"))
                     return
                 }
             }

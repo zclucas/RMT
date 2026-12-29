@@ -406,7 +406,7 @@ class FrontInfoGui {
 
     GetInfoStr() {
         switch this.SourceMode() {
-            case 0: return "{运行时句柄ID}"
+            case 0: return "{运行时鼠标句柄}"
             case 1: return NormalizeWindowBinding(this.ui.Query("InfoText2"))
             case 3: return this.scope == "macro" ? "{所有窗口}" : ""
             case 4: return "{模块窗口绑定}"

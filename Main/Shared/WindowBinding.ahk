@@ -45,9 +45,9 @@ IsHandleWindowBinding(infoStr) {
 
 IsMouseWindowBinding(infoStr) {
     infoStr := NormalizeWindowBinding(infoStr)
-    if (infoStr == "{运行时句柄ID}" || infoStr == "{句柄ID}")
+    if (infoStr == "{运行时鼠标句柄}" || infoStr == "{句柄ID}")
         return true
-    return RegExMatch(infoStr, "^\{([^{}]+)\}$", &name) && GetBuiltinVarName(name[1]) == "运行时句柄ID"
+    return RegExMatch(infoStr, "^\{([^{}]+)\}$", &name) && GetBuiltinVarName(name[1]) == "运行时鼠标句柄"
 }
 
 WindowBindingMouseActive(*) {

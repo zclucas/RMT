@@ -1228,7 +1228,6 @@ class MacroGraphFormalMixin {
         this._AddEditableComboRow(body, "SsEXRow_" id, GetLang("终止X"), "SsEX_" id, GetGuiVarReferences(isWin ? "customX" : "x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndX") ? d.ssEndX : A_ScreenWidth, true), st != "自定义截图", lw, cw)
         this._AddEditableComboRow(body, "SsEYRow_" id, GetLang("终止Y"), "SsEY_" id, GetGuiVarReferences(isWin ? "customY" : "y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndY") ? d.ssEndY : A_ScreenHeight, true), st != "自定义截图", lw, cw)
         this._AddComboRow(body, "SsNameRow_" id, GetLang("命名方式"), "SsNameCmb_" id, GetLangArr(["固定", "序号自增"]), nt == "固定名称" ? 0 : 1, true, true, lw, cw)
-        this._AddCheckRow(body, "SsClipRow_" id, "SsClipTog_" id, GetLang("截图保存到剪切板"), d.HasOwnProp("ssToClipboard") && d.ssToClipboard, true)
         this._AddEditableComboRow(body, "SsResNameRow_" id, GetLang("结果变量"), "SsResName_" id, varList, rn, true, lw, cw, "SsResultLabel_" id, GetLang("截图保存路径，留空时只保存截图，不写入变量。"))
     }
 
