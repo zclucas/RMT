@@ -4809,3 +4809,9 @@ OCR 引擎切换失败=Échec du changement de moteur OCR
 执行成功。=Exécution réussie.
 执行失败。=Échec de l'exécution.
 执行超时。=Délai dépassé.
+
+标注=Annotations
+
+文本解析失败，已自动撤销编辑=Échec de l’analyse du texte ; les modifications ont été annulées
+
+条件断点=Point d’arrêt conditionnel

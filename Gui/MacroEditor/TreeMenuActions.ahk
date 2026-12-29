@@ -178,6 +178,24 @@
                 this.MacroTreeViewCon.SetBreakPoint(this.CurItemID, !curOn)
                 this._NotifyBpChanged()
             }
+            case "BpCond":
+            {
+                if (!this._bpAllowed || !this.CurItemID)
+                    return
+                curOn := this.MacroTreeViewCon.IsBreakPoint(this.CurItemID)
+                if (!curOn && SubStr(cleanItemText, 1, 2) == "🚫") {
+                    RmtDialog.Info(GetLang("跳过指令不可设置断点"), "", "Owner" this.Gui.Hwnd)
+                    return
+                }
+                if (SubStr(cleanItemText, 1, 1) == "⎖") {
+                    RmtDialog.Info(GetLang("该行不可设置断点"), "", "Owner" this.Gui.Hwnd)
+                    return
+                }
+                curCond := this.GetBreakpointCondition(this.CurItemID)
+                if (curCond == "" && curOn)
+                    curCond := "true"
+                this._ShowBpCondDialog(this.CurItemID, curCond)
+            }
             case GetLang("复制"):
             {
                 FeedbackDiagnostics.Edit("复制指令")

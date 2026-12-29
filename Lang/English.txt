@@ -4808,3 +4808,9 @@ OCR 引擎切换失败=Failed to switch OCR engine
 执行成功。=Succeeded.
 执行失败。=Failed.
 执行超时。=Timed out.
+
+标注=Annotations
+
+文本解析失败，已自动撤销编辑=Failed to parse text; edits have been reverted
+
+条件断点=Conditional breakpoint
