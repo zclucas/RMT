@@ -1225,8 +1225,17 @@
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
         addVarBtn.InjectResources(btnStyle)
 
-        CmdEditorForm.Label(body, "运算符").Width("Auto").Margin("0,8,0,0")
-        ops := ["&&", "||", "!", "==", "!=", ">", "<", ">=", "<=", "(", ")", "true", "false"]
+        opLabelRow := body.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,8,0,0")
+        CmdEditorForm.Label(opLabelRow, "运算符").Width("Auto")
+        opHelpBtn := opLabelRow.Add("Button").Name("BpOpHelp")
+            .Content(Chr(0xE946)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12")
+            .Width(20).Height(20).MinHeight(20).Margin("6,0,0,0").Padding("0")
+            .Cursor("Hand").ToolTip(GetLang("运算符优先级"))
+            .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").Background("Transparent")
+            .BorderBrush("Transparent").BorderThickness("0")
+        opHelpBtn.InjectResources(btnStyle)
+        ops := ["&&", "||", "!", "==", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "%", "(", ")", "true", "false"]
         opWrap := body.Add("WrapPanel").Margin("0,4,0,0")
         for idx, op in ops {
             opBtn := opWrap.Add("Button").Name("BpOp" idx).Content(op)
@@ -1257,8 +1266,9 @@
             sel := Trim(dlg.Query("BpVarCombo")),
             sel != "" ? dlg.Update("BpCondInput", "InsertText", sel) : 0
         ))
+        dlg.OnEvent("BpOpHelp", "Click", (*) => this._ShowBpOpPrecedenceDialog(this.Hwnd()))
         for idx, op in ops {
-            tok := (op == "&&" || op == "||" || op == "==" || op == "!=" || op == ">" || op == "<" || op == ">=" || op == "<=")
+            tok := (op == "&&" || op == "||" || op == "==" || op == "!=" || op == ">" || op == "<" || op == ">=" || op == "<=" || op == "+" || op == "-" || op == "*" || op == "/" || op == "%")
                 ? " " op " " : op
             dlg.OnEvent("BpOp" idx, "Click", ((t, *) => dlg.Update("BpCondInput", "InsertText", t)).Bind(tok))
         }
@@ -1273,6 +1283,52 @@
             dlg.Update("Window", "Close", "")
         ))
         CmdEditorForm.Open(dlg, this.Hwnd())
+    }
+
+    _ShowBpOpPrecedenceDialog(ownerHwnd := 0) {
+        title := GetLang("运算符优先级")
+        titleHeight := "30"
+        btnStyle := XamlFluentButtonStyle()
+
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
+        main.Rows(titleHeight, "*")
+        main._IsCommandEditor := true
+        XAMLHost.AddTitleBar(main, title, titleHeight)
+
+        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
+        body.Add("TextBlock").Text(GetLang("由高到低依次计算"))
+            .Foreground("{DynamicResource TextSub}").FontSize("11").Margin("0,0,0,6")
+
+        rows := [
+            ["1", "()", "括号"],
+            ["2", "!  +  -", "一元运算"],
+            ["3", "*  /  %", "乘除取模"],
+            ["4", "+  -", "加减"],
+            ["5", ">  <  >=  <=  ==  !=", "比较"],
+            ["6", "&&", "逻辑与"],
+            ["7", "||", "逻辑或"]
+        ]
+        tbl := body.Add("Border").CornerRadius("4").BorderThickness("1")
+            .BorderBrush("{DynamicResource ControlBorder}").Background("{DynamicResource InputBg}")
+            .Padding("8,4")
+        grid := tbl.Add("Grid")
+        grid.Cols("24", "Auto", "*")
+        grid.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto")
+        for idx, item in rows {
+            r := idx - 1
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(0).Text(item[1])
+                .Foreground("{DynamicResource TextSub}").Margin("0,3,8,3")
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(1).Text(item[2])
+                .Foreground("{DynamicResource TextMain}").FontFamily("Consolas").Margin("0,3,16,3")
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(2).Text(GetLang(item[3]))
+                .Foreground("{DynamicResource TextMain}").Margin("0,3,0,3")
+        }
+
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        helpDlg := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", ownerHwnd ? ownerHwnd : this.Hwnd())
+        CmdEditorForm.ApplyWindowSize(helpDlg, title, 340, ownerHwnd ? ownerHwnd : this.Hwnd())
+        helpDlg.OnEvent("BtnClosePanel", "Click", (*) => helpDlg.Update("Window", "Close", ""))
+        CmdEditorForm.Open(helpDlg, ownerHwnd ? ownerHwnd : this.Hwnd())
     }
 
     _EvalBpCond(expr, varMap) {
@@ -1337,13 +1393,13 @@
     }
 
     _BpParseCompare(s, &pos, len, varMap) {
-        left := this._BpParsePrimary(s, &pos, len, varMap)
+        left := this._BpParseAdd(s, &pos, len, varMap)
         this._BpSkipWs(s, &pos, len)
         op2 := SubStr(s, pos, 2)
         op1 := SubStr(s, pos, 1)
         if (op2 == "==" || op2 == "!=" || op2 == ">=" || op2 == "<=") {
             pos += 2
-            right := this._BpParsePrimary(s, &pos, len, varMap)
+            right := this._BpParseAdd(s, &pos, len, varMap)
             switch op2 {
                 case "==": return left == right
                 case "!=": return left != right
@@ -1352,13 +1408,67 @@
             }
         } else if (op1 == ">" || op1 == "<") {
             pos += 1
-            right := this._BpParsePrimary(s, &pos, len, varMap)
+            right := this._BpParseAdd(s, &pos, len, varMap)
             switch op1 {
                 case ">": return (IsNumber(left) && IsNumber(right)) ? (Number(left) > Number(right)) : (String(left) > String(right))
                 case "<": return (IsNumber(left) && IsNumber(right)) ? (Number(left) < Number(right)) : (String(left) < String(right))
             }
         }
         return left
+    }
+
+    _BpParseAdd(s, &pos, len, varMap) {
+        left := this._BpParseMul(s, &pos, len, varMap)
+        loop {
+            this._BpSkipWs(s, &pos, len)
+            op := SubStr(s, pos, 1)
+            if (op == "+" || op == "-") {
+                pos++
+                right := this._BpParseMul(s, &pos, len, varMap)
+                if (op == "+")
+                    left := (IsNumber(left) && IsNumber(right)) ? (Number(left) + Number(right)) : (String(left) String(right))
+                else
+                    left := (IsNumber(left) && IsNumber(right)) ? (Number(left) - Number(right)) : 0
+            } else
+                break
+        }
+        return left
+    }
+
+    _BpParseMul(s, &pos, len, varMap) {
+        left := this._BpParseFactor(s, &pos, len, varMap)
+        loop {
+            this._BpSkipWs(s, &pos, len)
+            op := SubStr(s, pos, 1)
+            if (op == "*" || op == "/" || op == "%") {
+                pos++
+                right := this._BpParseFactor(s, &pos, len, varMap)
+                if (!IsNumber(left) || !IsNumber(right)) {
+                    left := 0
+                    continue
+                }
+                l := Number(left), r := Number(right)
+                if (op == "*")
+                    left := l * r
+                else if (op == "/")
+                    left := (r == 0) ? 0 : (l / r)
+                else
+                    left := (r == 0) ? 0 : Mod(l, r)
+            } else
+                break
+        }
+        return left
+    }
+
+    _BpParseFactor(s, &pos, len, varMap) {
+        this._BpSkipWs(s, &pos, len)
+        ch := SubStr(s, pos, 1)
+        if (ch == "-" || ch == "+") {
+            pos++
+            val := this._BpParseFactor(s, &pos, len, varMap)
+            return IsNumber(val) ? (ch == "-" ? -Number(val) : Number(val)) : 0
+        }
+        return this._BpParsePrimary(s, &pos, len, varMap)
     }
 
     _BpParsePrimary(s, &pos, len, varMap) {
@@ -1393,7 +1503,7 @@
         tok := ""
         while (pos <= len) {
             c := SubStr(s, pos, 1)
-            if (InStr(" `t`r`n()!&|=<>", c))
+            if (InStr(" `t`r`n()!&|=<>+-*/%", c))
                 break
             tok .= c
             pos++

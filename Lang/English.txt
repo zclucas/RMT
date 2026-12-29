@@ -4828,3 +4828,11 @@ OCR 引擎切换失败=Failed to switch OCR engine
 文本解析失败，已自动撤销编辑=Failed to parse text; edits have been reverted
 
 条件断点=Conditional breakpoint
+运算符优先级=Operator Precedence
+由高到低依次计算=Evaluated from highest to lowest
+括号=Parentheses
+一元运算=Unary
+乘除取模=Multiply, Divide, Modulo
+加减=Add, Subtract
+逻辑与=Logical AND
+逻辑或=Logical OR

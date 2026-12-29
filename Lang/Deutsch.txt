@@ -4828,3 +4828,11 @@ OCR 引擎切换失败=OCR-Engine-Wechsel fehlgeschlagen
 文本解析失败，已自动撤销编辑=Text konnte nicht analysiert werden; Änderungen wurden rückgängig gemacht
 
 条件断点=Bedingter Haltepunkt
+运算符优先级=Operatorrangfolge
+由高到低依次计算=Auswertung von hoch nach niedrig
+括号=Klammern
+一元运算=Unär
+乘除取模=Multiplizieren, Dividieren, Modulo
+加减=Addieren, Subtrahieren
+逻辑与=Logisches UND
+逻辑或=Logisches ODER
