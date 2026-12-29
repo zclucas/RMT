@@ -30,6 +30,7 @@ XAMLHost.Prewarm()
 
 ; 不再在启动时静默写入 %APPDATA%\RMT\rmt.cmd 或修改环境变量 rmt / PATH。
 RmtSettingsHistory.Register()
+AiUserKnowledge.Start()     ; 仅由通过单实例和环境检查的主程序启动索引监听
 InitFilePath()              ;初始化文件路径.
 LoadCurMacroSetting()       ;加载当前宏配置
 RmtDataReportSession.Init() ;先消费内部重启标记，避免传给随后创建的 Worker

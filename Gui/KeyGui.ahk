@@ -495,6 +495,7 @@ class KeyGui {
     }
 
     Init(cmd) {
+        this._sourceCommand := cmd
         cmd := RMTParseErrHandle(cmd).cmd
 
         cmdArr := cmd != "" ? SplitCommand(cmd) : []
@@ -502,6 +503,8 @@ class KeyGui {
         key := GetCommandKey(textOnly)
         saved := numbersOnly != "" ? GetMacroCMDData(cmdArr[1]) : ""
         target := IsObject(saved) && (key == "后台按键" || KeyUsesTargetWindow(saved))
+        this._editData := IsObject(saved) && this.HasOwnProp("_OpenEditType") && this._OpenEditType == 2
+            ? saved.Clone() : ""
         this.WindowData := target ? saved.Clone() : KeyDataConfig()
         this.WindowData.OperationType := "目标窗口"
         if (key == "后台按键")
@@ -523,7 +526,7 @@ class KeyGui {
         }
 
         if (IsObject(saved)) {
-            ; 旧序列号格式：读配置文件 Data，保存时改写为内联 按键_按键名_...
+            ; 旧版屏幕按键仍按原序号读写，保留共享关系。
             this.Data := saved
             this.KeyStr := this.Data.KeyName
             this._SetKeyType(GetLang(CmdEnumKeyAct(this.Data.KeyType)))
@@ -577,10 +580,36 @@ class KeyGui {
         if (!valid)
             return
 
-        if (this._targetWindow)
-            this.SaveWindowCommand()
         action := this.SureBtnAction
-        action(this.GetCmdStr())
+        if IsObject(this._editData) && (this._targetWindow || !InStr(this._editData.SerialStr, "后台按键")) {
+            ; 宏编辑器先保存撤销快照再落盘。手工切换旧后台按键为屏幕按键时才转换指令类型。
+            data := this._ReadNumberedKey()
+            ; 同号指令可在多个窗口中编辑。仅把本窗口改动的字段合并到最新配置。
+            current := GetMacroCMDData(this._editData.SerialStr)
+            merged := current.Clone(), changed := !(this.CommandStr == this._sourceCommand)
+            for field, value in data.OwnProps() {
+                if this._editData.HasOwnProp(field) {
+                    old := this._editData.%field%
+                    if IsObject(value) ? JSON.stringify(value, 0) == JSON.stringify(old, 0) : value == old
+                        continue
+                }
+                merged.%field% := value
+                changed := true
+            }
+            if changed {
+                if KeyUsesTargetWindow(merged) || InStr(merged.SerialStr, "后台按键") {
+                    if CmdEnumKeyAct(merged.Type) != "点击"
+                        merged.ClickCount := 1
+                } else if CmdEnumKeyAct(merged.KeyType) != "点击"
+                    merged.Count := 1
+                if !(this.CommandStr == this._sourceCommand) || !(JSON.stringify(merged, 0) == JSON.stringify(current, 0))
+                    action(this.CommandStr, merged)
+            }
+        } else {
+            if (this._targetWindow)
+                this.SaveWindowCommand()
+            action(this.GetCmdStr())
+        }
         this.OnGuiClose()
     }
 
@@ -622,6 +651,31 @@ class KeyGui {
         data.ClickTime := this.ui.Query("HoldTimeCon")
         data.ClickCount := data.Type == "点击" ? this.ui.Query("KeyCountCon") : 1
         data.ClickInterval := this.ui.Query("PerIntervalCon")
+        return data
+    }
+
+    _ReadNumberedKey() {
+        values := this.ReadWindowData()
+        if this._targetWindow {
+            values.SerialStr := this._editData.SerialStr
+            cmd := RMTParseErrHandle(this._sourceCommand).cmd
+            this.CommandStr := FormatCommandAutoRemark(values, this.ui.Query("RemarkCon"), this._autoRemark, GenerateCommandAutoRemark, true)
+                . SubStr(this._sourceCommand, StrLen(cmd) + 1)
+            return values
+        }
+        data := this._editData.Clone()
+        data.OperationType := "屏幕"
+        data.KeyName := this.KeyStr
+        data.KeyType := values.Type
+        if data.Count != values.ClickCount
+            data.Count := values.ClickCount
+        if data.KeyType == "点击" {
+            if data.HoldTime != values.ClickTime
+                data.HoldTime := values.ClickTime
+            if data.Count > 1 && data.IntervalTime != values.ClickInterval
+                data.IntervalTime := values.ClickInterval
+        }
+        this.CommandStr := this._sourceCommand
         return data
     }
 

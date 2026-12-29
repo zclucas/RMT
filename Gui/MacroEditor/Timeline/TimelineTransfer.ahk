@@ -9,11 +9,11 @@
         return p
     }
 
-    _TLRangeRaw(p,b,low,high,fixed:=false) {
+    _TLRangeRaw(p,b,low,high,fixed:=false,fragment:=false) {
         if (low<0 || high<low)
             this._TLFail()
         if this._TLSerial(b.raw)
-            return this._TLConfigChange(p,b,{Time1:low,Time2:high,Type:fixed ? "固定" : "随机"})
+            return this._TLConfigChange(p,b,{Time1:low,Time2:high,Type:fixed ? "固定" : "随机"},fragment)
         return this._TLDuration(p,b,fixed ? low : low "~" high)
     }
 
@@ -48,25 +48,51 @@
     _TLOpenWaitEditor(job,id,revision,cursor) {
         if !job.index.Has(id) || !job.order.Has(id) || job.index[id].kind!="gap"
             this._TLFail()
-        if this.MacroTreeViewCon.nodes.Has(id)
+        cmd := RMTParseErrHandle(job.index[id].raw).cmd
+        serial := this._TLSerial(cmd)
+        if !serial && this.MacroTreeViewCon.nodes.Has(id)
             return this._ApplyTimelinePick([revision,id,"",2])
 
-        ; 生命周期等虚拟节点没有逻辑树卡片，仍使用同一个间隔编辑器。
+        ; 编号间隔也走时间轴回调，使用当前草稿回显，避免编辑器的内联返回值解除引用。
+        if serial {
+            d := job.configs[serial], parts := StrSplit(cmd,"_",,2)
+            value := d.Time1
+            if CmdEnumZh(d.Type,CmdEnumIntervalNames())=="随机"
+                value .= "~" d.Time2
+            cmd := GetLang("间隔") "_" value (parts.Length>1 ? "_" parts[2] : "")
+        }
         form := IntervalGui()
         form.OwnerHwnd := MainSoftData.IsModalSubGui ? this.Hwnd() : ""
         form.SureBtnAction := (raw) => SetTimer(ObjBindMethod(this,"_TLEdit",
             ["E",revision,"waitCommand",id,0,0,1,0,cursor,raw]),-1)
-        this._ShowDiagnosticSubGui(form,GetCmdStr(job.index[id].raw))
+        this._ShowDiagnosticSubGui(form,serial ? cmd : GetCmdStr(cmd))
     }
 
     _TLSetWaitCommand(job,id,raw) {
         if !job.order.Has(id) || !job.index.Has(id) || job.index[id].kind!="gap"
             this._TLFail()
         commands := SplitMacro(raw)
-        if commands.Length!=1 || GetCommandKey(StrSplit(commands[1],"_",,2)[1])!="间隔"
+        if commands.Length!=1
+            this._TLFail()
+        parts := StrSplit(commands[1],"_",,3)
+        if parts.Length<2 || GetCommandKey(parts[1])!="间隔"
             this._TLFail()
         pos := job.order[id], p := this._TLBase(job,"waitCommand")
-        p.out[pos] := commands[1]
+        source := job.raw[pos], cmd := RMTParseErrHandle(source).cmd
+        if this._TLSerial(cmd) {
+            bounds := StrSplit(parts[2],"~")
+            if !bounds.Length || bounds.Length>2
+                this._TLFail()
+            fields := {Type:bounds.Length==2 ? "随机" : "固定",Time1:bounds[1]}
+            if bounds.Length==2
+                fields.Time2 := bounds[2]
+            b := job.index[id].Clone(), b.raw := cmd
+            this._TLConfigChange(p,b,fields)
+            ; 仅此处的备注跟随编辑框，保留原来的标记及错误处理后缀。
+            p.out[pos] := StrSplit(cmd,"_",,2)[1] (parts.Length==3 ? "_" parts[3] : "")
+        } else
+            p.out[pos] := GetCmdSymbol(StrSplit(cmd,"_",,2)[1]) commands[1]
+        p.out[pos] .= SubStr(source,StrLen(cmd)+1)
         p.picks.Push(pos)
         return p
     }
@@ -112,14 +138,14 @@
         return p
     }
 
-    ; 从最深正文逐层生成新编号，同一父节点的多个分支写在同一副本。
+    ; 从最深正文逐层写回，同一序号的不同分支合并到同一份配置。
     _TLFold(plans) {
         scopes := this._tlScopes, writes := Map(), order := "", staged := Map()
         for path,part in plans.Clone() {
             if (part.job.readOnly)
                 this._TLFail()
             for key,d in part.writes {
-                if writes.Has(key)
+                if writes.Has(key) && (!part.job.configs.Has(key) || !(JSON.stringify(writes[key],0)==JSON.stringify(d,0)))
                     this._TLFail()
                 writes[key] := d
             }
@@ -139,21 +165,25 @@
             if (path=="r")
                 continue
             part := plans[path], c := part.job, parent := plans[c.parent]
-            key := c.parent "." c.owner, pos := parent.mapped[c.owner]
-            b := parent.job.source[c.owner]
-            if (!b.HasOwnProp("paths") || !this._TLContainsPath(b,c.path))
+            pos := parent.mapped[c.owner], b := parent.job.source[c.owner]
+            if (!b.HasOwnProp("paths") || !this._TLContainsPath(b,c.path) || parent.out[pos]!=b.raw)
                 this._TLFail()
-            if !staged.Has(key) {
-                if (parent.out[pos]!=b.raw)
-                    this._TLFail()
-                parent.out[pos] := this._TLConfigChange(parent,b,{})
-                staged[key] := writes[this._TLSerial(parent.out[pos])]
+            if !parent.HasOwnProp("cutDestination")
                 parent.picks.Push(pos)
+            field := c.field, body := GetLangMacro(this._TLJoin(part.out),2)
+            oldBody := GetLangMacro(this._TLJoin(c.raw),2)
+            if body==oldBody
+                continue
+            serial := this._TLSerial(b.raw), key := serial "." field "." c.slot
+            if staged.Has(key) {
+                if !(staged[key]==body)
+                    this._TLFail()
+                continue
             }
-            d := staged[key], field := c.field
-            body := GetLangMacro(this._TLJoin(part.out),2)
-            oldBody := field=="MacroArr" ? d.MacroArr[c.slot] : d.%field%
-            if (GetLangMacro(this._TLJoin(c.raw),2)!=GetLangMacro(oldBody,2))
+            staged[key] := body
+            this._TLConfigChange(parent,b,{})
+            d := writes[serial]
+            if !(oldBody==GetLangMacro(field=="MacroArr" ? d.MacroArr[c.slot] : d.%field%,2))
                 this._TLFail()
             if (field=="MacroArr")
                 d.MacroArr[c.slot] := body
@@ -389,17 +419,22 @@
         return p
     }
 
-    _TLLocal(p,&message) {
+    _TLLocal(p,&message,source:="") {
         c := p.job, plans := Map(c.path,p)
+        if IsObject(source)
+            plans[source.job.path] := source
         parent := this._tlScopes[c.parent], owner := parent.source[c.owner]
-        message .= Chr(10) c.caption "  ×" owner.cycles
-        if (p.HasOwnProp("now") && !p.bounded && p.now>c.time) {
+        extended := p.HasOwnProp("now") && !p.bounded && p.now>c.time
+        if message!="" || extended
+            message .= (message=="" ? "" : Chr(10)) c.caption "  ×" owner.cycles
+        if extended {
             delta := p.now-c.time
             message .= Chr(10) GetLang("影响指令") "  " c.time " → " p.now " ms"
             if (owner.cycles>1)
                 message .= "  Δ₂ +" delta " ms  Δ" owner.cycles " +" (delta*(owner.cycles-1)) " ms"
             if p.keep {
-                plans[parent.path] := this._TLBase(parent,"scope")
+                if !plans.Has(parent.path)
+                    plans[parent.path] := this._TLBase(parent,"scope")
                 try {
                     this._TLCompensate(plans,parent,owner,c,delta)
                     message .= Chr(10) GetLang("间隔") " −" owner.cycles*delta " ms"
@@ -407,9 +442,32 @@
                         message .= " · " GetLang("其他分支") " +" delta " ms"
                 } catch ValueError {
                     plans := Map(c.path,p)
+                    if IsObject(source)
+                        plans[source.job.path] := source
                     message .= Chr(10) "⚠ " GetLang("允许延长") " +" delta*owner.cycles " ms"
                 }
             }
         }
-        return this._TLFold(plans)
+        root := this._TLFold(plans)
+        ; 剪切收拢可能改变上级容器序号。按各层的写回映射重建目标路径。
+        if p.picks.Length || p.HasOwnProp("lanes") {
+            suffix := "", child := c
+            loop {
+                parentPlan := plans[child.parent]
+                pos := parentPlan.mapped[child.owner]
+                suffix := SubStr(child.path,StrLen(child.parent "." child.owner)+1) suffix
+                if child.parent=="r"
+                    break
+                suffix := "." pos suffix
+                child := parentPlan.job
+            }
+            remap := Map()
+            for old,next in p.mapped
+                remap[next] := c.nodes[old].id
+            if p.HasOwnProp("rowSources")
+                for next,old in p.rowSources
+                    remap[next] := c.nodes[old].id
+            root.destination := {root:pos,suffix:suffix,picks:p.picks,remap:remap,lanes:p.HasOwnProp("lanes") ? p.lanes : Map()}
+        }
+        return root
     }

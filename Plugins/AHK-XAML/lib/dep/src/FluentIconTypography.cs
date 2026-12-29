@@ -36,7 +36,7 @@ internal static class FluentIconTypography
         text.SetCurrentValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         text.SetCurrentValue(UIElement.RenderTransformOriginProperty, new Point(0, 0));
         var label = FindLabel(text);
-        var binding = new MultiBinding { Converter = new GlyphTransformConverter(label), Mode = BindingMode.OneWay };
+        var binding = new MultiBinding { Converter = new GlyphTransformConverter(text, label), Mode = BindingMode.OneWay };
         foreach (string property in new[] { "Text", "FontSize", "FontFamily", "FontStyle", "FontWeight", "FontStretch",
             "ActualWidth", "ActualHeight", "TextAlignment", "FlowDirection", "Padding", "LineHeight" })
             binding.Bindings.Add(new Binding(property) { Source = text, Mode = BindingMode.OneWay });
@@ -80,8 +80,13 @@ internal static class FluentIconTypography
 
     private sealed class GlyphTransformConverter : IMultiValueConverter
     {
+        private readonly TextBlock _glyph;
         private readonly TextBlock _label;
-        internal GlyphTransformConverter(TextBlock label) { _label = label; }
+        internal GlyphTransformConverter(TextBlock glyph, TextBlock label)
+        {
+            _glyph = glyph;
+            _label = label;
+        }
         public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
         {
             if (values.Length < 12) return Transform.Identity;
@@ -94,8 +99,9 @@ internal static class FluentIconTypography
                 var padding = (Thickness)values[10];
                 var typeface = new Typeface((FontFamily)values[2], (FontStyle)values[3],
                     (FontWeight)values[4], (FontStretch)values[5]);
+                double pixelsPerDip = VisualTreeHelper.GetDpi(_glyph).PixelsPerDip;
                 var formatted = new FormattedText((string)values[0], culture ?? CultureInfo.CurrentUICulture,
-                    (FlowDirection)values[9], typeface, (double)values[1], Brushes.Black);
+                    (FlowDirection)values[9], typeface, (double)values[1], Brushes.Black, pixelsPerDip);
                 formatted.MaxTextWidth = Math.Max(0.01, width - padding.Left - padding.Right);
                 formatted.TextAlignment = (TextAlignment)values[8];
                 double lineHeight = (double)values[11];
@@ -111,7 +117,7 @@ internal static class FluentIconTypography
                 {
                     var labelFace = new Typeface(_label.FontFamily, _label.FontStyle, _label.FontWeight, _label.FontStretch);
                     var labelText = new FormattedText(_label.Text, culture ?? CultureInfo.CurrentUICulture,
-                        _label.FlowDirection, labelFace, _label.FontSize, Brushes.Black);
+                        _label.FlowDirection, labelFace, _label.FontSize, Brushes.Black, pixelsPerDip);
                     if (!double.IsNaN(_label.LineHeight)) labelText.LineHeight = _label.LineHeight;
                     Rect labelInk = labelText.BuildGeometry(new Point(0, _label.Padding.Top)).Bounds;
                     if (!labelInk.IsEmpty) targetY += labelInk.Y + labelInk.Height / 2 - _label.ActualHeight / 2;

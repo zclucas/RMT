@@ -237,8 +237,33 @@ internal sealed partial class TimelineHost
         if(preview)lastPreview=watch.ElapsedMilliseconds;
         string ids=b.Id;
         if(op=="move"||op=="copy"||op=="cut")ids=string.Join("+",Group(b).Select(x=>x.Id));
+        if(!Partial && (op=="move" || op=="right"))
+            input=WithEdgeTracks(b,op,a,z,input);
         if(op=="right")input="room~"+RoomEnd(b,b.End)+"~"+input;
         Request(op,ids,a,z,preview?++ticket:0,input,collapse);
+    }
+    // Only send the rows that can share a press or release with the edited keys.
+    string WithEdgeTracks(TimelineItem focus,string op,long a,long z,string input){
+        var starts=new HashSet<long>();
+        var ends=new HashSet<long>();
+        var moved=new HashSet<string>();
+        foreach(var key in Group(focus)){
+            if(!key.TimedKey)continue;
+            moved.Add(key.Id);
+            if(op=="move")starts.Add(key.Start+(a-focus.Start));
+            ends.Add(op=="move"?key.End+(a-focus.Start):z);
+        }
+        if(moved.Count==0)return input;
+        var rows=new List<string>();
+        foreach(var key in items){
+            if(!key.TimedKey || (!moved.Contains(key.Id) && !starts.Contains(key.Start) && !ends.Contains(key.End)))continue;
+            TimelineRow target;
+            int row=key.Track;
+            if(groupDrops.TryGetValue(key.Id,out target))row=VisibleRows.IndexOf(target);
+            else if(dropId==key.Id && dropRow!=null)row=VisibleRows.IndexOf(dropRow);
+            if(row>=0)rows.Add(key.Id+"="+row);
+        }
+        return rows.Count<2?input:"rows~"+string.Join(";",rows)+"~"+input;
     }
     internal bool CanOpenRulerGap(TimelineItem gap){
         return !Waiting && !Partial && !ReadOnly && gap!=null && gap.Kind=="gap" && !Locked(gap);
@@ -1191,7 +1216,10 @@ internal sealed partial class TimelineSurface
                     double textWidth=rect.Right-textLeft-6;
                     if(textWidth>=10)Text(dc,GapDragText(g,b),textLeft,rect.Top+rect.Height/2,textWidth,Brushes.White);
                 }
-            }else if(b.TimedKey)DrawKeyFace(dc,b,rect,Math.Max(Label,x));
+            }else if(b.TimedKey){
+                if(g.Op=="move" && !g.Invalid)DrawRepeatPauses(dc,b,rect,a,z);
+                DrawKeyFace(dc,b,rect,Math.Max(Label,x),a,z);
+            }
             else CommandFace(dc,rect,b.IconKey,b.Label);
         }
     }
@@ -1240,22 +1268,43 @@ internal sealed partial class TimelineSurface
         if(g.Op=="display"?g.Z!=g.Block.Display:g.A!=g.Start || g.Z!=g.End || g.Boundary!="")
             host.Edit(g.Block,g.Op,g.A,g.Z,false,g.Boundary,collapse);
     }
-    void DrawSegments(DrawingContext dc,TimelineItem b,Rect rect,bool selected){
-        if(!selected && b.Count>1 && b.Hold+b.Pause>0){
-            int s;
-            long period=b.Hold+b.Pause;
-            long first=Math.Max(0,(host.Time(host.Left,out s)-b.Start)/period);
-            long step=1;
-            dc.PushOpacity(.6);
-            for(long k=first;k<b.Count-1;k+=step){
-                double x=host.At(b.Start+period*k+b.Hold,b.Segment)+Offset;
+    // 只绘制可见的固定间隔。每段变量等待替代一次停顿，右界是下一次按下的起点。
+    void DrawRepeatPauses(DrawingContext dc,TimelineItem b,Rect rect,long start,long end){
+        long period=b.Hold+b.Pause;
+        if(b.Count<=1 || period<=0)return;
+        long origin=start,first=0;
+        int segment;
+        long visible=host.Time(host.Left,out segment);
+        dc.PushOpacity(.6);
+        for(int i=host.FirstRulerGap(host.At(start,b.Segment));;i++){
+            var gap=i<host.Gaps.Count?host.Gaps[i]:null;
+            long limit=b.Count-1;
+            if(gap!=null && gap.Start<end){
+                if(gap.Segment!=b.Segment || gap.End<=start || (gap.Mark!="variable" && gap.Mark!="randvar"))continue;
+                long elapsed=gap.Start-origin-b.Hold;
+                if(elapsed<0 || elapsed%period!=0 || elapsed/period>=limit)continue;
+                limit=elapsed/period;
+            }else gap=null;
+            long k=Math.Max(first,(visible-origin)/period);
+            while(k<limit){
+                double x=host.At(origin+period*k+b.Hold,b.Segment)+Offset;
                 if(x>ActualWidth)break;
-                double right=host.Project(b.Start+period*(k+1),false)+Offset;
-                step=Math.Max(1,(long)((host.Inverse(x-Offset+1)-b.Start-b.Hold)/period)-k);
+                double right=host.Project(origin+period*(k+1),false)+Offset;
                 dc.DrawRectangle(host.Background,null,new Rect(x,rect.Y,Math.Max(1,right-x),rect.Height));
+                k=Math.Max(k+1,(long)((host.Inverse(x-Offset+1)-origin-b.Hold)/period));
             }
-            dc.Pop();
+            if(gap==null)break;
+            double left=host.At(gap.Start,b.Segment)+Offset;
+            if(left>ActualWidth)break;
+            double edge=host.Project(gap.End,false)+Offset;
+            dc.DrawRectangle(host.Background,null,new Rect(left,rect.Y,Math.Max(1,edge-left),rect.Height));
+            origin+=gap.End-gap.Start-b.Pause;
+            first=limit+1;
         }
+        dc.Pop();
+    }
+    void DrawSegments(DrawingContext dc,TimelineItem b,Rect rect,bool selected){
+        if(!selected)DrawRepeatPauses(dc,b,rect,b.Start,b.End);
         if(selected && !host.Grouped(b) && b.Editable && !b.Compact){
             dc.DrawRectangle(Brushes.White,null,new Rect(b.Right+Offset-4,rect.Y+4,3,rect.Height-8));
         }

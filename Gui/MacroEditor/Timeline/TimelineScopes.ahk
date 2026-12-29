@@ -243,9 +243,12 @@
                 return
             this._TLSignalState(j)
         }
-        if j.path=="r" && !j.HasOwnProp("partial") && this.HasOwnProp("_tlLinks") && IsObject(this._tlLinks)
-            && j.raw.Length==this._tlLinks.size && this._TLJoin(j.raw)==this._tlLinks.text
-            this._TLApplyLinks(j,this._tlLinks)
+        if !j.HasOwnProp("partial") && this.HasOwnProp("_tlLinks") && IsObject(this._tlLinks) {
+            links := j.path=="r" ? this._tlLinks : j.HasOwnProp("linkKey") && this._tlLinks.HasOwnProp("children")
+                ? this._tlLinks.children.Get(j.linkKey,0) : 0
+            if IsObject(links) && j.raw.Length==links.size && this._TLJoin(j.raw)==links.text
+                this._TLApplyLinks(j,links)
+        }
 
         if (j.control!="") {
             j.localExit := true
@@ -298,6 +301,8 @@
         }
         c := this._TLScope(path,nodes,j.configs,j.caption " › " caption,j.path,j.pos,field,slot,j.readOnly||readOnly)
         c.body := body
+        if !c.readOnly
+            c.linkKey := this._TLSerial(this._TLNodeCmd(node)) "." field "." slot
         c.group := group==node && branch ? "" : group.id
         for child in nodes
             this._TLReadNode(c,child)
@@ -516,7 +521,7 @@
                     return RmtDialog.Info(GetLang("未配置执行前宏或结束后宏。"),GetLang("生命周期"),this.Hwnd())
                 pre := owner.HasProp("PreMacro") ? owner.PreMacro : ""
                 post := owner.HasProp("PostMacro") ? owner.PostMacro : ""
-                this._tlHooks := {PreMacro:pre,PostMacro:post,basePre:pre,basePost:post,writes:Map()}
+                this._tlHooks := {PreMacro:pre,PostMacro:post,basePre:pre,basePost:post,writes:Map(),originals:Map()}
             }
             this._tlLife := !this._tlLife, this._tlSeek := 0
         } else {
@@ -532,7 +537,11 @@
             else if (input=="v" || input=="p" || input=="n")
                 this._tlViews[key input] := Max(0,Min(2147483647,n))
         }
+        ; 导航仅重建投影，保留未提交的剪切。其他编辑仍会清除来源。
+        cut := op=="navigate" ? this._tlPendingCut : ""
         this._ScheduleTimeline()
+        if IsObject(cut)
+            this._tlPendingCut := cut
     }
 
     ; 两个钩子各自解析和编译。合成视图只复制时间与分段，绝不将主宏送入钩子编译器。
@@ -605,40 +614,80 @@
         draft.ratios := draft.HasOwnProp("ratios") ? draft.ratios.Clone() : Map()
         this._TLUpdateRatioTable(draft.ratios,p,"")
         draft.%field% := GetLangMacro(this._TLJoin(p.out),2)
-        draft.writes := draft.writes.Clone()
-        for key,data in p.writes
-            draft.writes[key] := data
+        ; 前后钩子共享同一份草稿，第一次修改时记住保存前的值，避免覆盖主宏后续的编辑。
+        draft.writes := draft.writes.Clone(), draft.originals := draft.originals.Clone()
+        changed := draft.%field%!=this._tlHooks.%field%
+        for key,data in p.writes {
+            next := JSON.stringify(data,0)
+            if p.job.configs.Has(key) {
+                previous := JSON.stringify(p.job.configs[key],0)
+                ; 原编辑器可能直接修改缓存对象；用投影发出时的快照识别过期操作。
+                if IsObject(this._tlModel) && this._tlModel.HasOwnProp("stamps") && !(this._tlModel.stamps.Get(key,"")==previous)
+                    this._TLFail()
+                if next==previous
+                    continue
+                if !draft.writes.Has(key)
+                    draft.originals[key] := previous
+            }
+            changed := true
+            if next==draft.originals.Get(key,"") {
+                draft.originals.Delete(key)
+                draft.writes.Delete(key)
+            } else
+                draft.writes[key] := data
+        }
+        if !changed
+            return
         this._tlHookUndo.Push(this._tlHooks), this._tlHookRedo := []
         this._tlHooks := draft, this._tlSeek := cursor
         this._SetDirty(true)
         this._ScheduleTimeline()
     }
 
+    _TLHooksChanged(d) => IsObject(d) && (d.writes.Count || d.PreMacro!=d.basePre || d.PostMacro!=d.basePost)
+
     _TLSaveWithHooks(action,macroStr) {
         d := this.HasOwnProp("_tlHooks") ? this._tlHooks : ""
         owner := this.HasOwnProp("_tlOwner") ? this._tlOwner : ""
         if !this._TLApplyHooks(action,macroStr,d,owner,this.Hwnd())
             return false
-        if IsObject(d) && (d.PreMacro!=d.basePre || d.PostMacro!=d.basePost) {
-            ; 历史草稿也以本次保存为基线，撤销后再次保存不会重复创建配置。
-            for stack in [this._tlHookUndo, this._tlHookRedo, [d]] {
+        if this._TLHooksChanged(d) {
+            ; 无待写值的历史版本此前使用旧配置。保存后要能撤销回旧值，也要能重做回新值。
+            saved := Map(), old := Map()
+            for key in d.writes {
+                saved[key] := JSON.stringify(GetMacroCMDData(key),0)
+                if d.originals.Has(key)
+                    old[key] := JSON.parse(d.originals[key],,false)
+            }
+            for stack in [this._tlHookUndo,this._tlHookRedo] {
                 for draft in stack {
                     draft.basePre := d.PreMacro, draft.basePost := d.PostMacro
-                    if (draft == d)
-                        continue
-                    for key in d.writes
-                        if draft.writes.Has(key)
+                    for key,stamp in saved {
+                        if !draft.writes.Has(key) {
+                            if !old.Has(key)
+                                continue
+                            draft.writes[key] := old[key]
+                        }
+                        if JSON.stringify(draft.writes[key],0)==stamp {
                             draft.writes.Delete(key)
+                            if draft.originals.Has(key)
+                                draft.originals.Delete(key)
+                        } else
+                            draft.originals[key] := stamp
+                    }
                 }
             }
-            d.writes.Clear()
+            d.basePre := d.PreMacro, d.basePost := d.PostMacro
+            d.writes.Clear(), d.originals.Clear()
+            if saved.Count
+                this._ScheduleTimeline()
         }
         this._TLStoreView(this._TLCaptureView())
         return true
     }
 
     _TLApplyHooks(action,macroStr,d,owner,hwnd) {
-        changed := IsObject(d) && (d.PreMacro!=d.basePre || d.PostMacro!=d.basePost)
+        changed := this._TLHooksChanged(d)
         if changed && (owner.PreMacro!=d.basePre || owner.PostMacro!=d.basePost) {
             RmtDialog.Info(GetLang("生命周期") " · " GetLang("无法安全转换"),GetLang("时间轴"),hwnd)
             return false
@@ -646,14 +695,26 @@
         saved := []
         try {
             if changed {
-                this._TLStoreConfigs(d,saved)
+                previous := A_IsCritical
+                Critical("On")
+                try {
+                    this._TLStoreConfigs(d,saved,d.originals)
+                    if !Cfg_BatchDepth
+                        for configPath,state in saved.files
+                            state.flushed := Cfg_FlushFile(configPath)
+                } finally Critical(previous)
                 owner.PreMacro := d.PreMacro, owner.PostMacro := d.PostMacro
             }
             action(macroStr)
+            for entry in saved
+                if !d.originals.Has(entry.key)
+                    RegisterCommandSerial(entry.key)
         } catch as err {
             if changed {
                 owner.PreMacro := d.basePre, owner.PostMacro := d.basePost
-                this._TLUndoConfigs(saved)
+                try this._TLUndoConfigs(saved)
+                catch as rollback
+                    try RMTLogUi("时间轴",rollback.Message,RMT_LV_ERROR)
             }
             try RMTLogUi("宏编辑器",err.Message,RMT_LV_ERROR)
             RmtDialog.Info(GetLang("宏保存失败，请检查配置文件后重试。"),GetLang("宏指令编辑器"),hwnd)
@@ -733,7 +794,7 @@
             ancestry .= ";" parentJob.path "," parentJob.time "," this._TLToken(RegExReplace(parentJob.caption,"^.* › "))
         }
         packet := "|" ancestry "|" this._TimelineField(title) "|" j.low "|" j.high "|" j.parallel "|1|" (j.readOnly?1:0)
-            . "|" (j.path=="r" && this.HasOwnProp("_tlRestoreRows") ? "!" this._tlRestoreRows : this._TLLayout(j.path)) "|" phases "|" this._TLToken(GetLang("中断宏"))
+            . "|" (j.HasOwnProp("replayLayout") ? "!" j.replayLayout : j.path=="r" && this.HasOwnProp("_tlRestoreRows") ? "!" this._tlRestoreRows : this._TLLayout(j.path)) "|" phases "|" this._TLToken(GetLang("中断宏"))
         for word in ["最小值","平均","最大值","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","全部展开","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","调用次数","前置等待","后置等待","跳过","失败","循环次数","全部收起"]
             packet .= "|" this._TimelineField(GetLang(word))
         return packet
@@ -776,7 +837,7 @@
         if RegExMatch(serial,"^区块注释([0-9]+)$",&block)
             return GetLang("区块注释") block[1]
         fields := StrSplit(StrSplit(b.raw,"|EH:",,2)[1],"_",,2)
-        detail := b.kind=="gap" || b.mark=="call" || b.mark=="trigger" ? b.label : b.key
+        detail := b.kind=="gap" || b.mark=="call" || b.mark=="trigger" || b.count>1 ? b.label : b.key
         return (detail!="" ? detail " · " : "") GetCmdStr(fields[1]) (fields.Length>1 ? " · " fields[2] : "")
     }
 

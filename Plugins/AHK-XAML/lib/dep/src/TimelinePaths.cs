@@ -254,13 +254,17 @@ internal sealed partial class TimelineSurface {
         dc.Pop();
         dc.Pop();
     }
+    bool navigatedOnPress;
     bool PathDown(Point p,MouseButton button,int clicks){
         var row=RowAt(p);
         if(row!=null && row.Path!=null && button!=MouseButton.Middle){
             if(button==MouseButton.Left){
                 var path=row.Path;
                 long round=path.Duration==0?1:Math.Max(1,Math.Min(path.Owner.Cycles,1+(long)((host.Inverse(p.X-Offset)-path.Owner.Start-path.Owner.Extra)/path.Duration)));
-                if(!host.Life)host.Navigate(path.Path,round);
+                if(!host.Life){
+                    navigatedOnPress=true;
+                    host.Navigate(path.Path,round);
+                }
             }
             return true;
         }

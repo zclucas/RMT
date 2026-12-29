@@ -122,12 +122,12 @@ class RmtExtensionCatalog {
             RmtPaths.Script("Images\Soft\Pet\Extensions\Iaido"), ["RMT_Iaido_Loop.webp"], GetLang("小恶魔扑来时，拔刀一闪将它击退。"))
         pet.icon := 0xE945
         pet.files[1].sha256 := "8a8c4e1a41c92f951376f02c265a06fb367f65a54dbb2eccd53d5916ede6ff31"
-        pet := this.Bundle("pet-soccer", GetLang("足球射门"), "pet", "PetSoccer.zip", 1054538,
+        pet := this.Bundle("pet-soccer", GetLang("足球射门"), "pet", "PetSoccer.zip", 1764110,
             RmtPaths.Script("Images\Soft\Pet\Extensions\Soccer"), ["RMT_Run_Loop.webp", "RMT_Shoot.webp"],
             GetLang("带球跑四轮后起脚射门，循环播放。"))
         pet.icon := 0xE768
         pet.files[1].sha256 := "974c900c6c1a484cbac891cee2563f512416e24d8d0a40e0e542440db811e03a"
-        pet.files[2].sha256 := "68252b5831f984698454dfc32283a887020d407a481fa5c458830a7cd1bcef15"
+        pet.files[2].sha256 := "5697eae5477f4e2522b86bf04524ba82e618e25a2ea2aae6f6bd39340c24a1d0"
         pet := this.Bundle("pet-sleep", GetLang("瞌睡"), "pet", "PetSleep.zip", 1664858,
             RmtPaths.Script("Images\Soft\Pet\Extensions\Sleep"), ["RMT_Doze_Loop.webp", "RMT_Sleep_Loop.webp"],
             GetLang("中键切换到打瞌睡，30 秒后进入熟睡。"))

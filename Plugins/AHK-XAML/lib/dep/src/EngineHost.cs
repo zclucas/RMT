@@ -42,26 +42,11 @@ public partial class AhkWpfEngine
     System.Collections.Generic.Dictionary<string, string> canvasModes = new System.Collections.Generic.Dictionary<string, string>();
     // 画布本地坐标下的最近光标位置（PreviewMouseMove 更新；供粘贴锚点 / CanvasMouseLive 查询）
     System.Collections.Generic.Dictionary<string, Point> canvasMouseCache = new System.Collections.Generic.Dictionary<string, Point>();
-    System.Collections.Generic.Dictionary<string, string> _docViewModes = new System.Collections.Generic.Dictionary<string, string>();
-    System.Collections.Generic.Dictionary<string, string> _spellCheckLangs = new System.Collections.Generic.Dictionary<string, string>();
     System.Windows.Shapes.Rectangle selectionBox = null;
     Point selectionStart;
-    // Search highlight and replace preview state
-    System.Collections.Generic.List<System.Windows.Documents.TextRange> _highlightedRanges = new System.Collections.Generic.List<System.Windows.Documents.TextRange>();
-    System.Collections.Generic.List<object> _highlightedOriginalBackgrounds = new System.Collections.Generic.List<object>();
-    bool _isPreviewActive = false;
-    System.Windows.Documents.TextRange _activeMatchRange = null;
-    System.Windows.Threading.DispatcherTimer _highlightDebounce = null;
-    string _pendingHighlightQuery = null;
-    bool _pendingHighlightMatchCase = false;
-    RichTextBox _pendingHighlightRtb = null;
-    static readonly System.Windows.Media.SolidColorBrush _highlightBrush;
-    static readonly System.Windows.Media.SolidColorBrush _activeMatchBrush;
     // 右键点的屏幕设备坐标（右键松开时由 PointToScreen 换算），仅用于诊断日志：与菜单实际左上角对比偏移。
     static double _ctxMenuClickDevX = 0;
     static double _ctxMenuClickDevY = 0;
-    string _loadedDictionaryPath = null;
-    static void InitHighlightBrushes() { } // Brushes initialized in static field initializers
 
     [DllImport("kernel32.dll")]
     private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);

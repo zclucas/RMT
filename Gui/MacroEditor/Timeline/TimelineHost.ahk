@@ -291,7 +291,9 @@
 
     _TLRootJob(nodes,opening:=false) {
         job := this._TLScope("r",nodes,Map(),GetLang("主宏"),"",0,"",0,false,!opening)
-        if this.HasOwnProp("_tlReuse") && this._tlReuse.Has("r")
+        if this._tlLife && IsObject(this._tlHooks)
+            job.configs := this._tlHooks.writes.Clone()
+        else if this.HasOwnProp("_tlReuse") && this._tlReuse.Has("r")
             job.previous := this._tlReuse["r"]
         ; 固定根序列在读节点时同步建立索引。遇到复杂指令即退回通用解析。
         if nodes.Length>=10000 && !this._tlViews.Count && !job.HasOwnProp("previous") {
@@ -453,6 +455,23 @@
         job := this._tlScopes.Get(this._tlPath,root)
         if !job.HasOwnProp("index")
             job := root
+        if this.HasOwnProp("_tlLocalSelection") && IsObject(this._tlLocalSelection) {
+            dest := this.DeleteProp("_tlLocalSelection")
+            if job.path==this._tlPath && job.path!="r" {
+                this._tlPicks := "", this._tlLanes := Map()
+                job.localRows := dest.HasOwnProp("remap") ? dest.remap : Map()
+                if dest.HasOwnProp("layout")
+                    job.replayLayout := dest.layout
+                for pos in dest.picks {
+                    if pos>job.nodes.Length
+                        continue
+                    id := job.nodes[pos].id
+                    this._tlPicks .= "|" id
+                    if dest.lanes.Has(pos)
+                        this._tlLanes[id] := dest.lanes[pos]
+                }
+            }
+        }
         this._tlPath := job.path
         if this._tlLife && job==root
             job := this._TLHookProjection(root)
@@ -568,6 +587,7 @@
             }
         }
         simple := !job.HasOwnProp("hooks") && !partial && job.blocks.Length>=512 && !job.readOnly && !job.segment && !job.unsafe
+        rows := job.HasOwnProp("localRows") ? job.localRows : job.path=="r" && this.HasOwnProp("_tlRemap") ? this._tlRemap : Map()
         for b in job.blocks {
             if !Mod(A_Index,512)
                 Sleep(-1)
@@ -579,7 +599,7 @@
                 continue
             }
             lane := this.HasOwnProp("_tlLanes") ? this._tlLanes.Get(b.id,-1) : -1
-            binding := lane>=0 ? "@" lane : job.path=="r" && this.HasOwnProp("_tlRemap") ? this._tlRemap.Get(job.order.Get(b.id,0),"") : ""
+            binding := lane>=0 ? "@" lane : rows.Get(job.order.Get(b.id,0),"")
             prefix := "`n" b.id "|" b.pair "|" b.kind "|" b.start "|" b.finish "|" b.segment "|" b.last "|" b.mark "|"
             cacheable := job.HasOwnProp("fixed") || simple && b.mark=="" && (b.kind=="gap" || b.kind=="key") && !b.HasOwnProp("boundary")
                 && !b.HasOwnProp("dead") && RegExMatch(b.raw,"^(间隔_[0-9]+|按键_[a-zA-Z0-9]_(按下|点击)(_[0-9]+)*)$")
@@ -638,7 +658,18 @@
             this._tlRemap := Map()
             this._tlSeek := -1
             this.ui.Update("MacroTimeline", "TL_RESET", packet)
+            if IsObject(this._tlPendingCut) {
+                cut := this._tlPendingCut
+                ; 其他层不高亮源指令，但仍允许 Esc 取消。
+                this.ui.Update("MacroTimeline","TL_CUT",cut.source.path==job.path ? cut.ids : "otherScope")
+            }
             if (this.HasOwnProp("_tlPicks") && this._tlPicks!="") {
+                if job.HasOwnProp("localRows") {
+                    ids := StrSplit(LTrim(this._tlPicks,"|"),"|")
+                    first := job.index.Get(ids[1],"")
+                    if IsObject(first)
+                        this._ApplyTimelinePick([job.rev,first.id,first.pair,"1+" StrReplace(SubStr(this._tlPicks,2),"|","+")])
+                }
                 this.ui.Update("MacroTimeline","TL_SELECT",job.rev "|+" this._tlPicks)
                 this._tlPicks := ""
             } else if (this.CurItemID)

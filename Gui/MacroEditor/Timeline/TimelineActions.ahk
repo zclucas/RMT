@@ -1,11 +1,11 @@
-    _TLBlockCommand(job,id,op,keep) {
+    _TLBlockCommand(job,id,op,keep,locked:="") {
         if !RegExMatch(op,"^(copy|cut|disable|delete)$") || !job.index.Has(id) || !job.order.Has(id)
             this._TLFail()
         b := job.index[id]
         if b.kind=="disabled" || b.HasOwnProp("dead") || (b.pair && !job.order.Has(b.pair))
             this._TLFail()
         if op=="copy" || op=="cut"
-            return this._TLRangeAction(job,id,0,0,keep,op=="copy" ? "clip" : "cut")
+            return this._TLRangeAction(job,id,0,0,keep,op=="copy" ? "clip" : "cut",locked)
         if op=="delete" && b.kind!="gap"
             return this._TLRemove(job,id,keep)
 
@@ -97,7 +97,7 @@
             } else {
                 if this._TLAtomGap(b) || b.mark=="random"
                     this._TLFail("不能放入不确定间隔")
-                sums[i] := this._TLDuration(p,b,remain)
+                sums[i] := this._TLDuration(p,b,remain,true)
             }
         }
         if total!=expected
@@ -112,7 +112,7 @@
     }
 
     ; 剪切只记录来源和收拢意图，提交粘贴前不修改宏、历史或轨道。
-    _TLRangeAction(j,ids,a,z,keep,input) {
+    _TLRangeAction(j,ids,a,z,keep,input,locked:="") {
         args := StrSplit(input,"~"), op := args[1]
         if op!="clip" && op!="cut"
             this._TLFail()
@@ -136,9 +136,15 @@
             if ids==""
                 this._TLFail()
         }
+        if op=="cut" && locked!="" {
+            chosen := this._TLBounds(j,ids,0,0).chosen
+            for id in StrSplit(locked,"+")
+                if chosen.Has(id)
+                    this._TLFail("轨道已锁定")
+        }
         this._TLWriteClip(text)
         if op=="cut" {
-            this._tlPendingCut := {source:j,ids:ids,keep:keep,text:text,seq:DllCall("GetClipboardSequenceNumber","UInt")}
+            this._tlPendingCut := {source:j,ids:ids,keep:keep,text:text,locked:locked,seq:DllCall("GetClipboardSequenceNumber","UInt")}
             this.ui.Update("MacroTimeline","TL_CUT",ids)
         }
     }

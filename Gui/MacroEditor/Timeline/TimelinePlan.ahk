@@ -44,7 +44,7 @@
     _TLSerial(raw) {
         if (raw=="" || RegExMatch(raw,"^[^_0-9]+_"))
             return ""
-        SplitSerialTextAndNumbers(GetCmdStr(StrSplit(raw, "_", , 2)[1]), &name, &num)
+        SplitSerialTextAndNumbers(GetCmdStr(StrSplit(raw, ["_","|"], , 2)[1]), &name, &num)
         return num == "" ? "" : GetCommandKey(name) num
     }
 
@@ -98,10 +98,10 @@
             this._TLFail()
         fixed := GetLang("间隔") "_"
         if left<=g.low && (!preferTail || right>g.low)
-            return [fixed left,this._TLRangeRaw(p,g,g.low-left,right),2]
+            return [fixed left,this._TLRangeRaw(p,g,g.low-left,right,false,true),2]
         if right<=g.low
-            return [this._TLRangeRaw(p,g,g.low-right,left),fixed right,1]
-        return [this._TLRangeRaw(p,g,0,left),fixed g.low "~" right,1]
+            return [this._TLRangeRaw(p,g,g.low-right,left,false,true),fixed right,1]
+        return [this._TLRangeRaw(p,g,0,left,false,true),fixed g.low "~" right,1]
     }
 
     _TLAtomMove(job,id,targetMs,afterId:="",preview:=0,locked:="") {
@@ -275,7 +275,7 @@
                 return
             next++
         }
-        merged := template.Clone(), merged.count := count, merged.pause := pause
+        merged := template.Clone(), merged.count := count, merged.pause := pause, merged.expand := true
         removed := Map()
         loop next-head-1
             removed[head+A_Index] := head
@@ -336,7 +336,7 @@
                             continue
                         }
                         if (b.kind=="gap" && b.mark=="" && !InStr(raw,"|EH:")) {
-                            this._TLEmit(p,this._TLDuration(p,b,targetMs-s),i)
+                            this._TLEmit(p,this._TLDuration(p,b,targetMs-s,true),i)
                             this._TLEmit(p,atomRaw,srcPos,true)
                             this._TLEmit(p,GetLang("间隔") "_" (e - targetMs),0,false,true)
                             placed := true, segEnd := Max(segEnd,e)
@@ -397,7 +397,7 @@
         offset := targetMs-s-index*cycle
         inside := offset>0 && offset<b.hold
         before := index+(offset>=b.hold), after := b.count-before-inside
-        part := b.Clone(), part.count := before
+        part := b.Clone(), part.count := before, part.expand := true
         if before
             this._TLEmit(p,this._TLKey(p,part,"点击"),i)
         p.now := before ? s+(before-1)*cycle+b.hold : s
@@ -496,6 +496,14 @@
         ; 单独按下和松开保留为原始事件，只有调间隔时才跟随后续指令平移。
         passKeys := keep && (stamping || op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize")
         p.anchorRandom := passKeys && op!="gap"
+        if (op=="move" || op=="right") && SubStr(input,1,5)=="rows~" {
+            fields := StrSplit(input,"~",,3), input := fields[3]
+            p.edgeRows := Map()
+            for entry in StrSplit(fields[2],";") {
+                pair := StrSplit(entry,"=")
+                p.edgeRows[pair[1]] := Integer(pair[2])
+            }
+        }
         if (op=="move" || op=="left" || op=="right") && SubStr(input,1,5)=="dock~" {
             edge := StrSplit(input,"~")
             p.dock := edge[2], p.align := Integer(edge[3])
@@ -895,6 +903,31 @@
         for index in StrSplit(RTrim(Sort(keys),"`n"),"`n")
             if index!=""
                 ordered.Push(p.events[Integer(SubStr(index,-9))])
+        ; 只重排同刻同类的按键端点，原子对齐和首尾衔接仍沿用原来的位置。
+        if p.HasOwnProp("edgeRows") {
+            groups := Map()
+            for i,edgeEvent in ordered {
+                if edgeEvent.b.finish<=edgeEvent.b.start || !p.edgeRows.Has(edgeEvent.b.id) || (!edgeEvent.up && p.op=="right")
+                    continue
+                edge := edgeEvent.time ":" edgeEvent.up
+                if !groups.Has(edge)
+                    groups[edge] := {slots:[],keys:"",edited:false}
+                group := groups[edge]
+                group.slots.Push(i)
+                group.keys .= Format("{:09}{:09}`n",p.edgeRows[edgeEvent.b.id],i)
+                if edgeEvent.b.chosen
+                    group.edited := true
+            }
+            for edge,group in groups {
+                if !group.edited || group.slots.Length<2
+                    continue
+                sorted := []
+                for key in StrSplit(RTrim(Sort(group.keys),"`n"),"`n")
+                    sorted.Push(ordered[Integer(SubStr(key,-9))])
+                for k,i in group.slots
+                    ordered[i] := sorted[k]
+            }
+        }
         return ordered
     }
 
@@ -1194,7 +1227,7 @@
                     used := p.now-g.start
                     if (used<0 || used>g.low)
                         this._TLFail()
-                    this._TLEmit(p,this._TLRangeRaw(p,g,g.low-used,g.high-used),g.seq)
+                    this._TLEmit(p,this._TLRangeRaw(p,g,g.low-used,g.high-used,false,used!=0),g.seq)
                     p.now := g.finish, g.used := true
                     continue
                 }
@@ -1206,7 +1239,7 @@
                     diff := Min(0,diff)
                 if (diff && g.low+diff<0)
                     this._TLFail("可用间隔不足")
-                raw := (diff || g.HasOwnProp("swapped")) ? this._TLRangeRaw(p,g,g.low+diff,g.high+diff) : g.raw
+                raw := (diff || g.HasOwnProp("swapped")) ? this._TLRangeRaw(p,g,g.low+diff,g.high+diff,false,!g.chosen) : g.raw
                 this._TLEmit(p,raw,g.seq)
                 p.now += g.hold+diff, g.used := true
                 continue
@@ -1240,7 +1273,8 @@
                 ms := stop-p.now
                 if g.chosen
                     ms := g.finish-g.start
-                raw := this._TLDuration(p,g,ms)
+                ; 填充消耗的是这段等待的局部，不能把远处同号的等待一并缩短。
+                raw := this._TLDuration(p,g,ms,!g.chosen && ms!=g.hold)
                 this._TLEmit(p,raw,g.seq,g.chosen)
                 g.used := true, p.now += ms
             }
@@ -1291,13 +1325,13 @@
         }
     }
 
-    _TLDuration(p,b,ms) {
+    _TLDuration(p,b,ms,fragment:=false) {
         if (IsObject(b) && b.HasOwnProp("mark") && b.mark=="variable")
             this._TLFail()
         if (b.HasOwnProp("raw") && (InStr(b.raw,"{") || InStr(b.raw,"}")) && !InStr(String(ms),"~"))
             this._TLFail()
         if this._TLSerial(b.raw)
-            return this._TLConfigChange(p,b,{Time1:ms})
+            return this._TLConfigChange(p,b,{Time1:ms},fragment)
         args := StrSplit(b.raw,"_",,3)
         return args[1] "_" ms (args.Length>2 ? "_" args[3] : "")
     }
@@ -1321,20 +1355,21 @@
             return GetLangCmd(this._TLStage(p,cmd,temp),1)
         }
         old := p.job.index.Get(b.id,b)
-        if (!b.pair && action=="点击" && !b.HasOwnProp("expand") && old.raw==b.raw && old.hold==b.hold && old.pause==b.pause && old.count==b.count)
+        numberedGroup := b.HasOwnProp("members") && this._TLSerial(b.raw)
+        if (!b.pair && action=="点击" && !numberedGroup && !b.HasOwnProp("expand") && old.raw==b.raw && old.hold==b.hold && old.pause==b.pause && old.count==b.count)
             return b.raw
         if this._TLSerial(b.raw) {
             data := p.job.configs[this._TLSerial(b.raw)]
             if (action!="点击") {
                 if data.HasOwnProp("KeyType") && !KeyUsesTargetWindow(data)
-                    return this._TLConfigChange(p,b,{KeyType:action,Count:1})
+                    return this._TLConfigChange(p,b,{KeyType:action,Count:1},true)
                 if data.HasOwnProp("KeyArr")
-                    return this._TLConfigChange(p,b,{Type:action,ClickCount:1})
+                    return this._TLConfigChange(p,b,{Type:action,ClickCount:1},true)
                 if data.HasOwnProp("MouseMoveMode") && data.HasOwnProp("ClickCount") {
                     if data.HasOwnProp("OperateType")
-                        return this._TLConfigChange(p,b,{OperateType:action,ClickCount:1})
+                        return this._TLConfigChange(p,b,{OperateType:action,ClickCount:1},true)
                     if data.HasOwnProp("ActionType")
-                        return this._TLConfigChange(p,b,{ActionType:action,ClickCount:1})
+                        return this._TLConfigChange(p,b,{ActionType:action,ClickCount:1},true)
                 }
                 this._TLFail()
             }
@@ -1345,7 +1380,15 @@
                     this._TLFail()
                 fields := {ClickTime:b.hold,ClickCount:b.count,ClickInterval:b.pause}
             }
-            return this._TLConfigChange(p,b,fields)
+            if b.count==1 && !b.HasOwnProp("expand")
+                fields.DeleteProp(fields.HasOwnProp("IntervalTime") ? "IntervalTime" : "ClickInterval")
+            if numberedGroup {
+                ; 首个成员可能是被原子拆开的按下，应恢复为点击。
+                name := fields.HasOwnProp("HoldTime") ? "KeyType" : data.HasOwnProp("KeyArr") ? "Type"
+                    : data.HasOwnProp("OperateType") ? "OperateType" : "ActionType"
+                fields.%name% := "点击"
+            }
+            return this._TLConfigChange(p,b,fields,numberedGroup || b.HasOwnProp("expand"))
         }
         args := SplitCommand(b.raw)
         if (args.Length>6 || (b.pair && action=="点击" && SplitCommand(b.release).Length>3))
@@ -1364,14 +1407,32 @@
         return result
     }
 
-    ; 修改编号指令时预留空闲编号，提交前不分配、不清缓存、不写配置。
-    _TLConfigChange(p,b,fields) {
+    ; 编辑已有指令只暂存同一序号的配置，预览不改缓存。拆出的独立片段才需要新号。
+    _TLConfigChange(p,b,fields,fragment:=false) {
         serial := this._TLSerial(b.raw)
-        SplitSerialTextAndNumbers(serial,&cmd,&num)
-        d := JSON.parse(JSON.stringify(p.job.configs[serial],0),,false)
-        for name,value in fields.OwnProps()
+        ; 同一次拆分中，余下的随机片段可能还要再次扣除时间。沿用本计划预留的序号。
+        fresh := !p.job.configs.Has(serial)
+        original := fresh ? p.writes[serial] : p.job.configs[serial]
+        if fresh
+            fragment := false
+        d := !fragment && p.writes.Has(serial) ? p.writes[serial] : JSON.parse(JSON.stringify(original,0),,false)
+        for name,value in fields.OwnProps() {
+            if d.HasOwnProp(name) && d.%name%==value
+                continue
+            if !fragment && original.HasOwnProp(name) && d.%name%!=original.%name%
+                this._TLFail()
             d.%name% := value
-        p.unlink := true
+        }
+        if !fragment {
+            p.writes[serial] := d
+            if p.HasOwnProp("parts") && p.job.refs.Get(serial,0)>1 {
+                if !p.HasOwnProp("editedRows")
+                    p.editedRows := Map()
+                p.editedRows[p.out.Length+1] := true
+            }
+            return b.raw
+        }
+        SplitSerialTextAndNumbers(serial,&cmd,&num)
         n := SubStr(this._TLStage(p,cmd,d),StrLen(cmd)+1)
         return RegExReplace(b.raw,"^[^_]*?\K\d+(?=_|$)",n, ,1)
     }
@@ -1381,7 +1442,7 @@
         n := SerialMap.Has(cmd) ? SerialMap[cmd].CurNum : 1
         loop {
             candidate := cmd n
-            if (!p.writes.Has(candidate) && !p.job.refs.Has(candidate) && !MySoftData.DataCacheMap.Has(candidate)
+            if (!p.writes.Has(candidate) && !p.job.configs.Has(candidate) && !p.job.refs.Has(candidate) && !MySoftData.DataCacheMap.Has(candidate)
                 && (!SerialMap.Has(cmd) || !SerialMap[cmd].NumMap.Has(n)) && ReadCommandConfig(file,candidate,cmd)=="")
                 break
             n++
@@ -1393,15 +1454,24 @@
 
     _TLVerify(p) {
         check := {blocks:[],held:Map(),keyEvents:Map(),configs:p.job.configs.Clone(),time:0,segment:0}
-        for serial,d in p.writes
+        shared := Map()
+        for serial,d in p.writes {
             check.configs[serial] := d
+            if p.job.refs.Get(serial,0)>1
+                shared[serial] := true
+        }
+        ; 先核对本次编排。未选中的同号指令在编排后统一同步，时长差单独计入本层。
         for i,raw in p.out {
             if (i<p.start || i>p.out.Length-(p.job.raw.Length-p.stop))
                 continue
+            if shared.Count && shared.Has(key := this._TLSerial(raw))
+                check.configs[key] := p.editedRows.Has(i) ? p.writes[key] : p.job.configs[key]
             this._TimelineParse(check,{id:i,text:raw,children:[]})
         }
         if (check.segment || check.time!=p.now-p.before)
             this._TLFail()
+        if shared.Count && !p.bounded
+            p.now := this._TLInspect(p.job,p.out,p.writes).time
         ; 同键交叠后配对对象可以改变。逐条核对原子动作及时间，完整点击仍核对整段。
         byIndex := Map()
         for block in check.blocks

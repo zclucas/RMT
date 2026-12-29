@@ -9,7 +9,7 @@ class TimingScheduler {
         if (TimingScheduler._dllLoaded)
             return
         arch := (A_PtrSize == 8) ? "x64" : "x86"
-        dllPath := RmtPaths.Script("Plugins\TimingScheduler\" arch "\TimingScheduler.dll")
+        dllPath := RmtPaths.App("Plugins\TimingScheduler\" arch "\TimingScheduler.dll")
         module := DllCall("LoadLibraryW", "Str", dllPath, "Ptr")
         if (!module)
             throw OSError("Failed to load TimingScheduler.dll: " dllPath)

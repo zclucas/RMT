@@ -749,7 +749,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
     FormattedText KeyText(string value,double size){
         return new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,face,size,Brushes.White,dpi);
     }
-    void DrawKeyFace(DrawingContext dc,TimelineItem b,Rect rect,double left){
+    void DrawKeyFace(DrawingContext dc,TimelineItem b,Rect rect,double left,long? start=null,long? end=null){
         // 固定预留右手柄区域，选中和拖动时不改变文字位置。键名优先于时长和图标。
         const double padding=6;
         double x=left+padding,right=rect.Right-padding,cy=rect.Top+rect.Height/2;
@@ -757,7 +757,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         string name=b.Label;
         var label=KeyText(name,font);
         if(rect.Right<=ActualWidth && right-x>=label.Width+4+24){
-            var duration=KeyText(host.KeyDuration(b.Start,b.End,b.Segment),Math.Min(font,13));
+            var duration=KeyText(host.KeyDuration(start??b.Start,end??b.End,b.Segment),Math.Min(font,13));
             if(label.Width+4+duration.Width<=right-x){
                 dc.DrawText(duration,new Point(right-duration.Width,cy-duration.Height/2));
                 right-=duration.Width+4;
@@ -931,6 +931,11 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
     }
     protected override void OnMouseDown(MouseButtonEventArgs e){
+        // 分支预览单击即进入。双击的后续按下仍属于上一层，不能在新层添加按键。
+        if(navigatedOnPress && e.ChangedButton==MouseButton.Left && e.ClickCount>1){
+            e.Handled=true;return;
+        }
+        navigatedOnPress=false;
         if(WheelPending)CommitWheelDuration();
         ClearHover();
         var p=e.GetPosition(this);

@@ -388,7 +388,7 @@ public partial class AhkWpfEngine
         string fontName = null;
         if (hasNonAscii) {
             if (runFonts.EastAsia != null) fontName = runFonts.EastAsia.Value;
-            else if (runFonts.EastAsiaTheme != null && runFonts.EastAsiaTheme.Value != null) {
+            else if (runFonts.EastAsiaTheme != null && runFonts.EastAsiaTheme.HasValue) {
                 var themeVal = runFonts.EastAsiaTheme.Value.ToString();
                 if (themeVal.Contains("major") || themeVal.Contains("Major")) fontName = themeMajorEastAsia;
                 else if (themeVal.Contains("minor") || themeVal.Contains("Minor")) fontName = themeMinorEastAsia;
@@ -396,14 +396,14 @@ public partial class AhkWpfEngine
             if (!string.IsNullOrEmpty(fontName)) return fontName;
         }
         if (runFonts.Ascii != null) fontName = runFonts.Ascii.Value;
-        else if (runFonts.AsciiTheme != null && runFonts.AsciiTheme.Value != null) {
+        else if (runFonts.AsciiTheme != null && runFonts.AsciiTheme.HasValue) {
             var themeVal = runFonts.AsciiTheme.Value.ToString();
             if (themeVal.Contains("major") || themeVal.Contains("Major")) fontName = themeMajorLatin;
             else if (themeVal.Contains("minor") || themeVal.Contains("Minor")) fontName = themeMinorLatin;
         }
         if (!string.IsNullOrEmpty(fontName)) return fontName;
         if (runFonts.HighAnsi != null) fontName = runFonts.HighAnsi.Value;
-        else if (runFonts.HighAnsiTheme != null && runFonts.HighAnsiTheme.Value != null) {
+        else if (runFonts.HighAnsiTheme != null && runFonts.HighAnsiTheme.HasValue) {
             var themeVal = runFonts.HighAnsiTheme.Value.ToString();
             if (themeVal.Contains("major") || themeVal.Contains("Major")) fontName = themeMajorLatin;
             else if (themeVal.Contains("minor") || themeVal.Contains("Minor")) fontName = themeMinorLatin;
@@ -893,9 +893,7 @@ public partial class AhkWpfEngine
                 
                 // Check for inline images (Drawing elements)
                 var drawings = run.Descendants<DocumentFormat.OpenXml.Wordprocessing.Drawing>();
-                bool hasDrawing = false;
                 foreach (var drawing in drawings) {
-                    hasDrawing = true;
                     try {
                         var img = ExtractImageFromDrawing(drawing, mainPart);
                         if (img != null) {

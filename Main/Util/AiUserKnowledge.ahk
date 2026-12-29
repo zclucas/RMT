@@ -91,7 +91,7 @@ class AiUserKnowledge {
                 return
             }
             this.Pending := this.Failed := false
-            script := RmtPaths.Script("Main\Util\KnowledgeIndex.ps1")
+            script := RmtPaths.App("Main\Util\KnowledgeIndex.ps1")
             if (A_IsCompiled) {
                 DirCreate(RmtPaths.Script("Cache\AI"))
                 script := RmtPaths.Script("Cache\AI\KnowledgeIndex.ps1")

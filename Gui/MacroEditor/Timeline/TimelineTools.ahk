@@ -50,7 +50,32 @@
         return {parts:parts,text:this._TLJoin(p.out)}
     }
 
-    _TLLockCheck(p,locked) {
+    ; 剪切跨层后，来源的锁定状态以离开该层时为准。共享正文的另一视图按原位置对应节点。
+    _TLPasteLocks(destination,locked,source) {
+        cut := this._tlPendingCut
+        if IsObject(cut) && cut.source.path!=destination.job.path && cut.locked!="" {
+            if IsObject(source)
+                this._TLLockCheck(source,cut.locked,true)
+            else
+                for id in StrSplit(cut.locked,"+")
+                    locked .= (locked=="" ? "" : "+") destination.job.nodes[cut.source.order[id]].id
+        }
+        if locked!=""
+            this._TLLockCheck(destination,locked,true)
+    }
+
+    _TLLockCheck(p,locked,paste:=false) {
+        ; 同号引用可能在编辑位置之前，锁定项也要按同步后的实际时刻检查。
+        for serial in p.writes
+            if p.job.refs.Get(serial,0)>1 {
+                paste := true
+                break
+            }
+        ; 粘贴可能直接拼接而没有事件列表。剪切还会删除原位置，以两步完成后的实际时刻为准。
+        if paste {
+            result := this._TLInspect(p.job,p.out,p.writes)
+            this._TLApplyLinks(result,this._TLCollectLinks(p))
+        }
         ; 即使未直接选中，修改等待、拆点击和删除也可能波及锁定轨。
         for id in StrSplit(locked,"+") {
             if !p.job.index.Has(id)
@@ -59,16 +84,30 @@
             if !p.job.order.Has(id)
                 continue
             i := p.job.order[id]
-            if p.HasOwnProp("collapse") && p.collapse[1].l<b.finish
+            if p.writes.Has(this._TLSerial(b.raw)) || (b.pair && p.writes.Has(this._TLSerial(b.release)))
+                this._TLFail("轨道已锁定")
+            if !paste && p.HasOwnProp("collapse") && p.collapse[1].l<b.finish
                 this._TLFail("轨道已锁定")
             if p.HasOwnProp("shiftAfter") && (i>p.shiftAfter || (b.pair && p.job.order[b.pair]>p.shiftAfter))
                 this._TLFail("轨道已锁定")
-            if (i<p.start || i>p.stop)
+            if !paste && (i<p.start || i>p.stop)
                 continue
-            if (!p.mapped.Has(i) || p.out[p.mapped[i]]!=b.raw)
-                this._TLFail("轨道已锁定")
-            if (b.pair && (!p.mapped.Has(p.job.order[b.pair]) || p.out[p.mapped[p.job.order[b.pair]]]!=b.release))
-                this._TLFail("轨道已锁定")
+            ; 拆开的连点在投影中只有一条合成指令，逐段核对实际节点及配对端。
+            for member in b.HasOwnProp("members") ? b.members : [id] {
+                pos := p.job.order[member], part := p.job.source[pos]
+                if !p.mapped.Has(pos) || p.out[p.mapped[pos]]!=part.raw
+                    this._TLFail("轨道已锁定")
+                if part.pair && (!p.mapped.Has(p.job.order[part.pair]) || p.out[p.mapped[p.job.order[part.pair]]]!=part.release)
+                    this._TLFail("轨道已锁定")
+            }
+            if paste {
+                next := result.index.Get(result.nodes[p.mapped[i]].id,0)
+                if !IsObject(next) || next.kind!=b.kind || next.identity!=b.identity || next.mark!=b.mark
+                    || next.start!=b.start || next.finish!=b.finish || next.count!=b.count
+                    || (b.pair ? p.mapped[p.job.order[b.pair]]!=result.order.Get(next.pair,0) : next.pair!="")
+                    this._TLFail("轨道已锁定")
+                continue
+            }
             for e in p.events
                 if (e.b.id==id && (e.b.start!=b.start || e.b.finish!=b.finish || e.b.chosen))
                     this._TLFail("轨道已锁定")

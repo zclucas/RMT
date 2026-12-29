@@ -10,6 +10,7 @@
 #include <memory_resource>
 #include <string_view>
 #include <array>
+#include <bit>
 #include <vector>
 #include <unordered_map>
 #include <filesystem>
@@ -46,7 +47,62 @@ struct Frames {
             return h;
         }
     };
-    std::vector<Tile> tiles;
+    // 每行按位标记非零像素。整行不透明时只存 BGR，其余保留原始预乘 BGRA。
+    static constexpr WORD fullRow=(1u<<side)-1,opaqueRow=0xffff;
+    static_assert(side<16);
+    struct PackedTile {
+        unsigned offset;
+        WORD masks[side];
+
+        unsigned measure(const Tile &tile){
+            unsigned bytes=0;
+            for(int y=0;y<side;y++){
+                WORD mask=0;
+                bool opaque=true;
+                for(int x=0;x<side;x++){
+                    ARGB p=tile[y*side+x];
+                    if(p)mask|=1u<<x;
+                    if((p>>24)!=255)opaque=false;
+                }
+                masks[y]=opaque?opaqueRow:mask;
+                bytes+=opaque?side*3:std::popcount(mask)*sizeof(ARGB);
+            }
+            return bytes;
+        }
+        void store(const Tile &tile,BYTE *dst) const {
+            for(int y=0;y<side;y++){
+                const unsigned bytes=masks[y]==opaqueRow?3:sizeof(ARGB);
+                for(int x=0;x<side;x++){
+                    if(!(masks[y]&(1u<<x)))continue;
+                    memcpy(dst,&tile[y*side+x],bytes);
+                    dst+=bytes;
+                }
+            }
+        }
+        void draw(const BYTE *src,BYTE *dst,int stride) const {
+            for(int y=0;y<side;y++){
+                const WORD mask=masks[y];
+                auto *row=reinterpret_cast<ARGB*>(dst+y*stride);
+                if(!mask)memset(row,0,side*sizeof(ARGB));
+                else if(mask==fullRow){
+                    memcpy(row,src,side*sizeof(ARGB));
+                    src+=side*sizeof(ARGB);
+                }else if(mask==opaqueRow){
+                    for(int x=0;x<side;x++,src+=3)
+                        row[x]=0xff000000u|src[0]|(src[1]<<8)|(src[2]<<16);
+                }else{
+                    for(int x=0;x<side;x++){
+                        if(mask&(1u<<x)){
+                            memcpy(row+x,src,sizeof(ARGB));
+                            src+=sizeof(ARGB);
+                        }else row[x]=0;
+                    }
+                }
+            }
+        }
+    };
+    std::vector<PackedTile> tiles;
+    std::vector<BYTE> pixels;
     std::vector<unsigned> indices;
     int count=0;
     bool empty() const {return !count;}
@@ -123,7 +179,16 @@ bool loadFrames(const std::filesystem::path &path,int columns,int rows,Frames &f
     }
     sheet.reset();
     loaded.tiles.resize(dictionary.size());
-    for(const auto &[tile,id]:dictionary)loaded.tiles[id]=tile;
+    // 先算出每个图块的位置，一次分配，避免扩容时同时持有两份像素。
+    unsigned bytes=0;
+    for(const auto &[tile,id]:dictionary){
+        auto &packed=loaded.tiles[id];
+        packed.offset=bytes;
+        bytes+=packed.measure(tile);
+    }
+    loaded.pixels.resize(std::max(1u,bytes));
+    for(const auto &[tile,id]:dictionary)
+        loaded.tiles[id].store(tile,loaded.pixels.data()+loaded.tiles[id].offset);
     frames=std::move(loaded);
     return true;
 }
@@ -445,10 +510,9 @@ Bitmap *Frames::frame(int index) const {
         return image;
     for(int i=0;i<blocks*blocks;i++){
         if(last && last[i]==src[i])continue;
-        const Tile &tile=tiles[src[i]];
+        const auto &tile=tiles[src[i]];
         auto *dest=(BYTE*)data.Scan0+(i/blocks)*side*data.Stride+(i%blocks)*side*sizeof(ARGB);
-        for(int y=0;y<side;y++)
-            memcpy(dest+y*data.Stride,tile.data()+y*side,side*sizeof(ARGB));
+        tile.draw(pixels.data()+tile.offset,dest,data.Stride);
     }
     image->UnlockBits(&data);
     playback.clip=this;

@@ -45,10 +45,9 @@
         while (childID) {
             text := this.MacroTreeViewCon.GetText(childID)
             if (text != "" && SubStr(text, 1, 1) != "⎖") {
-                ; 参数由首段的序列码定位，无需解析后面的手柄显示文本。
-                serial := GetCmdStr(CmdStripCurPos(StrSplit(text, "_", , 2)[1]))
-                if (serial != "" && !dataMap.Has(serial)
-                    && MySoftData.DataFileMap.Has(GetCommandKey(GetCmdOnlyText(serial)))) {
+                ; 排除内联指令，去掉备注和错误处理后缀，按规范序号保存一次。
+                serial := ExtractCmdSerial(CmdStripCurPos(text))
+                if (serial != "" && !dataMap.Has(serial)) {
                     try dataMap[serial] := JSON.stringify(GetMacroCMDData(serial), 0)
                 }
                 this._CollectSnapshotData(childID, dataMap)
@@ -75,6 +74,11 @@
 
     _TLInverse(snap,cursor:=-1) {
         current := this._CaptureUndoSnapshot(snap.captureData,snap.HasOwnProp("bp"))
+        ; 时间轴按修改过的序号取反向快照，包含被折叠分支中的共享引用。
+        if !snap.captureData {
+            for serial in snap.data
+                current.data[serial] := JSON.stringify(GetMacroCMDData(serial),0)
+        }
         if (snap.HasOwnProp("timeline") && this.EditModeCon.Value==1)
             this._TLHistory(current,cursor>=0 ? cursor : snap.timeline.cursor)
         return current

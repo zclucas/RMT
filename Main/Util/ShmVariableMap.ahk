@@ -74,17 +74,19 @@ class ShmVariableMap extends ShmMapAccess {
             return true
         }
 
-        ; 优先使用入口确定的根目录，并保留独立脚本与 Worker 的路径备援。
-        candidates := [RmtPaths.App("Plugins\ShmVar\" dllName)]
-        candidates.Push(RmtPaths.Script("Plugins\ShmVar\" dllName),
-            RmtPaths.Script("..\Plugins\ShmVar\" dllName),
-            RmtPaths.Script("..\..\Plugins\ShmVar\" dllName),
-            RmtPaths.Working("Plugins\ShmVar\" dllName),
-            RmtPaths.Working("..\Plugins\ShmVar\" dllName))
+        ; 源码树同时提供两种架构。发行包按架构打包到插件根目录，保留独立脚本与 Worker 的备援路径。
+        candidates := [RmtPaths.App("Plugins\ShmVar"), RmtPaths.Script("Plugins\ShmVar"),
+            RmtPaths.Script("..\Plugins\ShmVar"), RmtPaths.Script("..\..\Plugins\ShmVar"),
+            RmtPaths.Working("Plugins\ShmVar"), RmtPaths.Working("..\Plugins\ShmVar")]
+        arch := A_PtrSize == 8 ? "x64" : "x86"
         dllPath := ""
-        for p in candidates {
-            if FileExist(p) {
-                dllPath := p
+        for dir in candidates {
+            if !A_IsCompiled && FileExist(dir "\bin\" arch "\" dllName) {
+                dllPath := dir "\bin\" arch "\" dllName
+                break
+            }
+            if FileExist(dir "\" dllName) {
+                dllPath := dir "\" dllName
                 break
             }
         }

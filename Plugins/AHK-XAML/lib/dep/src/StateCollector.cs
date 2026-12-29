@@ -783,10 +783,11 @@ public partial class AhkWpfEngine
                 tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch);
             var ci = System.Globalization.CultureInfo.CurrentUICulture;
 
+            double pixelsPerDip = System.Windows.Media.VisualTreeHelper.GetDpi(tb).PixelsPerDip;
             // 单行基准：中英各取一个字符，同时触发字体回退，行高更接近实际排版
             var probe = new System.Windows.Media.FormattedText(
                 "国Ag", ci, tb.FlowDirection, tf, tb.FontSize,
-                System.Windows.Media.Brushes.Black);
+                System.Windows.Media.Brushes.Black, pixelsPerDip);
             probe.MaxTextWidth = 100000;
             double lineUnit = probe.Height;
             if (lineUnit <= 0)
@@ -794,7 +795,7 @@ public partial class AhkWpfEngine
 
             var ft = new System.Windows.Media.FormattedText(
                 text, ci, tb.FlowDirection, tf, tb.FontSize,
-                System.Windows.Media.Brushes.Black);
+                System.Windows.Media.Brushes.Black, pixelsPerDip);
             ft.MaxTextWidth = avail;
             ft.MaxTextHeight = 1000000;
 

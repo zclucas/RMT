@@ -25,12 +25,25 @@ using DocumentFormat.OpenXml.Wordprocessing;
 #endif
 public partial class AhkWpfEngine
 {
+    System.Collections.Generic.Dictionary<string, string> _docViewModes = new System.Collections.Generic.Dictionary<string, string>();
+    System.Collections.Generic.Dictionary<string, string> _spellCheckLangs = new System.Collections.Generic.Dictionary<string, string>();
+    // Search highlight and replace preview state
+    System.Collections.Generic.List<System.Windows.Documents.TextRange> _highlightedRanges = new System.Collections.Generic.List<System.Windows.Documents.TextRange>();
+    System.Collections.Generic.List<object> _highlightedOriginalBackgrounds = new System.Collections.Generic.List<object>();
+    bool _isPreviewActive = false;
+    System.Windows.Documents.TextRange _activeMatchRange = null;
+    System.Windows.Threading.DispatcherTimer _highlightDebounce = null;
+    string _pendingHighlightQuery = null;
+    bool _pendingHighlightMatchCase = false;
+    RichTextBox _pendingHighlightRtb = null;
+    static readonly System.Windows.Media.SolidColorBrush _highlightBrush;
+    static readonly System.Windows.Media.SolidColorBrush _activeMatchBrush;
+
     // === Non-Destructive Dark Mode ===
     // Use Dictionary keyed by DependencyObject (reference equality by default)
     private System.Collections.Generic.Dictionary<DependencyObject, System.Windows.Media.Brush[]>
         _darkModeStore = new System.Collections.Generic.Dictionary<DependencyObject, System.Windows.Media.Brush[]>();
     private bool _isDarkMode = false;
-    private string _preDarkModeRtf = null;
 
     private void ApplyDarkModeToDocument(FlowDocument doc) {
         if (_isDarkMode) return;

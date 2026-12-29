@@ -30,7 +30,6 @@ using ICSharpCode.AvalonEdit.Search;
 #if ENABLE_DOCUMENT
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Wordprocessing;
 #endif
 public partial class AhkWpfEngine
 {

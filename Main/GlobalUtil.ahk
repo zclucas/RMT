@@ -201,7 +201,6 @@ MigratePetSettings(SettingFile)
 LoadMainSetting()               ;加载通用设置（纯读，Worker 共用同一份）
 LoadMainWindowTheme()
 AiAssist.LoadFromToml()          ;AI 助手仅供主进程使用，Worker 不加载此类
-AiUserKnowledge.Start()
 EnsureMainSettingPersisted()    ;主进程：把校正结果与兜底默认值写回设置文件
 Compat_WriteVersion(RmtPaths.App("Setting"), Compat_CurrentVersion())
 CfgFlushDir(RmtPaths.App("Setting"))

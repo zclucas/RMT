@@ -23,10 +23,12 @@ public partial class AhkWpfEngine
     {
         // Use the same pixel rounding for border rendering and layout at fractional DPI.
         AppContext.SetSwitch("Switch.MS.Internal.DoNotApplyLayoutRoundingToMarginsAndBorderThickness", false);
+#if ENABLE_DOCUMENT
         _highlightBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(254, 239, 195));
         _highlightBrush.Freeze();
         _activeMatchBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 165, 0));
         _activeMatchBrush.Freeze();
+#endif
         EventManager.RegisterClassHandler(typeof(ComboBox), FrameworkElement.SizeChangedEvent, new SizeChangedEventHandler(SearchCombo.OnSizeChanged));
         EventManager.RegisterClassHandler(typeof(ScrollViewer), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnScrollViewerLoaded), false);
         EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.PreviewMouseWheelEvent, new System.Windows.Input.MouseWheelEventHandler(OnPreviewMouseWheel), false);
