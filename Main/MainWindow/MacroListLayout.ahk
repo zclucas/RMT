@@ -299,6 +299,7 @@
         primaryBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemPrimaryBtn"')
         primaryBtn := StrReplace(primaryBtn, 'Width" Value="' h '"', 'Width" Value="48"')
         primaryBtn := StrReplace(primaryBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>')
+        primaryBtn := StrReplace(primaryBtn, 'Margin="0,0,0,1"', 'Margin="0,0,2,1"')
         editBtn := StrReplace(toolBtn, 'x:Key="RmtFoldToolBtn"', 'x:Key="RmtItemEditBtn"')
         editBtn := StrReplace(editBtn, '<Setter Property="Background" Value="Transparent"/>', '<Setter Property="Background" Value="{DynamicResource MainEditButtonBg}"/>')
         editBtn := StrReplace(editBtn, 'Width" Value="' h '"', 'Width" Value="116"')
@@ -373,10 +374,10 @@
             . '<Setter Property="Background" Value="{DynamicResource ControlBg}"/>'
             . '<Setter Property="BorderBrush" Value="{DynamicResource InputStroke}"/>'
             . '<Setter Property="BorderThickness" Value="1"/>'
-            . '<Setter Property="SnapsToDevicePixels" Value="False"/>'
-            . '<Setter Property="UseLayoutRounding" Value="False"/>'
-            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="False" ClipToBounds="False">'
-            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,0,1" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
+            . '<Setter Property="SnapsToDevicePixels" Value="True"/>'
+            . '<Setter Property="UseLayoutRounding" Value="True"/>'
+            . '<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid UseLayoutRounding="True" ClipToBounds="False">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Margin="0,0,2,1" Padding="{TemplateBinding Padding}"' this._BorderSnap() '>'
             . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>'
             . '</Border></Grid>'
             . '<ControlTemplate.Triggers>' this._RmtBtnInteractionTriggers("Bd") '</ControlTemplate.Triggers>'
@@ -689,7 +690,7 @@
         colorW := 0
         seqW := Ceil(XAMLHost.ScaleFontSize(13) * 3) + 4
         remarkW := (8 + this._CtrlH() + 6 + this._foldKindW + 4 + this._foldFieldW) - inner0 - colorW - seqW
-        tkW := 262  ; 来源下拉框 52 + 间距 4 + 触发键 202 + 间距 4
+        tkW := 266  ; 来源下拉框 52 + 间距 4 + 触发键 202 + 间距 4 + 右边缓冲 4
         typeW := 52
         editCol := 120
         loopCol := 86

@@ -60,7 +60,6 @@ class OperationSubGui {
         global MySoftData
         this._closed := false
         this._tab := 1
-        this._formats := [[0, "3"], [3, "3"], [0, "3"], [0, "3"]]
         this._numericNames := Map()
         title := this.ParentTile GetLang("表达式")
         this._title := title
@@ -146,7 +145,7 @@ class OperationSubGui {
         for pair in this._NumProcPairs {
             isText := (pair[2] == "BtnNumMax" || pair[2] == "BtnNumMin")
             btn := numRow.Add("Button").Name(pair[2]).Content(pair[1]).Height(30).MinHeight(30).Margin("0,0,6,0")
-                .Cursor("Hand").ToolTip(GetLang(pair[4])).Padding(isText ? "8,0" : "0")
+                .Cursor("Hand").ToolTip(pair[2] == "BtnNumFixed" ? GetLang(pair[4]) "  fixed(3.1415, 2) -> 3.14" : GetLang(pair[4])).Padding(isText ? "8,0" : "0")
                 .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
@@ -156,13 +155,6 @@ class OperationSubGui {
                 btn.Width(30).FontFamily(pair[6]).FontSize("13")
             btn.InjectResources(btnStyle)
         }
-
-        options := this._Field(root, "结果处理").Cols("*", "Auto")
-        mode := CmdEditorForm.Combo(options, "ResultMode").SelectedIndex(0)
-        for label in ["不处理", "取整", "保留1位小数", "保留2位小数", "保留n位小数"]
-            mode.Add("ComboBoxItem").Content(GetLang(label))
-        CmdEditorForm.TextBox(options, "ResultDigits").Grid_Column(1).Margin("6,0,0,0").Width(60)
-            .Text("3").TextAlignment("Center").Visibility("Collapsed").ToolTip(GetLang("小数位数应为 0 至 17 的整数"))
 
         ; 底部：计算结果（与确定同款）+ 确定，间距 50px
         btnRow := root.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,0")
@@ -196,8 +188,6 @@ class OperationSubGui {
         refresh := XamlWin.BindCurrent(this, "_RefreshPreview")
         this.ui.OnEvent("AngleKind", "SelectionChanged", XamlWin.BindCurrent(this, "_SyncAngle"))
         this.ui.OnEvent("AngleUnit", "SelectionChanged", XamlWin.BindCurrent(this, "_SyncAngle"))
-        this.ui.OnEvent("ResultMode", "SelectionChanged", XamlWin.BindCurrent(this, "_SyncFormat"))
-        this.ui.OnEvent("ResultDigits", "TextChanged", refresh)
         for field in ["Point1X", "Point1Y", "Point2X", "Point2Y", "StampLeft", "StampRight", "AngleValue", "RadianValue", "CircleRadius",
             "Angle1X", "Angle1Y", "Angle2X", "Angle2Y", "Angle3X", "Angle3Y"] {
             this.ui.OnEvent(field, "TextChanged", refresh)
@@ -349,12 +339,6 @@ class OperationSubGui {
         return false
     }
 
-    _SyncFormat(*) {
-        custom := this.ui.Query("ResultMode>SelectedIndex") == 4
-        this.ui.Update("ResultDigits", "Visibility", custom ? "Visible" : "Collapsed")
-        this._RefreshPreview()
-    }
-
     _BuildTime(page) {
         source := CmdEditorForm.Combo(this._Field(page, "来源类型"), "TimeSource").SelectedIndex(0)
         for label in ["时刻", "时间戳"]
@@ -402,19 +386,12 @@ class OperationSubGui {
     _SelectTab(index, *) {
         if (index == this._tab)
             return
-        if (this.ui.wpfHwnd) {
-            state := this.ui.Query("ResultMode>SelectedIndex", "ResultDigits")
-            this._formats[this._tab] := [Integer(state["ResultMode>SelectedIndex"]), state["ResultDigits"]]
-        }
         this._ShowPage(index)
     }
 
     _ShowPage(index) {
         this._tab := index
-        formatState := this._formats[index]
-        updates := [{ControlName: "ResultMode", PropertyName: "SelectedIndex", Value: String(formatState[1])},
-            {ControlName: "ResultDigits", PropertyName: "Text", Value: formatState[2]},
-            {ControlName: "ResultDigits", PropertyName: "Visibility", Value: formatState[1] == 4 ? "Visible" : "Collapsed"}]
+        updates := []
         loop 4
             updates.Push({ControlName: "ExprPage" A_Index, PropertyName: "Visibility", Value: A_Index == index ? "Visible" : "Hidden"})
         updates.Push({ControlName: "ExprTab" index, PropertyName: "IsChecked", Value: "True"})
@@ -458,22 +435,7 @@ class OperationSubGui {
     }
 
     _Expression() {
-        expr := this._BaseExpression()
-        if (IsOperationExpressionBlank(expr))
-            return expr
-        state := this.ui.Query("ResultMode>SelectedIndex", "ResultDigits")
-        mode := Integer(state["ResultMode>SelectedIndex"])
-        if (mode == 4) {
-            places := NormalizeOperationSymbols(Trim(state["ResultDigits"]))
-            if (!RegExMatch(places, "^\d{1,2}$") || Integer(places) > 17)
-                throw ValueError("小数位数应为 0 至 17 的整数")
-            places := Integer(places)
-        } else
-            places := mode - 1
-        original := expr
-        if (OperationResultParts(&original) == places || original != expr && mode == 0)
-            return expr
-        return "fixed(" original "," places ")"
+        return this._BaseExpression()
     }
 
     _BaseExpression() {
@@ -543,12 +505,8 @@ class OperationSubGui {
         if (this.DLVariableArr.Length > 0)
             this.ui.Update("OperaVariableCon", "Text", this.DLVariableArr[1])
         ; 设置表达式（每次打开都要设置）
-        try places := OperationResultParts(&ExpressStr)
-        catch ValueError
-            places := -1
         this.ui.Update("ExpressionCon", "Text", ExpressStr)
         this._tab := this._RestorePage(ExpressStr)
-        this._formats[this._tab] := [Min(4, places + 1), places > 2 ? String(places) : "3"]
         this._ShowPage(this._tab)
         if (this._tab == 1)
             try this.ui.Update("ExpressionCon", "Focus", "True")
