@@ -1167,8 +1167,11 @@
         varMap := Map()
         try {
             ti := MySoftData.SpecialTableItem
-            if (IsObject(ti) && ti.Items.Length >= 1 && IsObject(ti.Items[1].VariableMap))
-                varMap := ti.Items[1].VariableMap
+            if (IsObject(ti) && ti.Items.Length >= 1) {
+                if (IsObject(ti.Items[1].VariableMap))
+                    varMap := ti.Items[1].VariableMap
+                GetSmartReplaceVarText(ti, 1, &cond)
+            }
         }
         return this._EvalBpCond(cond, varMap)
     }
@@ -1252,15 +1255,12 @@
         dlg.OnEvent("BpCondClear", "Click", (*) => dlg.Update("BpCondInput", "Text", ""))
         dlg.OnEvent("BpAddVar", "Click", (*) => (
             sel := Trim(dlg.Query("BpVarCombo")),
-            sel != "" ? dlg.Update("BpCondInput", "Text", dlg.Query("BpCondInput") sel) : 0
+            sel != "" ? dlg.Update("BpCondInput", "InsertText", sel) : 0
         ))
         for idx, op in ops {
             tok := (op == "&&" || op == "||" || op == "==" || op == "!=" || op == ">" || op == "<" || op == ">=" || op == "<=")
                 ? " " op " " : op
-            dlg.OnEvent("BpOp" idx, "Click", ((t, *) => (
-                cur := dlg.Query("BpCondInput"),
-                dlg.Update("BpCondInput", "Text", cur t)
-            )).Bind(tok))
+            dlg.OnEvent("BpOp" idx, "Click", ((t, *) => dlg.Update("BpCondInput", "InsertText", t)).Bind(tok))
         }
         dlg.OnEvent("BpCondOk", "Click", (*) => (
             val := Trim(dlg.Query("BpCondInput")),
@@ -1372,25 +1372,6 @@
             if (SubStr(s, pos, 1) == ")")
                 pos++
             return val
-        }
-        if (ch == "{") {
-            pos++
-            vname := ""
-            while (pos <= len) {
-                c := SubStr(s, pos, 1)
-                if (c == "}") {
-                    pos++
-                    break
-                }
-                vname .= c
-                pos++
-            }
-            if (varMap.Has(vname))
-                return varMap[vname]
-            cleanName := LTrim(vname, "❖")
-            if (varMap.Has(cleanName))
-                return varMap[cleanName]
-            return ""
         }
         if (ch == '"' || ch == "'") {
             quote := ch
