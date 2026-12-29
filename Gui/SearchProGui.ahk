@@ -887,8 +887,9 @@ class SearchProGui {
             Hotkey("F3", (*) => this.SureColor(), "On")
         }
         else {
+            if (MainSoftData.SelectAreaAction == this.F1Action)
+                SelectAreaCancel()
             SetTimer this.PosAction, 0
-            try TogSelectArea(false)
             Hotkey("!l", MacroAction, "Off")
             Hotkey("F1", (*) => this.OnF1(), "Off")
             Hotkey("F2", (*) => this.OnImageShotBtnClick(), "Off")
@@ -897,6 +898,8 @@ class SearchProGui {
     }
 
     RefreshMouseInfo(*) {
+        if (MainSoftData.SelectAreaAction == this.F1Action)
+            return
         try {
             CoordMode("Mouse", "Screen")
             MouseGetPos &mouseX, &mouseY
@@ -1105,6 +1108,8 @@ class SearchProGui {
     }
 
     OnImageShotBtnClick(*) {
+        if (MainSoftData.SelectAreaAction != "")
+            return
         if (RunScreenCapture(this.CheckClipboardAction)) {
             TogGetSelectArea(true, this.OnGetArea.Bind(this))
         } else {

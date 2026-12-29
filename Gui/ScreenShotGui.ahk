@@ -295,6 +295,8 @@ class ScreenShotGui {
             try Hotkey("F1", (*) => this.OnF1(), "On")
         }
         else {
+            if (MainSoftData.SelectAreaAction == this.F1Action)
+                SelectAreaCancel()
             try SetTimer this.PosAction, 0
             try Hotkey("!l", (*) => this.TriggerMacro(), "Off")
             try Hotkey("F1", (*) => this.OnF1(), "Off")
@@ -302,6 +304,8 @@ class ScreenShotGui {
     }
 
     RefreshMouseInfo() {
+        if (MainSoftData.SelectAreaAction == this.F1Action)
+            return
         if (!IsObject(this.ui))
             return
         try {

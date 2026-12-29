@@ -1545,6 +1545,8 @@ ScreenShot(X1, Y1, X2, Y2, FileName) {
 TogGetSelectArea(isEnable, action := "") {
     global SelectAreaState
     if (isEnable && action != "") {
+        if (MainSoftData.SelectAreaAction != "")
+            return
         SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0}
         MainSoftData.GetAreaAction := action
         ; 透传左键事件给外部截图工具，记录屏幕坐标并绘制辅助框。
@@ -1628,45 +1630,68 @@ class RuntimeScreenShotArea {
 
 TogSelectArea(isEnable, action := "", showPrompt := true, pointOnly := false, drawSelection := "") {
     global SelectAreaState
-    if (isEnable && action != "") {
-        SelectAreaState := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, startHwnd: 0, pointOnly: pointOnly, drawSelection: drawSelection}
-        MainSoftData.SelectAreaAction := action
+    if (!isEnable || action == "") {
+        SelectAreaCancel()
+        return
+    }
+    ; 热键和标题栏按钮都能启动框选，不能覆盖仍在等待鼠标松开的回调。
+    if (MainSoftData.SelectAreaAction != "")
+        return
+    if (MainSoftData.GetAreaAction != "")
+        TogGetSelectArea(false)
+    state := {breakFlag: false, winPos: "", firstPos: false, sx: 0, sy: 0, startHwnd: 0,
+        pointOnly: pointOnly, drawSelection: drawSelection, result: []}
+    SelectAreaState := state
+    MainSoftData.SelectAreaAction := action
+    try {
         if (showPrompt)
             ToolTipContent(GetLang(pointOnly ? "请点击选取坐标，右键或 Esc 取消" : "请框选截图范围"))
         SetSystemCursor("CROSS")
         Hotkey("*LButton", SelectAreaDown, "On")
         Hotkey("*LButton Up", SelectAreaUp, "On")
         Hotkey("*RButton", SelectAreaCancel, "On")
-
-        while (!SelectAreaState.breakFlag) {
-            Sleep(30)
+        releasedAt := 0
+        while (!state.breakFlag) {
+            if GetKeyState("Escape", "P") {
+                SelectAreaCancel()
+                break
+            }
+            ; 已观察到物理按下才补偿丢失的抬起事件，给正常热键回调留出时间。
+            if (state.firstPos && state.physicalDown && !GetKeyState("LButton", "P")) {
+                if (!releasedAt)
+                    releasedAt := A_TickCount
+                else if (A_TickCount - releasedAt >= 90)
+                    SelectAreaUp()
+            } else
+                releasedAt := 0
+            Sleep(15)
         }
-        SelectAreaState.drawSelection := ""
-        SelectAreaHo.Hide()
-        SetSystemCursor()
-        Hotkey("*LButton", "Off")
-        Hotkey("*LButton Up", "Off")
-        Hotkey("*RButton", "Off")
-        MySoftData.ToolTipEndTime := 0
-        MainSoftData.SelectAreaAction := ""
-        ToolTip()
+    } finally {
+        if (SelectAreaState == state) {
+            state.breakFlag := true
+            state.drawSelection := ""
+            state.snapCache := 0
+            SetTimer(SelectAreaDraw, 0)
+            try Hotkey("*LButton", "Off")
+            try Hotkey("*LButton Up", "Off")
+            try Hotkey("*RButton", "Off")
+            try SetSystemCursor()
+            try SelectAreaHo.Hide()
+            MySoftData.ToolTipEndTime := 0
+            try ToolTip()
+            MainSoftData.SelectAreaAction := ""
+        }
     }
-    else {
-        MySoftData.ToolTipEndTime := 0
-        MainSoftData.SelectAreaAction := ""
-        SelectAreaState.breakFlag := true
-        SetTimer(SelectAreaDraw, 0)
-        Hotkey("*LButton", "Off")
-        Hotkey("*LButton Up", "Off")
-        Hotkey("*RButton", "Off")
-        SetSystemCursor()
-        SelectAreaHo.Hide()
-        ToolTip()
-    }
+    ; 先释放鼠标，再查找目标窗口、回填坐标或显示提示框。
+    if (SelectAreaState == state && state.result.Length)
+        action(state.result*)
 }
 
 SelectAreaDown(*) {
     global SelectAreaState
+    if (SelectAreaState.breakFlag)
+        return
+    SelectAreaState.physicalDown := GetKeyState("LButton", "P")
     BeginSelectArea(!SelectAreaState.pointOnly)
     if (!SelectAreaState.pointOnly)
         SetTimer(SelectAreaDraw, 30)
@@ -1674,39 +1699,30 @@ SelectAreaDown(*) {
 
 SelectAreaUp(*) {
     global SelectAreaState
+    state := SelectAreaState
+    if (state.breakFlag || !state.firstPos || state.HasOwnProp("finishing"))
+        return
+    state.finishing := true
     SetTimer(SelectAreaDraw, 0)
     try {
-        action := MainSoftData.SelectAreaAction
-        if (SelectAreaState.pointOnly) {
-            if (action != "" && SelectAreaState.firstPos)
-                action(SelectAreaState.sx, SelectAreaState.sy, SelectAreaState.sx, SelectAreaState.sy)
-            return
-        }
-        UpdateSelectAreaPosition()
-        SelectAreaHo.Hide()
-        if (action != "") {
-            if (SelectAreaState.winPos != "") {
-                x1 := SelectAreaState.winPos.X
-                y1 := SelectAreaState.winPos.Y
-                x2 := x1 + SelectAreaState.winPos.W
-                y2 := y1 + SelectAreaState.winPos.H
-                action(x1, y1, x2, y2)
-            } else {
-                action(0, 0, 0, 0)
-            }
+        if (!state.pointOnly)
+            UpdateSelectAreaPosition()
+        if (!state.breakFlag) {
+            r := state.winPos
+            state.result := [r.X, r.Y, r.X + r.W, r.Y + r.H]
         }
     } finally {
-        SelectAreaState.breakFlag := true
+        state.breakFlag := true
     }
 }
 
 SelectAreaCancel(*) {
     global SelectAreaState
-    SetTimer(SelectAreaDraw, 0)
-    SelectAreaState.winPos := ""
-    SelectAreaState.firstPos := false
+    if (!SelectAreaState.HasOwnProp("result") || MainSoftData.SelectAreaAction == "")
+        return
+    SelectAreaState.result := []
     SelectAreaState.breakFlag := true
-    SelectAreaHo.Hide()
+    SetTimer(SelectAreaDraw, 0)
 }
 
 BeginSelectArea(snapToEdges) {
@@ -1724,24 +1740,29 @@ BeginSelectArea(snapToEdges) {
     MainSoftData.StartAreaPosY := sy
 }
 
-UpdateSelectAreaPosition() {
+UpdateSelectAreaPosition(preview := false) {
     global SelectAreaState
-    if (!SelectAreaState.firstPos)
+    state := SelectAreaState
+    if (!state.firstPos)
         return
     CoordMode("Mouse", "Screen")
     MouseGetPos(&ex, &ey)
-    if (SelectAreaState.snapToEdges) {
-        _snap := SnapPointToCandidates(ex, ey, 6)
+    if (state.snapToEdges) {
+        _snap := SnapPointToCandidates(ex, ey, 6, preview ? state : 0)
         ex := _snap.X
         ey := _snap.Y
     }
-    sx := SelectAreaState.sx, sy := SelectAreaState.sy
-    SelectAreaState.winPos := {X: Min(sx, ex), Y: Min(sy, ey), W: Abs(ex - sx), H: Abs(ey - sy)}
+    sx := state.sx, sy := state.sy
+    state.winPos := {X: Min(sx, ex), Y: Min(sy, ey), W: Abs(ex - sx), H: Abs(ey - sy)}
 }
 
 SelectAreaDraw(*) {
     global SelectAreaState
-    UpdateSelectAreaPosition()
+    if (SelectAreaState.breakFlag)
+        return
+    UpdateSelectAreaPosition(true)
+    if (SelectAreaState.breakFlag)
+        return
     if (SelectAreaState.winPos != "" && ObjHasOwnProp(SelectAreaState.winPos, "W") && SelectAreaState.winPos.W > 0 && SelectAreaState.winPos.H > 0) {
         x1 := SelectAreaState.winPos.X
         y1 := SelectAreaState.winPos.Y
@@ -1762,44 +1783,45 @@ SelectAreaDraw(*) {
 ; §18 框选自动吸附：光标下 窗口+子控件 边缘吸附（参考 PixPin）
 ; 保留手动拖拽：仅当光标距边缘 ≤ 容差时吸附，其余位置自由移动
 ; ============================================================
-global SnapRectsTmp := []
-
-EnumSnapChildProc(hwnd, lParam) {
-    global SnapRectsTmp
+EnumSnapChildProc(rects, hwnd, lParam) {
     r := Buffer(16)
     if (DllCall("GetWindowRect", "Ptr", hwnd, "Ptr", r)) {
-        SnapRectsTmp.Push({L: NumGet(r, 0, "Int"), T: NumGet(r, 4, "Int"), R: NumGet(r, 8, "Int"), B: NumGet(r, 12, "Int")})
+        rects.Push({L: NumGet(r, 0, "Int"), T: NumGet(r, 4, "Int"), R: NumGet(r, 8, "Int"), B: NumGet(r, 12, "Int")})
     }
     return true
 }
 
 ; 取光标下顶层窗口 + 其全部子控件的屏幕矩形（吸附候选）
-GetSnapCandidates(mx, my) {
-    global SnapRectsTmp
-    SnapRectsTmp := []
+GetSnapCandidates(mx, my, previewState := 0) {
+    rects := []
     pt := (my << 32) | (mx & 0xFFFFFFFF)   ; POINT 打包
     hwnd := DllCall("WindowFromPoint", "Int64", pt, "Ptr")
     if (!hwnd)
-        return SnapRectsTmp
+        return rects
     top := DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr")   ; GA_ROOT
     if (!top)
         top := hwnd
-    r := Buffer(16)
-    if (DllCall("GetWindowRect", "Ptr", top, "Ptr", r)) {
-        SnapRectsTmp.Push({L: NumGet(r, 0, "Int"), T: NumGet(r, 4, "Int"), R: NumGet(r, 8, "Int"), B: NumGet(r, 12, "Int")})
+    ; 拖动预览时短暂复用同一窗口的控件边界，松开时始终重新获取。
+    if (previewState && previewState.HasOwnProp("snapCache")) {
+        cache := previewState.snapCache
+        if (cache && cache.hwnd == top && A_TickCount - cache.tick < 150)
+            return cache.rects
     }
-    cb := CallbackCreate(EnumSnapChildProc, "F", 2)
-    DllCall("EnumChildWindows", "Ptr", top, "Ptr", cb, "Ptr", 0)
-    CallbackFree(cb)
-    return SnapRectsTmp
+    EnumSnapChildProc(rects, top, 0)
+    cb := CallbackCreate(EnumSnapChildProc.Bind(rects), "F", 2)
+    try DllCall("EnumChildWindows", "Ptr", top, "Ptr", cb, "Ptr", 0)
+    finally CallbackFree(cb)
+    if (previewState && !previewState.breakFlag)
+        previewState.snapCache := {hwnd: top, tick: A_TickCount, rects: rects}
+    return rects
 }
 
 ; 把 (x,y) 吸附到候选矩形最近边缘（容差 tol 内；返回 {X,Y}）
-SnapPointToCandidates(x, y, tol := 6) {
+SnapPointToCandidates(x, y, tol := 6, previewState := 0) {
     nx := x
     ny := y
     best := tol
-    for r in GetSnapCandidates(x, y) {
+    for r in GetSnapCandidates(x, y, previewState) {
         if (Abs(x - r.L) <= best && y >= r.T - tol && y <= r.B + tol) {
             nx := r.L
             best := Abs(x - r.L)

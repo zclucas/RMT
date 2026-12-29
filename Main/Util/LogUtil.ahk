@@ -203,6 +203,9 @@ RMTLogBuildDir() {
 ;; 目录里只放日志文件，不建子目录、不按日期命名。
 RMTLogDir() {
     global _rmtLogEnvReady
+    ; 启动早期先写默认目录，等配置就绪后再向子进程发布日志路径。
+    if (!IsSet(MainSoftData))
+        return RMTLogResolveDir("")
     dir := RMTLogResolveDir(MainSoftData.HasProp("LogDir") ? MainSoftData.LogDir : "")
     if (!_rmtLogEnvReady) {
         _rmtLogEnvReady := true
@@ -471,11 +474,12 @@ RMTNotifyModeNames() {
 }
 
 RMTLogNotifyUser(level, source, msg) {
+    if (!IsSet(MainSoftData))
+        return
     mode := RMTNotifyModeFor(level)
     if (mode == RMT_NOTIFY_NONE)
         return
 
-    title := level == RMT_LV_WARN ? GetLang("RMT 警告") : GetLang("RMT 错误")
     text := Format("[{1}] {2}", source, msg)
 
     if (mode == RMT_NOTIFY_TIP) {

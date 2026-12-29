@@ -206,9 +206,11 @@ class UIMacroPosSettingGui {
     }
 
     OnPickPoint(*) {
-        if (this.closed || !IsObject(this.ui) || this._picking)
+        if (this.closed || !IsObject(this.ui) || this._picking
+            || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         this._picking := true
+        MainSoftData.SelectAreaAction := this._pickClick
         try {
             ToolTipContent(GetLang("请点击选取坐标，右键或 Esc 取消"))
             try MySoftData.ToolTipEndTime := A_TickCount + 600000
@@ -225,15 +227,18 @@ class UIMacroPosSettingGui {
     OnPickClick(*) {
         if (!this._picking)
             return
-        UIMacroScreen.Cursor(&x, &y)
-        win := UIMacroScreen.WindowAt(x, y)
-        ours := this.Hwnd()
-        if (ours && win && (win = ours || DllCall("GetAncestor", "Ptr", win, "UInt", 2, "Ptr") = ours)) {
+        ui := this.ui
+        try {
+            UIMacroScreen.Cursor(&x, &y)
+            win := UIMacroScreen.WindowAt(x, y)
+            ours := this.Hwnd()
+            if (ours && win && (win = ours || DllCall("GetAncestor", "Ptr", win, "UInt", 2, "Ptr") = ours))
+                return
+        } finally {
             this._EndPick()
-            return
         }
-        this._EndPick()
-        this._ApplyPickedPoint(x, y)
+        if (this.ui == ui)
+            this._ApplyPickedPoint(x, y)
     }
 
     OnPickCancel(*) {
@@ -244,6 +249,9 @@ class UIMacroPosSettingGui {
         if (!this._picking)
             return
         this._picking := false
+        if (MainSoftData.SelectAreaAction != this._pickClick)
+            return
+        MainSoftData.SelectAreaAction := ""
         try Hotkey("*LButton", this._pickClick, "Off")
         try Hotkey("*RButton", this._pickCancel, "Off")
         try Hotkey("Escape", this._pickCancel, "Off")
@@ -259,15 +267,18 @@ class UIMacroPosSettingGui {
     _ApplyPickedPoint(x, y) {
         if (this.closed || !IsObject(this.ui))
             return
-        if (this._SelIndex("PosModeCon") == 1) {
-            this.ui.Update("PosXCon", "Text", String(x))
-            this.ui.Update("PosYCon", "Text", String(y))
-            return
+        ui := this.ui
+        field := "Pos"
+        if (this._SelIndex("PosModeCon") != 1) {
+            field := "Off"
+            this._ContainerAnchor(&ax, &ay, &baseL, &baseT)
+            x -= baseL + ax
+            y -= baseT + ay
         }
-        ax := 0, ay := 0, baseL := 0, baseT := 0
-        this._ContainerAnchor(&ax, &ay, &baseL, &baseT)
-        this.ui.Update("OffXCon", "Text", String(x - baseL - ax))
-        this.ui.Update("OffYCon", "Text", String(y - baseT - ay))
+        if (this.ui == ui)
+            ui.BatchUpdate([
+                {ControlName: field "XCon", PropertyName: "Text", Value: String(x)},
+                {ControlName: field "YCon", PropertyName: "Text", Value: String(y)}])
     }
 
     _ContainerAnchor(&ax, &ay, &baseL, &baseT) {

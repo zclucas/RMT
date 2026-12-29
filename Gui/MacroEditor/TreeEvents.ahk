@@ -37,7 +37,7 @@
          ; 編輯鍵集合：時間軸聚焦判斷與後續樹編輯共用同一份清單
          isEditKey := false
          switch key {
-             case "Delete", "^c", "^+c", "^x", "^v", "^z", "^+z", "^y":
+             case "Delete", "+Delete", "^c", "^+c", "^x", "^+x", "^v", "^z", "^+z", "^y":
                  isEditKey := true
          }
 
@@ -50,6 +50,11 @@
              return
          }
 
+         ; 时轴专用组合键不接管文本框的 Shift+Delete（剪切）等原生操作。
+         if (key="+Delete" || key="^+x") {
+             Send(key="+Delete" ? "+{Delete}" : key)
+             return
+         }
          if (this._PassEditKeyToTextInput(key)) {
              Send(key == "Delete" ? "{Delete}" : key)
              return

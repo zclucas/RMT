@@ -258,17 +258,19 @@ class ClassifierCommandGui {
     _Pick(ui) {
         if (this.ui != ui || this._pickAction != "" || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
-        while (GetKeyState("LButton", "P") && this.ui == ui)
-            Sleep(15)
-        if (this.ui != ui || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
+        ; 标题栏点击可能尚未松开，按键状态异常时放弃本次拾取。
+        if !KeyWait("LButton", "T0.5")
+            return
+        if (this.ui != ui || this._pickAction != "" || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         result := []
         action := (x1, y1, x2, y2) => result.Push(x1, y1, x2, y2)
         this._pickAction := action
-        keys := WinHotkey.Register(["Escape"], this._CancelPick.Bind(this))
+        keys := []
         title := "ahk_id " this.Hwnd()
         failure := ""
         try {
+            keys := WinHotkey.Register(["Escape"], this._CancelPick.Bind(this))
             WinHide(title)
             this._PickArea(action)
             if (this.ui == ui && result.Length)
@@ -362,14 +364,18 @@ class WindowControlGui extends ClassifierCommandGui {
                 throw Error(GetLang("无法注册拾取确认热键。"))
             SetSystemCursor("CROSS")
             SetTimer(update, 40)
-            while (!this._pointPickDone)
+            while (!this._pointPickDone && this._pickAction == action && IsObject(this.ui)) {
+                if GetKeyState("Escape", "P")
+                    break
                 Sleep(30)
+            }
         } finally {
             WinHotkey.UnregisterAll(keys)
             SetTimer(update, 0)
+            if (MainSoftData.SelectAreaAction == action)
+                MainSoftData.SelectAreaAction := ""
+            try SetSystemCursor()
             overlay.Close()
-            MainSoftData.SelectAreaAction := ""
-            SetSystemCursor()
         }
     }
 

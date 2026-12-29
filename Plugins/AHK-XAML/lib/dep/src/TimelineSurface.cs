@@ -530,6 +530,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
             dc.DrawRoundedRectangle(selected?accent:variable?Brushes.DarkGoldenrod:isRand?accent:ink,null,rect,2,2);
             dc.Pop();
             if(isRand)DrawRange(dc,gap,rect);
+            if(host.IsCut(gap))dc.DrawRoundedRectangle(null,new Pen(accent,1.5){DashStyle=DashStyles.Dash},rect,2,2);
             if(selected){
                 dc.DrawRoundedRectangle(null,new Pen(accent,1.2),rect,2,2);
                 bool dragging=drag!=null && drag.Moved && drag.Block==gap;
@@ -686,24 +687,27 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 double hitL=b.Compact?x:(insetL>0?x:x-2);
                 double hitR=b.Compact?x+width:(insetR>0?x+width:x+width+2);
                 hits.Add(new HitRegion(new Rect(hitL,y,Math.Max(hitR-hitL,TimelineHost.MinBlockWidth),blockHeight),b));
-                // Moving blocks are drawn on the cursor layer, leaving the original hit targets intact.
-                if(MovingBlock && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && host.Chosen(b))))continue;
+                // 拖动只在叠加层绘制候选位置，原位置以半透明留作参照。
+                bool moving=MovingBlock && (b==drag.Block || (drag.Op=="move" && host.Chosen(drag.Block) && selected));
                 double left=Math.Max(Label-5,x+insetL),right=Math.Min(ActualWidth+5,x+width-insetR);
                 if(right<=left)continue;
                 Rect rect=new Rect(left,y+2,right-left,blockHeight-4);
-                bool dashed=!selected && (b.Mark=="open"||b.Mark=="uncertain"||b.Dynamic);
+                if(moving)dc.PushOpacity(.32);
+                bool cut=host.IsCut(b);
+                bool dashed=cut || (!selected && (b.Mark=="open"||b.Mark=="uncertain"||b.Dynamic));
                 var border=dashed?new Pen(ColorFor(b),1){DashStyle=DashStyles.Dash}:selected?new Pen(accent,2):BlockSeamPen;
                 if(dashed && border.CanFreeze)border.Freeze();
-                dc.PushOpacity((b.Flags&16)!=0||b.Kind=="disabled"?.38:b.Dynamic?.85:1);
+                dc.PushOpacity(cut || (b.Flags&16)!=0 || b.Kind=="disabled"?.38:b.Dynamic?.85:1);
                 if(b.DrawAsAtom){
                     double half=width/2,ry=Math.Min(half,(blockHeight-2)/2),cy=y+blockHeight/2,cx=x+half;
                     var diamond=DiamondGeometry(cx,cy,half,ry);
-                    dc.DrawGeometry(ColorFor(b),selected?border:BlockSeamPen,diamond);dc.Pop();
+                    dc.DrawGeometry(ColorFor(b),selected || cut?border:BlockSeamPen,diamond);dc.Pop();
                     if(selected){
                         dc.DrawGeometry(null,new Pen(Brushes.White,1),diamond);
                         dc.DrawGeometry(null,new Pen(accent,2),DiamondGeometry(cx,cy,half+1,ry+1));
                     }
                     DrawDiamondIcon(dc,cx,cy,b);
+                    if(moving)dc.Pop();
                     continue;
                 }
                 dc.DrawRoundedRectangle(ColorFor(b),null,rect,3,3);dc.Pop();
@@ -733,6 +737,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 }
                 if(selected && !host.Grouped(b) && !b.Compact && right-left>=12)
                     DrawRightHandle(dc,accent,right,y+height/2,b.TimedKey);
+                if(moving)dc.Pop();
             }
         }
         dc.Pop();
@@ -784,7 +789,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 dc.PushOpacity(.16);dc.DrawRectangle(accent,null,new Rect(Math.Min(a,x),0,Math.Abs(a-x),ActualHeight));dc.Pop();
                 dc.DrawLine(new Pen(accent,1.5),new Point(x,0),new Point(x,ActualHeight));
                 if(WheelPending && wheelItem!=null && wheelItem==host.Selected && wheelItem.TimedKey)
-                    DrawDuration(dc,wheelItem,Math.Min(host.FillLimit(wheelItem),host.WheelEnd(wheelItem,wheelDelta/120)));
+                    DrawDuration(dc,wheelItem,host.WheelEnd(wheelItem,wheelGroups.First.Value.Delta/120));
                 StrokeLayer(dc);DrawGesture(dc);DrawDrop(dc);dc.Pop();PaintParents(dc);
                 DrawResizeGuide(dc);
             }
@@ -1069,7 +1074,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         if(drag!=null && !drag.Invalid && !drag.FoldPending && drag.Drop==null){
             if(candidate!=null)frame=candidate.surface.content.Drawing;
             else if(MovingBlock && drag.Swap==null){
-                // 移动或调边时底图已隐藏原指令，落点画在叠加层。松手前一起保留，直到新数据到达。
+                // 原位参考和拖动落点分层绘制。松手时一起保留，直到新数据到达。
                 frame=new DrawingGroup();
                 frame.Children.Add(content.Drawing);
                 frame.Children.Add(overlay.Drawing);
@@ -1086,31 +1091,71 @@ internal sealed partial class TimelineSurface : FrameworkElement
     // 连续滚动合并为一次提交，避免每一格都重建时间轴和生成撤销记录。
     readonly DispatcherTimer durationTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};
     internal bool WheelPending {get{return durationTimer.IsEnabled;}}
+    sealed class WheelGroup {
+        public bool Collapse;
+        public long Delta,Until;
+    }
+    // 新分组须等上一组回写后的真实时长，异步重建期间不丢弃切换 Shift 的第一格。
+    readonly LinkedList<WheelGroup> wheelGroups=new LinkedList<WheelGroup>();
     TimelineItem wheelItem;
-    long wheelDelta;
     Point durationPoint;
     long durationUntil;
     bool WheelDuration(Point p,int delta){
         var item=host.Selected;
-        if(p.Y<host.Header || p.X<Label || !host.CanWheelDuration(item) || AtPoint(p).FirstOrDefault()!=item)return false;
+        bool queued=wheelGroups.Count!=0 && !WheelPending;
+        if(queued){
+            if((p-durationPoint).Length>4)return false;
+        }else if(p.Y<host.Header || p.X<Label || !host.CanWheelDuration(item) || AtPoint(p).FirstOrDefault()!=item)return false;
+        long now=clock.ElapsedMilliseconds;
         durationPoint=p;
-        durationUntil=clock.ElapsedMilliseconds+300;
-        if(wheelItem!=item)wheelDelta=0;
-        wheelItem=item;
-        wheelDelta+=delta;
+        durationUntil=now+300;
+        if(!queued && wheelItem!=item){ClearWheel();wheelItem=item;}
+        bool collapse=ShiftPressed;
+        var group=wheelGroups.Count==0?null:wheelGroups.Last.Value;
+        if(group==null || group.Collapse!=collapse || group.Until<=now){
+            group=new WheelGroup{Collapse=collapse};
+            wheelGroups.AddLast(group);
+        }
+        group.Delta+=delta;
+        group.Until=now+500;
+        if(!queued)ResumeWheel();
+        return true;
+    }
+    internal void ClearWheel(){
         durationTimer.Stop();
+        wheelGroups.Clear();
+        wheelItem=null;
+    }
+    internal void ResumeWheel(){
+        if(wheelGroups.Count==0)return;
+        var item=host.Selected;
+        if(item==null || !host.CanWheelDuration(item) || item.Key!=wheelItem.Key ||
+            item.Kind!=wheelItem.Kind || item.Start!=wheelItem.Start || item.Target!=wheelItem.Target ||
+            item.Segment!=wheelItem.Segment){
+            ClearWheel();
+            return;
+        }
+        wheelItem=item;
+        durationTimer.Stop();
+        long remaining=wheelGroups.First.Value.Until-clock.ElapsedMilliseconds;
+        if(wheelGroups.Count>1 || remaining<=0){
+            CommitWheelDuration();
+            return;
+        }
+        durationTimer.Interval=TimeSpan.FromMilliseconds(remaining);
         durationTimer.Start();
         CursorLayer();
-        return true;
     }
     internal void CommitWheelDuration(){
         durationTimer.Stop();
+        if(wheelGroups.Count==0)return;
+        var group=wheelGroups.First.Value;
+        wheelGroups.RemoveFirst();
         var item=wheelItem;
-        long steps=wheelDelta/120;
-        wheelDelta=0;
+        if(wheelGroups.Count==0)wheelItem=null;
         CursorLayer();
-        if(!IsMouseCaptured && IsVisible)host.ChangeDuration(item,steps);
-        if(wheelDelta==0 || item!=host.Selected)wheelItem=null;
+        if(!IsMouseCaptured && IsVisible)host.ChangeDuration(item,group.Delta/120,group.Collapse);
+        if(!host.Waiting)ResumeWheel();
     }
     void WheelAt(Point p,int delta){
         if(WheelDuration(p,delta))return;
@@ -1135,25 +1180,29 @@ internal sealed partial class TimelineSurface : FrameworkElement
         if((Keyboard.Modifiers&ModifierKeys.Control)!=0){
             if(!host.Partial)host.ZoomBy(Math.Pow(1.25,e.Delta/120.0));
         }else if(Keyboard.Modifiers==ModifierKeys.None)WheelAt(e.GetPosition(this),e.Delta);
+        else if(Keyboard.Modifiers==ModifierKeys.Shift)WheelDuration(e.GetPosition(this),e.Delta);
+    }
+    protected override void OnKeyUp(KeyEventArgs e){
+        base.OnKeyUp(e);
+        if(ResizingKey && (e.Key==Key.LeftShift || e.Key==Key.RightShift))CursorLayer();
     }
     protected override void OnKeyDown(KeyEventArgs e){
+        if(ResizingKey && !e.IsRepeat && (e.Key==Key.LeftShift || e.Key==Key.RightShift))CursorLayer();
         if(host.Partial && !IsMouseCaptured)return;
         if(host.Waiting || IsMouseCaptured){
             if(e.Key==Key.Escape)Stop();
             e.Handled=true;return;
         }
         var mods=Keyboard.Modifiers;
-        if(mods==ModifierKeys.Control){
-            if(e.Key==Key.Y)host.Shortcut("^y");
-            else if(e.Key==Key.X && HasRange)host.RangeAction("cut");
-            else if(e.Key==Key.X && host.Selected!=null && (host.Grouped(host.Selected)?!host.Group(host.Selected).Any(host.Locked):host.Movable(host.Selected)))host.Edit(host.Selected,"cut",0,0,false);
-            else return;
-        }
+        if(e.Key==Key.X && (mods==ModifierKeys.Control || mods==(ModifierKeys.Control|ModifierKeys.Shift)))
+            host.CutSelection(ShiftPressed);
+        else if(e.Key==Key.Y && mods==ModifierKeys.Control)host.Shortcut("^y");
+        else if(e.Key==Key.Delete && host.Selected!=null && (mods==ModifierKeys.None || mods==ModifierKeys.Shift))
+            host.DeleteSelection(ShiftPressed);
         else if(mods!=ModifierKeys.None)return;
-        else if(e.Key==Key.Delete && host.Selected!=null)host.DeleteSelection();
         else if(e.Key==Key.Home)Seek(0);
         else if(e.Key==Key.End)Seek(host.Time(host.DurationWidth,out segment));
-        else if(e.Key==Key.Escape){Stop();host.Pick(null,1);Seek(cursor);}
+        else if(e.Key==Key.Escape){Stop();host.CancelCut();host.Pick(null,1);Seek(cursor);}
         else if(e.Key==Key.Left||e.Key==Key.Right){
             Seek(Math.Max(0,cursor+(e.Key==Key.Left?-1:1)));
         }else return;

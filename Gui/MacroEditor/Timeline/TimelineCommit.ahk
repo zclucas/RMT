@@ -12,9 +12,11 @@
         this._tlBusy := true
         rev := parts[2], token := parts[8], op := parts[3]
         try {
+            if op=="cancelCut"
+                return this._TLClearCut()
             if (op=="prefs") {
                 if parts.Length>=10 && parts[10]=="mode" {
-                    if RegExMatch(parts[5],"^[012]$")
+                    if RegExMatch(parts[5],"^[02]$")
                         CfgWrite(this._tlEditMode := Integer(parts[5]),SettingFile,SettingSection,"TimelineEditMode")
                 } else
                     CfgWrite(parts[5],SettingFile,SettingSection,"TimelineSnap")
@@ -83,7 +85,7 @@
             if (op=="copy" || op=="cut" || pasteMode || op=="range") {
                 if ids.Length==2 && ids[2]!="" && (pasteMode || !RegExMatch(input,"^clip(~|$)"))
                     this._TLFail("轨道已锁定")
-                p := pasteMode ? this._TLPaste(job,A_Clipboard,a)
+                p := pasteMode ? this._TLPastePending(job,A_Clipboard,a)
                     : this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,&clip)
                 if !IsObject(p)
                     return
@@ -115,7 +117,7 @@
             else if op=="atomMove"
                 p := this._TLAtomMove(job,parts[4],a,input,token,ids.Length==2 ? ids[2] : "")
             else if op=="delete"
-                p := this._TLRemove(job,parts[4])
+                p := this._TLRemove(job,parts[4],Integer(parts[7]))
             else if op=="blockCommand" {
                 p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
                 if !IsObject(p)
@@ -147,8 +149,6 @@
                 if message!="" && !RmtDialog.Confirm(message,GetLang("生命周期"))
                     return
                 if this._TLCurrent(rev) {
-                    if IsSet(clip)
-                        this._TLWriteClip(clip)
                     this._TLHookCommit(p,Integer(parts[9]))
                 }
                 return
@@ -163,9 +163,9 @@
                 return
             if (!this._TLCurrent(rev) || this.RecordMacroCon.Value || this.DebugItemID || this.CurrentItemID)
                 return
-            if IsSet(clip)
-                this._TLWriteClip(clip)
             this._TLCommit(p,Integer(parts[9]))
+            if pasteMode && this.HasOwnProp("_tlPendingCut") && IsObject(this._tlPendingCut)
+                this._TLClearCut()
         } catch as err {
             if !(err is ValueError)
                 try RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
@@ -188,12 +188,12 @@
         try {
             id := parts[4], op := parts[3]
             if !this._TLSpanCurrent(job) || this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value
-                || this._undoBatch || !parts[7]
+                || this._undoBatch || (!parts[7] && op!="right")
                 || !job.index.Has(id) || !job.index[id].HasOwnProp("edges")
                 || !(job.index[id].edges & (op=="left" ? 32 : op=="right" ? 64 : 0))
                 this._TLFail()
             job.roomEnd := parts.Length>=10 && RegExMatch(parts[10],"^room~([0-9]+)~",&room) ? Integer(room[1]) : 0x1FFFFFFFFFFFFFFF
-            p := this._TLInteractivePlan(job,op,id,Integer(parts[5]),Integer(parts[6]),true)
+            p := this._TLInteractivePlan(job,op,id,Integer(parts[5]),Integer(parts[6]),Integer(parts[7]))
             if token {
                 this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|0|" p.focus.start "–" p.focus.finish " ms")
                 return
@@ -243,8 +243,15 @@
             : this._TLCurrent(job.rev) && job==this._tlModel
     }
 
+    _TLClearCut() {
+        this._tlPendingCut := ""
+        this.ui.Update("MacroTimeline","TL_CUT","")
+    }
+
     _TLWriteClip(clip) {
         A_Clipboard := clip.text
+        if this.HasOwnProp("_tlPendingCut") && IsObject(this._tlPendingCut)
+            this._TLClearCut()
     }
 
     _TLNeedUnlinkConfirm(p) {
@@ -400,7 +407,7 @@
 
     ; 分页独立点击调右端只改一行；左端调整相邻固定等待，维持结束位置。
     _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
-        if keep && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
+        if (keep || op=="right") && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
             && !job.segment && !job.configs.Count && !job.axisExit.Count
             && job.index.Has(id) && a>=0 && z>a && z<=0x1FFFFFFFFFFFFFFF {
             b := job.index[id], right := op=="right"
@@ -409,7 +416,7 @@
             if right && job.HasOwnProp("partial") && b.kind=="key" && !b.pair && b.count==1 && a==b.start
                 && b.hold>0 && z-a<=2147483647 && this._TLCan(job,b) && this._TLPlainKey(b.raw) {
                 focus := b.Clone(), focus.finish := z, focus.hold := z-a
-                delta := z-b.finish-this._TLExpansion(job,b.finish,z)
+                delta := !keep && z<b.finish ? 0 : z-b.finish-this._TLExpansion(job,b.finish,z)
                 if delta && IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw)
                     && g.start==b.finish && g.hold>delta && g.hold-delta<=2147483647 {
                     wait := g.hold-delta
@@ -422,8 +429,8 @@
                     localSpan:true,i:i,k:0,keyRaw:this._TLKey({job:job},focus,"点击")}
             }
             nearWait := IsObject(g) && (job.HasOwnProp("partial") ? false
-                : (k>1 && k-1!=i && this._TLCompactBounds(job,job.raw[k-1],&lo,&hi,&serial))
-                    || (k<job.raw.Length && k+1!=i && this._TLCompactBounds(job,job.raw[k+1],&lo,&hi,&serial)))
+                : (k>1 && k-1!=i && this._TLPlainWaitMs(job.raw[k-1],&ms))
+                    || (k<job.raw.Length && k+1!=i && this._TLPlainWaitMs(job.raw[k+1],&ms)))
             if IsObject(g) && g.kind=="gap" && g.mark=="" && this._TLPlain(g.raw) && !nearWait
                 && !right
                 && b.kind=="key" && !b.pair && b.count==1 && b.hold>0 && this._TLCan(job,b)

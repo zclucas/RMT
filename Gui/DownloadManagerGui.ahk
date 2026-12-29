@@ -47,7 +47,7 @@ class DownloadManagerGui {
         this.ui.OnEvent("StatusPluginExport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "export"))
         this.ui.OnEvent("StatusPluginImport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "import"))
         this.ui.OnEvent("StatusPopAction", "Click", ObjBindMethod(this, "_StatusPopAction"))
-        for spec in [["Extensions", "extensions"], ["OCR", "ocr"], ["Drivers", "drivers"], ["Downloaded", "downloaded"], ["Downloads", "downloads"]]
+        for spec in [["Extensions", "extensions"], ["OCR", "ocr"], ["Drivers", "drivers"], ["Other", "other"], ["Downloaded", "downloaded"], ["Downloads", "downloads"]]
             this.ui.OnEvent("StatusTab" spec[1], "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", spec[2]))
         if (!XamlWin.Open(this.ui, "", 0)) {
             this.OnClosing()
@@ -140,7 +140,7 @@ class DownloadManagerGui {
             . '</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>')
         g := pop.Add("Grid")
         g.Rows("Auto", "*", "Auto")
-        head := g.Add("Grid").Height(40).Margin("10,0,6,0")
+        head := g.Add("Grid").MinHeight(40).Margin("10,0,6,0")
         head.Cols("*", "Auto")
         transfer := head.Add("StackPanel").Grid_Column(1).Name("StatusPluginTransfer").Orientation("Horizontal")
             .VerticalAlignment("Center")
@@ -154,9 +154,9 @@ class DownloadManagerGui {
                 row.Add("Grid", RmtTransferIcons.ImportXaml()).Margin("0,0,4,0")
             row.Add("TextBlock").Text(GetLang(spec[2])).VerticalAlignment("Center")
         }
-        tabs := head.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Name("StatusDownloadTabs").Margin("0")
+        tabs := head.Add("WrapPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Name("StatusDownloadTabs").Margin("0")
         pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "8,4"))
-        for spec in [["Extensions", "模型", 0xE99A], ["OCR", "OCR", 0xE8D2], ["Drivers", "驱动", 0xE964], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
+        for spec in [["Extensions", "模型", 0xE99A], ["OCR", "OCR", 0xE8D2], ["Drivers", "驱动", 0xE964], ["Other", "其他", 0xE712], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
             tab := tabs.Add("RadioButton").Name("StatusTab" spec[1]).GroupName("StatusDownloadsTab")
                 .Style("{StaticResource StatusDownloadTab}").MinHeight(0).Height(30).IsChecked(spec[1] == "Extensions" ? "True" : "False")
             row := tab.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
@@ -246,12 +246,15 @@ class DownloadManagerGui {
         for index, entry in entries {
             if (!this._StatusEntryVisible(entry))
                 continue
-            if (this._statusDownloadTab != "ocr" && (this._statusDownloadTab == "downloaded") != !!entry.installed)
-                continue
-            if (this._statusDownloadTab == "extensions" && entry.busy)
-                continue
             visibleCount++
             this._StatusGroupAdd(groups, this._StatusEntryCategory(entry), this._StatusExtensionRowXaml(index, entry))
+        }
+        if (this._statusDownloadTab == "other") {
+            for animation in RmtExtensionCatalog.BuiltInPetAnimations() {
+                visibleCount++
+                this._StatusGroupAdd(groups, "pet", this._StatusEntryRowXaml(animation.id, animation, "pet",
+                    animation.name, animation.description, GetLang("内置"), ""))
+            }
         }
         ; 已完成的普通文件也归入「已下载」，保留打开目录、重试和删除入口。
         completed := []
@@ -270,10 +273,6 @@ class DownloadManagerGui {
         for index, entry in entries {
             if (!this._StatusEntryVisible(entry))
                 continue
-            if (this._statusDownloadTab != "ocr" && (this._statusDownloadTab == "downloaded") != !!entry.installed)
-                continue
-            if (this._statusDownloadTab == "extensions" && entry.busy)
-                continue
             this._Bind("StatusExtension_" index, "Click", this._StatusExtensionClick(entry.id))
             if (entry.installed)
                 this._Bind("StatusExtensionDelete_" index, "Click", this._StatusExtensionDeleteClick(entry.id))
@@ -286,10 +285,16 @@ class DownloadManagerGui {
     }
 
     _StatusEntryVisible(entry) {
+        if (this._statusDownloadTab == "downloaded")
+            return entry.installed
         if (entry.kind == "viiper" || entry.kind == "driver-installer")
-            return this._statusDownloadTab == "downloaded" && entry.installed
-        ocr := InStr(this._StatusEntryCategory(entry), "ocr") == 1
-        return this._statusDownloadTab == "ocr" ? ocr : this._statusDownloadTab == "extensions" ? !ocr : true
+            return false
+        category := this._StatusEntryCategory(entry)
+        if (category == "pet")
+            return this._statusDownloadTab == "other"
+        if (InStr(category, "ocr") == 1)
+            return this._statusDownloadTab == "ocr"
+        return this._statusDownloadTab == "extensions" && !entry.installed && !entry.busy
     }
 
     _StatusEntryCategory(entry) {
@@ -306,6 +311,7 @@ class DownloadManagerGui {
 
     _StatusCategoryTitle(category) {
         switch category {
+            case "pet": return GetLang("桌宠动画")
             case "ai": return GetLang("若小兔")
             case "stt": return GetLang("语音模型")
             case "translate": return GetLang("翻译模型")
@@ -320,6 +326,7 @@ class DownloadManagerGui {
 
     _StatusCategoryColor(category) {
         switch category {
+            case "pet": return "#20EC4899"
             case "ai": return "#208B5CF6"
             case "stt": return "#200EA5E9"
             case "translate": return "#208B5CF6"
@@ -522,16 +529,21 @@ class DownloadManagerGui {
             : this._StatusExtensionDownloadButtonXaml("StatusExtension_" index, entry.urls[1], true, entry.busy)
         if (!entry.installed && entry.urls.Length > 1)
             button .= this._StatusExtensionDownloadButtonXaml("StatusExtensionBackup_" index, entry.urls[2], false, entry.busy)
-        badge := this._StatusCategoryColor(category == "" ? this._StatusEntryCategory(entry) : category)
+        return this._StatusEntryRowXaml(index, entry, category == "" ? this._StatusEntryCategory(entry) : category,
+            this._StatusEntryLabel(entry), this._StatusEntryDescription(entry), entry.detail, button)
+    }
+
+    _StatusEntryRowXaml(index, entry, category, label, description, detail, button) {
+        badge := this._StatusCategoryColor(category)
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . this._StatusEntryIconXaml(entry, "StatusExtensionIcon_" index)
             . '<StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">'
             . '<Border Background="' badge '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left">'
-            . '<TextBlock Text="' this._XmlEsc(this._StatusEntryLabel(entry)) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
-            . '<TextBlock Text="' this._XmlEsc(this._StatusEntryDescription(entry)) '" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(this._StatusEntryDescription(entry)) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<TextBlock Text="' this._XmlEsc(label) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
+            . '<TextBlock Text="' this._XmlEsc(description) '" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(description) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center">'
-            . '<TextBlock Text="' this._XmlEsc(entry.detail) '" FontSize="12" Margin="0,0,0,5" HorizontalAlignment="Right" Foreground="{DynamicResource TextSub}"/>'
+            . '<TextBlock Text="' this._XmlEsc(detail) '" FontSize="12" Margin="0,0,0,5" HorizontalAlignment="Right" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">' button '</StackPanel>'
             . '</StackPanel></Grid></Border>'
     }

@@ -537,30 +537,26 @@ DestroyIcon(hIcon)
 ;						-3 = Could not delete the icon's color bitmap
 
 GetIconDimensions(hIcon, &Width:=0, &Height:=0) {
-	ICONINFO := Buffer(size := 16 + 2 * A_PtrSize, 0)
-
-	if !DllCall("user32\GetIconInfo", "UPtr", hIcon, "UPtr", ICONINFO.Ptr) {
+	; ICONINFO 的首个 HBITMAP 在 x86 偏移 12、x64 偏移 16。
+	maskOffset := A_PtrSize = 8 ? 16 : 12
+	ICONINFO := Buffer(maskOffset + 2 * A_PtrSize, 0)
+	if !DllCall("user32\GetIconInfo", "Ptr", hIcon, "Ptr", ICONINFO)
 		return -1
+
+	hbmMask := NumGet(ICONINFO, maskOffset, "Ptr")
+	hbmColor := NumGet(ICONINFO, maskOffset + A_PtrSize, "Ptr")
+	try {
+		BITMAP := Buffer(A_PtrSize = 8 ? 32 : 24)
+		if !DllCall("gdi32\GetObject", "Ptr", hbmColor ? hbmColor : hbmMask, "Int", BITMAP.Size, "Ptr", BITMAP)
+			return -1
+		Width := NumGet(BITMAP, 4, "Int")
+		; 单色图标的掩码位图上下存放 AND 和 XOR 两部分。
+		Height := NumGet(BITMAP, 8, "Int") // (hbmColor ? 1 : 2)
+	} finally {
+		maskOK := !hbmMask || DeleteObject(hbmMask)
+		colorOK := !hbmColor || DeleteObject(hbmColor)
 	}
-
-	hbmMask := NumGet(ICONINFO.Ptr, 16, "UPtr")
-	hbmColor := NumGet(ICONINFO.Ptr, 16 + A_PtrSize, "UPtr")
-	BITMAP := Buffer(size, 0)
-
-	if DllCall("gdi32\GetObject", "UPtr", hbmColor, "Int", size, "UPtr", BITMAP.Ptr) {
-		Width := NumGet(BITMAP.Ptr, 4, "Int")
-		Height := NumGet(BITMAP.Ptr, 8, "Int")
-	}
-
-	if !DllCall("gdi32\DeleteObject", "UPtr", hbmMask) {
-		return -2
-	}
-
-	if !DllCall("gdi32\DeleteObject", "UPtr", hbmColor) {
-		return -3
-	}
-
-	return 0
+	return !maskOK ? -2 : !colorOK ? -3 : 0
 }
 
 ;#####################################################################################
@@ -1818,9 +1814,6 @@ Gdip_CreateBitmapFromFile(sFile, IconNumber:=1, IconSize:="")
 	SplitPath sFile,,, &extension:=""
 	if RegExMatch(extension, "^(?i:exe|dll)$") {
 		Sizes := IconSize ? IconSize : 256 "|" 128 "|" 64 "|" 48 "|" 32 "|" 16
-		BufSize := 16 + (2*(A_PtrSize ? A_PtrSize : 4))
-
-		buf := Buffer(BufSize, 0)
 		hIcon := 0
 
 		for eachSize, Size in StrSplit( Sizes, "|" ) {
@@ -1830,28 +1823,18 @@ Gdip_CreateBitmapFromFile(sFile, IconNumber:=1, IconSize:="")
 				continue
 			}
 
-			if !DllCall("GetIconInfo", "UPtr", hIcon, "UPtr", buf.Ptr) {
-				DestroyIcon(hIcon)
-				continue
-			}
-
-			hbmMask  := NumGet(buf, A_PtrSize = 8 ? 16 : 12, "Ptr")
-			hbmColor := NumGet(buf, A_PtrSize = 8 ? 24 : 16, "Ptr")
-			if !(hbmColor && DllCall("GetObject", "UPtr", hbmColor, "Int", BufSize, "UPtr", buf.Ptr))
-			{
-				DestroyIcon(hIcon)
-				continue
-			}
-			break
+			if !GetIconDimensions(hIcon, &Width, &Height)
+				break
+			DestroyIcon(hIcon)
+			hIcon := 0
 		}
 
-		if (!hIcon) {
+		if (!hIcon)
 			return -1
-		}
 
-		Width := NumGet(buf, 4, "Int"), Height := NumGet(buf, 8, "Int")
 		hbm := CreateDIBSection(Width, -Height), hdc := CreateCompatibleDC(), obm := SelectObject(hdc, hbm)
 		if !DllCall("DrawIconEx", "UPtr", hdc, "Int", 0, "Int", 0, "UPtr", hIcon, "UInt", Width, "UInt", Height, "UInt", 0, "UPtr", 0, "UInt", 3) {
+			SelectObject(hdc, obm), DeleteObject(hbm), DeleteDC(hdc)
 			DestroyIcon(hIcon)
 			return -2
 		}

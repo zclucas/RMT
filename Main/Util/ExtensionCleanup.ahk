@@ -187,7 +187,7 @@ class RmtExtensionCleanup {
 
     static Prune(path) {
         SplitPath(path, , &directory)
-        boundaries := [this.Full(RmtPaths.App("Plugins")), this.Full(RmtPaths.Cache())]
+        boundaries := [this.Full(RmtPaths.App("Plugins")), this.Full(RmtPaths.Cache()), this.Full(RmtPaths.Script("Images\Soft\Pet\Extensions"))]
         while (directory != "") {
             allowed := false
             for boundary in boundaries

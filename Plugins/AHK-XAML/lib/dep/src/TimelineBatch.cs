@@ -13,8 +13,8 @@ internal sealed partial class TimelineSurface {
 }
 
 internal sealed partial class TimelineHost {
-    internal void RangeAction(string op){
+    internal void RangeAction(string op,bool collapse=false){
         if(!surface.FixedRange){Message(EditWord(3),2);return;}
-        Request("range","",surface.FromTime,surface.ToTime,0,op);
+        Request("range","",surface.FromTime,surface.ToTime,0,op,collapse);
     }
 }

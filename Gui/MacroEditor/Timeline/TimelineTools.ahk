@@ -59,6 +59,8 @@
             if !p.job.order.Has(id)
                 continue
             i := p.job.order[id]
+            if p.HasOwnProp("collapse") && p.collapse[1].l<b.finish
+                this._TLFail("轨道已锁定")
             if p.HasOwnProp("shiftAfter") && (i>p.shiftAfter || (b.pair && p.job.order[b.pair]>p.shiftAfter))
                 this._TLFail("轨道已锁定")
             if (i<p.start || i>p.stop)

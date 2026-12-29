@@ -81,6 +81,8 @@
             p := this._TLBase(job,"swapBlocks")
             tmp := p.out[i1], p.out[i1] := p.out[i2], p.out[i2] := tmp
             p.mapped[i1] := i2, p.mapped[i2] := i1
+            ; 断点跟随指令，轨道与菱形对齐信息留在交换前的位置。
+            p.rowSources := Map(i1,i1,i2,i2)
             p.picks.Push(i2)
             p.focus := {start:second.start,finish:second.start}
             return p
@@ -421,7 +423,7 @@
         throw ValueError(GetLang(word))
     }
 
-    ; 0 自适应、1 填充、2 扩容。按实际时间计算，不扣除菱形的显示宽度。
+    ; 0 填充（兼容旧值 1）、2 扩容。按实际时间计算，不扣除菱形的显示宽度。
     _TLExpansion(job,start,finish) {
         mode := this.HasOwnProp("_tlEditMode") ? this._tlEditMode : 0
         if finish<=start
@@ -429,8 +431,6 @@
         if mode==2
             return finish-start
         limit := job.HasOwnProp("roomEnd") ? job.roomEnd : 0x1FFFFFFFFFFFFFFF
-        if mode==1 && finish>limit
-            this._TLFail("同轨空间不足，请切换编辑模式")
         return Max(0,finish-Max(start,limit))
     }
 
@@ -455,6 +455,10 @@
             this._TLFail()
         if (op=="downEdge" || op=="upEdge" || op=="lower" || op=="upper" || op=="fixed" || op=="retry" || op=="timeout" || op=="times")
             return this._TLParameter(job,op,ids,a,z)
+        ; 先按原坐标嵌入或缩短，再从结果中扣除旧位置可释放的等待。
+        ripple := !keep && (op=="move" || op=="right")
+        if ripple
+            keep := true
         stamping := op=="stamp"
         if stamping {
             clip := input, input := clip.parts[1].raw
@@ -611,20 +615,6 @@
                 this._TLFail()
             p.change := adding ? focus.hold : z-focus.finish
             p.cut := adding ? a : focus.finish
-        } else if (!keep && !adding && selected.Count==1 && (op=="move" || op=="delete" || op=="right")) {
-            ; 配对按键只收拢独占的固定间隔，不能删除穿插的按键或备注。
-            if focus.pair && op=="delete" {
-                stop := job.order[focus.pair]
-                loop stop-pos-1 {
-                    k := pos+A_Index
-                    if job.source[k].kind!="gap" || !this._TLPlain(job.raw[k])
-                        this._TLFail()
-                }
-                p.closeEnd := stop, p.cut := focus.finish, p.change := focus.start-focus.finish
-            } else if (!focus.pair && focus.identity) {
-                p.cut := focus.finish
-                p.change := op=="right" ? z-focus.finish : focus.start-focus.finish
-            }
         }
         if op=="swap"
             p.tail := true
@@ -650,7 +640,7 @@
         for i, raw in job.raw {
             if (i < p.start)
                 this._TLEmit(p,raw,i)
-            if (i<p.start || i>p.stop || (p.HasOwnProp("closeEnd") && i>pos && i<p.closeEnd))
+            if (i<p.start || i>p.stop)
                 continue
             b := job.source[i]
             if (b.pair && (job.order[b.id]<p.start || job.order[b.pair]>p.stop))
@@ -675,9 +665,6 @@
                     item.start += p.change, item.finish += p.change
                 if (item.finish<item.start)
                     this._TLFail()
-                if op=="move" && !this._tlAuto.Has(i) && i==pos-1 && pos==p.stop && !focus.pair {
-                    p.tail := true, p.limit := Max(item.finish,a+focus.finish-focus.start)
-                }
                 if (i==p.stop && !this._tlAuto.Has(i)) {
                     p.tail := true
                     if (!p.bounded && !item.chosen && !adding && keep && op!="swap")
@@ -761,10 +748,21 @@
         }
         if (focus.kind=="gap" && !adding)
             p.focus := {start:focus.start,finish:z}
-        if (keep && job.HasOwnProp("path") && (input=="lift" || (job.path!="r" && op!="gap")))
+        if op=="move" || op=="right" || (keep && job.HasOwnProp("path") && job.path!="r" && op!="gap")
             p.tail := true
         this._TLSortGaps(p)
         this._TLCompile(p)
+        if ripple && (op=="move" || z<focus.finish) {
+            extra := []
+            if op=="move" {
+                for part in p.parts
+                    if part.chosen
+                        extra.Push(part)
+            }
+            ranges := this._TLCollapseRanges(job,selected,op=="right" ? z : -1,extra)
+            if ranges.Length
+                this._TLTrimPlan(p,this._TLInspect(job,p.out,p.writes),Map(),ranges)
+        }
         return p
     }
 
@@ -1006,43 +1004,15 @@
         }
     }
 
-    _TLCompactBounds(job,raw,&lo,&hi,&serial,writes:=0) {
-        serial := ""
-        if InStr(raw,"{") || InStr(raw,"}")
+    _TLPlainWaitMs(raw,&ms) {
+        if !RegExMatch(raw,"^([^_0-9▶⭐🚫|]+)_([0-9]{1,10})$",&m) || GetCommandKey(m[1])!="间隔"
             return false
-        if job.source.Has(1) {
-            for b in job.blocks {
-                if (b.raw==raw && this._TLAtomGap(b))
-                    return false
-            }
-        }
-        if RegExMatch(raw,"^([^_0-9▶⭐🚫|]+)_([0-9]{1,10})(?:~([0-9]{1,10}))?$",&m) && GetCommandKey(m[1])=="间隔" {
-            lo := Integer(m[2]), hi := m[3]!="" ? Integer(m[3]) : lo
-            if lo>hi
-                tmp := lo, lo := hi, hi := tmp
-            return hi<=2147483647
-        }
-        if !RegExMatch(raw,"^[^_0-9▶⭐🚫|]+[0-9]+(?:_[^|]*)?$")
-            return false
-        key := this._TLSerial(raw)
-        if !RegExMatch(key,"^间隔[0-9]+$")
-            return false
-        d := IsObject(writes) && writes.Has(key) ? writes[key] : job.configs.Get(key,"")
-        if !IsObject(d) || CmdEnumZh(d.Type,CmdEnumIntervalNames())!="随机"
-            return false
-        lo := d.Time1, hi := d.Time2
-        if !IsInteger(lo) || !IsInteger(hi) || lo<0 || hi<0
-            return false
-        if lo>hi
-            tmp := lo, lo := hi, hi := tmp
-        if hi>2147483647
-            return false
-        serial := key
-        return true
+        ms := Integer(m[2])
+        return ms<=2147483647
     }
 
     _TLCompactWaits(p,locked:="") {
-        ; 固定量可以平移一个随机区间。两次独立抽样必须保留，变量间隔不参与合并。
+        ; 只合并固定等待。删除或移走指令释放的时间不能改写相邻随机区间。
         if p.HasOwnProp("shiftAfter") || p.HasOwnProp("localSpan") || p.out.Length<2 || MainSoftData.IntervalFloat!=0
             return
         prev := p.job.raw, next := p.out, head := 0, tail := 0
@@ -1056,12 +1026,6 @@
         ; 只整理此次编辑碰到的相邻间隔，保留无关区域的原始写法。
         lo := Max(1,head), hi := Min(next.Length,next.Length-tail+1)
         protected := Map()
-        ; 调整按键时，随机间隔前后的固定等待必须独立，否则会改写抽样上下限。
-        if p.HasOwnProp("anchorRandom") && p.anchorRandom {
-            for g in p.gaps
-                if g.mark=="random" && p.mapped.Has(g.seq)
-                    protected[p.mapped[g.seq]] := true
-        }
         ; 在标尺上单独调整零间隔时，保留相邻指令及被选中的间隔。
         if p.HasOwnProp("op") && p.op=="gap" {
             for from,to in p.mapped {
@@ -1083,39 +1047,25 @@
             }
         ; 向前找到与编辑边界相接的间隔串。
         while lo>1 && !protected.Has(lo) && !protected.Has(lo-1)
-            && this._TLCompactBounds(p.job,next[lo],&low,&high,&serial,p.writes)
-            && this._TLCompactBounds(p.job,next[lo-1],&low,&high,&serial,p.writes)
+            && this._TLPlainWaitMs(next[lo],&high)
+            && this._TLPlainWaitMs(next[lo-1],&high)
             lo--
         removed := Map(), sums := Map(), i := lo
         while i<=hi {
-            if protected.Has(i) || !this._TLCompactBounds(p.job,next[i],&low,&high,&serial,p.writes) {
+            if protected.Has(i) || !this._TLPlainWaitMs(next[i],&high) {
                 i++
                 continue
             }
-            first := i, random := low!=high || serial!="", randomRaw := next[i], i++
+            first := i++
             while i<=next.Length && !protected.Has(i) {
-                if !this._TLCompactBounds(p.job,next[i],&addLow,&addHigh,&addSerial,p.writes)
+                if !this._TLPlainWaitMs(next[i],&addHigh)
                     break
-                addRandom := addLow!=addHigh || addSerial!=""
-                if (random && addRandom) || addHigh>2147483647-high
+                if addHigh>2147483647-high
                     break
-                low += addLow, high += addHigh
-                if addRandom {
-                    random := true, serial := addSerial, randomRaw := next[i]
-                }
-                removed[i] := first, i++
+                high += addHigh, removed[i++] := first
             }
-            if i>first+1 {
-                if serial!="" {
-                    data := p.writes.Get(serial,p.job.configs.Get(serial,""))
-                    d := JSON.parse(JSON.stringify(data,0),,false)
-                    d.Time1 := low, d.Time2 := high
-                    n := SubStr(this._TLStage(p,"间隔",d),3)
-                    sums[first] := RegExReplace(randomRaw,"^[^_]*?\K\d+(?=_|$)",n,,1)
-                    p.unlink := true
-                } else
-                    sums[first] := GetLang("间隔") "_" low (random ? "~" high : "")
-            }
+            if i>first+1
+                sums[first] := this._TLWaitText(high)
         }
         if removed.Count
             this._TLCompactRows(p,removed,sums)
@@ -1126,9 +1076,15 @@
         out := [], remap := [], auto := Map()
         for index,raw in next {
             if removed.Has(index) {
-                pos := remap[removed[index]]
-                if !p.auto.Has(index) && auto.Has(pos)
+                pos := removed[index] ? remap[removed[index]] : 0
+                if pos && !p.auto.Has(index) && auto.Has(pos)
                     auto.Delete(pos)
+            } else if sums.Has(index) && sums[index] is Array {
+                pos := 0
+                for wait in sums[index] {
+                    out.Push(wait)
+                    auto[out.Length] := true
+                }
             } else {
                 out.Push(sums.Get(index,raw))
                 pos := out.Length
@@ -1140,14 +1096,14 @@
         mapped := Map(), kept := Map(), picks := [], chosen := Map()
         for from,to in p.mapped {
             pos := remap[to]
-            if !kept.Has(pos) {
+            if pos && !kept.Has(pos) {
                 kept[pos] := true
                 mapped[from] := pos
             }
         }
         for to in p.picks {
             pos := remap[to]
-            if !chosen.Has(pos) {
+            if pos && !chosen.Has(pos) {
                 chosen[pos] := true
                 picks.Push(pos)
             }
@@ -1155,19 +1111,25 @@
         if p.HasOwnProp("lanes") {
             lanes := Map()
             for to,lane in p.lanes
-                lanes[remap[to]] := lane
+                if remap[to]
+                    lanes[remap[to]] := lane
             p.lanes := lanes
         }
         if p.HasOwnProp("rowSources") {
             rows := Map()
             for to,from in p.rowSources
-                rows[remap[to]] := from
+                if remap[to]
+                    rows[remap[to]] := from
             p.rowSources := rows
         }
         if p.HasOwnProp("events")
             for e in p.events
-                if e.HasOwnProp("index")
-                    e.index := remap[e.index]
+                if e.HasOwnProp("index") {
+                    if remap[e.index]
+                        e.index := remap[e.index]
+                    else
+                        e.DeleteProp("index")
+                }
         p.out := out, p.mapped := mapped, p.picks := picks, p.auto := auto
     }
 

@@ -96,13 +96,6 @@ MigratePetSettings(file) {
         , "ShowL2dMascot", "L2dMascotHotkey", "L2dSayKind", "L2dScale", "L2dShowButtons"]
         if old.Has(key)
             CfgDelete(file, section, key)
-
-    reminder := CfgSection(file, "SupportReminder")
-    if reminder.Has("Pet2PurseUTC") {
-        if !reminder.Has("PetPurseUTC")
-            CfgWrite(reminder["Pet2PurseUTC"], file, "SupportReminder", "PetPurseUTC")
-        CfgDelete(file, "SupportReminder", "Pet2PurseUTC")
-    }
 }
 
 LoadMainSetting() {

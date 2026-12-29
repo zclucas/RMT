@@ -319,10 +319,10 @@ internal sealed partial class TimelineSurface {
 internal sealed partial class TimelineHost {
     internal Func<Point,string> TreeAt;
     internal TimelineSurface Canvas {get{return surface;}}
-    internal void Transfer(string ids,long ms,int segment,string spec,bool preview){
+    internal void Transfer(string ids,long ms,int segment,string spec,bool preview,bool collapse=false){
         if(preview && watch.ElapsedMilliseconds-lastPreview<75)return;
         lastPreview=watch.ElapsedMilliseconds;
-        Request("drop",ids,ms,segment,preview?++ticket:0,spec);
+        Request("drop",ids,ms,segment,preview?++ticket:0,spec,collapse);
     }
     internal void FromTree(string id,Point p,bool commit){
         if(ReadOnly || Waiting)return;

@@ -13,6 +13,7 @@ class MouseMoveGui {
         this.SureBtnAction := ""
         this.OwnerHwnd := ""
         this._closed := true
+        this._lastMousePos := ""
         this.PosAction := () => this.RefreshMousePos()
     }
 
@@ -243,6 +244,7 @@ class MouseMoveGui {
 
     ToggleFunc(state) {
         if (state) {
+            this._lastMousePos := ""
             try SetTimer this.PosAction, 100
             try Hotkey("!l", (*) => this.TriggerMacro(), "On")
             try Hotkey("F1", (*) => this.SureCoord(), "On")
@@ -255,14 +257,17 @@ class MouseMoveGui {
     }
 
     RefreshMousePos() {
-        static posLabel := ""
-        if (posLabel == "")
-            posLabel := GetLang("当前鼠标位置:")
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY
-        this.ui.Update("MousePosCon", "Text", posLabel mouseX "," mouseY)
+        pos := GetLang("当前鼠标位置:") mouseX "," mouseY
+        if (pos != this._lastMousePos && this.ui == ui) {
+            ui.Update("MousePosCon", "Text", pos)
+            if (this.ui == ui)
+                this._lastMousePos := pos
+        }
     }
 
     OnChangeEditValue(state := "", ctrl := "", event := "") {
@@ -323,20 +328,25 @@ class MouseMoveGui {
     }
 
     SureCoord(*) {
+        ui := this.ui
+        if (!IsObject(ui) || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
+            return
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY
-        if (!IsObject(this.ui))
+        values := ui.Query("MouseMoveModeCombo>SelectedIndex", "PosXCon", "PosYCon", "SpeedCon")
+        if (this.ui != ui)
             return
-        if (this._MoveMode() == "相对移动") {
-            curX := this.ui.Query("PosXCon")
-            curY := this.ui.Query("PosYCon")
-            curX := IsNumber(curX) ? Number(curX) : 0
-            curY := IsNumber(curY) ? Number(curY) : 0
-            mouseX := mouseX - curX
-            mouseY := mouseY - curY
+        mode := CmdEnumFromIndex(values.Get("MouseMoveModeCombo>SelectedIndex", ""), ["绝对移动", "相对移动"], "绝对移动")
+        if (mode == "相对移动") {
+            curX := values.Get("PosXCon", "")
+            curY := values.Get("PosYCon", "")
+            mouseX -= IsNumber(curX) ? Number(curX) : 0
+            mouseY -= IsNumber(curY) ? Number(curY) : 0
         }
-        this.ui.Update("PosXCon", "Text", mouseX)
-        this.ui.Update("PosYCon", "Text", mouseY)
-        this.UpdateCommandStr()
+        cmd := FormatMoveInlineCmd(mouseX, mouseY, values.Get("SpeedCon", ""), mode, GetLang("移动"))
+        ui.BatchUpdate([
+            {ControlName: "PosXCon", PropertyName: "Text", Value: String(mouseX)},
+            {ControlName: "PosYCon", PropertyName: "Text", Value: String(mouseY)},
+            {ControlName: "CommandStrCon", PropertyName: "Text", Value: cmd}])
     }
 }

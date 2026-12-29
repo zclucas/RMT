@@ -291,59 +291,8 @@ class PetHost extends PetHostBase {
 
     static ScalePct() => Max(40, Min(150, Integer(MainSoftData.PetScale)))
 
-    ; 只在实际选中支持页时计时，后台预加载不算停留。
-    static SupportWindow := 0
-    static SupportSince := 0
-    static SupportTick := ObjBindMethod(PetHost, "_CheckSupport")
-
-    static WatchSupport(hwnd, idx) {
-        SetTimer(this.SupportTick, 0)
-        this.SupportWindow := 0
-        this.SupportSince := 0
-        if !hwnd || idx != GetTableIndexByID("Reward") || !this.Enabled
-            return
-        last := CfgRead(SettingFile, "SupportReminder", "PetPurseUTC", "")
-        if last != "" && IsTime(last) && DateDiff(A_NowUTC, last, "Seconds") < 7 * 24 * 60 * 60
-            return
-        this.SupportWindow := hwnd
-        this._CheckSupport()
-        SetTimer(this.SupportTick, 200)
-    }
-
-    static _CheckSupport(*) {
-        hwnd := this.SupportWindow
-        if !this.Enabled || !hwnd || !DllCall("IsWindow", "Ptr", hwnd) || MainSoftData.TableIndex != GetTableIndexByID("Reward") {
-            this.WatchSupport(0, 0)
-            return
-        }
-        if !WinActive("ahk_id " hwnd) || DllCall("IsIconic", "Ptr", hwnd) || !DllCall("IsWindowVisible", "Ptr", hwnd) {
-            this.SupportSince := 0
-            return
-        }
-        now := DllCall("GetTickCount64", "UInt64")
-        static previous := 0
-        if !this.SupportSince || now - previous > 1000
-            this.SupportSince := now
-        previous := now
-        if now - this.SupportSince <= 10000
-            return
-        ; 宿主忙碌或未成功呈现时不消耗冷却，继续停留才会重试。
-        this.SupportSince := now
-        if WinExist("ahk_class RMT_PetHost")
-            this.Send(Map("cmd", "purse", "window", String(hwnd)))
-    }
-
-    static _PurseShown(host, unused, msg, hwnd) {
-        if hwnd != A_ScriptHwnd || !host || host != WinExist("ahk_class RMT_PetHost")
-            return
-        this.WatchSupport(0, 0)
-        CfgWrite(A_NowUTC, SettingFile, "SupportReminder", "PetPurseUTC")
-        Cfg_FlushFile(SettingFile)
-    }
-
     ; 随宿主握手登记右键消息接收窗口，复用已有进程时也会刷新。
     static Ping(quiet := true) {
-        static registered := OnMessage(0x82B3, ObjBindMethod(PetHost, "_PurseShown"))
         return this.Send(Map("cmd", "ping", "pid", ProcessExist(), "buttons", String(A_ScriptHwnd)), quiet)
     }
 
@@ -358,7 +307,7 @@ class PetHost extends PetHostBase {
         color := "9873CE"
         try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
         this.Bar.ApplyPalette("#FF" color, MainSoftData.ThemeColors)
-        this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", "1,0,0," color, "purse", GetLang("咦？一分钱都没了……")
+        this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", "1,0,0," color
             , "active", MainSoftData.PetHideFullscreen ? 1 : 0))
     }
 }

@@ -302,6 +302,9 @@ GetClientLanguageCode() {
 }
 
 GetLang(Key) {
+    ; 主进程和 Worker 创建 SoftData 时可能提前报错，配置就绪前保留原文。
+    if (!IsSet(MainSoftData))
+        return Key
     ; 统一旧界面名称，已有宏仍按旧动作键保存与执行。
     if (Key == "指令窗口" || Key == "指令显示")
         return GetLang("宏监视器")
@@ -347,6 +350,8 @@ GetLangArr(KeyArr) {
 }
 
 GetLangKey(Value) {
+    if (!IsSet(MainSoftData))
+        return Value
     if (Value == "开启宏监视器")
         return "开启指令显示"
     if (Value == "关闭宏监视器")

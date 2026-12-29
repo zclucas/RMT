@@ -637,8 +637,9 @@ class WaitGui {
         if (!IsObject(this.ui) || this._SelectedWaitType() != "等待屏幕变化" || IsObject(this._areaAction))
             return
         id := this.ui.id
-        while (GetKeyState("LButton", "P"))
-            Sleep(15)
+        ; 标题栏点击可能尚未松开，按键状态异常时放弃本次拾取。
+        if !KeyWait("LButton", "T0.5")
+            return
         if (!IsObject(this.ui) || this.ui.id != id || this._SelectedWaitType() != "等待屏幕变化"
             || IsObject(this._areaAction) || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return

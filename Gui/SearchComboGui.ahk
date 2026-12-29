@@ -1038,6 +1038,8 @@ class SearchComboGui {
             Hotkey("F3", (*) => this.SureColor(), "On")
         }
         else {
+            if (MainSoftData.SelectAreaAction == this.F1Action)
+                SelectAreaCancel()
             SetTimer this.PosAction, 0
             Hotkey("!l", MacroAction, "Off")
             Hotkey("F1", (*) => this.OnF1(), "Off")
@@ -1047,6 +1049,8 @@ class SearchComboGui {
     }
 
     RefreshMouseInfo() {
+        if (MainSoftData.SelectAreaAction == this.F1Action)
+            return
         try {
             CoordMode("Mouse", "Screen")
             MouseGetPos &mouseX, &mouseY
@@ -1165,6 +1169,8 @@ class SearchComboGui {
 
     OnScreenShotBtnClick(n, *) {
         this._SelectTarget(n)
+        if (MainSoftData.SelectAreaAction != "")
+            return
         if (RunScreenCapture(this.CheckClipboardAction)) {
             TogGetSelectArea(true, this.OnGetArea.Bind(this))
         } else {

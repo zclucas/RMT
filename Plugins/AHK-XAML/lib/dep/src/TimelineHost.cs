@@ -90,7 +90,8 @@ internal sealed partial class TimelineHost : Grid
         }
         else if(host!=null && command=="TL_SPAN")host.ResizeSpan(value.Split('|'));
         else if (host!=null && command=="TL_RESULT") host.Result(value);
-        else if (host!=null && command=="TL_DONE" && value==host.Revision){host.Waiting=false;host.surface.EndFrame();}
+        else if (host!=null && command=="TL_DONE" && value==host.Revision){host.Waiting=false;host.surface.ClearWheel();host.surface.EndFrame();}
+        else if (host!=null && command=="TL_CUT") host.MarkCut(value);
         else if (host!=null && command=="TL_KEY_PICKED") host.KeyPicked(value);
         else if (host!=null && command=="TL_KEY") host.Shortcut(value);
         else if (host!=null && command=="TL_CANCEL") host.surface.Stop();
@@ -225,7 +226,7 @@ internal sealed partial class TimelineHost : Grid
         vertical.ValueChanged+=delegate{if(!busy)surface.Refresh();};
         surface.SizeChanged+=delegate{LayoutTracks();};
         Loaded+=delegate{ DetachOwner();owner=Window.GetWindow(this);if(owner!=null){owner.SizeChanged+=WindowSize;owner.Deactivated+=Deactivate;owner.Closed+=OwnerClosed;}ResizePanel(); };
-        Unloaded+=delegate{ DetachOwner();surface.Stop(); };
+        Unloaded+=delegate{ DetachOwner();surface.ClearWheel();surface.Stop(); };
     }
     Window owner;
     void OwnerClosed(object sender,EventArgs e){
@@ -270,7 +271,7 @@ internal sealed partial class TimelineHost : Grid
         surface.Stop();
         Waiting=false;
         foreach(var r in autoRows)r.Blocks.Clear();
-        groupSelection.Clear();
+        groupSelection.Clear();cutItems.Clear();
         spans.Clear();blockedSeams.Clear();offsets.Clear();atomSlots.Clear();expandedCuts.Clear();scaleDirty=true;
         items.Clear();extents.Clear();byId.Clear();Breaks.Clear();Notes.Clear();Gaps.Clear();gapMaxRight.Clear();Lanes.Clear();Selected=null;
         surface.ClearLayers();
@@ -447,7 +448,7 @@ internal sealed partial class TimelineHost : Grid
            !long.TryParse(f[4],out a) || !long.TryParse(f[5],out z) ||
            !long.TryParse(f[6],out left) || !long.TryParse(f[7],out right) ||
            !long.TryParse(f[8],out cursor) || z<=a || key.Kind!="key" || (gap==null?!Partial:right<left || gap.Kind!="gap"))return;
-        revision=next;
+        revision=next;cutItems.Clear();
         surface.Stop();CancelPreview();Waiting=false;surface.EndFrame();
         long shift=gap==null?z-key.End:0;
         key.Start=a;key.End=z;key.Hold=z-a;
@@ -467,6 +468,7 @@ internal sealed partial class TimelineHost : Grid
         }else if(spans.Count!=0 || z-a<ShortLimit || right-left<ShortLimit || z-a>CompressionLimitMs || right-left>CompressionLimitMs){scaleDirty=true;LayoutTracks();}
         else {IndexGapExtents();surface.Refresh();}
         if(cursor>=0)surface.Seek(cursor);
+        surface.ResumeWheel();
     }
 
     bool Filter(TimelineItem b){
@@ -1015,6 +1017,7 @@ internal sealed partial class TimelineHost : Grid
             if(b.Kind!="gap")groupSelection.Add(b.Id);
         }
         RefreshSelection();
+        surface.ResumeWheel();
     }
     internal void Pick(TimelineItem b,int count,bool preserve=false){
         if(b!=null)surface.ClearRange();

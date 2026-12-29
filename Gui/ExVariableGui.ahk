@@ -454,14 +454,17 @@ class ExVariableGui {
             return
         }
 
+        if (this.ui != ui || this._pickAction != "" || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
+            return
         coords := []
         action := (x1, y1, x2, y2) => coords.Push(x1, y1, x2, y2)
         this._pickAction := action
-        this.AreaPreview.Hide()
-        try TogSelectArea(true, action)
-        finally {
-            try this._CancelPick()
-            this._pickAction := ""
+        try {
+            this.AreaPreview.Hide()
+            TogSelectArea(true, action)
+        } finally {
+            if (this._pickAction == action)
+                this._pickAction := ""
         }
         if (this.ui != ui)
             return

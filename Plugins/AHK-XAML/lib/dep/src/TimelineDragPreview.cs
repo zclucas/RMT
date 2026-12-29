@@ -198,6 +198,8 @@ internal sealed partial class TimelineSurface
         string text=ResizeText(g);
         if(text=="")return;
         if(g.LimitHint!="")text+="\n"+g.LimitHint;
+        if(g.Op=="right" && g.Z<g.End && g.Block.TimedKey)
+            text+="\n"+host.EditWord(ShiftPressed?22:23);
         var view=candidate??host;
         var b=candidate==null?g.Block:candidate.Selected;
         if(b==null)return;

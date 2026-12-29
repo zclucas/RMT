@@ -672,7 +672,7 @@
             return row(label, box, tip)
         }
         petCore := card(GetLang("桌宠"), "桌宠"
-            , tog(GetLang("显示桌宠"), "ChkPetShow", MainSoftData.ShowPet, GetLang("双击桌宠左半边向左走，右半边向右走，拖动可随时停止。"))
+            , tog(GetLang("显示桌宠"), "ChkPetShow", MainSoftData.ShowPet)
             . sld(GetLang("桌宠大小"), "PetScaleCon", "EditPetScale", MainSoftData.PetScale, 40, 150, 1, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
             . tog(GetLang("全屏隐藏"), "ChkPetFullscreen", MainSoftData.PetHideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
             . tog(GetLang("显示按钮条"), "ChkPetButtons", MainSoftData.PetShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))

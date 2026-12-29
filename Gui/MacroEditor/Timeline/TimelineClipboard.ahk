@@ -179,6 +179,7 @@
         for pos in p.picks
             picks[pos] := true
         result := this._TLInspect(p.job,p.out,p.writes)
+        p.pastedModel := result
         p.picks := []
         for b in result.blocks {
             if !picks.Has(b.pos) || (!b.identity && !this._TLIsDiamond(b))
@@ -190,6 +191,38 @@
             ends[lane] := Max(b.finish,b.start+1)
             p.lanes[b.pos] := lane, p.picks.Push(b.pos)
         }
+        return p
+    }
+
+    ; 只在同一编辑快照和同一份剪贴板内完成剪切，普通复制、撤销和外部写入均使旧来源失效。
+    _TLPastePending(j,text,a) {
+        cut := this.HasOwnProp("_tlPendingCut") ? this._tlPendingCut : ""
+        if IsObject(cut) && (cut.source!=j || !(text==cut.text) || cut.seq!=DllCall("GetClipboardSequenceNumber","UInt")) {
+            this._TLClearCut()
+            cut := ""
+        }
+        p := this._TLPaste(j,text,a)
+        if !IsObject(cut)
+            return p
+
+        ; 先粘贴，按节点映射在新时序中定位旧块，复用与删除相同的保护范围规则。
+        next := p.HasOwnProp("pastedModel") ? p.pastedModel : this._TLInspect(j,p.out,p.writes)
+        this._TLApplyLinks(next,this._TLCollectLinks(p))
+        chosen := Map()
+        for id in StrSplit(cut.ids,"+") {
+            at := p.mapped.Get(j.order[id],0)
+            if !at || !next.source.Has(at)
+                this._TLFail()
+            old := j.index[id], b := next.source[at]
+            if next.order[b.id]!=at || old.kind!=b.kind || old.identity!=b.identity
+                this._TLFail()
+            if old.pair && b.pair && p.mapped.Get(j.order[old.pair],0)!=next.order[b.pair]
+                this._TLFail()
+            chosen[b.id] := true
+        }
+        p.op := "cut"
+        this._TLRemoveFromPlan(p,next,chosen,cut.keep)
+        this._TLCompactWaits(p)
         return p
     }
 
@@ -259,9 +292,6 @@
             }
         }
         x := this._TLSlice(j,{l:a,r:a,chosen:Map()},true,true)
-        mode := this.HasOwnProp("_tlEditMode") ? this._tlEditMode : 0
-        if mode==1
-            j.roomEnd := 0x1FFFFFFFFFFFFFFF
         expansion := this._TLExpansion(j,a,a+duration)
         ; 普通间隔直接拼接。在已开始的按键内或跨越多个事件时按时间重排。
         if x.cross.Length || (x.span.Length && expansion) || (duration-expansion>x.available && x.post.Length) {

@@ -463,13 +463,16 @@ class WindowManageGui {
     StartPositionPick(*) {
         if (!IsObject(this.ui) || IsObject(this._positionPick) || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
+        ui := this.ui
         action := this._SelectedAction()
-        if (!this.HasPositionAction(action))
+        if (this.ui != ui || !this.HasPositionAction(action) || IsObject(this._positionPick)
+            || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
-        this._positionPick := {Action: action, Origin: ""}
+        this._positionPick := {Action: action, Origin: "", Click: this._PickPosition.Bind(this)}
+        MainSoftData.SelectAreaAction := this._positionPick.Click
         try {
             SetSystemCursor("CROSS")
-            Hotkey("*LButton", ObjBindMethod(this, "_PickPosition"), "On")
+            Hotkey("*LButton", this._positionPick.Click, "On")
             Hotkey("*RButton", ObjBindMethod(this, "_EndPositionPick"), "On")
             Hotkey("Escape", ObjBindMethod(this, "_EndPositionPick"), "On")
             prompt := action == "相对移动" ? "请点击偏移起点，右键或 Esc 取消" : "请点击选取坐标，右键或 Esc 取消"
@@ -484,18 +487,25 @@ class WindowManageGui {
         pick := this._positionPick
         if (!IsObject(pick))
             return
-        CoordMode("Mouse", "Screen")
-        MouseGetPos(&x, &y, &hwnd)
-        if (hwnd && DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr") == this.Hwnd()) {
-            this._EndPositionPick()
-            return
+        ui := this.ui
+        waitForEnd := false
+        try {
+            CoordMode("Mouse", "Screen")
+            MouseGetPos(&x, &y, &hwnd)
+            if (!IsObject(ui) || (hwnd && DllCall("GetAncestor", "ptr", hwnd, "uint", 2, "ptr") == this.Hwnd()))
+                return
+            if (pick.Action == "相对移动" && !IsObject(pick.Origin)) {
+                pick.Origin := {X: x, Y: y}
+                ToolTip(GetLang("请点击偏移终点，右键或 Esc 取消"), , , 20)
+                waitForEnd := true
+                return
+            }
+        } finally {
+            if (!waitForEnd && this._positionPick == pick)
+                this._EndPositionPick()
         }
-        if (pick.Action == "相对移动" && !IsObject(pick.Origin)) {
-            pick.Origin := {X: x, Y: y}
-            ToolTip(GetLang("请点击偏移终点，右键或 Esc 取消"), , , 20)
+        if (this.ui != ui)
             return
-        }
-        this._EndPositionPick()
         if (IsObject(pick.Origin)) {
             x -= pick.Origin.X
             y -= pick.Origin.Y
@@ -509,7 +519,11 @@ class WindowManageGui {
     _EndPositionPick(*) {
         if (!IsObject(this._positionPick))
             return
+        click := this._positionPick.Click
         this._positionPick := ""
+        if (MainSoftData.SelectAreaAction != click)
+            return
+        MainSoftData.SelectAreaAction := ""
         try Hotkey("*LButton", "Off")
         try Hotkey("*RButton", "Off")
         try Hotkey("Escape", "Off")

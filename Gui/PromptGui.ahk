@@ -571,15 +571,17 @@ class PromptGui {
         mode := this._pickMode
         if (!IsObject(ui) || mode == "" || this._pickAction != "")
             return
-        while (GetKeyState("LButton", "P") && this.ui == ui && this._pickMode == mode)
-            Sleep(15)
+        ; 标题栏点击可能尚未松开，按键状态异常时放弃本次拾取。
+        if !KeyWait("LButton", "T0.5")
+            return
         if (this.ui != ui || this._pickMode != mode || this._pickAction != ""
             || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         action := this.ApplyPick.Bind(this, ui, mode)
         this._pickAction := action
-        cancelKeys := WinHotkey.Register(["Escape"], this.CancelPick.Bind(this), ui.wpfHwnd, true)
+        cancelKeys := []
         try {
+            cancelKeys := WinHotkey.Register(["Escape"], this.CancelPick.Bind(this), ui.wpfHwnd, true)
             ui.Update("BtnCmdF1", "Tag", "1")
             if (mode == "area")
                 this._areaPreview.Hide()

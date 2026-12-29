@@ -259,7 +259,7 @@ class RmtWindowsOCRLibrary {
 
         if decoder {
             ComCall(this.Vtbl_GetDecoder.%decoder%, this.BitmapDecoderStatics, "ptr", DecoderGUID:=Buffer(16))
-            ComCall(15, this.BitmapDecoderStatics, "ptr", DecoderGUID, "ptr", RandomAccessStream, "ptr*", BitmapDecoder:=ComValue(13,0))   ; CreateAsync
+            this._CallWithStruct16(15, this.BitmapDecoderStatics, DecoderGUID, "ptr", RandomAccessStream, "ptr*", BitmapDecoder:=ComValue(13,0))   ; CreateAsync
         } else
             ComCall(14, this.BitmapDecoderStatics, "ptr", RandomAccessStream, "ptr*", BitmapDecoder:=ComValue(13,0))   ; CreateAsync
             this.WaitForAsync(&BitmapDecoder)
@@ -860,9 +860,9 @@ class RmtWindowsOCRLibrary {
         PdfDocument := this.__OpenPdfDocument(IRandomAccessStream, Password)
         this.CloseIClosable(IRandomAccessStream)
         ComCall(6, PdfDocument, "uint", Page-1, "ptr*", PdfPage:=ComValue(13, 0)) ; GetPage
-        ComCall(10, PdfPage, "ptr*", Size:=Buffer(8, 0)) ; Size
+        ComCall(10, PdfPage, "ptr", Size:=Buffer(8, 0)) ; Size
         ComCall(12, PdfPage, "uint*", &Rotation:=0)
-        ComCall(12, PdfPage, "float*", &PreferredZoom:=0)
+        ComCall(13, PdfPage, "float*", &PreferredZoom:=0)
         return {Width: NumGet(Size, 0, "float"), Height: NumGet(size, 4, "float"), Rotation: Rotation*90, PreferredZoom:PreferredZoom}
     }
 
@@ -894,7 +894,7 @@ class RmtWindowsOCRLibrary {
         ComCall(15, PdfPageRenderOptions, "uint", true) ; IsIgnoringHighContrast
         if x || y || w || h {
             rect := Buffer(16, 0), NumPut("float", x, "float", y, "float", w, "float", h, rect)
-            ComCall(7, PdfPageRenderOptions, "ptr", rect) ; put_SourceRect
+            this._CallWithStruct16(7, PdfPageRenderOptions, rect) ; put_SourceRect
             Options.w := Options.w*scale, Options.h := Options.h*scale
             Options.DeleteProp("x"), Options.DeleteProp("y"), Options.DeleteProp("w"), Options.DeleteProp("h")
         }
@@ -905,7 +905,7 @@ class RmtWindowsOCRLibrary {
             Options.DeleteProp("scale")
         }
         ComCall(7, PdfPage, "ptr", InMemoryRandomAccessStream, "ptr", PdfPageRenderOptions, "ptr*", asyncInfo:=ComValue(13, 0)) ; RenderWithOptionsToStreamAsync
-        this.WaitForAsync(&asyncInfo)
+        this.WaitForAsync(&asyncInfo, false)
         if FileName is String
             this.CloseIClosable(IRandomAccessStream)
         PdfPage := "", PdfDocument := "", IRandomAccessStream := ""
@@ -1386,7 +1386,7 @@ class RmtWindowsOCRLibrary {
         InMemoryRandomAccessStream := this.SoftwareBitmapToRandomAccessStream(SoftwareBitmap)
 
         ComCall(this.Vtbl_GetDecoder.png, this.BitmapDecoderStatics, "ptr", DecoderGUID:=Buffer(16))
-        ComCall(15, this.BitmapDecoderStatics, "ptr", DecoderGUID, "ptr", InMemoryRandomAccessStream, "ptr*", BitmapDecoder:=ComValue(13,0))   ; CreateAsync
+        this._CallWithStruct16(15, this.BitmapDecoderStatics, DecoderGUID, "ptr", InMemoryRandomAccessStream, "ptr*", BitmapDecoder:=ComValue(13,0))   ; CreateAsync
         this.WaitForAsync(&BitmapDecoder)
 
         BitmapFrameWithSoftwareBitmap := ComObjQuery(BitmapDecoder, IBitmapFrameWithSoftwareBitmap := "{FE287C9A-420C-4963-87AD-691436E08383}")
@@ -1414,7 +1414,7 @@ class RmtWindowsOCRLibrary {
 
         if (IsSet(X) && X != 0) || (IsSet(Y) && Y != 0) || IsSet(W) || IsSet(H)  {
             bounds := Buffer(16,0), NumPut("int", Floor(X*scale), "int", Floor(Y*scale), "int", Floor(sbW*scale), "int", Floor(sbH*scale), bounds)
-            ComCall(17, BitmapTransform, "ptr", bounds) ; put_Bounds
+            this._CallWithStruct16(17, BitmapTransform, bounds) ; put_Bounds
         }
         ComCall(8, BitmapFrame, "uint*", &BitmapPixelFormat:=0) ; get_BitmapPixelFormat
         ComCall(9, BitmapFrame, "uint*", &BitmapAlphaMode:=0) ; get_BitmapAlphaMode
@@ -1640,14 +1640,21 @@ class RmtWindowsOCRLibrary {
     static SoftwareBitmapToRandomAccessStream(SoftwareBitmap) {
         InMemoryRandomAccessStream := this.CreateClass("Windows.Storage.Streams.InMemoryRandomAccessStream")
         ComCall(8, this.BitmapEncoderStatics, "ptr", encoderId := Buffer(16, 0)) ; IBitmapEncoderStatics::PngEncoderId
-        ComCall(13, this.BitmapEncoderStatics, "ptr", encoderId, "ptr", InMemoryRandomAccessStream, "ptr*", BitmapEncoder:=ComValue(13,0)) ; IBitmapEncoderStatics::CreateAsync
+        this._CallWithStruct16(13, this.BitmapEncoderStatics, encoderId, "ptr", InMemoryRandomAccessStream, "ptr*", BitmapEncoder:=ComValue(13,0)) ; IBitmapEncoderStatics::CreateAsync
         this.WaitForAsync(&BitmapEncoder)
         BitmapEncoderWithSoftwareBitmap := ComObjQuery(BitmapEncoder, "{686cd241-4330-4c77-ace4-0334968b1768}")
         ComCall(6, BitmapEncoderWithSoftwareBitmap, "ptr", SoftwareBitmap) ; SetSoftwareBitmap
         ComCall(19, BitmapEncoder, "ptr*", asyncAction:=ComValue(13,0)) ; FlushAsync
-        this.WaitForAsync(&asyncAction)
+        this.WaitForAsync(&asyncAction, false)
         ComCall(11, InMemoryRandomAccessStream, "int64", 0) ; Seek to beginning
         return InMemoryRandomAccessStream
+    }
+
+    ; GUID、Rect 和 BitmapBounds 按值传递。x86 压入完整的 16 字节，x64 间接传递。
+    static _CallWithStruct16(slot, target, value, args*) {
+        if A_PtrSize == 8
+            return ComCall(slot, target, "ptr", value, args*)
+        return ComCall(slot, target, "int64", NumGet(value, 0, "int64"), "int64", NumGet(value, 8, "int64"), args*)
     }
 
     static CreateClass(str, interface?) {
@@ -1674,7 +1681,7 @@ class RmtWindowsOCRLibrary {
     
     static DeleteHString(hString) => DllCall("Combase.dll\WindowsDeleteString", "ptr", hString)
     
-    static WaitForAsync(&obj) {
+    static WaitForAsync(&obj, hasResult := true) {
         local AsyncInfo := ComObjQuery(obj, this.IID_IAsyncInfo), status, ErrorCode, started := A_TickCount
         Loop {
             ComCall(7, AsyncInfo, "uint*", &status:=0)   ; IAsyncInfo.Status
@@ -1688,6 +1695,12 @@ class RmtWindowsOCRLibrary {
             if A_TickCount - started > 30000
                 throw TimeoutError("Windows OCR operation timed out.")
             Sleep this.PerformanceMode ? -1 : 10
+        }
+        ; IAsyncAction.GetResults 没有输出参数，x86 多传一个指针会破坏栈平衡。
+        if !hasResult {
+            ComCall(8, obj)
+            obj := 0
+            return
         }
         ComCall(8, obj, "ptr*", ObjectResult:=this.IBase())   ; GetResults
         obj := ObjectResult

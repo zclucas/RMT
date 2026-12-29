@@ -53,6 +53,7 @@ class RmtExtensionCatalog {
         suffix := "/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin"
         entry.url := "https://huggingface.co" suffix
         entry.urls := [entry.url, "https://hf-mirror.com" suffix]
+        this.AddPetAnimations()
         this.AddAiModels()
         this.AddOcrModels()
         ; 其他随软件发行的运行库不重复列出；缺失修复仍由文件校验负责。
@@ -103,6 +104,36 @@ class RmtExtensionCatalog {
             entry.files.Push({fullPath: RmtPaths.Join(dir, file), entry: file})
         entry.bytes := bytes
         return entry
+    }
+
+    ; 内置动作只供列表展示，不进入下载、卸载或扩展导出清单。
+    static BuiltInPetAnimations() {
+        return [
+            {id:"PetIdle", icon:0xE7B3, name:GetLang("待机呼吸"), description:GetLang("桌宠和外设待机时呼吸、眨眼。")},
+            {id:"PetDizzy", icon:0xE7AD, name:GetLang("晕头转向"), description:GetLang("待机时，用鼠标绕桌宠连画两圈。")},
+            {id:"PetRead", icon:0xE82D, name:GetLang("趴着看书"), description:GetLang("待机时用鼠标中键点击桌宠。")},
+            {id:"PetSit", icon:0xE7FC, name:GetLang("坐姿休息"), description:GetLang("键盘或手柄空闲时坐下休息。")},
+            {id:"PetWalk", icon:0xE726, name:GetLang("左右走动"), description:GetLang("键盘空闲时沿上边缘来回走动。")}
+        ]
+    }
+
+    static AddPetAnimations() {
+        pet := this.Bundle("pet-iaido", GetLang("居合斩"), "pet", "PetIaido.zip", 968031,
+            RmtPaths.Script("Images\Soft\Pet\Extensions\Iaido"), ["RMT_Iaido_Loop.webp"], GetLang("小恶魔扑来时，拔刀一闪将它击退。"))
+        pet.icon := 0xE945
+        pet.files[1].sha256 := "8a8c4e1a41c92f951376f02c265a06fb367f65a54dbb2eccd53d5916ede6ff31"
+        pet := this.Bundle("pet-soccer", GetLang("足球射门"), "pet", "PetSoccer.zip", 1054538,
+            RmtPaths.Script("Images\Soft\Pet\Extensions\Soccer"), ["RMT_Run_Loop.webp", "RMT_Shoot.webp"],
+            GetLang("带球跑四轮后起脚射门，循环播放。"))
+        pet.icon := 0xE768
+        pet.files[1].sha256 := "974c900c6c1a484cbac891cee2563f512416e24d8d0a40e0e542440db811e03a"
+        pet.files[2].sha256 := "68252b5831f984698454dfc32283a887020d407a481fa5c458830a7cd1bcef15"
+        pet := this.Bundle("pet-sleep", GetLang("瞌睡"), "pet", "PetSleep.zip", 1664858,
+            RmtPaths.Script("Images\Soft\Pet\Extensions\Sleep"), ["RMT_Doze_Loop.webp", "RMT_Sleep_Loop.webp"],
+            GetLang("中键切换到打瞌睡，30 秒后进入熟睡。"))
+        pet.icon := 0xE708
+        pet.files[1].sha256 := "9a18029b468fc44b229dbd217e2c99e898e1b374e8b64894a0ca06dcf72e3407"
+        pet.files[2].sha256 := "8ed32d3842d83e91676589348731b530fac5d37924e40ab7000de047f4ecb3a7"
     }
 
     static AddAiModels() {
@@ -195,6 +226,27 @@ class RmtExtensionCatalog {
         }
     }
 
+    ; 扩展面板每半秒刷新，仅在动画文件变化后重新核对摘要。
+    static AnimationReady(entry) {
+        try {
+            current := ""
+            for file in entry.files
+                current .= "|" FileGetSize(file.fullPath) ":" FileGetTime(file.fullPath, "M") ":" FileGetTime(file.fullPath, "C")
+            if (!entry.HasOwnProp("stamp") || entry.stamp != current) {
+                entry.valid := true
+                for file in entry.files {
+                    if (RmtResourceNeedsRepair(file)) {
+                        entry.valid := false
+                        break
+                    }
+                }
+                entry.stamp := current
+            }
+            return entry.valid
+        }
+        return false
+    }
+
     static Snapshot() {
         this.Init()
         jobs := RmtDownloadManager.Snapshot()
@@ -207,6 +259,8 @@ class RmtExtensionCatalog {
                     try localBytes += FileGetSize(file.fullPath)
             }
             entry.installed := installed && entry.files.Length > 0
+            if (entry.HasOwnProp("category") && entry.category == "pet")
+                entry.installed := entry.installed && this.AnimationReady(entry)
             if (entry.kind == "subtitle")
                 entry.installed := this.SubtitleReady()
             if (entry.kind == "ai") {
@@ -374,6 +428,8 @@ class RmtExtensionCatalog {
                     return false
             }
             RmtExtensionCleanup.Apply(plan)
+            if (entry.HasOwnProp("category") && entry.category == "pet" && PetHost.Enabled)
+                PetHost.Send(Map("cmd", "stopAnimation", "name", entry.id))
             if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
                 if (IsSet(MyMainWin) && IsObject(MyMainWin))
                     try MyMainWin._RefreshOcrLanguage()

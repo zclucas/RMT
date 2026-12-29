@@ -196,7 +196,22 @@ function Copy-RmtReleaseImages([string]$ReleaseDir) {
     [void][IO.Directory]::CreateDirectory($target)
     Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'Images') -Force -ErrorAction Stop |
         Where-Object { $_.Name -notin @('ScreenShot', 'FreePaste') } |
-        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $target -Force -Recurse -ErrorAction Stop }
+        ForEach-Object {
+            if ($_.Name -ne 'Soft') {
+                Copy-Item -LiteralPath $_.FullName -Destination $target -Force -Recurse -ErrorAction Stop
+                return
+            }
+            # 桌宠只分发动画目录，保留本地设定集、预览页和说明。
+            $soft = Join-Path $target 'Soft'
+            $pet = Join-Path $soft 'Pet'
+            [void][IO.Directory]::CreateDirectory($pet)
+            Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction Stop |
+                Where-Object { $_.Name -ne 'Pet' } |
+                Copy-Item -Destination $soft -Recurse -Force -ErrorAction Stop
+            foreach ($action in 'Idle', 'Mini', 'Read') {
+                Copy-Item -LiteralPath (Join-Path $_.FullName "Pet/$action") -Destination $pet -Recurse -Force -ErrorAction Stop
+            }
+        }
 }
 
 function Get-Version {
@@ -1112,7 +1127,7 @@ function Copy-LiveSubtitle {
 function Copy-PetHost {
     param([string]$ReleaseDir)
 
-    $names = @("PetHost.exe")
+    $names = @("PetHost.exe", "libwebp-LICENSE.txt")
     $srcDir = Join-Path $ProjectRoot "Plugins\PetHost"
     $dstDir = Join-Path $ReleaseDir "Plugins\PetHost"
     foreach ($name in $names) {
@@ -1478,6 +1493,17 @@ function New-RMTAssets {
             # 使用整包中的成品，确保文件校验下载到的更新程序与发行版一致。
             @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") }
             @(Get-RmtDocumentAssets -PackageDir $PackageDir)
+        )
+        "PetIaido.zip" = @(
+            @{ Dest = "RMT_Iaido_Loop.webp"; Src = "Images\Soft\Pet\Iaido\RMT_Iaido_Loop.webp" }
+        )
+        "PetSoccer.zip" = @(
+            @{ Dest = "RMT_Run_Loop.webp"; Src = "Images\Soft\Pet\Soccer\RMT_Run_Loop.webp" },
+            @{ Dest = "RMT_Shoot.webp"; Src = "Images\Soft\Pet\Soccer\RMT_Shoot.webp" }
+        )
+        "PetSleep.zip" = @(
+            @{ Dest = "RMT_Doze_Loop.webp"; Src = "Images\Soft\Pet\Doze\RMT_Doze_Loop.webp" },
+            @{ Dest = "RMT_Sleep_Loop.webp"; Src = "Images\Soft\Pet\Sleep\RMT_Sleep_Loop.webp" }
         )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },

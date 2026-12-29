@@ -19,6 +19,7 @@ class MMProGui {
         this._batching := false
         this.Data := ""
         this.SerialStr := ""
+        this._lastMousePos := ""
         this.PosAction := () => this.RefreshMousePos()
         this._posTarget := "PosVar"
         this._syncing := false   ; 程序初始化/刷新配置时抑制 SelectionChanged/Click 递归
@@ -485,18 +486,23 @@ class MMProGui {
     }
 
     RefreshMousePos() {
-        
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui))
             return
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY
-        this.ui.Update("MousePosCon", "Text", Format("{}{},{}", GetLang("当前鼠标位置:"), mouseX, mouseY))
-        
+        pos := GetLang("当前鼠标位置:") mouseX "," mouseY
+        if (pos != this._lastMousePos && this.ui == ui) {
+            ui.Update("MousePosCon", "Text", pos)
+            if (this.ui == ui)
+                this._lastMousePos := pos
+        }
     }
 
     ToggleFunc(state) {
         ; 全部 try/catch：任何热键/定时器异常都不能阻断开关流程（否则窗口无法关闭）
         if (state) {
+            this._lastMousePos := ""
             try SetTimer this.PosAction, 100
             try Hotkey("!l", (*) => this.TriggerMacro(), "On")
             try Hotkey("F1", (*) => this.SureMMPro(), "On")
@@ -613,27 +619,33 @@ class MMProGui {
     }
 
     OnSureTarget(PosX, PosY, Color) {
-        if (this._MoveMode() == "不移动")
+        ui := this.ui
+        if (!IsObject(ui))
             return
-        if (!this._ToCommandPoint(&PosX, &PosY))
+        target := this._posTarget
+        values := ui.Query("MouseMoveModeCombo>SelectedIndex", "RefCombo>SelectedIndex", "WinInfoCon")
+        if (this.ui != ui)
             return
-        if (IsObject(this.ui)) {
-            this.ui.Update(this._posTarget "X", "Text", PosX)
-            this.ui.Update(this._posTarget "Y", "Text", PosY)
-        }
+        mode := CmdEnumFromIndex(values.Get("MouseMoveModeCombo>SelectedIndex", ""), ["绝对移动", "相对移动", "不移动"], "绝对移动")
+        operation := CmdEnumFromIndex(values.Get("RefCombo>SelectedIndex", ""), MouseOperationTypes(), "屏幕")
+        if (mode == "不移动")
+            return
+        if (mode == "绝对移动" && operation != "屏幕"
+            && !this._ToCommandPoint(&PosX, &PosY, operation, values.Get("WinInfoCon", "")))
+            return
+        if (this.ui == ui)
+            ui.BatchUpdate([
+                {ControlName: target "X", PropertyName: "Text", Value: String(PosX)},
+                {ControlName: target "Y", PropertyName: "Text", Value: String(PosY)}])
     }
 
     ; 新窗口模式按客户区取点；旧指令保留外框原点。
-    _ToCommandPoint(&x, &y, pickedHwnd := 0) {
-        if (!IsObject(this.ui))
-            return false
-        if (this._MoveMode() != "绝对移动" || this._RefMode() != "窗口")
-            return true
-        hwnds := pickedHwnd ? [pickedHwnd] : GetHwndList(ResolveEditorBindWindow(this.WindowBindingContext, this.ui.Query("WinInfoCon")))
+    _ToCommandPoint(&x, &y, operation, binding, pickedHwnd := 0) {
+        hwnds := pickedHwnd ? [pickedHwnd] : GetHwndList(ResolveEditorBindWindow(this.WindowBindingContext, binding))
         try {
             if (!hwnds.Length)
                 throw Error("Window not found")
-            if (this._OperationType() == "后台窗口" || MouseUsesClient(this.Data))
+            if (operation == "后台窗口" || MouseUsesClient(this.Data))
                 WinGetClientPos(&wx, &wy, , , "ahk_id " hwnds[1])
             else
                 WinGetPos(&wx, &wy, , , "ahk_id " hwnds[1])
@@ -670,37 +682,43 @@ class MMProGui {
     }
 
     SureMMPro(*) {
-        if (!IsObject(this.ui))
+        ui := this.ui
+        if (!IsObject(ui) || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         CoordMode("Mouse", "Screen")
         MouseGetPos &mouseX, &mouseY, &hwnd
-        info := ""
-        if (this._OperationType() == "后台窗口" && IsDefaultEditorWindow(this.ui.Query("WinInfoCon"))) {
+        target := this._posTarget
+        values := ui.Query("MouseMoveModeCombo>SelectedIndex", "RefCombo>SelectedIndex", "WinInfoCon", "PosVarX", "PosVarY")
+        if (this.ui != ui)
+            return
+        mode := CmdEnumFromIndex(values.Get("MouseMoveModeCombo>SelectedIndex", ""), ["绝对移动", "相对移动", "不移动"], "绝对移动")
+        operation := CmdEnumFromIndex(values.Get("RefCombo>SelectedIndex", ""), MouseOperationTypes(), "屏幕")
+        binding := values.Get("WinInfoCon", "")
+        updates := []
+        picked := 0
+        if (operation == "后台窗口" && IsDefaultEditorWindow(binding)) {
             info := EditorPickedWindowInfo(hwnd)
             if (info == "") {
                 RmtDialog.Info(GetLang("未找到目标窗口。"))
                 return
             }
+            picked := hwnd
+            updates.Push({ControlName: "WinInfoCon", PropertyName: "Text", Value: info})
         }
-        if (this._MoveMode() == "不移动") {
-            if (info != "")
-                this.ui.Update("WinInfoCon", "Text", info)
+        if (mode == "相对移动") {
+            curX := values.Get("PosVarX", "")
+            curY := values.Get("PosVarY", "")
+            mouseX -= IsNumber(curX) ? Number(curX) : 0
+            mouseY -= IsNumber(curY) ? Number(curY) : 0
+        } else if (mode == "绝对移动" && operation != "屏幕"
+            && !this._ToCommandPoint(&mouseX, &mouseY, operation, binding, picked))
             return
+        if (mode != "不移动") {
+            updates.Push({ControlName: target "X", PropertyName: "Text", Value: String(mouseX)})
+            updates.Push({ControlName: target "Y", PropertyName: "Text", Value: String(mouseY)})
         }
-        if (this._MoveMode() == "相对移动") {
-            curX := this.ui.Query("PosVarX")
-            curY := this.ui.Query("PosVarY")
-            curX := IsNumber(curX) ? Number(curX) : 0
-            curY := IsNumber(curY) ? Number(curY) : 0
-            mouseX := mouseX - curX
-            mouseY := mouseY - curY
-        }
-        if (!this._ToCommandPoint(&mouseX, &mouseY, info != "" ? hwnd : 0))
-            return
-        if (info != "")
-            this.ui.Update("WinInfoCon", "Text", info)
-        this.ui.Update(this._posTarget "X", "Text", mouseX)
-        this.ui.Update(this._posTarget "Y", "Text", mouseY)
+        if (this.ui == ui && updates.Length)
+            ui.BatchUpdate(updates)
     }
 
     SaveMMProData() {

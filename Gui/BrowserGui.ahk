@@ -599,10 +599,20 @@ class BrowserGui {
     }
 
     OnPickF1(*) {
-        action := this._Action(this.ui)
-        if ((action == "鼠标滚轮" || BrowserActions.IsKey(action))
-            && BrowserActions.MatchMode(this.ui.Query("TabMatchMode"), action) != "元素匹配")
-            this.OnPickWheelPoint()
+        ui := this.ui
+        if (!IsObject(ui) || this._wheelPickAction != "")
+            return
+        if (this._picking) {
+            this._FinishPicker()
+            return
+        }
+        action := this._Action(ui)
+        point := (action == "鼠标滚轮" || BrowserActions.IsKey(action))
+            && BrowserActions.MatchMode(ui.Query("TabMatchMode"), action) != "元素匹配"
+        if (this.ui != ui)
+            return
+        if (point)
+            SetTimer(this._PickWheelPoint.Bind(this, ui), -1)
         else
             this.OnPickSelector()
     }
@@ -611,9 +621,10 @@ class BrowserGui {
         if (this.ui != ui || this._wheelPickAction != "" || this._picking
             || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
-        while (GetKeyState("LButton", "P") && this.ui == ui)
-            Sleep(15)
-        if (this.ui != ui || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
+        ; 标题栏点击可能尚未松开，按键状态异常时放弃本次拾取。
+        if !KeyWait("LButton", "T0.5")
+            return
+        if (this.ui != ui || this._wheelPickAction != "" || this._picking || MainSoftData.SelectAreaAction != "" || MainSoftData.GetAreaAction != "")
             return
         result := [], keys := [], failure := "", title := "ahk_id " this.Hwnd()
         hoverTimer := this._PollWheelPoint.Bind(this, ui)
@@ -1603,7 +1614,6 @@ class BrowserGui {
             WinHotkey.UnregisterAll(this._pickerKeys)
             this.DeleteProp("_pickerKeys")
         }
-        this._StopPickerPage()
         if (this.HasOwnProp("_pickerHidden") && this._pickerHidden) {
             this._pickerHidden := false
             CursorOutputTip.Show("")
@@ -1616,6 +1626,8 @@ class BrowserGui {
                 try WinActivate("ahk_id " this.Hwnd())
             }
         }
+        ; 浏览器可能响应较慢，先恢复窗口和指针再清除页面标记。
+        this._StopPickerPage()
         this._picking := false
         if (IsObject(this.ui)) {
             this.ui.Update("BtnPickSelector", "Content", Chr(0xE707))
