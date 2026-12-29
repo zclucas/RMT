@@ -3173,7 +3173,6 @@ F1：拾取窗口控件=F1: Fenster-Steuerelement auswählen
 当前配置名称无效=Der Name der aktuellen Konfiguration ist ungültig
 正在打包当前配置…=Aktuelle Konfiguration wird verpackt…
 自定义截图=Benutzerdefinierter Bildschirmfoto
-截图保存到剪切板=Bildschirmfoto in die Zwischenablage speichern
 截图范围=Bildschirmfoto-Bereich
 命名方式=Benennungsmethode
 截图保存路径，留空时只保存截图，不写入变量。=Speicherpfad für Bildschirmfoto; wenn leer, wird nur das Bildschirmfoto gespeichert und keine Variable geschrieben.

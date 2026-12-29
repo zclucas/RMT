@@ -1264,7 +1264,8 @@
         }
         dlg.OnEvent("BpCondOk", "Click", (*) => (
             val := Trim(dlg.Query("BpCondInput")),
-            this.SetBreakpointCondition(itemId, val == "true" ? "" : val),
+            val := (val == "true") ? "" : SmartEscapeVarText(TranslateBuiltinVarReferences(val)),
+            this.SetBreakpointCondition(itemId, val),
             (val != "" && !this.MacroTreeViewCon.IsBreakPoint(itemId)) ? (
                 this.MacroTreeViewCon.SetBreakPoint(itemId, true),
                 this._NotifyBpChanged()
