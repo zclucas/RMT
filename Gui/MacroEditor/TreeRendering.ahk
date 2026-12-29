@@ -80,7 +80,8 @@
             ; 每个模板用一个 >=256 的字符表示，后面可跟十进制时长。
             codes .= ((i&1) ? row.evenCode : row.oddCode) digits
         }
-        this.ResetDebugState()
+        if (!this.HasOwnProp("_inCallFrameSwitch") || !this._inCallFrameSwitch)
+            this.ResetDebugState()
         this.ClearMultiSelection()
         ; 先换入完整模型，再清空界面。跨进程调用等待期间不能暴露已拆除分支的旧树。
         if fromText
@@ -101,7 +102,8 @@
         ; 树替换前先作废待执行的解析。否则发送新卡片时旧定时器可能抢先提交整份旧投影。
         if this.HasOwnProp("_tlTick")
             this._StopTimeline(false)
-        this.ResetDebugState()
+        if (!this.HasOwnProp("_inCallFrameSwitch") || !this._inCallFrameSwitch)
+            this.ResetDebugState()
         this.ClearMultiSelection()
         this.MacroTreeViewCon.Visible := this.EditModeCon.Value == 1
         cmdArr := SplitMacro(MacroStr)

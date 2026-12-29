@@ -21,6 +21,7 @@
 
     ; 重置调试状态（清空位置/→标记 + 清空步入栈 + 关闭拦截钩子 + 清控制标志）
     ResetDebugState() {
+        this._RestoreRootCallFrame()
         this.DebugItemID := 0
         if IsObject(this.MacroTreeViewCon)
             JumpArrowOverlay.Stop(this.MacroTreeViewCon)
@@ -29,9 +30,8 @@
             this.DebugStack := []
         this._CloseDebugHook()
         this._ClearFlags()
-        ; 回到空闲：工具栏圆点收起，用户能确认宏已经停了
-        if (IsObject(this._debugToolbar))
-            try this._debugToolbar.SetState("")
+        ; 回到空闲：工具栏圆点收起，恢复文本模式按钮
+        this._SyncDebugIndicator("")
     }
 
     ; 同步工具栏调试态：running = 正在逐条执行；paused = 停在某条上等下一步。
@@ -40,6 +40,13 @@
             this.ui.Update("MacroTimeline","TL_CANCEL","1")
         if (IsObject(this._debugToolbar))
             try this._debugToolbar.SetState(state)
+        if (IsObject(this.ui)) {
+            enabled := state == "" ? "True" : "False"
+            opacity := state == "" ? "1" : "0.4"
+            try this.ui.Update("BtnModeText", "IsEnabled", enabled)
+            try this.ui.Update("BtnModeText", "Opacity", opacity)
+            try this.ui.Update("EditModeCombo", "IsEnabled", enabled)
+        }
     }
 
     ; 标记当前位置（纯指针：只改节点字段 + Cur_ 图标可见性，绝不写文本，解 G1）
@@ -436,8 +443,12 @@
         }
     }
 
-    ; 结束调试运行：清状态 + 非模态提示（解 G12，不用模态 MsgBox）
+    ; 结束调试运行：若在子宏调用栈中则弹出并返回父宏，否则清状态并提示
     EndDebugRun() {
+        if (this._EnsureCallStack().Length > 0) {
+            this._PopCallFrame()
+            return
+        }
         this.ResetDebugState()
         Toast.Show(GetLang("单步运行结束"))
     }
@@ -557,7 +568,8 @@
             return
         }
         depth := this.DebugStack.Length
-        if (depth == 0) {                           ; 顶层无帧可出
+        callDepth := this._EnsureCallStack().Length
+        if (depth == 0 && callDepth == 0) {         ; 顶层且不在子宏调用帧中
             Toast.Show(GetLang("已在顶层，运行到结束"))
             return this.ContinueRun()
         }
@@ -576,6 +588,8 @@
                 return
             }
             this.DoDebugStep(false)                 ; 只关心当前帧何时结束
+            if (this._EnsureCallStack().Length < callDepth) ; 已离开当前调用帧 → 停
+                return
             if (this.DebugStack.Length < depth)     ; 已离开当前帧 → 停
                 return
             if (this.DebugItemID == 0)              ; 宏结束（EndDebugRun 已清态）
@@ -767,6 +781,8 @@
             CleanCMD := MySoftData.ParseCmdJoyDisplay(CleanCMD)
             CurLangCMD := GetLangMacro(CleanCMD, 2)
             SplitSerialTextAndNumbers(StrSplit(CurLangCMD, "_", , 2)[1], &command, &numbers)
+            if (into && command == "宏操作" && this._TryStepIntoSubMacro(CurLangCMD))
+                return
             ; F8：钩子建立/激活一并纳入 try，避免 _EnsureDebugHook 异常外抛
             hook := this._EnsureDebugHook()
             if (IsObject(hook)) {
@@ -919,4 +935,166 @@
         tree.Modify(id, , removing ? CmdStripDebug(cmd) : CmdDebugMark() cmd)
         this._CommitNodeEdits(changed)
         this._NotifyMacroChanged()
+    }
+
+    ; ==================== 同窗口子宏步入 / 调用栈 / 步出 ====================
+
+    _EnsureCallStack() {
+        if (!this.HasOwnProp("_callStack") || !IsObject(this._callStack))
+            this._callStack := []
+        return this._callStack
+    }
+
+    _UpdateCallStackTitle() {
+        if (!IsObject(this.ui))
+            return
+        stack := this._EnsureCallStack()
+        if (stack.Length == 0) {
+            if (this.HasOwnProp("_baseDebugTitle") && this._baseDebugTitle != "") {
+                try this.ui.Update("Window", "Title", this._baseDebugTitle)
+                try this.ui.Update("MacroTitleText", "Text", this._baseDebugTitle)
+                this._baseDebugTitle := ""
+            }
+            return
+        }
+        baseTitle := (this.HasOwnProp("_baseDebugTitle") && this._baseDebugTitle != "")
+            ? this._baseDebugTitle : (IsObject(this.Gui) ? this.Gui.Title : "")
+        this._baseDebugTitle := baseTitle
+        chain := ""
+        for frame in stack {
+            chain .= (chain == "" ? "" : " → ") frame.label
+        }
+        newTitle := baseTitle "  [" chain "]"
+        try this.ui.Update("Window", "Title", newTitle)
+        try this.ui.Update("MacroTitleText", "Text", newTitle)
+    }
+
+    _TryStepIntoSubMacro(curLangCMD) {
+        serial := StrSplit(curLangCMD, "_", , 2)[1]
+        Data := GetMacroCMDData(serial)
+        if (!IsObject(Data) || !Data.HasOwnProp("CallType") || Data.CallType != "插入到当前宏")
+            return false
+        if (!Data.HasOwnProp("MacroType") || Data.MacroType == "当前宏")
+            return false
+        targetID := Data.HasOwnProp("Serial") ? Data.Serial : ""
+        macroItem := GetMacroTypeTargetTable(Data.MacroType, targetID)
+        if (!macroItem)
+            return false
+        macroIndex := GetItemIndexInTable(macroItem, targetID)
+        if (!macroIndex)
+            return false
+        targetItem := macroItem.Items[macroIndex]
+        if (!IsObject(targetItem) || targetItem.Macro == "" || IsMacroFirstCmdGraphStart(targetItem.Macro))
+            return false
+        label := (Data.HasOwnProp("AutoRemark") && Data.AutoRemark != "")
+            ? Data.AutoRemark
+            : ((targetItem.HasOwnProp("Remark") && targetItem.Remark != "") ? targetItem.Remark : targetID)
+        stack := this._EnsureCallStack()
+        frame := {
+            title: IsObject(this.Gui) ? this.Gui.Title : "",
+            macroText: this.GetTreeMacroStr(0),
+            itemPath: this._GetTreeNodePath(this.DebugItemID),
+            debugStack: this.DebugStack,
+            bpStr: this._bpStr,
+            label: label
+        }
+        stack.Push(frame)
+        this._bpStr := ""
+        this.DebugStack := []
+        this._inCallFrameSwitch := true
+        try this.InitTreeView(targetItem.Macro)
+        finally this._inCallFrameSwitch := false
+        startId := this.FindDebugStartItem()
+        if (!startId)
+            startId := this.MacroTreeViewCon.GetNext(0)
+        this.DebugItemID := startId
+        if (startId)
+            this.MarkCurrentPosition(startId, true)
+        this._UpdateCallStackTitle()
+        return true
+    }
+
+    _PopCallFrame() {
+        stack := this._EnsureCallStack()
+        if (stack.Length == 0)
+            return false
+        frame := stack.Pop()
+        this._bpStr := frame.bpStr
+        this._inCallFrameSwitch := true
+        try this.InitTreeView(frame.macroText)
+        finally this._inCallFrameSwitch := false
+        this.DebugStack := frame.debugStack
+        this.DebugItemID := this._FindTreeNodeByPath(frame.itemPath)
+        this._UpdateCallStackTitle()
+        if (this.DebugItemID) {
+            this.MarkCurrentPosition(this.DebugItemID, true)
+            this.AdvanceToNext()
+        }
+        return true
+    }
+
+    _GetTreeNodePath(itemId) {
+        path := []
+        tree := this.MacroTreeViewCon
+        cur := itemId
+        while (cur) {
+            parent := 0
+            try parent := tree.GetParent(cur)
+            idx := 0
+            sib := 0
+            try sib := parent ? tree.GetChild(parent) : tree.GetNext(0)
+            while (sib) {
+                idx++
+                if (sib == cur)
+                    break
+                try sib := tree.GetNext(sib)
+                catch
+                    break
+            }
+            if (idx == 0)
+                break
+            path.InsertAt(1, idx)
+            cur := parent
+        }
+        return path
+    }
+
+    _FindTreeNodeByPath(path) {
+        if (!IsObject(path) || path.Length == 0)
+            return 0
+        tree := this.MacroTreeViewCon
+        parent := 0
+        for targetIdx in path {
+            sib := 0
+            try sib := parent ? tree.GetChild(parent) : tree.GetNext(0)
+            idx := 0
+            found := 0
+            while (sib) {
+                idx++
+                if (idx == targetIdx) {
+                    found := sib
+                    break
+                }
+                try sib := tree.GetNext(sib)
+                catch
+                    break
+            }
+            if (!found)
+                return 0
+            parent := found
+        }
+        return parent
+    }
+
+    _RestoreRootCallFrame() {
+        stack := this._EnsureCallStack()
+        if (stack.Length == 0)
+            return
+        root := stack[1]
+        this._callStack := []
+        this._bpStr := root.bpStr
+        this._inCallFrameSwitch := true
+        try this.InitTreeView(root.macroText)
+        finally this._inCallFrameSwitch := false
+        this._UpdateCallStackTitle()
     }

@@ -356,7 +356,7 @@
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.MacroBodyFontSize())
         main.Rows(titleHeight, "*")
 
-        chrome := XAMLHost.AddMacroTitleBar(main, title, , , , , , true)
+        chrome := XAMLHost.AddMacroTitleBar(main, title, , , "MacroTitleText", , , true)
 
         ; === 主体：左指令列表贯穿全高，右为工具栏 + 树 ===
         body := main.Add("Grid").Grid_Row(1)
