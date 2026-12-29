@@ -102,13 +102,8 @@ class UIMacroSettingGui {
         okBtn := btnRow.Add("Button").Name("BtnConfirm").Content(GetLang("确定"))
             .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
             .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
-            .FontSize(13).Cursor("Hand").Width(80).Height(28).Margin("0,0,100,0")
-        okBtn.InjectResources(this._editBtnStyle)
-        cancelBtn := btnRow.Add("Button").Name("BtnCancel").Content(GetLang("取消"))
-            .Background("{DynamicResource BgColor}").Foreground("{DynamicResource TextMain}")
-            .BorderBrush("{DynamicResource EditStroke}").BorderThickness("1")
             .FontSize(13).Cursor("Hand").Width(80).Height(28)
-        cancelBtn.InjectResources(this._editBtnStyle)
+        okBtn.InjectResources(this._editBtnStyle)
 
         pos := GetCenterPosOnActiveMonitor(winW, winH)
         dipX := PhysToDip(pos.x)
@@ -116,8 +111,8 @@ class UIMacroSettingGui {
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", "")
         this.ui.xaml := StrReplace(this.ui.xaml, 'Width="940" Height="700"',
-            Format('Title="{}" ShowInTaskbar="False" Width="{}" Height="{}" Left="{}" Top="{}"',
-                title, winW, winH, dipX, dipY))
+            Format('Title="{}" ShowInTaskbar="False" Width="{}" SizeToContent="Height" Left="{}" Top="{}"',
+                title, winW, dipX, dipY))
         this.ui.xaml := StrReplace(this.ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
@@ -126,7 +121,6 @@ class UIMacroSettingGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
-        this.ui.OnEvent("BtnCancel", "Click", ObjBindMethod(this, "OnCancelClick"))
         this.ui.OnEvent("BtnConfirm", "Click", ObjBindMethod(this, "OnSureClick"))
         this.ui.OnEvent("BtnBrowse", "Click", ObjBindMethod(this, "OnBrowseClick"))
         this.ui.Track("IcoPathCon")

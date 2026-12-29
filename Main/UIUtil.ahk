@@ -462,7 +462,111 @@ CustomTrayMenu() {
         try A_TrayMenu.Check(GetLang("休眠"))
     A_TrayMenu.ClickCount := 1
     A_TrayMenu.Default := GetLang("显示窗口")
+    OnMessage(0x404, ObjBindMethod(TrayMenuGui, "OnTrayNotify"))
     UpdateMacroTrayIcon()
+}
+
+class TrayMenuGui {
+    static ui := ""
+    static _open := false
+
+    static OnTrayNotify(wParam, lParam, msg, hwnd) {
+        if (lParam == 0x205) { ; WM_RBUTTONUP
+            SetTimer(() => TrayMenuGui.Show(), -1)
+            return 0
+        }
+    }
+
+    static Close(*) {
+        if (!this._open && !IsObject(this.ui))
+            return
+        this._open := false
+        if (IsObject(this.ui)) {
+            try this.ui.Update("Window", "Close", "")
+            this.ui := ""
+        }
+    }
+
+    static Show() {
+        this.Close()
+        this._open := true
+        ff := MainSoftData.FontType
+        fs := XAMLHost.FontSize()
+
+        menuStyle := '<Style x:Key="TrayMenuItemBtn" TargetType="Button">'
+            . '<Setter Property="Background" Value="Transparent"/>'
+            . '<Setter Property="Foreground" Value="{DynamicResource TextMain}"/>'
+            . '<Setter Property="FontFamily" Value="' ff '"/>'
+            . '<Setter Property="FontSize" Value="' fs '"/>'
+            . '<Setter Property="Padding" Value="12,6"/>'
+            . '<Setter Property="HorizontalContentAlignment" Value="Left"/>'
+            . '<Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="Template"><Setter.Value>'
+            . '<ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="2,1">'
+            . '<ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>'
+            . '</Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True">'
+            . '<Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent}"/>'
+            . '<Setter Property="Foreground" Value="White"/>'
+            . '</Trigger>'
+            . '</ControlTemplate.Triggers>'
+            . '</ControlTemplate>'
+            . '</Setter.Value></Setter></Style>'
+
+        root := XAML_Generator("Border").Background("{DynamicResource DropdownBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .CornerRadius("8").Padding("4").Margin("6").MinWidth("140")
+        stack := root.Add("StackPanel").Orientation("Vertical")
+
+        items := [
+            {name: "TrayShow", text: GetLang("显示窗口"), bold: true},
+            {name: "TrayLog", text: GetLang("日志中心")},
+            {sep: true},
+            {name: "TraySuspend", text: GetLang("休眠") (MainSoftData.IsSuspend ? "  ✓" : "")},
+            {name: "TrayRecStart", text: GetLang("开始录制")},
+            {name: "TrayRecEnd", text: GetLang("结束录制")},
+            {sep: true},
+            {name: "TrayExit", text: GetLang("退出")}
+        ]
+        for it in items {
+            if (it.HasOwnProp("sep")) {
+                stack.Add("Border").Height("1").Margin("8,4").Background("{DynamicResource ControlBorder}").Opacity("0.6")
+                continue
+            }
+            btn := stack.Add("Button").Name(it.name).Content(it.text).Style("{StaticResource TrayMenuItemBtn}")
+            if (it.HasOwnProp("bold") && it.bold)
+                btn.FontWeight("SemiBold")
+        }
+
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&mx, &my)
+        dipX := PhysToDip(mx) - 70
+        dipY := PhysToDip(my) - 210
+
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "0")
+        ui := XAMLHost(StrReplace(tmp, "%app%", root.ToStringAndRelease()), "", "")
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"',
+            Format('ShowInTaskbar="False" Topmost="True" SizeToContent="WidthAndHeight" Left="{}" Top="{}"', dipX, dipY))
+        ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
+        ui.xaml := StrReplace(ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True"')
+        ui.xaml := StrReplace(ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
+        ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' ff '"')
+        ui.xaml := StrReplace(ui.xaml, '%resources%', menuStyle)
+
+        ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(ui))
+        ui.OnEvent("Window", "Deactivated", (*) => this.Close())
+        ui.OnEvent("TrayShow", "Click", (*) => (this.Close(), RefreshGui()))
+        ui.OnEvent("TrayLog", "Click", (*) => (this.Close(), LogCenterGui.ShowGui()))
+        ui.OnEvent("TraySuspend", "Click", (*) => (this.Close(), OnSuspendHotkey()))
+        ui.OnEvent("TrayRecStart", "Click", (*) => (this.Close(), OnTrayStartRecord()))
+        ui.OnEvent("TrayRecEnd", "Click", (*) => (this.Close(), OnTrayEndRecord()))
+        ui.OnEvent("TrayExit", "Click", (*) => (this.Close(), ExitApp()))
+
+        this.ui := ui
+        XamlWin.OpenNoWait(ui, "", 0)
+    }
 }
 
 ; 所有全局状态共用同一优先级，窗口与托盘不会各自保留过期状态。
@@ -1088,7 +1192,7 @@ class CmdEditorForm {
     static WindowBindingOptions {
         get {
             options := [
-                ["运行时窗口", "{运行时句柄ID}"],
+                ["运行时窗口", "{运行时鼠标句柄}"],
                 ["宏目标窗口", "{宏设置窗口绑定}"],
                 ["模块目标窗口", "{模块窗口绑定}"]]
             if (MySoftData.HasOwnProp("HandleVarMap")) {

@@ -90,7 +90,8 @@ class BlockCommentGui {
         for idx, hex in this._colors {
             frame := swatchPanel.Add("Border").Name("ColorFrame_" idx).Margin("1,0").Padding("2")
                 .CornerRadius("5").BorderThickness("2").BorderBrush("Transparent")
-            frame.Add("Button").Name("ColorBtn_" idx).Height(21).MinWidth(0).Padding("0").ToolTip(hex)
+            frame.Add("Button").Name("ColorBtn_" idx).Style("{StaticResource BlockColorSwatchBtn}")
+                .Height(21).MinWidth(0).Padding("0").ToolTip(hex)
                 .Background(hex).Foreground("White").BorderThickness("0").Content("")
         }
 
@@ -109,7 +110,21 @@ class BlockCommentGui {
         CmdEditorForm.ApplyWindowSize(this.ui, title, 540, this.OwnerHwnd,
             Map("SizeToContent", "Height", "MinHeight", titleHeight + 220))
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
-        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '')
+        swatchRes := '<Style x:Key="BlockColorSwatchBtn" TargetType="Button">'
+            . '<Setter Property="Cursor" Value="Hand"/>'
+            . '<Setter Property="SnapsToDevicePixels" Value="True"/>'
+            . '<Setter Property="Template"><Setter.Value>'
+            . '<ControlTemplate TargetType="Button">'
+            . '<Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">'
+            . '<ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>'
+            . '</Border>'
+            . '<ControlTemplate.Triggers>'
+            . '<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger>'
+            . '<Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.75"/></Trigger>'
+            . '</ControlTemplate.Triggers>'
+            . '</ControlTemplate>'
+            . '</Setter.Value></Setter></Style>'
+        this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', swatchRes)
 
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))

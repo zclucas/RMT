@@ -80,10 +80,11 @@ class LogCenterGui {
         toolBar := body.Add("Grid").Grid_Row(0).Grid_ColumnSpan(3).Margin("0,0,0,6")
         toolBar.Cols("*", "Auto")
 
-        filters := toolBar.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        filters := toolBar.Add("StackPanel").Orientation("Vertical").VerticalAlignment("Center").Margin("0,0,10,0")
+        chRow := filters.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,0,0,6")
 
         ; 通道：横向单选（全部通道 + 每个通道）
-        CmdEditorForm.Label(filters, "通道").VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
+        CmdEditorForm.Label(chRow, "通道").VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
         chKeys := [""]
         chChoices := [GetLang("全部通道")]
         for def in RMTLogChannelDefs() {
@@ -91,18 +92,19 @@ class LogCenterGui {
             chChoices.Push(GetLang(def.label))
         }
         for i, text in chChoices {
-            filters.Add("RadioButton").Name("Ch" (i - 1)).Content(text).GroupName("LogChannelFilter")
+            chRow.Add("RadioButton").Name("Ch" (i - 1)).Content(text).GroupName("LogChannelFilter")
                 .Style("{StaticResource LogRadio}").IsChecked(i == 1 ? "True" : "False")
                 .Margin("0,0,16,0").VerticalAlignment("Center")
         }
 
         ; 级别沿用一般日志工具的习惯：选中的级别**及其以上**都显示。
         ; 选「警告」= 看警告和错误；选「调试」= 全都看。没有单独的「全部」档。
-        CmdEditorForm.Label(filters, "级别").VerticalAlignment("Center").Margin("16,0,6,0").Foreground("{DynamicResource TextSub}")
+        lvRow := filters.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
+        CmdEditorForm.Label(lvRow, "级别").VerticalAlignment("Center").Margin("0,0,6,0").Foreground("{DynamicResource TextSub}")
         lvChoices := [GetLang("调试"), GetLang("信息"), GetLang("警告"), GetLang("错误")]
         for i, text in lvChoices {
             ; 默认选中「信息」（索引 1）
-            filters.Add("RadioButton").Name("Lv" (i - 1)).Content(text).GroupName("LogLevelFilter")
+            lvRow.Add("RadioButton").Name("Lv" (i - 1)).Content(text).GroupName("LogLevelFilter")
                 .Style("{StaticResource LogLevelBtn}").IsChecked(i == 2 ? "True" : "False")
                 .VerticalAlignment("Center")
         }
