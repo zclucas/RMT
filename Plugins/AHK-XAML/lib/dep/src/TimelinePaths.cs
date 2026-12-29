@@ -333,7 +333,7 @@ internal sealed partial class TimelineHost {
         string input="tree~"+(row==null?"":row.Path);
         TimelineItem source;
         surface.MarkDrop(commit?null:row,time,byId.TryGetValue(id,out source)?source.End-source.Start:0);
-        Transfer(id,time,segment,input,!commit);
+        Transfer(id,time,segment,input,!commit,commit && (Keyboard.Modifiers & ModifierKeys.Shift)!=0);
     }
 }
 

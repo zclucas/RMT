@@ -191,6 +191,8 @@ internal sealed partial class TimelineHost
     }
     // 为居中原子预留两侧半个图标，避免同轨顺排把粘贴位置推离光标。
     bool PasteFits(TimelineItem left,TimelineItem right){
+        // 短按键的最小显示宽度不占用时间，缩放不能改变填充选中的轨道。
+        if(left.TimedKey && right.TimedKey)return left.End<=right.Start;
         double extent=(left.End-left.Start)*scale;
         if(left.Diamond)extent=MinBlockWidth-left.Dock.Inset;
         else if(left.TimedKey)extent=Math.Max(extent,MinBlockWidth);

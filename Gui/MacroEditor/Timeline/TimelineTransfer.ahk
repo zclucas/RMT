@@ -189,17 +189,17 @@
         return false
     }
 
-    _TLTransfer(from,ids,to,a,keep,seg:=0) {
+    _TLTransfer(from,ids,to,a,keep,seg:=0,collapse:=false) {
         if (from.readOnly || to.readOnly || from.path==to.path || a<0 || !ids)
             this._TLFail()
         clip := this._TLClip(from,ids), latest := 0
         for part in clip.parts {
             latest := Max(latest,part.finish)
         }
-        plans := Map()
-        plans[from.path] := this._TLPlan(from,"delete",ids,0,0,true,"lift")
+        ; 是否补偿目标分支的增长与源位置的 Shift 收拢分别处理。
         dest := this._TLPlan(to,"stamp","",a,seg,true,clip)
-        plans[to.path] := dest
+        src := this._TLRemove(from,ids,!collapse)
+        plans := Map(from.path,src,to.path,dest)
         delta := Max(0,a+latest-to.time)
         note := from.caption " → " to.caption "  +" a " ms" Chr(10) GetLang("影响指令") "  " to.time " → " (to.time+delta) " ms"
         if (to.parent!="") {
@@ -286,20 +286,21 @@
                 return this._TLAtomMove(from,ids,a,"",preview)
             return this._TLPlan(from,"move",ids,a,z,keep)
         }
-        if (!keep || preview || to.parent=="")
-            return this._TLTransfer(from,ids,to,a,keep,z)
-        try return this._TLTransfer(from,ids,to,a,true,z)
+        collapse := !keep
+        if (preview || to.parent=="")
+            return this._TLTransfer(from,ids,to,a,true,z,collapse)
+        try return this._TLTransfer(from,ids,to,a,true,z,collapse)
         catch ValueError as e {
             clip := this._TLClip(from,ids), length := 0
             for x in clip.parts
                 length := Max(length,x.finish)
             if (a+length<=to.time)
                 throw e
-            extended := this._TLTransfer(from,ids,to,a,false,z)
+            extended := this._TLTransfer(from,ids,to,a,false,z,collapse)
             buttons := [GetLang("允许延长"),GetLang("取消")]
             if (to.time>=length) {
                 try {
-                    nearest := this._TLTransfer(from,ids,to,to.time-length,true,z)
+                    nearest := this._TLTransfer(from,ids,to,to.time-length,true,z,collapse)
                     buttons.InsertAt(1,GetLang("保持时间") " " (to.time-length) " ms")
                 }
             }

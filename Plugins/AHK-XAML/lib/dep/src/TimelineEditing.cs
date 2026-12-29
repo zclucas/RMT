@@ -205,7 +205,7 @@ internal sealed partial class TimelineHost
         }
         if(op=="copy" || op=="cut" || (op=="range" && (input=="clip" || input=="cut"))){
             input=(op=="copy"?"clip":op=="cut"?"cut":input)+"~"+
-                string.Join(";",items.Where(x=>x.Track>=0 && x.Key!="").Select(x=>x.Id+"="+x.Track));
+                string.Join(";",items.Where(x=>x.Track>=0 && (x.Key!="" || x.Diamond)).Select(x=>x.Id+"="+x.Track));
         }
         if(op=="paste")input="room~"+RoomEnd(null,a)+"~";
         pending=seq;

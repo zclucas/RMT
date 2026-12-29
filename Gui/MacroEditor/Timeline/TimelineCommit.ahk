@@ -86,7 +86,7 @@
                 if ids.Length==2 && ids[2]!="" && (pasteMode || !RegExMatch(input,"^clip(~|$)"))
                     this._TLFail("轨道已锁定")
                 p := pasteMode ? this._TLPastePending(job,A_Clipboard,a)
-                    : this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,&clip)
+                    : this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input)
                 if !IsObject(p)
                     return
                 op := "range"
@@ -119,7 +119,7 @@
             else if op=="delete"
                 p := this._TLRemove(job,parts[4],Integer(parts[7]))
             else if op=="blockCommand" {
-                p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]),&clip)
+                p := this._TLBlockCommand(job,parts[4],input,Integer(parts[7]))
                 if !IsObject(p)
                     return
             }
@@ -248,8 +248,8 @@
         this.ui.Update("MacroTimeline","TL_CUT","")
     }
 
-    _TLWriteClip(clip) {
-        A_Clipboard := clip.text
+    _TLWriteClip(text) {
+        A_Clipboard := text
         if this.HasOwnProp("_tlPendingCut") && IsObject(this._tlPendingCut)
             this._TLClearCut()
     }

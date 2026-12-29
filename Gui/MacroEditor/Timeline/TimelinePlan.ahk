@@ -474,7 +474,9 @@
             this._TimelineParse(tmp, sample)
             focus := tmp.blocks[1]
             keyAtom := stamping && (clip.parts[1].mark=="open" || clip.parts[1].mark=="up")
-            if (IsPulseTriggerKey(focus.key) || tmp.segment || (!keyAtom && (tmp.held.Count || focus.mark)) || !(focus.identity || focus.kind == "gap" || focus.kind == "comment"))
+            point := stamping && focus.kind=="point" && focus.start==focus.finish && !focus.HasOwnProp("unsafe")
+            if (IsPulseTriggerKey(focus.key) || tmp.segment || (!keyAtom && (tmp.held.Count || focus.mark))
+                || !(point || focus.identity || focus.kind=="gap" || focus.kind=="comment"))
                 this._TLFail()
             focus.start := a, focus.finish += a, focus.segment := z
             if (InStr(input,",") || RegExMatch(input,"[\r\n，⫶]"))
@@ -482,7 +484,7 @@
         } else {
             for id in StrSplit(ids, "+") {
                 if !job.index.Has(id) || (!this._TLCan(job,job.index[id])
-                    && !(keep && (op=="delete" || op=="move") && this._TLTimedPoint(job,job.index[id])))
+                    && !(keep && op=="move" && this._TLTimedPoint(job,job.index[id])))
                     this._TLFail()
                 selected[id] := true
             }
@@ -492,7 +494,7 @@
             gapPos:1, out:[], auto:Map(), affected:0, impacts:"", mapped:Map(), picks:[], keep:keep, inserted:adding,
             before:0, limit:job.time, bounded:false, tail:false, start:1, stop:job.raw.Length, change:0}
         ; 单独按下和松开保留为原始事件，只有调间隔时才跟随后续指令平移。
-        passKeys := keep && (stamping || op=="delete" || op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize")
+        passKeys := keep && (stamping || op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize")
         p.anchorRandom := passKeys && op!="gap"
         if (op=="move" || op=="left" || op=="right") && SubStr(input,1,5)=="dock~" {
             edge := StrSplit(input,"~")
@@ -527,7 +529,7 @@
             if (job.order[id] < p.start || job.order[id] > p.stop || (b.pair && job.order[b.pair]>p.stop))
                 this._TLFail()
         }
-        if (selected.Count>1 && op!="move" && op!="delete" && op!="swap")
+        if (selected.Count>1 && op!="move")
             this._TLFail()
         if (op=="lead") {
             if (focus.kind=="gap" || focus.identity=="" || z<focus.start)
@@ -616,8 +618,6 @@
             p.change := adding ? focus.hold : z-focus.finish
             p.cut := adding ? a : focus.finish
         }
-        if op=="swap"
-            p.tail := true
         if p.change && p.bounded && !p.HasOwnProp("releaseIndex")
             this._TLFail("无法跨越不确定耗时指令")
         p.limit += p.change
@@ -667,22 +667,18 @@
                     this._TLFail()
                 if (i==p.stop && !this._tlAuto.Has(i)) {
                     p.tail := true
-                    if (!p.bounded && !item.chosen && !adding && keep && op!="swap")
+                    if (!p.bounded && !item.chosen && !adding && keep)
                         p.tailGap := item
                 }
                 p.gaps.Push(item)
                 continue
             }
             if item.chosen {
-                if (op=="delete" || op=="cut")
-                    continue
-                if op=="swap" {
-                    item.start := input[item.id].start, item.finish := input[item.id].finish
-                } else if op=="move"
+                if op=="move"
                     item.start += a-focus.start, item.finish += a-focus.start
                 else if (op=="left" || op=="right" || op=="resize")
                     item.start := a, item.finish := z
-                else if op!="disable"
+                else
                     this._TLFail()
                 if item.count>1 && (op=="left" || op=="right" || op=="resize")
                     item.hold := hold, item.pause := pause
@@ -860,8 +856,6 @@
             if (b.count>1 && !combine)
                 this._TLFail()
             raw := this._TLKey(p,b,combine ? "点击" : e.up ? "松开" : "按下")
-            if (b.chosen && p.op=="disable")
-                raw := "🚫" raw
             src := e.up ? (b.pair ? job.order[b.pair] : 0) : b.seq
             this._TLEmit(p,raw,src,b.chosen,false,!e.up && b.HasOwnProp("expand") ? job.order.Get(b.id,0) : 0)
             e.index := p.out.Length
@@ -869,8 +863,7 @@
                 : b.mark=="up" ? "松开" : (b.mark=="open" || b.mark=="repeat") ? "按下" : ""
             if combine {
                 skip := true
-                if !(b.chosen && p.op=="disable")
-                    p.now := b.finish
+                p.now := b.finish
             }
         }
         if p.HasOwnProp("tailGap") && !p.tailGap.HasOwnProp("used") && p.now>p.tailGap.start
@@ -878,10 +871,10 @@
             p.tailGap.start := p.now
             p.limit := p.tailGap.finish := p.now+p.tailGap.hold
         }
-        ; 删除末尾按键后，保留剩余间隔到其结束点，不补回已删点击的时长。
+        ; 显式保留尾部时补足原时长，其他操作也不能丢失随机或变量等待。
         needTail := false, tailUntil := p.now
         for gap in p.gaps
-            if (!gap.HasOwnProp("used") && (p.op=="delete" || !this._TLPlain(gap.raw)))
+            if (!gap.HasOwnProp("used") && !this._TLPlain(gap.raw))
                 needTail := true, tailUntil := Max(tailUntil,gap.finish)
         if (p.bounded || p.tail)
             this._TLWait(p,Max(p.limit,p.now))
@@ -1415,7 +1408,7 @@
             byIndex[block.id] := block
         for e in p.events {
             wanted := e.b
-            if !e.HasOwnProp("index") || (wanted.chosen && p.op=="disable")
+            if !e.HasOwnProp("index")
                 continue
             if e.action!="" {
                 actual := check.keyEvents.Get(e.index,0)

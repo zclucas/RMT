@@ -108,15 +108,15 @@
         return this._TLJoin(p.out)
     }
 
-    ; 独立按键可按原始指令复制，跳过未选中的事件并保留相对时间和编号依赖。
+    ; 独立按键和原子可按原始指令复制，跳过未选中的事件并保留相对时间和编号依赖。
     _TLSelectedKeys(j,s) {
         body := [], now := s.l, segment := -1
         for b in j.blocks {
             if !s.chosen.Has(b.id)
                 continue
-            if b.pair || !b.identity || b.start<now || (segment>=0 && segment!=b.segment)
+            if b.pair || b.kind=="gap" || b.start<now || (segment>=0 && segment!=b.segment)
                 return ""
-            if !this._TLCan(j,b) && !this._TLStandaloneKey(j,b)
+            if !this._TLCan(j,b) && !this._TLTimedPoint(j,b)
                 return ""
             if b.start>now
                 body.Push(this._TLWaitText(b.start-now))
@@ -144,7 +144,7 @@
                 simple := true
                 for id in s.chosen {
                     item := j.index[id]
-                    if !item.identity || this._TLSerial(item.raw) || this._TLSerial(item.release)
+                    if (!item.identity && !this._TLTimedPoint(j,item)) || this._TLSerial(item.raw) || this._TLSerial(item.release)
                         simple := false
                 }
                 if simple
@@ -215,6 +215,9 @@
                 this._TLFail()
             old := j.index[id], b := next.source[at]
             if next.order[b.id]!=at || old.kind!=b.kind || old.identity!=b.identity
+                this._TLFail()
+            ; 独立原子不能在临时序列里带走新配对的另一端。
+            if !old.pair && old.start==old.finish && b.pair
                 this._TLFail()
             if old.pair && b.pair && p.mapped.Get(j.order[old.pair],0)!=next.order[b.pair]
                 this._TLFail()

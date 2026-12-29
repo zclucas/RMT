@@ -28,7 +28,7 @@
         parts := [], first := 0x7FFFFFFFFFFFFFFF
         for id in StrSplit(ids,"+") {
             b := job.index[id]
-            if ((!this._TLCan(job,b) && !(allowAtoms && this._TLStandaloneKey(job,b))) || b.kind=="gap" || this._TLSerial(b.raw) || this._TLSerial(b.release)
+            if ((!this._TLCan(job,b) && !(allowAtoms && this._TLTimedPoint(job,b))) || b.kind=="gap" || this._TLSerial(b.raw) || this._TLSerial(b.release)
                 || InStr(b.raw,"▶") || InStr(b.release,"▶") || (parts.Length && b.segment!=parts[1].segment))
                 this._TLFail()
             x := b.Clone()
