@@ -21,7 +21,11 @@ class OperationSubGui {
         this._OpBtnPairs := [
             ["+", "BtnOpAdd", "+（加）"], ["-", "BtnOpSub", "-（减）"], ["*", "BtnOpMul", "*（乘）"],
             ["/", "BtnOpDiv", "/（除）"], ["%", "BtnOpMod", "%（取余）"],
-            ["^", "BtnOpPow", "^（乘方）"], ["√", "BtnOpSqrt", "平方根"], ["π", "BtnOpPi", "圆周率"], ["(", "BtnOpLParen", "(（左括号）"], [")", "BtnOpRParen", ")（右括号）"]]
+            ["^", "BtnOpPow", "^（乘方）"], ["√", "BtnOpSqrt", "平方根"], ["π", "BtnOpPi", "圆周率"], ["(", "BtnOpLParen", "(（左括号）"], [")", "BtnOpRParen", ")（右括号）"],
+            [">", "BtnOpGt", ">"], ["<", "BtnOpLt", "<"], [">=", "BtnOpGe", ">="], ["<=", "BtnOpLe", "<="],
+            ["==", "BtnOpEq", "=="], ["!=", "BtnOpNe", "!="],
+            ["&&", "BtnOpAnd", "&&"], ["||", "BtnOpOr", "||"], ["!", "BtnOpNot", "!"],
+            ["true", "BtnOpTrue", "true"], ["false", "BtnOpFalse", "false"]]
         ; 数值处理：Fluent/符号 / 控件名 / 函数名 / hover / 双参 / 字体
         fluent := "Segoe Fluent Icons, Segoe MDL2 Assets"
         symbol := "Segoe UI Symbol, Segoe UI, " fluent
@@ -115,12 +119,21 @@ class OperationSubGui {
             .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
         addVarBtn.InjectResources(btnStyle)
 
-        ; 运算符：单行正方形按钮
-        CmdEditorForm.Label(body, "运算符").Width("Auto").Margin("0,8,0,0")
-        opRow := body.Add("StackPanel").Orientation("Horizontal").Margin("0,4,0,0")
+        ; 运算符：标签 + 优先级说明图标按钮 + 自动换行按钮组
+        opHeader := body.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center").Margin("0,8,0,0")
+        CmdEditorForm.Label(opHeader, "运算符").Width("Auto")
+        opHelpBtn := opHeader.Add("Button").Name("OpPrecedenceBtn")
+            .Content(Chr(0xE946)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12")
+            .Width(20).Height(20).MinHeight(20).Margin("6,0,0,0").Padding("0")
+            .Cursor("Hand").ToolTip(GetLang("运算符优先级"))
+            .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+            .Foreground("{DynamicResource TextSub}").Background("Transparent")
+            .BorderBrush("Transparent").BorderThickness("0")
+        opHelpBtn.InjectResources(btnStyle)
+        opRow := body.Add("WrapPanel").Margin("0,4,0,0")
         for pair in this._OpBtnPairs {
-            opBtn := opRow.Add("Button").Name(pair[2]).Content(pair[1]).Width(30).Height(30).MinHeight(30).Margin("0,0,6,0")
-                .Cursor("Hand").ToolTip(GetLang(pair[3])).Padding("0")
+            opBtn := opRow.Add("Button").Name(pair[2]).Content(pair[1]).MinWidth(30).Height(30).MinHeight(30).Margin("0,0,6,6")
+                .Cursor("Hand").ToolTip(GetLang(pair[3])).Padding("6,0")
                 .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
@@ -172,6 +185,7 @@ class OperationSubGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
+        this.ui.OnEvent("OpPrecedenceBtn", "Click", (*) => this._ShowOpPrecedenceDialog(this.Hwnd()))
         for pair in this._OpBtnPairs
             this.ui.OnEvent(pair[2], "Click", this.OnClickOperatorBtn.Bind(this, pair[1]))
         for pair in this._NumProcPairs
@@ -571,15 +585,62 @@ class OperationSubGui {
         this._closed := true
     }
 
+    _ShowOpPrecedenceDialog(ownerHwnd := 0) {
+        title := GetLang("运算符优先级")
+        titleHeight := "30"
+
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
+        main.Rows(titleHeight, "*")
+        main._IsCommandEditor := true
+        XAMLHost.AddTitleBar(main, title, titleHeight)
+
+        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
+        body.Add("TextBlock").Text(GetLang("由高到低依次计算"))
+            .Foreground("{DynamicResource TextSub}").FontSize("11").Margin("0,0,0,6")
+
+        rows := [
+            ["1", "()", "括号"],
+            ["2", "^", "幂运算"],
+            ["3", "!  +  -", "一元运算"],
+            ["4", "*  /  %", "乘除取模"],
+            ["5", "+  -", "加减"],
+            ["6", ">  <  >=  <=  ==  !=", "比较"],
+            ["7", "&&", "逻辑与"],
+            ["8", "||", "逻辑或"]
+        ]
+        tbl := body.Add("Border").CornerRadius("4").BorderThickness("1")
+            .BorderBrush("{DynamicResource ControlBorder}").Background("{DynamicResource InputBg}")
+            .Padding("8,4")
+        grid := tbl.Add("Grid")
+        grid.Cols("24", "Auto", "*")
+        grid.Rows("Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto")
+        for idx, item in rows {
+            r := idx - 1
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(0).Text(item[1])
+                .Foreground("{DynamicResource TextSub}").Margin("0,3,8,3")
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(1).Text(item[2])
+                .Foreground("{DynamicResource TextMain}").FontFamily("Consolas").Margin("0,3,16,3")
+            grid.Add("TextBlock").Grid_Row(r).Grid_Column(2).Text(GetLang(item[3]))
+                .Foreground("{DynamicResource TextMain}").Margin("0,3,0,3")
+        }
+
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        helpDlg := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", ownerHwnd ? ownerHwnd : this.Hwnd())
+        CmdEditorForm.ApplyWindowSize(helpDlg, title, 340, ownerHwnd ? ownerHwnd : this.Hwnd())
+        helpDlg.OnEvent("BtnClosePanel", "Click", (*) => helpDlg.Update("Window", "Close", ""))
+        CmdEditorForm.Open(helpDlg, ownerHwnd ? ownerHwnd : this.Hwnd())
+    }
+
     OnClickOperatorBtn(Symbol, state := "", ctrl := "", event := "") {
         if (!IsObject(this.ui))
             return
-        expr := this.ui.Query("ExpressionCon")
         if (Symbol == "√")
-            expr := RegExMatch(expr, "(?:^|[+*/%^,(−-])\s*$") ? expr "sqrt(" : "sqrt(" expr ")"
+            tok := "sqrt("
+        else if (Symbol == "&&" || Symbol == "||" || Symbol == "==" || Symbol == "!=" || Symbol == ">" || Symbol == "<" || Symbol == ">=" || Symbol == "<=")
+            tok := " " Symbol " "
         else
-            expr .= Symbol
-        this.ui.Update("ExpressionCon", "Text", expr)
+            tok := Symbol
+        this.ui.Update("ExpressionCon", "InsertText", tok)
         try this.ui.Update("ExpressionCon", "Focus", "True")
     }
 
@@ -609,8 +670,8 @@ class OperationSubGui {
             return
         VarName := this.ui.Query("OperaVariableCon")
         if (VarName != "") {
-            currentExpr := this.ui.Query("ExpressionCon")
-            this.ui.Update("ExpressionCon", "Text", currentExpr "{" VariableSelectionName(VarName) "}")
+            this.ui.Update("ExpressionCon", "InsertText", "{" VariableSelectionName(VarName) "}")
+            try this.ui.Update("ExpressionCon", "Focus", "True")
         }
     }
 

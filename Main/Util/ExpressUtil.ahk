@@ -103,7 +103,7 @@ EvaluateExpression(expression, resolveValue := "", validateOnly := false, &varia
         return 0
 
     pos := 1
-    result := ParseAddSub(tokens, &pos)
+    result := ParseLogicalOr(tokens, &pos)
     if (pos <= tokens.Length)
         throw OperationExpressionSyntaxError("表达式包含多余内容")
     if (result != "" && places >= 0)
@@ -198,7 +198,13 @@ Tokenize(expression, resolveValue, validateOnly, &variableCount) {
             continue
         }
 
-        if (InStr("+-*/%^()⌊⌋,", char)) {
+        twoChar := SubStr(expression, pos, 2)
+        if (twoChar == "==" || twoChar == "!=" || twoChar == ">=" || twoChar == "<=" || twoChar == "&&" || twoChar == "||") {
+            tokens.Push(twoChar)
+            pos += 2
+            continue
+        }
+        if (InStr("+-*/%^()⌊⌋,><!", char)) {
             tokens.Push(char)
             pos++
             continue
@@ -233,12 +239,109 @@ CheckOperationNumberRange(value) {
     return value
 }
 
-ParseAddSub(tokens, &pos) {
-    value := ParseMulDiv(tokens, &pos)
+OperationIsTruthy(value) {
+    if (value is Integer || value is Float)
+        return value != 0
+    return value != "" && value != "0"
+}
+
+ParseLogicalOr(tokens, &pos, skipEval := false) {
+    value := ParseLogicalAnd(tokens, &pos, skipEval)
+    while (pos <= tokens.Length && tokens[pos] == "||") {
+        pos++
+        if (skipEval) {
+            ParseLogicalAnd(tokens, &pos, true)
+            continue
+        }
+        if (value == "") {
+            next := ParseLogicalAnd(tokens, &pos, false)
+            if (next != "" && OperationIsTruthy(next))
+                value := 1
+            continue
+        }
+        if (OperationIsTruthy(value)) {
+            ParseLogicalAnd(tokens, &pos, true)
+            value := 1
+            continue
+        }
+        next := ParseLogicalAnd(tokens, &pos, false)
+        value := (next == "") ? "" : (OperationIsTruthy(next) ? 1 : 0)
+    }
+    return value
+}
+
+ParseLogicalAnd(tokens, &pos, skipEval := false) {
+    value := ParseComparison(tokens, &pos, skipEval)
+    while (pos <= tokens.Length && tokens[pos] == "&&") {
+        pos++
+        if (skipEval) {
+            ParseComparison(tokens, &pos, true)
+            continue
+        }
+        if (value == "") {
+            next := ParseComparison(tokens, &pos, false)
+            if (next != "" && !OperationIsTruthy(next))
+                value := 0
+            continue
+        }
+        if (!OperationIsTruthy(value)) {
+            ParseComparison(tokens, &pos, true)
+            value := 0
+            continue
+        }
+        next := ParseComparison(tokens, &pos, false)
+        value := (next == "") ? "" : (OperationIsTruthy(next) ? 1 : 0)
+    }
+    return value
+}
+
+ParseComparison(tokens, &pos, skipEval := false) {
+    value := ParseAddSub(tokens, &pos, skipEval)
+    while (pos <= tokens.Length) {
+        op := tokens[pos]
+        if (op != ">" && op != "<" && op != ">=" && op != "<=" && op != "==" && op != "!=")
+            break
+        pos++
+        next := ParseAddSub(tokens, &pos, skipEval)
+        if (skipEval || value == "" || next == "") {
+            value := ""
+            continue
+        }
+        leftNum := IsNumber(value)
+        rightNum := IsNumber(next)
+        if (leftNum && rightNum) {
+            a := Number(value), b := Number(next)
+            switch op {
+                case ">": value := (a > b) ? 1 : 0
+                case "<": value := (a < b) ? 1 : 0
+                case ">=": value := (a >= b) ? 1 : 0
+                case "<=": value := (a <= b) ? 1 : 0
+                case "==": value := (a == b) ? 1 : 0
+                case "!=": value := (a != b) ? 1 : 0
+            }
+        } else if (op == "==") {
+            value := (!leftNum && !rightNum && value == next) ? 1 : 0
+        } else if (op == "!=") {
+            value := (!leftNum && !rightNum && value == next) ? 0 : 1
+        } else {
+            cmp := StrCompare(String(value), String(next))
+            switch op {
+                case ">": value := (cmp > 0) ? 1 : 0
+                case "<": value := (cmp < 0) ? 1 : 0
+                case ">=": value := (cmp >= 0) ? 1 : 0
+                case "<=": value := (cmp <= 0) ? 1 : 0
+            }
+        }
+    }
+    return value
+}
+
+ParseAddSub(tokens, &pos, skipEval := false) {
+    value := ParseMulDiv(tokens, &pos, skipEval)
     while (pos <= tokens.Length && InStr("+-", tokens[pos])) {
         op := tokens[pos++]
-        next := ParseMulDiv(tokens, &pos)
-        if (value == "" || next == "") {
+        next := ParseMulDiv(tokens, &pos, skipEval)
+        if (skipEval || value == "" || next == "") {
             value := ""
             continue
         }
@@ -255,11 +358,15 @@ ParseAddSub(tokens, &pos) {
     return value
 }
 
-ParseMulDiv(tokens, &pos) {
-    value := ParseUnary(tokens, &pos)
+ParseMulDiv(tokens, &pos, skipEval := false) {
+    value := ParseUnary(tokens, &pos, skipEval)
     while (pos <= tokens.Length && InStr("*/%", tokens[pos])) {
         op := tokens[pos++]
-        next := ParseUnary(tokens, &pos)
+        next := ParseUnary(tokens, &pos, skipEval)
+        if (skipEval) {
+            value := ""
+            continue
+        }
         if (next == 0 && op != "*")
             throw ValueError("表达式错误：除数不能为零")
         if (value == "" || next == "") {
@@ -293,26 +400,30 @@ ParseMulDiv(tokens, &pos) {
     return value
 }
 
-ParseUnary(tokens, &pos) {
-    if (pos <= tokens.Length && InStr("+-", tokens[pos])) {
+ParseUnary(tokens, &pos, skipEval := false) {
+    if (pos <= tokens.Length && InStr("+-!", tokens[pos])) {
         sign := tokens[pos++]
-        value := ParseUnary(tokens, &pos)
-        if (value == "" || sign == "+")
+        value := ParseUnary(tokens, &pos, skipEval)
+        if (skipEval || value == "")
+            return ""
+        if (sign == "!")
+            return OperationIsTruthy(value) ? 0 : 1
+        if (sign == "+")
             return value
         if (value is Float && value == 9223372036854775808.0)
             return Integer(-value)
         negated := -value
         return (value < 0 && negated < 0) ? -Float(value) : negated
     }
-    return ParsePower(tokens, &pos)
+    return ParsePower(tokens, &pos, skipEval)
 }
 
-ParsePower(tokens, &pos) {
-    value := ParseAtom(tokens, &pos)
+ParsePower(tokens, &pos, skipEval := false) {
+    value := ParseAtom(tokens, &pos, skipEval)
     if (pos <= tokens.Length && tokens[pos] == "^") {
         pos++
-        exponent := ParseUnary(tokens, &pos)
-        if (value == "" || exponent == "")
+        exponent := ParseUnary(tokens, &pos, skipEval)
+        if (skipEval || value == "" || exponent == "")
             return ""
         if (exponent == 1)
             return value
@@ -327,7 +438,7 @@ ParsePower(tokens, &pos) {
     return value
 }
 
-ParseAtom(tokens, &pos) {
+ParseAtom(tokens, &pos, skipEval := false) {
     if (pos > tokens.Length)
         throw OperationExpressionSyntaxError("表达式缺少操作数")
     token := tokens[pos++]
@@ -336,19 +447,23 @@ ParseAtom(tokens, &pos) {
         return ReadOperationNumber(token)
     if (token == "{}")
         return ""
+    if (token == "true")
+        return 1
+    if (token == "false")
+        return 0
 
     if (token == "pi")
         return 4 * ATan(1)
     if (OperationFunctionArity().Has(token))
-        return ParseFuncCall(tokens, &pos, token)
+        return ParseFuncCall(tokens, &pos, token, skipEval)
 
     if (token == "(" || token == "⌊") {
-        value := ParseAddSub(tokens, &pos)
+        value := ParseLogicalOr(tokens, &pos, skipEval)
         closing := (token == "(") ? ")" : "⌋"
         if (pos > tokens.Length || tokens[pos] != closing)
             throw OperationExpressionSyntaxError("表达式缺少右括号", , closing)
         pos++
-        return (value != "" && token == "⌊") ? RoundOperationNumber(value) : value
+        return (skipEval || value == "") ? "" : ((token == "⌊") ? RoundOperationNumber(value) : value)
     }
 
     throw OperationExpressionSyntaxError("表达式包含无效操作数", , token)
@@ -366,16 +481,16 @@ OperationFunctionArity() {
     return arity
 }
 
-ParseFuncCall(tokens, &pos, name) {
+ParseFuncCall(tokens, &pos, name, skipEval := false) {
     firstCall := pos == 2
     if (pos > tokens.Length || tokens[pos] != "(")
         throw OperationExpressionSyntaxError("函数缺少左括号", , name)
     pos++
 
-    args := [ParseAddSub(tokens, &pos)]
+    args := [ParseLogicalOr(tokens, &pos, skipEval)]
     while (pos <= tokens.Length && tokens[pos] == ",") {
         pos++
-        args.Push(ParseAddSub(tokens, &pos))
+        args.Push(ParseLogicalOr(tokens, &pos, skipEval))
     }
     if (pos > tokens.Length || tokens[pos] != ")")
         throw OperationExpressionSyntaxError("函数缺少右括号", , name)
@@ -384,6 +499,8 @@ ParseFuncCall(tokens, &pos, name) {
     limits := OperationFunctionArity()[name]
     if (args.Length < limits[1] || (limits[2] && args.Length > limits[2]))
         throw OperationExpressionSyntaxError("表达式错误：函数参数数量不正确", , name)
+    if (skipEval)
+        return ""
     if (name == "clock") {
         for i, part in args {
             if (part == "")
