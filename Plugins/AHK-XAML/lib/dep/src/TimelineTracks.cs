@@ -50,7 +50,6 @@ internal sealed partial class TimelineHost
         return IsLifecycleMain(b) || (b.AutoRow!=null && b.AutoRow.Locked);
     }
     internal bool Visible(TimelineItem b){return b.Track>=0&&!Filter(b);}
-    internal bool Movable(TimelineItem b){return b.Editable && b.Kind!="gap" && Visible(b) && !Locked(b);}
     internal string LockedIds(){
         // 预览请求按鼠标移动频率发送。没有锁定轨道时无需遍历整份投影。
         if(!autoRows.Any(r=>r.Locked))return "";

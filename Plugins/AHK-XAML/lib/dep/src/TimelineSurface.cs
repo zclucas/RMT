@@ -955,7 +955,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
             e.Handled=true;
             if(e.ChangedButton==MouseButton.Right || e.ClickCount>1)host.LoadingHint();
             if(!host.Waiting && !IsMouseCaptured && e.ChangedButton==MouseButton.Left &&
-               Keyboard.Modifiers==ModifierKeys.None){
+               (Keyboard.Modifiers==ModifierKeys.None || Keyboard.Modifiers==ModifierKeys.Shift)){
                 var gap=RulerGapAt(p);
                 if(gap!=null){Focus();host.Pick(gap,1);host.LoadingHint();return;}
                 if(e.ClickCount==1){
@@ -1127,7 +1127,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         wheelItem=null;
     }
     internal void ResumeWheel(){
-        if(wheelGroups.Count==0)return;
+        if(host.Waiting || wheelGroups.Count==0)return;
         var item=host.Selected;
         if(item==null || !host.CanWheelDuration(item) || item.Key!=wheelItem.Key ||
             item.Kind!=wheelItem.Kind || item.Start!=wheelItem.Start || item.Target!=wheelItem.Target ||

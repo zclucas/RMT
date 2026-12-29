@@ -98,7 +98,8 @@ internal sealed partial class TimelineHost
     }
     internal bool InvalidEnd(TimelineItem key,long end){
         if(end>key.End && editMode==2)return false;
-        return InBlockedGap(end,key.Segment);
+        // 填充超出空位时，后续间隔会整体顺延。检查扩容前的端点。
+        return InBlockedGap(end,key.Segment) && (end<=key.End || end<=RoomEnd(key,key.End));
     }
     internal bool CanWheelDuration(TimelineItem b){
         if(b==null || b!=Selected || groupSelection.Count>1 || surface.HasRange ||
@@ -1033,7 +1034,7 @@ internal sealed partial class TimelineSurface
         }
         if(g.Block.TimedKey && ResizingKey){
             if(g.Blocked)host.ClearMessage();
-            g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || (ResizingKey?host.InvalidEnd(g.Block,g.Z):host.InBlockedGap(g.Z,g.Block.Segment));
+            g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || host.InvalidEnd(g.Block,g.Z);
             if(g.Blocked){
                 g.Invalid=true;
                 host.CancelPreview();

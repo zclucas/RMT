@@ -90,7 +90,11 @@ internal sealed partial class TimelineHost : Grid
         }
         else if(host!=null && command=="TL_SPAN")host.ResizeSpan(value.Split('|'));
         else if (host!=null && command=="TL_RESULT") host.Result(value);
-        else if (host!=null && command=="TL_DONE" && value==host.Revision){host.Waiting=false;host.surface.ClearWheel();host.surface.EndFrame();}
+        else if (host!=null && command=="TL_DONE" && value==host.Revision){
+            host.Waiting=false;
+            if(!host.surface.WheelPending)host.surface.ClearWheel();
+            host.surface.EndFrame();
+        }
         else if (host!=null && command=="TL_CUT") host.MarkCut(value);
         else if (host!=null && command=="TL_KEY_PICKED") host.KeyPicked(value);
         else if (host!=null && command=="TL_KEY") host.Shortcut(value);
