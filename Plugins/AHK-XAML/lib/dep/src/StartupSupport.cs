@@ -432,6 +432,7 @@ public partial class AhkWpfEngine
                     ResourceDictionary dict = (ResourceDictionary)writer.Result;
                     app.Resources.MergedDictionaries.Add(dict);
                 }
+                RegisterGlobalContextMenuStyles(app);
                 return; // BAML loaded successfully — fastest path
             }
             catch
@@ -462,6 +463,7 @@ public partial class AhkWpfEngine
                     ResourceDictionary dict = (ResourceDictionary)XamlReader.Load(stream);
                     app.Resources.MergedDictionaries.Add(dict);
                 }
+                RegisterGlobalContextMenuStyles(app);
                 return; // Embedded XAML loaded successfully
             }
             catch
@@ -488,6 +490,72 @@ public partial class AhkWpfEngine
                 app.Resources.MergedDictionaries.Add(dict);
             }
         }
+        RegisterGlobalContextMenuStyles(app);
+    }
+
+    private static void RegisterGlobalContextMenuStyles(Application app)
+    {
+        if (app == null) return;
+        try
+        {
+            const string menuXaml =
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">"
+                + "<Style TargetType=\"{x:Type ContextMenu}\">"
+                + "<Setter Property=\"Background\" Value=\"{DynamicResource DropdownBg}\"/>"
+                + "<Setter Property=\"Foreground\" Value=\"{DynamicResource TextMain}\"/>"
+                + "<Setter Property=\"BorderBrush\" Value=\"{DynamicResource ControlBorder}\"/>"
+                + "<Setter Property=\"BorderThickness\" Value=\"1\"/>"
+                + "<Setter Property=\"Padding\" Value=\"4\"/>"
+                + "<Setter Property=\"HasDropShadow\" Value=\"True\"/>"
+                + "<Setter Property=\"Template\"><Setter.Value>"
+                + "<ControlTemplate TargetType=\"{x:Type ContextMenu}\">"
+                + "<Border Background=\"{TemplateBinding Background}\" BorderBrush=\"{TemplateBinding BorderBrush}\" BorderThickness=\"{TemplateBinding BorderThickness}\" CornerRadius=\"6\" Padding=\"{TemplateBinding Padding}\" SnapsToDevicePixels=\"True\" UseLayoutRounding=\"True\">"
+                + "<StackPanel IsItemsHost=\"True\"/>"
+                + "</Border></ControlTemplate></Setter.Value></Setter></Style>"
+                + "<Style TargetType=\"{x:Type MenuItem}\">"
+                + "<Setter Property=\"Background\" Value=\"Transparent\"/>"
+                + "<Setter Property=\"Foreground\" Value=\"{DynamicResource TextMain}\"/>"
+                + "<Setter Property=\"Padding\" Value=\"10,5\"/>"
+                + "<Setter Property=\"Template\"><Setter.Value>"
+                + "<ControlTemplate TargetType=\"{x:Type MenuItem}\">"
+                + "<Border x:Name=\"Bd\" Background=\"{TemplateBinding Background}\" CornerRadius=\"4\" Padding=\"{TemplateBinding Padding}\" Margin=\"2,1\">"
+                + "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width=\"*\"/><ColumnDefinition Width=\"Auto\"/></Grid.ColumnDefinitions>"
+                + "<ContentPresenter Grid.Column=\"0\" ContentSource=\"Header\" RecognizesAccessKey=\"True\" VerticalAlignment=\"Center\"/>"
+                + "<TextBlock Grid.Column=\"1\" x:Name=\"GestureText\" Text=\"{TemplateBinding InputGestureText}\" Foreground=\"{DynamicResource TextSub}\" Margin=\"16,0,0,0\" VerticalAlignment=\"Center\"/>"
+                + "</Grid></Border>"
+                + "<ControlTemplate.Triggers>"
+                + "<Trigger Property=\"IsMouseOver\" Value=\"True\"><Setter TargetName=\"Bd\" Property=\"Background\" Value=\"{DynamicResource Accent}\"/><Setter Property=\"Foreground\" Value=\"White\"/><Setter TargetName=\"GestureText\" Property=\"Foreground\" Value=\"#E6FFFFFF\"/></Trigger>"
+                + "<Trigger Property=\"IsHighlighted\" Value=\"True\"><Setter TargetName=\"Bd\" Property=\"Background\" Value=\"{DynamicResource Accent}\"/><Setter Property=\"Foreground\" Value=\"White\"/><Setter TargetName=\"GestureText\" Property=\"Foreground\" Value=\"#E6FFFFFF\"/></Trigger>"
+                + "<Trigger Property=\"IsEnabled\" Value=\"False\"><Setter Property=\"Foreground\" Value=\"{DynamicResource TextSub}\"/><Setter TargetName=\"GestureText\" Property=\"Opacity\" Value=\"0.6\"/></Trigger>"
+                + "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"
+                + "</ResourceDictionary>";
+            using (var stream = new System.IO.MemoryStream(Encoding.UTF8.GetBytes(menuXaml)))
+            {
+                ResourceDictionary dict = (ResourceDictionary)XamlReader.Load(stream);
+                app.Resources.MergedDictionaries.Add(dict);
+            }
+            var cmStyle = app.Resources[typeof(ContextMenu)] as Style;
+            var miStyle = app.Resources[typeof(MenuItem)] as Style;
+            EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Primitives.TextBoxBase),
+                FrameworkElement.ContextMenuOpeningEvent,
+                new ContextMenuEventHandler((sender, e) =>
+                {
+                    var tb = sender as System.Windows.Controls.Primitives.TextBoxBase;
+                    if (tb == null || tb.ContextMenu != null) return;
+                    e.Handled = true;
+                    var cm = new ContextMenu { PlacementTarget = tb };
+                    if (cmStyle != null) cm.Style = cmStyle;
+                    var cut = new MenuItem { Command = ApplicationCommands.Cut, CommandTarget = tb };
+                    var copy = new MenuItem { Command = ApplicationCommands.Copy, CommandTarget = tb };
+                    var paste = new MenuItem { Command = ApplicationCommands.Paste, CommandTarget = tb };
+                    if (miStyle != null) { cut.Style = miStyle; copy.Style = miStyle; paste.Style = miStyle; }
+                    cm.Items.Add(cut);
+                    cm.Items.Add(copy);
+                    cm.Items.Add(paste);
+                    cm.IsOpen = true;
+                }));
+        }
+        catch { }
     }
 
     /// <summary>
