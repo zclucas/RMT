@@ -182,8 +182,8 @@ class MacroEditGui {
             {name: "流程", icon: Chr(0xE8FD), cmds: ["间隔", "等待", "循环", "如果", "如果Pro", "流程控制"]},
             {name: "进程/窗口", icon: Chr(0xE737), cmds: ["进程管理", "窗口信息", "窗口操作", "控件信息", "控件操作"]},
             {name: "调控", icon: Chr(0xE713), cmds: ["宏操作", "RMT指令", "运行"]},
-            {name: "扩展", icon: Chr(0xEA86), cmds: ["抓图", "Excel", "浏览器", "文件读写", "AI判断", "网络请求", "翻译"]},
-            {name: "其他", icon: Chr(0xE712), cmds: ["注释", "区块注释"]}
+            {name: "标注", icon: Chr(0xE712), cmds: ["注释", "区块注释"]},
+            {name: "扩展", icon: Chr(0xEA86), cmds: ["抓图", "Excel", "浏览器", "文件读写", "AI判断", "网络请求", "翻译"]}
         ]
         this._favSet := Map()            ; 收藏指令名（中文）→ true
         this._catExpand := Map()         ; 分类名（中文）→ true（展开）
@@ -553,6 +553,14 @@ class MacroEditGui {
             this._appliedEditMode := previous
             this.EditModeCon.Value := previous
             this._SyncModeSeg(previous)
+            if (previous == 2 && mode == 1) {
+                if (this.HasOwnProp("_cleanSnapshot") && IsObject(this.MacroEditTextCon)) {
+                    this.MacroEditTextCon.Value := this._cleanSnapshot
+                    this._dirty := false
+                }
+                Toast.Show(GetLang("文本解析失败，已自动撤销编辑"), "error")
+                return
+            }
             throw err
         }
         ; 切回树时由 InitTreeView 在新树就绪后调度，避免读取长文本期间先解析旧树。
@@ -566,12 +574,29 @@ class MacroEditGui {
 
         if (this.EditModeCon.Value == 1) {
             ; 仅复用本次从树导出的原文。文本模式的撤销、清空也会改变 _cleanSnapshot。
-            if (this.HasOwnProp("_treeExport") && this._treeExport != "" && MacroStr == this._treeExport)
-                || this._OpenPlainTree(MacroStr,true) {
-                this._UpdateCodeMinimap()
-                this._ScheduleTimeline()
-            } else
-                this.InitTreeView(MacroStr)
+            try {
+                if (this.HasOwnProp("_treeExport") && this._treeExport != "" && MacroStr == this._treeExport)
+                    || this._OpenPlainTree(MacroStr,true) {
+                    this._UpdateCodeMinimap()
+                    this._ScheduleTimeline()
+                } else
+                    this.InitTreeView(MacroStr)
+            } catch as err {
+                if (previous == 2) {
+                    this._appliedEditMode := previous
+                    this.EditModeCon.Value := previous
+                    this._SyncModeSeg(previous)
+                    this.MacroTreeViewCon.Visible := false
+                    this.MacroEditTextCon.Visible := true
+                    if (this.HasOwnProp("_cleanSnapshot") && IsObject(this.MacroEditTextCon)) {
+                        this.MacroEditTextCon.Value := this._cleanSnapshot
+                        this._dirty := false
+                    }
+                    Toast.Show(GetLang("文本解析失败，已自动撤销编辑"), "error")
+                    return
+                }
+                throw err
+            }
             this._treeExport := ""
         }
         else if (this.EditModeCon.Value == 2) {
@@ -651,17 +676,16 @@ class MacroEditGui {
             raw := this.MacroEditTextCon.Value
             trimmed := Trim(raw, " `t`r`n")
             if (SubStr(trimmed, 1, 1) == "{") {
-                try {
-                    parsed := JSON.parse(trimmed, , false)
-                    if (IsObject(parsed)) {
-                        for _, k in ["指令列表", "CommandList", "commandList", "MacroList"] {
-                            if (parsed is Map && parsed.Has(k))
-                                return parsed[k]
-                            if (parsed.HasOwnProp(k))
-                                return parsed.%k%
-                        }
-                    }
+                parsed := JSON.parse(trimmed, , false)
+                if (!IsObject(parsed))
+                    throw ValueError("Invalid JSON object")
+                for _, k in ["指令列表", "CommandList", "commandList", "MacroList"] {
+                    if (parsed is Map && parsed.Has(k))
+                        return parsed[k]
+                    if (parsed.HasOwnProp(k))
+                        return parsed.%k%
                 }
+                throw ValueError("Missing command list field")
             }
             MacroStr := raw
         }

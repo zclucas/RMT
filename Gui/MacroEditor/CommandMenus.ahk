@@ -33,6 +33,8 @@
             this._BindTreeUiEvent("SideMenuUnpackBlockCommentCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
         this._BindTreeUiEvent(this.menuDebugName, "Click", (*) => this.ContentMenuHandler("Debug"))
         this._BindTreeUiEvent(this.menuBpName, "Click", (*) => this.ContentMenuHandler("Bp"))
+        if (!this._sideMode)
+            this._BindTreeUiEvent("MenuBpCondCmd", "Click", (*) => this.ContentMenuHandler("BpCond"))
         this._BindTreeUiEvent(this.menuCopyName, "Click", (*) => this.ContentMenuHandler(GetLang("复制")))
         this._BindTreeUiEvent(this._sideMode ? "SideMenuCutCmd" : "MenuCutCmd", "Click", (*) => this.ContentMenuHandler(GetLang("剪切")))
         this._BindTreeUiEvent(this.menuSharedCopyName, "Click", (*) => this.ContentMenuHandler("SharedCopy"))
@@ -50,6 +52,7 @@
             this._BindTreeUiEvent("MenuBlockSkipCmd", "Click", (*) => this.ContentMenuHandler("Skip"))
             this._BindTreeUiEvent("MenuBlockDebugCmd", "Click", (*) => this.ContentMenuHandler("Debug"))
             this._BindTreeUiEvent("MenuBlockBpCmd", "Click", (*) => this.ContentMenuHandler("Bp"))
+            this._BindTreeUiEvent("MenuBlockBpCondCmd", "Click", (*) => this.ContentMenuHandler("BpCond"))
             this._BindTreeUiEvent("MenuBlockUnpackCmd", "Click", (*) => this.ContentMenuHandler("UnpackBlockComment"))
             this.ui.OnEvent("Window", "MacroCommand", ObjBindMethod(this, "_OnMacroCommand"))
             return

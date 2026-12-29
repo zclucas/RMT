@@ -4810,3 +4810,9 @@ OCR 引擎切换失败=OCR motoru değiştirilemedi
 执行成功。=Başarılı.
 执行失败。=Başarısız.
 执行超时。=Zaman aşımı.
+
+标注=Etiketler
+
+文本解析失败，已自动撤销编辑=Metin ayrıştırılamadı; değişiklikler geri alındı
+
+条件断点=Koşullu kesme noktası

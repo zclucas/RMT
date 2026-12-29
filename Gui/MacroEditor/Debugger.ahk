@@ -529,7 +529,7 @@
                 this.AdvanceToNext()
                 continue
             }
-            if (this.MacroTreeViewCon.IsBreakPoint(cur))   ; 新抵达断点 → 停在此（下次执行）
+            if (this.MacroTreeViewCon.IsBreakPoint(cur) && this._ShouldPauseAtBp(cur))   ; 新抵达断点 → 停在此（下次执行）
                 return
             this.DoDebugStep()                      ; 继续执行一步（容器则步入）
         }
@@ -1097,4 +1097,332 @@
         try this.InitTreeView(root.macroText)
         finally this._inCallFrameSwitch := false
         this._UpdateCallStackTitle()
+    }
+
+    ; ==================== 条件断点（持久化到 Cache/BpConds.json） ====================
+
+    _BpCondsPath() => A_ScriptDir "\Cache\BpConds.json"
+
+    _EnsureBpConds() {
+        if (this.HasOwnProp("_bpConds") && IsObject(this._bpConds))
+            return this._bpConds
+        this._bpConds := Map()
+        path := this._BpCondsPath()
+        if (FileExist(path)) {
+            try {
+                raw := FileRead(path, "UTF-8")
+                obj := JSON.parse(raw, , false)
+                if (obj is Map) {
+                    for k, v in obj
+                        this._bpConds[String(k)] := String(v)
+                }
+            } catch {
+                this._bpConds := Map()
+            }
+        }
+        return this._bpConds
+    }
+
+    _SaveBpConds() {
+        conds := this._EnsureBpConds()
+        path := this._BpCondsPath()
+        dir := A_ScriptDir "\Cache"
+        if (!DirExist(dir))
+            DirCreate(dir)
+        f := FileOpen(path, "w", "UTF-8")
+        if (IsObject(f)) {
+            f.Write(JSON.stringify(conds))
+            f.Close()
+        }
+    }
+
+    GetBreakpointCondition(itemId) {
+        sig := BpSig(this._RawText(itemId))
+        if (sig == "")
+            return ""
+        conds := this._EnsureBpConds()
+        return conds.Has(sig) ? conds[sig] : ""
+    }
+
+    SetBreakpointCondition(itemId, cond) {
+        sig := BpSig(this._RawText(itemId))
+        if (sig == "")
+            return false
+        conds := this._EnsureBpConds()
+        cond := Trim(String(cond))
+        if (cond == "") {
+            if (conds.Has(sig))
+                conds.Delete(sig)
+        } else {
+            conds[sig] := cond
+        }
+        this._SaveBpConds()
+        return true
+    }
+
+    _ShouldPauseAtBp(itemId) {
+        cond := this.GetBreakpointCondition(itemId)
+        if (cond == "")
+            return true
+        varMap := Map()
+        try {
+            ti := MySoftData.SpecialTableItem
+            if (IsObject(ti) && ti.Items.Length >= 1 && IsObject(ti.Items[1].VariableMap))
+                varMap := ti.Items[1].VariableMap
+        }
+        return this._EvalBpCond(cond, varMap)
+    }
+
+    _ShowBpCondDialog(itemId, curCond) {
+        title := GetLang("条件断点")
+        titleHeight := "30"
+        btnStyle := XamlFluentButtonStyle()
+        okStyle := XamlFluentPrimaryButtonStyle()
+
+        main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(XAMLHost.FontSize())
+        main.Rows(titleHeight, "*")
+        main._IsCommandEditor := true
+        chrome := XAMLHost.AddTitleBar(main, title, titleHeight)
+
+        body := main.Add("StackPanel").Grid_Row(1).Margin("12,8,12,12")
+
+        CmdEditorForm.Label(body, "表达式").Width("Auto")
+        exprRow := body.Add("Grid").Margin("0,4,0,0")
+        exprRow.Cols("*", "6", "26")
+        exprRow.Add("TextBox").Name("BpCondInput").Grid_Column(0).Height(26).MinHeight(26)
+            .VerticalContentAlignment("Center").Padding("4,0").FontSize("11")
+            .Style("{StaticResource RmtSingleLineTextBox}").Text(curCond)
+            .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        clearExpr := exprRow.Add("Button").Name("BpCondClear").Grid_Column(2).Width(26).Height(26).MinHeight(26)
+            .Content(Chr(0xE74D)).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize("12")
+            .Cursor("Hand").ToolTip(GetLang("清空")).Padding("0")
+            .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+            .Foreground("{DynamicResource ErrorColor}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        clearExpr.InjectResources(btnStyle)
+
+        varNames := GetGuiVarReferences()
+        varRow := body.Add("Grid").Cols(CmdEditorForm.LabelWidth(), "*", "Auto").Margin("0,8,0,0")
+        CmdEditorForm.Label(varRow, "变量")
+        varCombo := varRow.Add("ComboBox").Name("BpVarCombo").Grid_Column(1).Height(26).MinHeight(26)
+            .VerticalContentAlignment("Center").FontSize("11")
+            .Foreground("{DynamicResource InputText}").Background("{DynamicResource InputBg}")
+            .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
+        for vn in varNames {
+            if (vn != "")
+                varCombo.Add("ComboBoxItem").Content(vn)
+        }
+        if (varNames.Length > 0)
+            varCombo.SelectedIndex("0")
+        addVarBtn := varRow.Add("Button").Grid_Column(2).Name("BpAddVar").Content(GetLang("添加"))
+            .Width(52).Height(26).MinHeight(26).Margin("8,0,0,0").Cursor("Hand")
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+        addVarBtn.InjectResources(btnStyle)
+
+        CmdEditorForm.Label(body, "运算符").Width("Auto").Margin("0,8,0,0")
+        ops := ["&&", "||", "!", "==", "!=", ">", "<", ">=", "<=", "(", ")", "true", "false"]
+        opWrap := body.Add("WrapPanel").Margin("0,4,0,0")
+        for idx, op in ops {
+            opBtn := opWrap.Add("Button").Name("BpOp" idx).Content(op)
+                .MinWidth(32).Height(28).MinHeight(28).Margin("0,0,6,6").Padding("6,0")
+                .Cursor("Hand").HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+                .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+            opBtn.InjectResources(btnStyle)
+        }
+
+        btnRow := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Right").Margin("0,10,0,0")
+        cancelBtn := btnRow.Add("Button").Name("BpCondCancel").Content(GetLang("取消"))
+            .Width(76).Height(28).MinHeight(28).Margin("0,0,8,0").Cursor("Hand")
+            .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+            .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+        cancelBtn.InjectResources(btnStyle)
+        okBtn := btnRow.Add("Button").Name("BpCondOk").Content(GetLang("确定"))
+            .Width(76).Height(28).MinHeight(28).Cursor("Hand")
+        okBtn.InjectResources(okStyle)
+
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        dlg := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", this.Hwnd())
+        CmdEditorForm.ApplyWindowSize(dlg, title, 420, this.Hwnd())
+        dlg.OnEvent("BtnClosePanel", "Click", (*) => dlg.Update("Window", "Close", ""))
+        dlg.OnEvent("BpCondCancel", "Click", (*) => dlg.Update("Window", "Close", ""))
+        dlg.OnEvent("BpCondClear", "Click", (*) => dlg.Update("BpCondInput", "Text", ""))
+        dlg.OnEvent("BpAddVar", "Click", (*) => (
+            sel := Trim(dlg.Query("BpVarCombo")),
+            sel != "" ? dlg.Update("BpCondInput", "Text", dlg.Query("BpCondInput") sel) : 0
+        ))
+        for idx, op in ops {
+            tok := (op == "&&" || op == "||" || op == "==" || op == "!=" || op == ">" || op == "<" || op == ">=" || op == "<=")
+                ? " " op " " : op
+            dlg.OnEvent("BpOp" idx, "Click", ((t, *) => (
+                cur := dlg.Query("BpCondInput"),
+                dlg.Update("BpCondInput", "Text", cur t)
+            )).Bind(tok))
+        }
+        dlg.OnEvent("BpCondOk", "Click", (*) => (
+            val := Trim(dlg.Query("BpCondInput")),
+            this.SetBreakpointCondition(itemId, val == "true" ? "" : val),
+            (val != "" && !this.MacroTreeViewCon.IsBreakPoint(itemId)) ? (
+                this.MacroTreeViewCon.SetBreakPoint(itemId, true),
+                this._NotifyBpChanged()
+            ) : 0,
+            dlg.Update("Window", "Close", "")
+        ))
+        CmdEditorForm.Open(dlg, this.Hwnd())
+    }
+
+    _EvalBpCond(expr, varMap) {
+        expr := Trim(String(expr))
+        if (expr == "")
+            return true
+        pos := 1
+        len := StrLen(expr)
+        try {
+            val := this._BpParseOr(expr, &pos, len, varMap)
+            return !!val
+        } catch {
+            return true
+        }
+    }
+
+    _BpSkipWs(s, &pos, len) {
+        while (pos <= len) {
+            ch := SubStr(s, pos, 1)
+            if (ch == " " || ch == "`t" || ch == "`r" || ch == "`n")
+                pos++
+            else
+                break
+        }
+    }
+
+    _BpParseOr(s, &pos, len, varMap) {
+        left := this._BpParseAnd(s, &pos, len, varMap)
+        loop {
+            this._BpSkipWs(s, &pos, len)
+            if (SubStr(s, pos, 2) == "||") {
+                pos += 2
+                right := this._BpParseAnd(s, &pos, len, varMap)
+                left := (left || right)
+            } else
+                break
+        }
+        return left
+    }
+
+    _BpParseAnd(s, &pos, len, varMap) {
+        left := this._BpParseUnary(s, &pos, len, varMap)
+        loop {
+            this._BpSkipWs(s, &pos, len)
+            if (SubStr(s, pos, 2) == "&&") {
+                pos += 2
+                right := this._BpParseUnary(s, &pos, len, varMap)
+                left := (left && right)
+            } else
+                break
+        }
+        return left
+    }
+
+    _BpParseUnary(s, &pos, len, varMap) {
+        this._BpSkipWs(s, &pos, len)
+        if (SubStr(s, pos, 1) == "!" && SubStr(s, pos, 2) != "!=") {
+            pos++
+            return !this._BpParseUnary(s, &pos, len, varMap)
+        }
+        return this._BpParseCompare(s, &pos, len, varMap)
+    }
+
+    _BpParseCompare(s, &pos, len, varMap) {
+        left := this._BpParsePrimary(s, &pos, len, varMap)
+        this._BpSkipWs(s, &pos, len)
+        op2 := SubStr(s, pos, 2)
+        op1 := SubStr(s, pos, 1)
+        if (op2 == "==" || op2 == "!=" || op2 == ">=" || op2 == "<=") {
+            pos += 2
+            right := this._BpParsePrimary(s, &pos, len, varMap)
+            switch op2 {
+                case "==": return left == right
+                case "!=": return left != right
+                case ">=": return (IsNumber(left) && IsNumber(right)) ? (Number(left) >= Number(right)) : (String(left) >= String(right))
+                case "<=": return (IsNumber(left) && IsNumber(right)) ? (Number(left) <= Number(right)) : (String(left) <= String(right))
+            }
+        } else if (op1 == ">" || op1 == "<") {
+            pos += 1
+            right := this._BpParsePrimary(s, &pos, len, varMap)
+            switch op1 {
+                case ">": return (IsNumber(left) && IsNumber(right)) ? (Number(left) > Number(right)) : (String(left) > String(right))
+                case "<": return (IsNumber(left) && IsNumber(right)) ? (Number(left) < Number(right)) : (String(left) < String(right))
+            }
+        }
+        return left
+    }
+
+    _BpParsePrimary(s, &pos, len, varMap) {
+        this._BpSkipWs(s, &pos, len)
+        if (pos > len)
+            throw ValueError("Unexpected end of expression")
+        ch := SubStr(s, pos, 1)
+        if (ch == "(") {
+            pos++
+            val := this._BpParseOr(s, &pos, len, varMap)
+            this._BpSkipWs(s, &pos, len)
+            if (SubStr(s, pos, 1) == ")")
+                pos++
+            return val
+        }
+        if (ch == "{") {
+            pos++
+            vname := ""
+            while (pos <= len) {
+                c := SubStr(s, pos, 1)
+                if (c == "}") {
+                    pos++
+                    break
+                }
+                vname .= c
+                pos++
+            }
+            if (varMap.Has(vname))
+                return varMap[vname]
+            cleanName := LTrim(vname, "❖")
+            if (varMap.Has(cleanName))
+                return varMap[cleanName]
+            return ""
+        }
+        if (ch == '"' || ch == "'") {
+            quote := ch
+            pos++
+            str := ""
+            while (pos <= len) {
+                c := SubStr(s, pos, 1)
+                if (c == quote) {
+                    pos++
+                    break
+                }
+                str .= c
+                pos++
+            }
+            return str
+        }
+        ; 标识符 / 数字
+        tok := ""
+        while (pos <= len) {
+            c := SubStr(s, pos, 1)
+            if (InStr(" `t`r`n()!&|=<>", c))
+                break
+            tok .= c
+            pos++
+        }
+        if (tok == "true")
+            return true
+        if (tok == "false")
+            return false
+        if (IsNumber(tok))
+            return Number(tok)
+        if (varMap.Has(tok))
+            return varMap[tok]
+        return ""
     }

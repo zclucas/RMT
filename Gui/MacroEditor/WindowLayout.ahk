@@ -402,7 +402,8 @@
                 {name: "MenuSkipCmd", lang: "跳过指令"},
                 {name: "MenuDebugCmd", lang: "调试起点"},
                 ; F3：仅在宿主已接线断点持久化时才显示（子集子编辑器默认隐藏，避免误设后静默丢失）
-                {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
+                {name: "MenuBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
+                {name: "MenuBpCondCmd", lang: "条件断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
             ]},
             {name: "MenuEditCmd", lang: "编辑"},
             {name: "MenuSharedCopyCmd", lang: "共享复制", gesture: "Ctrl+Shift+C", vis: "Collapsed"},
@@ -436,7 +437,8 @@
             {name: "MenuBlockDebugGroupCmd", lang: "调试", items: [
                 {name: "MenuBlockSkipCmd", lang: "跳过指令"},
                 {name: "MenuBlockDebugCmd", lang: "调试起点"},
-                {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
+                {name: "MenuBlockBpCmd", lang: "断点", vis: this._bpAllowed ? "Visible" : "Collapsed"},
+                {name: "MenuBlockBpCondCmd", lang: "条件断点", vis: this._bpAllowed ? "Visible" : "Collapsed"}
             ]},
             {name: "MenuBlockEditCmd", lang: "编辑"},
             {name: "MenuBlockSharedCopyCmd", lang: "共享复制", gesture: "Ctrl+Shift+C", vis: "Collapsed"},
