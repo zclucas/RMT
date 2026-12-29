@@ -113,12 +113,12 @@
         visibility := virtual ? (id == "TKBtn" ? "{Binding LegacyEntriesVis}" : "{Binding TKGlyphVis}") : (text == "" ? "Visible" : "Collapsed")
         ; 空键位只显示两个入口，隐藏整宽按钮，间隙也不会响应点击。
         if (virtual)
-            field := '<Grid><Grid.Style><Style TargetType="Grid"><Style.Triggers>'
+            field := '<Grid SnapsToDevicePixels="True" UseLayoutRounding="True"><Grid.Style><Style TargetType="Grid"><Style.Triggers>'
                 . '<DataTrigger Binding="' visibility '" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>'
                 . '</Style.Triggers></Style></Grid.Style>' field '</Grid>'
         else
-            field := '<Grid Name="' id '_Field" Visibility="' (text == "" ? "Collapsed" : "Visible") '">' field '</Grid>'
-        result := '<Grid HorizontalAlignment="Stretch">' field '<UniformGrid ' (virtual ? '' : 'Name="' id '_Entries" ') 'Rows="1" Columns="2" Width="206" Visibility="' visibility '">'
+            field := '<Grid Name="' id '_Field" SnapsToDevicePixels="True" UseLayoutRounding="True" Visibility="' (text == "" ? "Collapsed" : "Visible") '">' field '</Grid>'
+        result := '<Grid HorizontalAlignment="Stretch" SnapsToDevicePixels="True" UseLayoutRounding="True">' field '<UniformGrid ' (virtual ? '' : 'Name="' id '_Entries" ') 'Rows="1" Columns="2" Width="206" Visibility="' visibility '">'
         for entry in [["Keyboard", "&#xE92E;", "按键触发键"], ["Joy", "&#xE7FC;", "手柄触发键"]] {
             attr := virtual ? 'Tag="' id entry[1] '"' : 'Name="' id '_' entry[1] '"'
             result .= '<Button ' attr ' Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" Margin="0,0,4,0" ToolTip="' GetLang(entry[3]) '">'
@@ -382,14 +382,14 @@
             tkStr := ""
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         rowSel := this._sideTreeSel.Has(t) && this._sideTreeSel[t] == item.ID
-        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Width="202" MinWidth="202" Margin="0,0,4,0" ToolTip="' GetLang(isImageConfig ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isMacroLib ? "False" : "True") '">' (isImageConfig ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item, kind)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false, "TKStr", isMacroLib ? '&#xE768;' : ""))) '</Button>'
+        triggerField := '<Button Name="TKBtn_' t '_' i '" Style="{StaticResource RmtItemFieldBtn}" HorizontalContentAlignment="Stretch" Width="202" Margin="0,0,4,0" ToolTip="' GetLang(isImageConfig ? "编辑" : (isTiming ? "定时" : "触发键")) '" IsEnabled="' (isMacroLib ? "False" : "True") '">' (isImageConfig ? this._BuildImageConfigBtnInnerXaml(false, t, i, this._GetItemConfigImagePath(t, item, kind)) : (isTiming ? this._BuildTimingConfigBtnInnerXaml(false, t, i, HasTimingConfig(item)) : this._BuildTKBtnInnerXaml(tkStr, false, "TKStr", isMacroLib ? '&#xE768;' : ""))) '</Button>'
         if (isGesture)
             triggerField := this._GestureEntries(false, "Gesture_" t "_" i "_", item.TK)
         xaml := this._BuildItemCardOpen(ns, t, i, item.Forbid || GetItemFoldForbidState(tableItem, i), rowSel, colorHex)
             . '<Grid.ColumnDefinitions>' this._ItemInnerColDefs() '</Grid.ColumnDefinitions>'
             . this._BuildSeqNoXaml(false, t, i, rowSel)
             . this._BuildItemRemarkFieldXaml(t, i, item.Remark, false)
-            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Left" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="0">'
+            . '<DockPanel Grid.Column="4" LastChildFill="True" HorizontalAlignment="Stretch" SnapsToDevicePixels="True" UseLayoutRounding="True" Visibility="' (kind == "Replace" ? "Visible" : "Visible") '" Margin="0">'
             . (kind == "Trigger" ? this._BuildTriggerSourceCombo(false, t, i) : '<Border DockPanel.Dock="Left" Width="56"/>')
             . (hasTriggerEntries ? this._TriggerEntries(triggerField, false, "TKBtn_" t "_" i, tkStr) : triggerField)
             . '</DockPanel>'
