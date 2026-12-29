@@ -103,14 +103,12 @@ class ScreenShotGui {
             .Background("{DynamicResource InputBg}").Foreground("{DynamicResource InputText}")
             .BorderBrush("{DynamicResource InputStroke}").BorderThickness("1")
 
-        ; 行1：截图类型 | 保存到剪切板。
+        ; 行1：截图类型。
         CmdEditorForm.Label(body, "抓图类型").Grid_Row(1).Grid_Column(0).Name("ShotTypeLabel").VerticalAlignment("Center")
         st := body.Add("ComboBox").Grid_Row(1).Grid_Column(1).Name("ScreenShotTypeCombo").Height(26).MinHeight(26).VerticalAlignment("Center")
         st.Add("ComboBoxItem").Content(GetLang("屏幕抓图")).Tag("1")
         st.Add("ComboBoxItem").Content(GetLang("窗口抓图")).Tag("2")
         st.Add("ComboBoxItem").Content(GetLang("自定义截图")).Tag("3")
-        body.Add("CheckBox").Grid_Row(1).Grid_Column(3).Grid_ColumnSpan(2).Name("ToClipboardCon")
-            .Content(GetLang("截图保存到剪切板")).VerticalAlignment("Center")
 
         ; 行2：窗口信息（非窗口抓图 Collapsed，高度跟着收）
         winRow := body.Add("Grid").Name("WinInfoRow").Grid_Row(2).Grid_ColumnSpan(5)
@@ -239,9 +237,12 @@ class ScreenShotGui {
 
         this.ui.Update("ScreenShotTypeCombo", "SelectedIndex", String(CmdEnumIndex(this.Data.ScreenShotType, CmdEnumShotNames())))
         this.ui.Update("WinInfoCon", "Text", this.Data.WinInfo)
-        this.ui.Update("ToClipboardCon", "IsChecked", this.Data.ToClipboard ? "True" : "False")
         this.ui.Update("NameTypeCombo", "SelectedIndex", CmdEnumNameType(this.Data.NameType) == "固定名称" ? "0" : "1")
-        this._SetCombo("ResultSaveNameCombo", this.DLVariableArr, this.Data.ResultSaveName)
+        resultItems := [GetLang("运行时剪切板")]
+        for item in this.DLVariableArr
+            resultItems.Push(item)
+        resultName := this.Data.ResultSaveName
+        this._SetCombo("ResultSaveNameCombo", resultItems, resultName)
 
         this.OnChangeType()
     }
@@ -449,15 +450,16 @@ class ScreenShotGui {
     SaveData() {
         data := this.Data
         data.ScreenShotType := this._ShotType()
-        data.ToClipboard := this.ui.Query("ToClipboardCon") == "True" ? 1 : 0
         data.WinInfo := this.ui.Query("WinInfoCon")
         data.StartPosX := TranslateBuiltinVarReferences(this.ui.Query("StartPosX"))
         data.StartPosY := TranslateBuiltinVarReferences(this.ui.Query("StartPosY"))
         data.EndPosX := TranslateBuiltinVarReferences(this.ui.Query("EndPosX"))
         data.EndPosY := TranslateBuiltinVarReferences(this.ui.Query("EndPosY"))
         data.NameType := this.ui.Query("NameTypeCombo>SelectedIndex") == "0" ? "固定名称" : "默认"
-        data.ResultSaveName := GetVarName(Trim(this.ui.Query("ResultSaveNameCombo")))
-        if (data.ResultSaveName != "")
+        rawResultName := Trim(this.ui.Query("ResultSaveNameCombo"))
+        isClip := (rawResultName == GetLang("运行时剪切板") || GetBuiltinVarName(rawResultName) == "运行时剪切板")
+        data.ResultSaveName := isClip ? "运行时剪切板" : GetVarName(rawResultName)
+        if (data.ResultSaveName != "" && !isClip)
             MySoftData.GlobalVariMap[data.ResultSaveName] := true
         SaveMacroCMDData(data)
     }

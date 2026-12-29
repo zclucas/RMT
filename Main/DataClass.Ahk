@@ -1064,7 +1064,6 @@ class ScreenShotData {
         this.EndPosX := A_ScreenWidth
         this.EndPosY := A_ScreenHeight
         this.NameType := "固定名称"      ;固定=Shot加指令序号，默认=序号自增
-        this.ToClipboard := 0          ;同时将截图复制到剪切板
         this.ResultSaveName := "ImgPath"  ;结果变量名
     }
 

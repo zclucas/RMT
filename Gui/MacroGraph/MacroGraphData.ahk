@@ -597,7 +597,6 @@ class MacroGraphDataMixin {
             d.ssEndX := data.EndPosX
             d.ssEndY := data.EndPosY
             d.ssNameType := data.NameType
-            d.ssToClipboard := data.ToClipboard
             d.ssResultSaveName := data.ResultSaveName
         } else if (cmdKey == "循环") {
             d.loopCount := data.LoopCount

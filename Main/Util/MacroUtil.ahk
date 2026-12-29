@@ -3262,7 +3262,8 @@ OnScreenShot(tableItem, cmd, index) {
 
     ShotDebugLog(Format("抓图成功：{}", filePath))
 
-    if (Data.ToClipboard) {
+    isClipTarget := (GetBuiltinVarName(Data.ResultSaveName) == "运行时剪切板")
+    if (isClipTarget) {
         bitmap := Gdip_CreateBitmapFromFile(filePath)
         if (bitmap) {
             try Gdip_SetBitmapToClipboard(bitmap)
@@ -3270,7 +3271,7 @@ OnScreenShot(tableItem, cmd, index) {
         }
     }
 
-    if (Data.ResultSaveName != "") {
+    if (Data.ResultSaveName != "" && !isClipTarget) {
         MySetGlobalVariable([Data.ResultSaveName], [filePath], false)
     }
 }

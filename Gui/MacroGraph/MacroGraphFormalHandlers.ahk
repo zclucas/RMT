@@ -1186,15 +1186,6 @@ class MacroGraphFormalHandlersMixin {
     }
 
     _OnFormalScreenShot(id, state, ctrl, event) {
-        if (ctrl == "SsClipTog_" id) {
-            data := this._FormalCommandData(id)
-            if (data == "")
-                return
-            data.ToClipboard := this._FormalReadToggle(state, ctrl, data.ToClipboard)
-            SaveMacroCMDData(data)
-            this._SaveGraphAndNotifyParent()
-            return
-        }
         typeNames := GetLangArr(CmdEnumShotNames())
         if (!IsObject(state))
             state := Map()
@@ -2013,7 +2004,6 @@ class MacroGraphFormalHandlersMixin {
         this.ui.Update("SsTypeCmb_" id, "SelectedIndex", CmdEnumIndex(st, CmdEnumShotNames()))
         this.ui.Update("SsWin_" id, "Text", wi)
         this.ui.Update("SsNameCmb_" id, "SelectedIndex", nt == "固定名称" ? 0 : 1)
-        this.ui.Update("SsClipTog_" id, "IsChecked", d.HasOwnProp("ssToClipboard") && d.ssToClipboard ? "True" : "False")
         for nm, val in Map("SsSX", d.HasOwnProp("ssStartX") ? d.ssStartX : 0, "SsSY", d.HasOwnProp("ssStartY") ? d.ssStartY : 0,
             "SsEX", d.HasOwnProp("ssEndX") ? d.ssEndX : A_ScreenWidth, "SsEY", d.HasOwnProp("ssEndY") ? d.ssEndY : A_ScreenHeight) {
             this.ui.Update(nm "_" id, "Text", TranslateBuiltinVarReferences(val, true))

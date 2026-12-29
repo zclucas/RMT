@@ -158,8 +158,8 @@ RegisterHandleVariableRows(data) {
         type := CmdEnumOpera(data.OperaTypeArr[i])
         source := data.CopyVariableArr[i]
         isHandle := type == "赋值"
-            ? RegExMatch(source, "^\{([^{}\r\n]+)\}$", &reference) && GetBuiltinVarName(reference[1]) == "运行时句柄ID"
-            : (type == "系统" || type == "数值") && GetBuiltinVarName(source) == "运行时句柄ID"
+            ? RegExMatch(source, "^\{([^{}\r\n]+)\}$", &reference) && GetBuiltinVarName(reference[1]) == "运行时鼠标句柄"
+            : (type == "系统" || type == "数值") && GetBuiltinVarName(source) == "运行时鼠标句柄"
         if (enabled && data.VariableArr[i] != ""
             && isHandle)
             MySoftData.HandleVarMap[data.VariableArr[i]] := true

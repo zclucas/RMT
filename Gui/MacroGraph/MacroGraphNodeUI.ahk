@@ -58,9 +58,9 @@ class MacroGraphNodeUIMixin {
             ; 时间：可编辑下拉（既能下拉选变量，也能手动输入数值），与间隔编辑器一致
             varList := VariableInputItems("scalar")
             ; 固定值 / 随机最小值
-            this._AddEditableComboRow(body, "Time1Row_" id, GetLang("时间A"), "Time_" id, varList, GetLang(d.time), true, , , , GetLang("等待的毫秒数；随机模式下为最短时长。"))
+            this._AddEditableComboRow(body, "Time1Row_" id, GetLang(isRandom ? "最小(ms)" : "时间(ms)"), "Time_" id, varList, GetLang(d.time), true, , , , GetLang("等待的毫秒数；随机模式下为最短时长。"))
             ; 随机最大值（仅随机模式显示）
-            this._AddEditableComboRow(body, "Time2Row_" id, GetLang("时间B"), "Time2_" id, varList, GetLang(d.time2), isRandom, , , , GetLang("随机等待的最长毫秒数。"))
+            this._AddEditableComboRow(body, "Time2Row_" id, GetLang("最大(ms)"), "Time2_" id, varList, GetLang(d.time2), isRandom, , , , GetLang("随机等待的最长毫秒数。"))
         }
         else if (d.type == GetLang("按键")) {
             body.Add("TextBlock").Name("KeyName_" id).Text(d.key).Foreground("{DynamicResource EditText}").FontWeight("Bold").FontSize(this._MGFontSize(13)).TextWrapping("Wrap")
