@@ -540,6 +540,11 @@ class MacroEditGui {
         ; 读取文本/重建树前先登记，避免回调重入时重复清空、追加节点。
         if (this._appliedEditMode == mode)
             return
+        if (mode == 2 && (this.DebugItemID || (this.HasOwnProp("_callStack") && IsObject(this._callStack) && this._callStack.Length > 0))) {
+            this.EditModeCon.Value := 1
+            this._SyncModeSeg(1)
+            return
+        }
         ; 长文本查询失败时保留当前视图和正文，允许再次切换。
         previous := this._appliedEditMode
         this._appliedEditMode := mode
