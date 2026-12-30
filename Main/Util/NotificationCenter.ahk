@@ -13,6 +13,8 @@ class RmtNotifications {
         this.entries.Push({message: message, level: level, time: FormatTime(, "HH:mm:ss"), read: read, notice: notice})
         if (!read)
             this.unread++
+        if !read && !notice && (level == "warn" || level == "warning" || level == "error")
+            PetHost.Signal("Alert1")
         if (this.entries.Length > this.limit) {
             removed := this.entries.RemoveAt(1)
             if (!removed.read)
@@ -170,6 +172,7 @@ class RmtEventFeed {
             for entry in RmtNotifications.entries {
                 if (entry.notice == notice && !entry.read) {
                     Toast._ShowTyped(entry.message, "info", 12000, true, 0, notice)
+                    PetHost.Signal("Alert3")
                     break
                 }
             }

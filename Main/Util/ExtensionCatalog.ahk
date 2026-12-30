@@ -117,15 +117,96 @@ class RmtExtensionCatalog {
         ]
     }
 
+    static PetRoot(previous := false) => RmtPaths.Script(previous ? "Images\Soft\Pet\Extensions" : "Pet\Extensions")
+
+    static PreviousPetPath(path) => RmtPaths.Join(this.PetRoot(true), RmtPaths.RelativeTo(path, this.PetRoot()))
+
+    ; 只迁移清单登记的扩展，不搬动旧目录中的自定义资源。发生冲突或占用时保留原件，下次启动再试。
+    static MigratePetRoot() {
+        static attempted := false
+        if (attempted)
+            return
+        attempted := true
+        previous := this.PetRoot(true)
+        if (!DirExist(previous))
+            return
+        folders := Map()
+        for pack in RmtPetActionPacks() {
+            for name, spec in pack.files {
+                if (name == "actions.tsv")
+                    continue
+                for folder in [pack.folder, spec[2], spec[3]] {
+                    if (folder == "")
+                        continue
+                    if (!folders.Has(folder))
+                        folders[folder] := {files:[], table:folder == pack.folder || this.LegacyPetTable(folder)}
+                    folders[folder].files.Push(name)
+                }
+            }
+        }
+        for folder, group in folders {
+            source := RmtPaths.Join(previous, folder)
+            if (!DirExist(source))
+                continue
+            try this.MovePetFiles(source, RmtPaths.Join(this.PetRoot(), folder), group)
+            catch as err
+                RMTLogSys(RMT_LV_WARN, "PetMigration", folder " " err.Message)
+        }
+    }
+
+    static MovePetFiles(source, target, group) {
+        oldTable := RmtPaths.Join(source, "actions.tsv"), table := RmtPaths.Join(target, "actions.tsv")
+        RmtExtensionCleanup.CheckPath(oldTable)
+        RmtExtensionCleanup.CheckPath(table)
+        ; 两份帧表版本不同则整组保留在原处，不把图集配到另一版帧表。
+        if (DirExist(oldTable) || DirExist(table))
+            return
+        if (group.table && FileExist(oldTable) && FileExist(table) && RmtPaths.FileSha256(oldTable) != RmtPaths.FileSha256(table))
+            return
+        known := false
+        for name in group.files {
+            old := RmtPaths.Join(source, name), path := RmtPaths.Join(target, name)
+            if (FileExist(path)) {
+                known := true
+                continue
+            }
+            if (!FileExist(old) || DirExist(old))
+                continue
+            RmtExtensionCleanup.CheckPath(old)
+            DirCreate(target)
+            try {
+                FileMove(old, path, false)
+                known := true
+            } catch as err
+                RMTLogSys(RMT_LV_WARN, "PetMigration", name " " err.Message)
+        }
+        if (!known)
+            return
+        if (group.table && FileExist(oldTable) && !FileExist(table)) {
+            ; 仍有旧图集时保留其原始帧表，避免破坏同目录下的其他动作。
+            Loop Files RmtPaths.Join(source, "*.webp"), "F" {
+                FileCopy(oldTable, table, false)
+                return
+            }
+            FileMove(oldTable, table, false)
+        }
+        RmtExtensionCleanup.Prune(oldTable)
+    }
+
     static AddPetAnimations() {
-        root := RmtPaths.Script("Images\Soft\Pet\Extensions")
-        descriptions := Map("Chibi1", GetLang("含绕圈眩晕和趴着看书，共 {} 个动作。"),
-            "Chibi2", GetLang("含打瞌睡和熟睡，共 {} 个动作。"),
+        this.MigratePetRoot()
+        root := this.PetRoot()
+        categories := Map("ChibiTouch", GetLang("桌面互动"), "ChibiLife", GetLang("休闲生活"),
+            "ChibiSport", GetLang("运动竞技"), "ChibiQuest", GetLang("奇幻冒险"))
+        descriptions := Map("ChibiTouch", GetLang("共 {} 个动作，含点击、拖拽、语音互动和趴读。"),
+            "ChibiLife", GetLang("共 {} 个动作，含瞌睡、乐器演奏和动物陪伴。"),
+            "ChibiSport", GetLang("共 {} 个动作，含运动训练、对战和街机挑战。"),
+            "ChibiQuest", GetLang("共 {} 个动作，含魔法、寻宝和星际冒险。"),
             "Anime1", GetLang("含足球射门，共 {} 个动作。"),
             "Anime2", GetLang("含居合斩，共 {} 个动作。"))
         for pack in RmtPetActionPacks() {
-            style := SubStr(pack.folder, 1, 5) == "Chibi" ? GetLang("Q版") : GetLang("动漫")
-            title := style " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
+            title := categories.Has(pack.folder) ? GetLang("Q版") " · " categories[pack.folder]
+                : GetLang("动漫") " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
             description := Format(descriptions[pack.folder], pack.count)
             files := []
             for name in pack.files {
@@ -145,9 +226,12 @@ class RmtExtensionCatalog {
                 spec := pack.files[file.entry]
                 file.sha256 := spec[1]
                 pins .= file.sha256
-                if (spec[2] != "") {
-                    dir := RmtPaths.Join(root, spec[2])
-                    pet.legacyDirs[dir] := spec[2]
+                ; 旧主题目录和旧两包目录可能同时存在。共享目录只登记本类别的精确文件名。
+                for folder in [spec[2], spec[3]] {
+                    if (folder == "")
+                        continue
+                    dir := RmtPaths.Join(root, folder)
+                    pet.legacyDirs[dir] := folder
                     pet.legacyFiles.Push(RmtPaths.Join(dir, file.entry))
                 }
             }
@@ -158,6 +242,9 @@ class RmtExtensionCatalog {
                     dir := RmtPaths.Join(root, folder)
                     pet.legacyDirs[dir] := folder
                     pet.retiredFiles.Push(RmtPaths.Join(dir, name), RmtPaths.Join(pet.dir, name))
+                    ; 运球和弯举曾归入旧 Chibi1，现随运动竞技清理。
+                    if (pack.folder == "ChibiSport")
+                        pet.retiredFiles.Push(RmtPaths.Join(root, "Chibi1\" name))
                 }
                 pet.legacyFiles.Push(pet.retiredFiles*)
             }
@@ -165,6 +252,8 @@ class RmtExtensionCatalog {
             pet.cacheRevision := Format("{:08X}", DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", pins, "UInt", StrLen(pins) * 2, "UInt"))
         }
     }
+
+    static LegacyPetTable(folder) => InStr(folder, "Actions") == 1 || folder == "Chibi1" || folder == "Chibi2"
 
     static AddAiModels() {
         for name, spec in AiLocalModels.Models {
@@ -335,6 +424,8 @@ class RmtExtensionCatalog {
             size := entry.bytes > 0 ? this.SizeText(entry.bytes)
                 : GetLang("下载大小暂不可用")
             entry.detail := entry.installed && localBytes > 0 ? this.SizeText(localBytes) : size
+            if (!entry.installed && entry.HasOwnProp("petLocal") && entry.petLocal)
+                entry.detail := Format(GetLang("完整包 {}"), size)
         }
         return this.entries
     }
@@ -451,6 +542,9 @@ class RmtExtensionCatalog {
                 try FileDelete(job.targetPath)
                 Toast.Error(job.error)
             } else {
+                ; 仅在本次所有图集通过校验且帧表成功写入后，清理旧版同名项。
+                if (entry.HasOwnProp("legacyFiles"))
+                    RmtExtensionCleanup.PetUpgrade(entry)
                 if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
                     if (IsSet(MyMainWin) && IsObject(MyMainWin))
                         try MyMainWin._RefreshOcrLanguage()

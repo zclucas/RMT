@@ -122,7 +122,9 @@ function Import-Plugins {
         $seen = @{}
         $total = 0L
         foreach ($row in $manifest.files) {
-            $path = $row.path.Replace('/', '\')
+            # 使用原始路径核对 ZIP，目标路径先归一化再核对白名单和重复项。
+            $original = $row.path.Replace('/', '\')
+            $path = $original -replace '^Images\\Soft\\(?=Pet\\Extensions\\)', ''
             $target = Get-SafePath $root $path
             Assert-AllowedPath $path
             if ($seen.ContainsKey($path)) { throw "Duplicate resource path: $path" }
@@ -130,7 +132,7 @@ function Import-Plugins {
             if ($row.size -le 0 -or $row.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid extension checksum or size.' }
             $total += $row.size
             if ($total -gt $maxBytes) { throw 'Extension package is too large.' }
-            $entry = $entries['files/' + $path.Replace('\', '/')]
+            $entry = $entries['files/' + $original.Replace('\', '/')]
             if (!$entry -or $entry.Length -ne $row.size) { throw "Incomplete extension: $path" }
             $prepared = Get-SafePath $staged $path
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($prepared))
@@ -148,6 +150,7 @@ function Import-Plugins {
             $exists = [IO.File]::Exists($target)
             # 已加载但内容相同的 DLL 不改动，便于直接导入相同版本的扩展。
             if ($exists -and (Get-Item -LiteralPath $target).Length -eq $row.size -and (Get-Hash $target) -ceq $row.sha256) { continue }
+            if ($exists -and $original -ine $path) { throw "Conflicting local pet extension: $path" }
             if (Test-Path -LiteralPath $target -PathType Container) { throw "Target is a directory: $path" }
             if ($exists) {
                 $probe = [IO.File]::Open($target, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
@@ -208,7 +211,7 @@ try {
             $dir = [IO.Path]::GetDirectoryName($path)
             $script:licenseDirs[$dir] = $true
             # 模型和桌宠可能与旧资源同目录，按文件排除。
-            if ($job.rules.trees -contains $dir -or $dir -like 'Images\Soft\Pet\Extensions\*') {
+            if ($job.rules.trees -contains $dir -or $dir -like 'Pet\Extensions\*') {
                 $script:legacyFiles[$path] = $true
             } else {
                 $script:legacyDirs[$dir] = $true

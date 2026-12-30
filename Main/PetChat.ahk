@@ -6,6 +6,7 @@ class PetChat {
     static Pages := []
     static PageUntil := 0
     static Spoken := false
+    static ReplyPhase := ""
     static LastPage := ""
     static State := "idle"
     static Voice := 0
@@ -86,7 +87,7 @@ class PetChat {
         this.RequestId += 1
         if (this.State == "thinking" && PetChatPopup.FromWake && PetChatPopup.Tab) {
             this.State := "idle"
-            this._Bubble("")
+            this._Bubble("", 3000, "", false, "VoiceCancel")
             try MyMainWin._AiCancelFromUser(PetChatPopup.Tab)
         }
         this.Monitoring := false
@@ -97,9 +98,11 @@ class PetChat {
         global _rmtTtsVoice
         if (IsSet(_rmtTtsVoice) && IsObject(_rmtTtsVoice))
             try _rmtTtsVoice.Stop()
-        if (this.IsBusy())
-            this._Bubble("")
-        this._End()
+        if this.IsBusy() {
+            chat := this.State == "speaking" && (this.ReplyPhase == "Answer" || this.ReplyPhase == "ChatCancel")
+            this._Bubble("", 3000, "", false, chat ? "ChatCancel" : "VoiceCancel")
+        }
+        this._End(false)
     }
 
     static Close() {
@@ -150,16 +153,20 @@ class PetChat {
         return true
     }
 
-    static _Bubble(text, ms := 3000, hint := "", reply := false) {
-        PetHost.Send(Map("cmd", "say", "text", text, "ms", ms, "hint", hint, "reply", reply ? 1 : 0))
+    static _Bubble(text, ms := 3000, hint := "", reply := false, phase := "") {
+        msg := Map("cmd", "say", "text", text, "ms", ms, "hint", hint, "reply", reply ? 1 : 0)
+        if phase == ""
+            PetHost.Send(msg)
+        else
+            PetHost.Signal(phase, msg)
     }
 
-    static _Recording() {
+    static _Recording(barge := false) {
         this.StartedAt := A_TickCount
         if (this.State == "followup")
-            this._Bubble(this.LastPage, this.EmptyLimit, GetLang("可以继续说…"), true)
+            this._Bubble(this.LastPage, this.EmptyLimit, GetLang("可以继续说…"), true, "Follow")
         else
-            this._Bubble(GetLang("正在听你说…"), this.ListenLimitMs())
+            this._Bubble(GetLang("正在听你说…"), this.ListenLimitMs(), "", false, barge ? "Hear" : "Wake")
     }
 
     ; 实时文本：边听边把字挂在气泡上，用户能看出她听到了什么
@@ -175,10 +182,11 @@ class PetChat {
             this.StartedAt := A_TickCount
             this.State := "listening"
         }
+        first := this.Heard == ""
         this.Heard := text
         this.HeardAt := A_TickCount
         ; 气泡底下挂一行小字标出这是用户说的话：她的回复没有这一行，一眼分得清
-        this._Bubble(this._Split(text).Pop(), 5000, GetLang("正在听你说…"))
+        this._Bubble(this._Split(text).Pop(), 5000, GetLang("正在听你说…"), false, first ? "Hear" : "")
     }
 
     static _OnMicNotify(key, detail := "") {
@@ -211,7 +219,7 @@ class PetChat {
         this.State := "thinking"
         this.StartedAt := A_TickCount
         this.Heard := text
-        this._Bubble(GetLang("正在思考…"), 60000)
+        this._Bubble(GetLang("正在思考…"), 60000, "", false, "Think")
         this.RequestId += 1
         if !MainWinHwndReady() {
             RefreshGui()
@@ -232,15 +240,15 @@ class PetChat {
             try RMTLogDiag("桌宠语音", "任务启动失败：" e.Message, RMT_LV_WARN)
         }
         if this.State == "thinking" && id == this.RequestId
-            this._Say(GetLang("模型暂时用不了，先不聊了"), false)
+            this._Say(GetLang("模型暂时用不了，先不聊了"), false, "VoiceCancel")
     }
 
-    static TaskFinished(reply, success, fromWake) {
+    static TaskFinished(reply, success, fromWake, showResult := true) {
         if fromWake && this.State != "thinking"
             return
         if !PetHost.Enabled || reply == "" {
-            this._Bubble("")
-            return this._End()
+            this._Bubble("", 3000, "", false, fromWake ? "VoiceCancel" : "ChatCancel")
+            return this._End(false)
         }
         if fromWake && success {
             this.History.Push(Map("role", "user", "content", this.Heard))
@@ -249,7 +257,13 @@ class PetChat {
                 this.History.RemoveAt(1)
         }
         spoken := this._PetReply(reply)
-        this._Say(spoken != "" ? spoken : GetLang("这个我没答上来"), fromWake && success && spoken != "")
+        ; 工具停止说明仍按原有逻辑显示、朗读和追问，只取消本轮动画。
+        valid := success && spoken != ""
+        if valid && showResult
+            phase := fromWake ? "Speak" : "Answer"
+        else
+            phase := fromWake ? "VoiceCancel" : "ChatCancel"
+        this._Say(spoken != "" ? spoken : GetLang("这个我没答上来"), fromWake && valid, phase)
     }
 
     ; ===== 定时器 =====
@@ -316,8 +330,9 @@ class PetChat {
         return pages
     }
 
-    static _Say(text, success := true) {
+    static _Say(text, success := true, phase := "Speak") {
         this.State := "speaking"
+        this.ReplyPhase := phase
         this.Continuous := this.Continuous && success
         this.BargeTried := false
         this.Pages := this._Split(text)
@@ -358,7 +373,7 @@ class PetChat {
         this.Pages := []
         this.Spoken := false
         TtsVoiceShared().Stop()
-        this._Recording()
+        this._Recording(true)
         return true
     }
 
@@ -383,7 +398,7 @@ class PetChat {
         }
         this.LastPage := this.Pages.RemoveAt(1)
         ms := 1800 + StrLen(this.LastPage) * 110
-        this._Bubble(this.LastPage, ms, "", true)
+        this._Bubble(this.LastPage, ms, "", true, this.BargeTried ? "" : this.ReplyPhase)
         this.StartedAt := A_TickCount
         this.Spoken := false
         if (!this.BargeTried) {
@@ -399,9 +414,15 @@ class PetChat {
         this.PageUntil := A_TickCount + (this.Spoken ? 300 : ms)
     }
 
-    static _End() {
+    static _End(notify := true) {
         SetTimer(PetChatTick, 0)
         this.StopBarge()
+        if notify && this.State != "idle" {
+            if this.State != "speaking"
+                PetHost.Signal("VoiceCancel")
+            else if this.ReplyPhase == "Speak"
+                PetHost.Signal("Spoken")
+        }
         this.State := "idle"
         this.LastPage := ""
         this.Continuous := false

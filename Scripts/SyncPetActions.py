@@ -18,14 +18,25 @@ THEMES = {
     11: "主角登场", 12: "兵器对决", 13: "极限挑战", 14: "迷宫寻宝", 15: "星际远征",
     16: "奇幻职业", 17: "游乐街机", 18: "童话舞台", 19: "海岛奇遇", 20: "机关工坊",
     26: "近战对决", 27: "异能战技", 28: "疾速挑战", 29: "赛场绝技", 30: "街机闯关",
+    31: "桌面互动", 32: "相伴时光", 33: "悠闲日常",
 }
+SCENE_THEMES = {31, 32, 33}
 THEME_GROUPS = {
     "主题": range(1, 21),
-    "Q版/主题": range(26, 31),
+    "Q版/主题": range(26, 34),
 }
-# 只有最初的 20 个主题发行过混合包。新增主题直接按风格分包。
+# 旧版先按 20 个混合主题分发，后来按画风分为两包。保留两种目录供升级和卸载。
 LEGACY_THEME_COUNT = 20
-FIRST_PACK_THEMES = {*range(1, 11), 26, 27}
+LEGACY_FIRST_THEMES = {*range(1, 11), 26, 27, 31}
+# 相伴时光曾拆成两包。按当时的 ID 定位旧副本，避免插入或重排帧表后清错目录。
+LEGACY_FIRST_COMPANIONS = {f"{scene}{part}" for scene in ("Study", "Listen", "Cinema", "Work", "Draw")
+                           for part in range(1, 4)}
+CHIBI_PACKS = {
+    "ChibiTouch": ("桌面互动", {2, 3, 31, 32}),
+    "ChibiLife": ("休闲生活", {5, 7, 8, 9, 33}),
+    "ChibiSport": ("运动竞技", {1, 17, 26, 27, 28, 29, 30}),
+    "ChibiQuest": ("奇幻冒险", {6, 10, 14, 15, 16, 18, 19, 20}),
+}
 ANIME_THEMES = {4, 11, 12, 13}
 ANIME_ACTIONS = {"Arabesque", "FoilLunge",
                  "FrostWard", "ThunderSlam", "GaleKick", "FlameUppercut",
@@ -34,20 +45,23 @@ ANIME_ACTIONS = {"Arabesque", "FoilLunge",
 
 # 仅登记曾随混合包分发的旧文件，供原目录及分包升级清理。
 RETIRED_LEGACY = {
-    "Chibi1": {"Dribble": 1, "BicepsCurl": 1},
+    "ChibiSport": {"Dribble": 1, "BicepsCurl": 1},
     "Anime1": {"SnapKick": 1, "Handstand": 4, "Hurdles": 4, "VolleyPass": 4,
                "LateralBound": 4, "StaffThrust": 10, "TwinArc": 10},
 }
 
 # 专用动作由宿主控制时序，不写入通用帧表。旧扩展目录供升级用户卸载。
-# 每项依次是动作数、旧扩展目录、仓库内的图集相对路径。
+# 每项依次是动作数、旧独立扩展目录、旧 Q 版分包目录、仓库内的图集相对路径。
 EXTRAS = {
-    "Chibi1": (2, "", ("Read/RMT_Read_Loop.webp", "Idle/RMT_Dizzy.webp")),
-    "Chibi2": (2, "Sleep", ("Doze/RMT_Doze_Loop.webp", "Sleep/RMT_Sleep_Loop.webp")),
-    "Anime1": (1, "Soccer", ("Soccer/RMT_Run_Loop.webp", "Soccer/RMT_Shoot.webp")),
-    "Anime2": (1, "Iaido", ("Iaido/RMT_Iaido_Loop.webp",)),
+    "ChibiTouch": (2, "", "Chibi1", ("Read/RMT_Read_Loop.webp", "Idle/RMT_Dizzy.webp")),
+    "ChibiLife": (2, "Sleep", "Chibi2", ("Doze/RMT_Doze_Loop.webp", "Sleep/RMT_Sleep_Loop.webp")),
+    "ChibiSport": (0, "", "", ()),
+    "ChibiQuest": (0, "", "", ()),
+    "Anime1": (1, "Soccer", "", ("Soccer/RMT_Run_Loop.webp", "Soccer/RMT_Shoot.webp")),
+    "Anime2": (1, "Iaido", "", ("Iaido/RMT_Iaido_Loop.webp",)),
 }
-PACK = re.compile(r"Pet(?:Actions[0-9]{2}|Sleep|Iaido|Soccer|(?:Chibi|Anime)[12](?:_\d+of\d+)?)\.zip")
+PACK = re.compile(r"Pet(?:Actions[0-9]{2}|Sleep|Iaido|Soccer|(?:Chibi[12]|"
+                  + "|".join(EXTRAS) + r")(?:_\d+of\d+)?)\.zip")
 
 
 def webp_size(data):
@@ -67,6 +81,9 @@ def theme_directories(pet):
     groups = {i: Path(group) for group, indices in THEME_GROUPS.items() for i in indices}
     if groups.keys() != THEMES.keys():
         raise ValueError(f"主题编号与分类不一致 {sorted(groups.keys() ^ THEMES.keys())}")
+    assigned = [i for _, indices in CHIBI_PACKS.values() for i in indices]
+    if sorted(assigned) != sorted(THEMES.keys() - ANIME_THEMES):
+        raise ValueError("每个含 Q 版动作的主题必须指定一个默认扩展包，不能重复或遗漏")
     directories = {i: groups[i] / theme for i, theme in THEMES.items()}
     expected = set(directories.values())
     if len(expected) != len(THEMES):
@@ -79,14 +96,19 @@ def theme_directories(pet):
     return directories
 
 
-def read_actions(pet, directory, seen):
-    manifest = pet / directory / "actions.tsv"
+def table_rows(manifest):
     data = manifest.read_bytes()
     if len(data) > 65536 or b"\r" in data or data.startswith(b"\xef\xbb\xbf"):
         raise ValueError(f"{manifest} 需使用 UTF-8 无 BOM、LF 换行，最大 64 KiB")
     for line_no, row in enumerate(data.decode("utf-8").split("\n"), 1):
         if not row.strip() or row.startswith("#"):
             continue
+        yield line_no, row
+
+
+def read_actions(pet, directory, seen):
+    manifest = pet / directory / "actions.tsv"
+    for line_no, row in table_rows(manifest):
         # 前八列与 PetHost 的 Sequence::load 一致。第九列是预览用的中文名。
         fields = row.split("\t")
         if (len(fields) != 9 or not fields[8].strip() or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", fields[0])
@@ -108,6 +130,121 @@ def read_actions(pet, directory, seen):
             raise ValueError(f"{manifest.parent / name} 需要 {size} 的透明 WebP 图集，最大 16 MiB")
         yield row, [stem, fields[8].strip(), (directory / name).as_posix(),
                     cols, fps, enter, loop, leave, repeat]
+
+
+def read_scenes(manifest, action_themes):
+    scenes, seen, assigned = [], set(), set()
+    themes = {THEMES[i] for i in SCENE_THEMES}
+    for line_no, row in table_rows(manifest):
+        fields = row.split("\t")
+        if (len(fields) != 4 or fields[0] not in themes or not fields[2].strip()
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", fields[1])):
+            raise ValueError(f"{manifest} 第 {line_no} 行需要主题名、场景 ID、中文集名和动作列表")
+        theme, scene_id, title, actions = fields
+        if scene_id.lower() in seen:
+            raise ValueError(f"{manifest} 第 {line_no} 行场景 ID 重复：{scene_id}")
+        seen.add(scene_id.lower())
+        stems = actions.split(",")
+        if not 1 <= len(stems) <= 5 or not all(stem in action_themes for stem in stems):
+            raise ValueError(f"{manifest} 第 {line_no} 行需列出 1～5 个已登记的 Q 版动作：{actions}")
+        # 每个片段只归一个场景，旧主题动作只用作前作。
+        for position, stem in enumerate(stems):
+            if stem in assigned:
+                raise ValueError(f"{manifest} 第 {line_no} 行重复编排动作 {stem}")
+            if action_themes[stem] != theme and (position or action_themes[stem] in themes):
+                raise ValueError(f"{manifest} 第 {line_no} 行动作 {stem} 不属于主题 {theme}")
+            assigned.add(stem)
+        scenes.append([theme, scene_id, title.strip(), stems])
+    missing = {stem for stem, theme in action_themes.items() if theme in themes} - assigned
+    if missing:
+        raise ValueError(f"{manifest} 未登记全部场景动作 {sorted(missing)}")
+    return scenes
+
+
+# 允许多个同类标签指向一个入口。标签的结束方式由宿主事件决定。
+DAILY_TAGS = {"General", "Meal", "Lunch", "Night"}
+ONCE_TAGS = {"Touch1", "Touch2", "Touch3", "Touch4", "Double1", "Double2", "Double3", "Double4",
+             "Alert1", "Alert2", "Alert3"}
+HOLD_TAGS = {"Wake", "Think", "Follow"}
+FINISH_TAGS = {"Drag", "Cmd", "Task", "Chat", "Hear", "Speak"}
+
+
+def read_programs(manifest, action_themes, scenes):
+    # 不从画风、主题或默认轮数推导标签。先整理可引用的入口，未标注者只供点播。
+    if {"Read", "Doze"}.intersection(action_themes):
+        raise ValueError(f"{manifest} Read 与 Doze 保留给专用动作")
+    grouped = {stem for _, _, _, stems in scenes for stem in stems}
+    independent = set(action_themes) - grouped
+    daily = {key: key for key in independent}
+    interactive = {}
+    for theme, key, _, stems in scenes:
+        if theme == THEMES[31]:
+            interactive.update((stem, stems) for stem in stems)
+            continue
+        if key in action_themes or key in ("Read", "Doze"):
+            raise ValueError(f"{manifest} 日常场景与动作 ID 冲突 {key}")
+        # 原主题动作可以单独播放，旧版扩展也可能只装了后续整组。
+        prefix = "?" if len(stems) > 1 and action_themes[stems[0]] != theme else ""
+        daily[key] = prefix + ",".join(stems)
+    daily.update(Read="Read", Doze="Doze")
+
+    programs, loops = [], []
+    seen, paths = set(), set()
+    for line_no, row in table_rows(manifest):
+        location = f"{manifest} 第 {line_no} 行"
+        fields = row.split("\t")
+        if not 2 <= len(fields) <= 4:
+            raise ValueError(f"{location} 需要入口 ID、标签，持续互动另填步骤和正常收尾")
+        key, labels, *parts = fields
+        if key == "@loop":
+            if parts:
+                raise ValueError(f"{location} @loop 仅需填写片段列表")
+            for stem in labels.split(","):
+                if stem not in action_themes or stem in interactive or stem in loops:
+                    raise ValueError(f"{location} 手动循环片段未登记、属于互动或重复 {stem}")
+                loops.append(stem)
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key) or key.lower() in seen:
+            raise ValueError(f"{location} 入口 ID 非法或重复 {key}")
+        seen.add(key.lower())
+        names = labels.split(",")
+        tags = set(names)
+        if len(tags) != len(names):
+            raise ValueError(f"{location} 同一入口标签重复 {labels}")
+        end = ""
+        if tags <= DAILY_TAGS:
+            if parts or key not in daily:
+                raise ValueError(f"{location} 日常入口只能引用独立动作或完整场景 {key}")
+            steps = daily[key]
+        elif tags <= ONCE_TAGS | DAILY_TAGS:
+            # 独立动作既可以在空闲时播，也能作为一次点击或提醒的反馈。
+            if parts or not (key in independent or (key in interactive and tags <= ONCE_TAGS)):
+                raise ValueError(f"{location} 单次互动需要引用独立动作或桌面互动片段 {key}")
+            steps = key
+        elif tags <= HOLD_TAGS or tags <= FINISH_TAGS:
+            if len(parts) != (2 if tags <= FINISH_TAGS else 1) or key in daily or key in action_themes:
+                raise ValueError(f"{location} 持续互动的入口、步骤或收尾不匹配 {key}")
+            steps = parts[0]
+            end = parts[1] if len(parts) == 2 else ""
+            # 可像 Speak 和 Follow 那样省略准备动作，但不能跨组拼接、倒序或引用不存在的收尾。
+            sequence = steps.split(",") + parts[1:]
+            scene = interactive.get(sequence[0], [])
+            if [stem for stem in scene if stem in sequence] != sequence:
+                raise ValueError(f"{location} 互动片段须按同一场景顺序登记，不能重复 {sequence}")
+        else:
+            raise ValueError(f"{location} 未知或混用不同播放方式的标签 {labels}")
+        if (steps, end) in paths:
+            raise ValueError(f"{location} 同一编排请合并为一个多标签入口 {key}")
+        paths.add((steps, end))
+        programs.append((key, "|" + labels.replace(",", "|") + "|", steps, end))
+    if not programs:
+        raise ValueError(f"{manifest} 未登记任何动画入口")
+    return programs, loops
+
+
+def preview_array(name, rows):
+    body = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in rows)
+    return f"window.{name} = [\n{body}\n];\n" if rows else f"window.{name} = [];\n"
 
 
 def contents(source):
@@ -169,46 +306,74 @@ def sync_file(path, text, update):
 def sync(update=False, output=None):
     policy = ROOT / "Scripts/ResourceLayout.json"
     catalog = ROOT / "Main/Util/PetActionPacks.ahk"
-    pet = ROOT / "Images/Soft/Pet"
+    pet = ROOT / "Pet"
     layout = json.loads(policy.read_bytes())
+    builtins = layout["pet_builtins"]
+    if len(builtins) != 9 or len({path.lower() for path in builtins}) != 9:
+        raise ValueError("内置桌宠清单需要 9 张互不重复的图集")
+    for path in builtins:
+        if (not re.fullmatch(r"Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp", path)
+                or webp_size((ROOT / path).read_bytes()) is None):
+            raise ValueError(f"内置桌宠图集路径或格式错误 {path}")
     lines = ["#Requires AutoHotkey v2.0", "", "; 由 Scripts/SyncPetActions.py --update 生成。",
              "RmtPetActionPacks() {", "    packs := []"]
     purposes, archives = {}, []
-    preview, seen = [], set()
-    action_ids = {"chibi": [], "anime": []}
+    actions, preview, seen = [], [], set()
     manifests = {key: [] for key in EXTRAS}
     sheets = {key: {} for key in EXTRAS}
-    legacy = {}
+    legacy, old_chibi = {}, {}
     directories = theme_directories(pet)
     seen.update(key.lower() for group in RETIRED_LEGACY.values() for key in group)
-    for index, theme in THEMES.items():
-        directory = directories[index]
+    for index, directory in directories.items():
         unlisted = {path.name for path in (pet / directory).glob("*.webp")}
         for row, action in read_actions(pet, directory, seen):
             style = "chibi"
             if index in ANIME_THEMES or action[0] in ANIME_ACTIONS:
                 style = "anime"
-            action_ids[style].append(action[0])
-            folder = style.title() + ("1" if index in FIRST_PACK_THEMES else "2")
-            preview.append("  " + json.dumps([theme, *action, style, folder], ensure_ascii=False))
-            manifests[folder].append(row)
+            first = index in LEGACY_FIRST_THEMES or (index == 32 and action[0] in LEGACY_FIRST_COMPANIONS)
+            previous = style.title() + ("1" if first else "2")
+            actions.append((THEMES[index], row, action, style, previous))
             path = pet / action[2]
-            sheets[folder][path.name] = path
+            if style == "chibi":
+                old_chibi[path.name] = previous
             # 旧混合包装在 Extensions/ActionsXX，卸载清单必须保留历史目录名。
             legacy[path.name] = f"Actions{index:02d}" if index <= LEGACY_THEME_COUNT else ""
             unlisted.discard(path.name)
         if unlisted:
             raise ValueError(f"{directory}/actions.tsv 未登记全部图集 {sorted(unlisted)}")
 
-    missing = ANIME_ACTIONS.difference(action_ids["anime"])
+    anime_ids = [a[0] for _, _, a, style, _ in actions if style == "anime"]
+    missing = ANIME_ACTIONS.difference(anime_ids)
     if missing:
         raise ValueError(f"缺少已登记的动漫动作 {sorted(missing)}")
+    chibi_themes = {a[0]: theme for theme, _, a, style, _ in actions if style == "chibi"}
+    scenes = read_scenes(pet / "scenes.tsv", chibi_themes)
+    programs, loops = read_programs(pet / "tags.tsv", chibi_themes, scenes)
+    # 先确定整组场景的归属，再按原预览顺序写入一次。前作随续篇分发，单独安装也能完整播放。
+    by_theme = {THEMES[i]: folder for folder, (_, indices) in CHIBI_PACKS.items() for i in indices}
+    by_scene = {stem: by_theme[theme] for theme, _, _, stems in scenes for stem in stems}
+    for theme, row, action, style, previous in actions:
+        folder = previous if style == "anime" else by_scene.get(action[0], by_theme[theme])
+        preview.append([theme, *action, style, folder])
+        manifests[folder].append(row)
+        path = pet / action[2]
+        sheets[folder][path.name] = path
     header = ("#pragma once\n#include <string_view>\n\n"
-              "// 由 Scripts/SyncPetActions.py --update 生成，按当前清单过滤旧帧表。\n")
-    for style, ids in action_ids.items():
-        header += f'constexpr std::string_view {style}ActionIds = "|{"|".join(ids)}|";\n'
+              "// 由 Scripts/SyncPetActions.py --update 生成，包含播放编排与旧帧表过滤清单。\n")
+    header += f'constexpr std::string_view animeActionIds = "|{"|".join(anime_ids)}|";\n'
+    header += "struct PetProgram { std::string_view id,tags,steps,end; };\n"
+    header += "inline constexpr PetProgram petPrograms[] = {\n"
+    for key, tags, steps, end in programs:
+        header += f'    {{"{key}", "{tags}", "{steps}", "{end}"}},\n'
+    header += "};\n"
+    header += f'constexpr std::string_view petManualLoops = "|{"|".join(loops)}|";\n'
+    header += "constexpr std::string_view chibiPackIds[] = {\n"
+    for folder in CHIBI_PACKS:
+        ids = [row.partition("\t")[0] for row in manifests[folder]]
+        header += f'    "|{"|".join(ids)}|",\n'
+    header += "};\n"
     sync_file(ROOT / "Plugins/PetHost/LegacyActions.h", header, update)
-    for folder, (extra_count, old_dir, extras) in EXTRAS.items():
+    for folder, (extra_count, old_dir, old_pack, extras) in EXTRAS.items():
         files = sheets[folder]
         for relative in extras:
             path = pet / relative
@@ -216,6 +381,7 @@ def sync(update=False, output=None):
                 raise ValueError(f"专用动作重名或图集格式错误 {path}")
             files[path.name] = path
             legacy[path.name] = old_dir
+            old_chibi[path.name] = old_pack
         rows = manifests[folder]
         frame_table = ("\n".join(rows) + "\n").encode("utf-8")
         if not rows or len(frame_table) > 65536:
@@ -223,7 +389,7 @@ def sync(update=False, output=None):
         files["actions.tsv"] = frame_table
         digests = {key: hashlib.sha256(contents(source)).hexdigest() for key, source in files.items()}
         groups = split_archives(files, layout["max_asset_bytes"])
-        label = ("Q版" if folder.startswith("Chibi") else "动漫") + "扩展 " + folder[-1]
+        label = "Q版" + CHIBI_PACKS[folder][0] if folder in CHIBI_PACKS else "动漫扩展 " + folder[-1]
         total = 0
         for part, (names, size) in enumerate(groups, 1):
             suffix = f"_{part}of{len(groups)}" if len(groups) > 1 else ""
@@ -235,7 +401,8 @@ def sync(update=False, output=None):
             total += size
         count = len(rows) + extra_count
         lines.append(f'    packs.Push({{folder:"{folder}", archive:"{first}", count:{count}, bytes:{total}, files:Map(')
-        lines.append(",\n".join(f'        "{key}", ["{sha}", "{legacy.get(key, "")}"]' for key, sha in digests.items()))
+        lines.append(",\n".join(f'        "{key}", ["{sha}", "{legacy.get(key, "")}", "{old_chibi.get(key, "")}"]'
+                                for key, sha in digests.items()))
         lines.append("    )})")
         retired = [f'"RMT_{key}.webp", "Actions{index:02d}"'
                    for key, index in RETIRED_LEGACY.get(folder, {}).items()]
@@ -247,8 +414,10 @@ def sync(update=False, output=None):
     if layout != json.loads(policy.read_bytes()):
         sync_file(policy, json.dumps(layout, ensure_ascii=False, indent=2) + "\n", update)
     sync_file(catalog, "\n".join(lines), update)
-    body = "\n" + ",\n".join(preview) + "\n" if preview else ""
-    sync_file(pet / "actions.js", f"window.petActions = [{body}];\n", update)
+    script = preview_array("petActions", preview)
+    if scenes:
+        script += preview_array("petScenes", scenes)
+    sync_file(pet / "actions.js", script, update)
     if output:
         output.mkdir(parents=True, exist_ok=True)
         for name, names, files, digests, size in archives:
@@ -262,7 +431,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="只核对清单（默认）")
-    mode.add_argument("--update", action="store_true", help="同步预览索引、下载摘要、大小与发行资源清单")
+    mode.add_argument("--update", action="store_true", help="同步播放标签、预览索引、下载摘要、大小与发行资源清单")
     parser.add_argument("--output", type=Path, help="核对通过后将扩展包写入指定目录")
     args = parser.parse_args()
     try:

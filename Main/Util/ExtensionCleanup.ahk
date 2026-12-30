@@ -59,27 +59,55 @@ class RmtExtensionCleanup {
         return false
     }
 
-    ; 同一旧主题可能混有两种画风。只删除本扩展的旧图集，剩余动作还要使用原帧表。
-    static AddLegacyPet(plan, entry) {
+    ; 旧目录可能混有多种画风、多个类别。剩余动作还要使用原帧表。
+    static AddLegacyPet(plan, entry, uninstall := false) {
+        previous := uninstall && DirExist(RmtExtensionCatalog.PetRoot(true))
         for path in entry.legacyFiles {
             if (FileExist(path))
                 this.Add(plan, path)
+            ; 升级时保留迁移未成功的副本。只有显式卸载才处理两个根目录下的同类项。
+            if (previous && FileExist(old := RmtExtensionCatalog.PreviousPetPath(path)))
+                this.Add(plan, old)
         }
+        if (previous)
+            for file in entry.files
+                if (FileExist(old := RmtExtensionCatalog.PreviousPetPath(file.fullPath)))
+                    this.Add(plan, old)
         for dir, folder in entry.legacyDirs {
-            keep := false
-            if (DirExist(dir)) {
-                this.CheckPath(dir)
-                Loop Files RmtPaths.Join(dir, "*.webp"), "F" {
+            keep := false, dirs := [dir]
+            if (previous)
+                dirs.Push(RmtExtensionCatalog.PreviousPetPath(dir))
+            for location in dirs {
+                if (!DirExist(location))
+                    continue
+                this.CheckPath(location)
+                Loop Files RmtPaths.Join(location, "*.webp"), "F" {
                     if (!plan.files.Has(StrLower(this.Full(A_LoopFileFullPath)))) {
                         keep := true
                         break
                     }
                 }
-                if (!keep && InStr(folder, "Actions") == 1)
-                    this.Add(plan, RmtPaths.Join(dir, "actions.tsv"))
             }
-            if (!keep)
-                plan.names[StrLower("Pet" folder ".zip")] := true
+            if (keep)
+                continue
+            if (RmtExtensionCatalog.LegacyPetTable(folder)) {
+                for location in dirs
+                    if (FileExist(table := RmtPaths.Join(location, "actions.tsv")))
+                        this.Add(plan, table)
+            }
+            plan.names[StrLower("Pet" folder ".zip")] := true
+        }
+    }
+
+    ; 升级不触碰其他下载任务或缓存。旧文件被占用时保留副本，新包仍可用。
+    static PetUpgrade(entry) {
+        try {
+            plan := {files:Map(), names:Map()}
+            this.AddLegacyPet(plan, entry)
+            this.Preflight(plan)
+            this.RemoveFiles(plan)
+        } catch as err {
+            RMTLogSys(RMT_LV_WARN, "PetUpgrade", entry.id " " err.Message)
         }
     }
 
@@ -88,7 +116,7 @@ class RmtExtensionCleanup {
         for file in entry.files
             this.Add(plan, file.fullPath)
         if (entry.HasOwnProp("legacyFiles"))
-            this.AddLegacyPet(plan, entry)
+            this.AddLegacyPet(plan, entry, true)
         if (entry.kind == "viiper")
             this.Add(plan, RmtUsbipSetup.Spec().path)
         ; 独立语言包包含自己的许可证，卸载引擎时保留这份语言数据。
@@ -213,7 +241,8 @@ class RmtExtensionCleanup {
 
     static Prune(path) {
         SplitPath(path, , &directory)
-        boundaries := [this.Full(RmtPaths.App("Plugins")), this.Full(RmtPaths.Cache()), this.Full(RmtPaths.Script("Images\Soft\Pet\Extensions"))]
+        boundaries := [this.Full(RmtPaths.App("Plugins")), this.Full(RmtPaths.Cache()),
+            this.Full(RmtExtensionCatalog.PetRoot()), this.Full(RmtExtensionCatalog.PetRoot(true))]
         while (directory != "") {
             allowed := false
             for boundary in boundaries
@@ -237,12 +266,7 @@ class RmtExtensionCleanup {
             if (plan.files.Has(StrLower(this.Full(job.targetPath))))
                 RmtDownloadManager.Delete(job.id)
         }
-        for key, path in plan.files {
-            if (FileExist(path))
-                FileDelete(path)
-        }
-        for key, path in plan.files
-            this.Prune(path)
+        this.RemoveFiles(plan)
         for directory in plan.directories {
             if (DirExist(directory)) {
                 this.CheckPath(directory)
@@ -254,6 +278,15 @@ class RmtExtensionCleanup {
             if (FileExist(path))
                 throw Error(GetLang("删除失败") "：" path)
         this.SharedDownloadWork()
+    }
+
+    static RemoveFiles(plan) {
+        for key, path in plan.files {
+            if (FileExist(path))
+                FileDelete(path)
+        }
+        for key, path in plan.files
+            this.Prune(path)
     }
 
     static SharedDownloadWork(root := "") {

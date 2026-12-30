@@ -1333,6 +1333,8 @@ RecoverAllDirtyStates() {
     if (MySoftData.MacroRunningCount != 0) {
         MySoftData.MacroRunningCount := 0
         MySoftData.IsMacroWorking := false
+        if PetHost.IsRunning()
+            PetHost.OnMacroWorking(false, true)
         UpdateMacroTrayIcon()
         MyCMDTipGui.OnToggleMacroWorkState()
     }
@@ -2545,11 +2547,13 @@ RunEditorMacroPreview(macroText, preserveBranchExit := false, windowBindingConte
         tableItem.EditorWindowBindingContext := windowBindingContext
     if (IsObject(windowInfoPreview))
         tableItem.WindowInfoPreview := windowInfoPreview
+    completed := false
     try {
         UpdateMacroRunningCount(0, 1)
         RefreshItemColorUI(tableItem, 1)
         RunMacroBodyOnce(tableItem, macroText, 1, preserveBranchExit)
-        return !item.Killed
+        completed := !item.Killed
+        return completed
     } finally {
         if (IsObject(windowBindingContext))
             tableItem.DeleteProp("EditorWindowBindingContext")
@@ -2557,7 +2561,7 @@ RunEditorMacroPreview(macroText, preserveBranchExit := false, windowBindingConte
             tableItem.DeleteProp("WindowInfoPreview")
         lastState := item.ColorState
         item.ColorState := 0
-        UpdateMacroRunningCount(lastState, 0)
+        UpdateMacroRunningCount(lastState, 0, !completed)
         RefreshItemColorUI(tableItem, 1)
     }
 }
@@ -2656,7 +2660,7 @@ SetEditData() {
 }
 
 ;0默认状态 1运行 2暂停 3终止
-UpdateMacroRunningCount(LastState, State) {
+UpdateMacroRunningCount(LastState, State, cancelled := false) {
     if (State == 1 && LastState != 1)
         SupportReminder.OnActivity()
     value := 0
@@ -2676,7 +2680,8 @@ UpdateMacroRunningCount(LastState, State) {
         MySoftData.IsMacroWorking := curState
         UpdateMacroTrayIcon()
         MyCMDTipGui.OnToggleMacroWorkState()
-        PetHost.OnMacroWorking(curState)
+        ; 只有最后一个宏从运行回到默认状态才算正常完成。暂停、终止和强制清零直接结束动画。
+        PetHost.OnMacroWorking(curState, !curState && (cancelled || LastState != 1 || State != 0))
     }
 }
 

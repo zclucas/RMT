@@ -190,7 +190,32 @@ function Copy-IfExist {
     }
 }
 
+function Get-RmtPetImages {
+    $layout = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ResourceLayout.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $images = @($layout.pet_builtins)
+    if (@($images | Sort-Object -Unique).Count -ne 9 -or $images.Count -ne 9 -or
+        ($images -cnotmatch '^Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp$')) {
+        throw 'ResourceLayout.json 的内置桌宠清单无效'
+    }
+    return $images
+}
+
 function Copy-RmtReleaseImages([string]$ReleaseDir) {
+    # 仅重建两个发行暂存目录中的图片，避免重复打包带入旧目录或已安装的桌宠扩展。
+    $stage = Get-Item -LiteralPath $ReleaseDir -Force
+    if ($stage.Parent.FullName -ne $ProjectRoot -or $stage.Name -notin @('ReleaseX64', 'ReleaseX86') -or
+        ($stage.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "发行图片目录不符: $ReleaseDir"
+    }
+    foreach ($name in 'Images', 'Pet') {
+        $path = Join-Path $stage.FullName $name
+        if (Test-Path -LiteralPath $path) {
+            if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "发行图片目录不能为链接: $path"
+            }
+            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+        }
+    }
     # 截图和自由贴目录由程序首次运行时创建，不分发其中的用户图片。
     $target = Join-Path $ReleaseDir 'Images'
     [void][IO.Directory]::CreateDirectory($target)
@@ -201,28 +226,19 @@ function Copy-RmtReleaseImages([string]$ReleaseDir) {
                 Copy-Item -LiteralPath $_.FullName -Destination $target -Force -Recurse -ErrorAction Stop
                 return
             }
-            # 只带主桌宠待机和外设的待机、坐姿、走动。逐个复制，避免混入扩展图集。
+            # 旧版安装可能还保留 Images/Soft/Pet 下的扩展或原稿。
             $soft = Join-Path $target 'Soft'
-            $pet = Join-Path $soft 'Pet'
-            [void][IO.Directory]::CreateDirectory($pet)
+            [void][IO.Directory]::CreateDirectory($soft)
             Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction Stop |
                 Where-Object { $_.Name -ne 'Pet' } |
                 Copy-Item -Destination $soft -Recurse -Force -ErrorAction Stop
-            $idle = @('RMT_idle_Pink.webp', 'RMT_Idle_V2_Blink_12-14.webp')
-            $builtIn = @{
-                'Idle' = $idle
-                'Mini/Idle' = $idle
-                'Mini/Sit' = @('RMT_IdleToSit_10_V4.webp', 'RMT_SitLoop_24_V4.webp', 'RMT_SitBlink_12-14_V4.webp')
-                'Mini/WalkLeft' = @('RMT_WalkLeft_24_Loop_Pink_V15.webp', 'RMT_WalkLeft_Blink_8-10_Pink_V15.webp')
-            }
-            foreach ($action in $builtIn.Keys) {
-                $dest = Join-Path $pet $action
-                [void][IO.Directory]::CreateDirectory($dest)
-                foreach ($file in $builtIn[$action]) {
-                    Copy-Item -LiteralPath (Join-Path $_.FullName "Pet/$action/$file") -Destination $dest -Force -ErrorAction Stop
-                }
-            }
         }
+    # 仅带主桌宠待机和外设的待机、坐姿、走动。扩展、原稿和网页均留在源码目录。
+    foreach ($relative in Get-RmtPetImages) {
+        $dest = Join-Path $stage.FullName $relative
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+        Copy-Item -LiteralPath (Join-Path $ProjectRoot $relative) -Destination $dest -Force -ErrorAction Stop
+    }
 }
 
 function Get-Version {
@@ -501,11 +517,7 @@ function New-Release {
         }
         Copy-Item -Path "$ProjectRoot\Lang" -Destination "$releaseDir\Lang" -Force -Recurse -ErrorAction SilentlyContinue
 
-        # 复制 Images 目录
-        Write-Log "复制 Images 目录..." "Gray"
-        if (Test-Path "$releaseDir\Images") {
-            Remove-Item "$releaseDir\Images" -Recurse -Force
-        }
+        Write-Log "复制 Images 和内置桌宠图片..." "Gray"
         Copy-RmtReleaseImages $releaseDir
 
         # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
@@ -600,11 +612,7 @@ function New-Release {
         }
         Copy-Item -Path "$ProjectRoot\Lang" -Destination "$releaseDir\Lang" -Force -Recurse -ErrorAction SilentlyContinue
 
-        # 复制 Images 目录
-        Write-Log "复制 Images 目录..." "Gray"
-        if (Test-Path "$releaseDir\Images") {
-            Remove-Item "$releaseDir\Images" -Recurse -Force
-        }
+        Write-Log "复制 Images 和内置桌宠图片..." "Gray"
         Copy-RmtReleaseImages $releaseDir
 
         # 只复制 Themes\builtin；Themes\user 是本机用户主题，不进包、不被更新覆盖
@@ -1391,6 +1399,7 @@ function Copy-RapidOcr {
 function Compress-ReleaseZip {
     param([string]$SourceDir, [string]$ZipPath)
 
+    $petImages = Get-RmtPetImages
     $zipName = Split-Path $ZipPath -Leaf
     Write-Log "  压缩 $zipName ..." "Gray"
     if (Test-Path $ZipPath) {
@@ -1404,6 +1413,8 @@ function Compress-ReleaseZip {
         foreach ($file in Get-ChildItem -LiteralPath $SourceDir -Recurse -File) {
             $relative = $file.FullName.Substring($sourceRoot.Length).Replace('\', '/')
             if ($relative -match '^(Docs|Thread/UpgradeDocs)/MyKnowledge/' -or $relative -match '^(Cache/AI|Images/(ScreenShot|FreePaste))/') { continue }
+            if ($relative -match '^Images/Soft/Pet/' -or
+                ($relative -match '^Pet/' -and $relative -cnotin $petImages)) { continue }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal
             ) | Out-Null

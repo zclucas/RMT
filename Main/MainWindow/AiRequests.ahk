@@ -42,6 +42,7 @@
         if fromPet
             PetChatPopup.Begin(t, fromWake)
         else {
+            PetHost.Signal("Task")
             this._AiSetSendMode(t, true)
             this._AiShowThinking(t, false, GetLang("正在分析你的问题"))
             try this.ui.Update("AiInput_" t, "Text", "")
@@ -207,7 +208,7 @@
             return false
         if (rnd >= 64) {
             this._aiToolRound[t] := 0
-            this._AiFinishChat(t, GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"), "")
+            this._AiStoppedReply(t, GetLang("本轮已达到64轮工具调用，请检查已完成结果后继续。"))
             return true
         }
         if (!this.HasOwnProp("_aiWriteRepeats"))
@@ -221,7 +222,7 @@
             count := this._aiWriteRepeats[t].Get(key,0) + 1
             this._aiWriteRepeats[t][key] := count
             if (count >= 4) {
-                this._AiFinishChat(t,GetLang("模型反复提交相同修改，任务已停止。已保存的修改会保留，请核对后重试。"),"")
+                this._AiStoppedReply(t, GetLang("模型反复提交相同修改，任务已停止。已保存的修改会保留，请核对后重试。"))
                 return true
             }
         }
@@ -262,7 +263,7 @@
                 result := JSON.stringify(Map("ok",JSON.false,"error",err.Message),0)
                 if (this._aiToolGuard.Invalid(name,args)) {
                     this._AiClosePendingTools(t, calls, callIndex, result)
-                    this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                    this._AiStoppedReply(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"))
                     return true
                 }
                 this._AiHistPushMap(t, Map("role","tool","content",result,"tool_call_id",cid))
@@ -275,7 +276,7 @@
             if (check.stop) {
                 this._AiClosePendingTools(t, calls, callIndex, check.result)
                 try RMTLogDiag("AI工具", "重复调用已停止 tool=" name " round=" (rnd + 1), RMT_LV_WARN)
-                this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                this._AiStoppedReply(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"))
                 return true
             }
             toolStarted := A_TickCount
@@ -301,7 +302,7 @@
                         result := '{"ok":false,"error":"连续检索没有新结果，请使用已返回的资料或能力，或更换查询范围。"}'
                     if (this._aiToolGuard.sourceRepeats >= 4 || this._aiToolGuard.rejectionRepeats >= 4) {
                         this._AiClosePendingTools(t, calls, callIndex, result)
-                        this._AiFinishChat(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"), "")
+                        this._AiStoppedReply(t, GetLang("模型反复调用相同工具且未取得进展，任务已停止。请检查结果后重试。"))
                         return true
                     }
                 }
@@ -321,7 +322,7 @@
             }
             if (denied != "") {
                 this._AiClosePendingTools(t, calls, callIndex + 1, result)
-                this._AiFinishChat(t, denied, "")
+                this._AiStoppedReply(t, denied)
                 return true
             }
         }
@@ -348,7 +349,10 @@
         }
     }
 
-    _AiFinishChat(t, reply, errMsg, cancelled := false) {
+    ; 工具受限或达到调用上限时照常展示原因，桌宠不展示任务成功。
+    _AiStoppedReply(t, reply) => this._AiFinishChat(t, reply, "", false, false)
+
+    _AiFinishChat(t, reply, errMsg, cancelled := false, showResult := true) {
         if (this.HasOwnProp("_aiTaskStarted"))
             try RMTLogDiag("AI耗时", "任务结束 rounds=" this._aiToolRound.Get(t, 0) " elapsed_ms=" (A_TickCount - this._aiTaskStarted) " cancelled=" cancelled, RMT_LV_INFO)
         SetTimer(this.aiChatTick, 0)
@@ -361,6 +365,8 @@
             this._aiBusy := Map()
         cancelled := cancelled || this._AiCancelRequested(t)
         if (cancelled || errMsg != "") {
+            if PetChatPopup.Tab != t
+                PetHost.Signal("TaskCancel")
             this._aiBusy[t] := false
             if (!IsObject(this._aiCancel))
                 this._aiCancel := Map()
@@ -389,7 +395,11 @@
             reason := AiAssist.ReasoningOf(payload)
         reply := Trim(reply)
         if (reply == "")
-            reply := Trim(this._AiComposeToolReply(t))
+            reply := Trim(this._AiComposeToolReply(t, &showResult))
+        permissionFail := this._AiHasPermissionFail(t)
+        showResult := showResult && reply != "" && !permissionFail
+        if PetChatPopup.Tab != t
+            PetHost.Signal(showResult ? "TaskEnd" : "TaskCancel")
         this._aiBusy[t] := false
         if (IsObject(this._aiToolRound) && this._aiToolRound.Has(t))
             this._aiToolRound[t] := 0
@@ -397,7 +407,7 @@
         this._AiHideThinking(t)
         if (reply == "")
             reply := GetLang("这次没有生成说明。请再试一次，或把目标宏说得更具体（例如 1:2、触发键、要做的动作）。")
-        else if (this._AiHasPermissionFail(t) && !InStr(reply, "写入权限") && !InStr(reply, "完全访问")) {
+        else if (permissionFail && !InStr(reply, "写入权限") && !InStr(reply, "完全访问")) {
             extra := this._AiComposeToolFailReply(t)
             if (extra != "")
                 reply .= "`n`n" extra
@@ -406,7 +416,7 @@
         if (reason != "")
             asst["reasoning_content"] := reason
         if (PetChatPopup.Tab == t)
-            PetChatPopup.Finish(t, reply)
+            PetChatPopup.Finish(t, reply, true, showResult)
         else {
             try this._AiHistPushMap(t, asst)
             this._AiCommitReply(t, reply)
@@ -630,7 +640,7 @@
         return false
     }
 
-    _AiComposeToolReply(t) {
+    _AiComposeToolReply(t, &showResult) {
         fail := this._AiComposeToolFailReply(t)
         if (fail != "")
             return fail
@@ -640,8 +650,10 @@
         summaries := ""
         for note in this._aiToolNotes[t] {
             detail := note.Get("summary", "")
-            if (!note.Get("ok", false) && note.Get("error", "") != "")
+            if (!note.Get("ok", false) && note.Get("error", "") != "") {
+                showResult := false
                 detail := GetLang("工具失败") "：" note["error"]
+            }
             if (detail != "")
                 summaries .= (summaries == "" ? "" : "`n`n") detail
         }

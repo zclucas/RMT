@@ -1,0 +1,305 @@
+# 入口 ID	触发标签（逗号分隔）	持续互动的片段顺序	可选的正常收尾
+# 独立动作使用自身 ID，日常场景沿用 scenes.tsv 顺序。未登记的动作不参与抽选。
+
+# 单次回应
+Touch1	Touch1
+Touch2	Touch2
+Touch3	Touch3
+Touch4	Touch4
+Mood1	Double1,Double3
+Mood2	Double4
+Mood3	Double2
+Alert1	Alert1
+Alert2	Alert2
+Alert3	Alert3
+
+# 持续互动只循环最后一个片段的中段。取消、失败时不播正常收尾。
+Drag	Drag	Drag1,Drag2	Drag3
+Cmd	Cmd	Cmd1,Cmd2	Cmd3
+Task	Task	Task1,Task2	Task3
+Chat	Chat	Chat1,Chat2	Chat3
+Wake	Wake	Wake1,Wake2,Wake3
+Hear	Hear	Hear1,Hear2	Hear3
+Think	Think	Think1,Think2
+Speak	Speak	Speak2	Speak3
+Follow	Follow	Wake3
+
+# 专用休息动作
+Read	General,Lunch,Night
+Doze	General,Night
+
+# 相伴时光
+Study	General
+Listen	General
+Cinema	General
+Work	General
+Draw	General
+Sing	General
+Dance	General
+Tea	General,Meal
+Garden	General
+Stars	General,Night
+
+# 悠闲日常
+ReadTime	General,Lunch
+Game	General
+Parkour	General
+Meal	Meal
+Fit	General
+Fish	General
+Fix	General
+Nap	Lunch
+Pup	General
+Origami	General
+
+# 活力运动
+StarJump	General
+OneTwo	General
+PomCheer	General
+HoopSpin	General
+
+# 日常问候
+Curtsy	General
+PawWave	General
+LoveLetter	General
+HappyClap	General
+Peekaboo	General
+Salute	General
+BellCall	General
+NewYearBow	General
+WatchTap	General
+Farewell	General
+
+# 桌边生活
+WipeGlass	General
+Knitting	General
+Portrait	General
+Approve	General
+
+# 乐器演奏
+MarchDrum	General
+Harmonica	General
+Maracas	General
+Violin	General
+Accordion	General
+Trumpet	General
+Cymbals	General
+Ukulele	General
+LittleHarp	General
+Conduct	General
+
+# 魔法练习
+MoonCauldron	General
+BroomRide	General
+HatRabbit	General
+StarTrance	General
+SneezeSpell	General
+WishStar	General
+
+# 四季物语
+SpringDrizzle	General
+Dandelion	General
+DaisyFan	General
+DuckFloat	General
+MapleHide	General
+PumpkinLift	General
+SnowFriend	General
+WarmMittens	General
+
+# 甜点时光
+RollingPin	General
+PancakeFlip	General
+Frosting	General
+MochiPound	General
+Taiyaki	General
+DonutScope	General
+IceTower	General
+TaffyPull	General
+CandleWish	General
+
+# 动物伙伴
+TabbyNap	General
+ChickParade	General
+ButterflyKiss	General
+CapyRide	General
+SquirrelHug	General
+PenguinSlide	General
+GoldfishLeap	General
+CarrotTug	General
+OwlFlight	General
+
+# 冒险剧场
+TreasureMap	General
+ScoutHorizon	General
+DigTreasure	General
+TreasureChest	General
+
+# 迷宫寻宝
+GemBat	General
+StarKey	General
+RuneBlock	General
+RockEscape	General
+DizzyCompass	General
+CrystalPick	General
+JellyBounce	General
+FluteGuardian	General
+CartJump	General
+DragonHatch	General
+
+# 星际远征
+MoonHop	General
+SaucerPilot	General
+PlanetFlag	General
+AlienFive	General
+MeteorGuard	General
+OrbitLunch	General
+RoverRepair	General
+RingSurfer	General
+EarthReply	General
+Splashdown	General
+
+# 奇幻职业
+BloomFawn	General
+RewindVase	General
+InkSwallow	General
+CallGriffin	General
+StarForge	General
+MoonHeist	General
+SnowOops	General
+LampWish	General
+DragonPost	General
+SleepOracle	General
+
+# 游乐街机
+ClawVictory	General
+BumperCar	General
+MolePrank	General
+BeatDrum	General
+RodeoNap	General
+GhostScare	General
+SpinCup	General
+CometArcade	General
+FestivalToss	General
+ChickCapsule	General
+
+# 童话舞台
+BerryWolf	General
+ClockGuard	General
+PaperKeep	General
+FrogSpell	General
+MoonSwing	General
+PuppetRainbow	General
+CloudBean	General
+CarpetRide	General
+DragonSneeze	General
+RoseCurtain	General
+
+# 海岛奇遇
+BottleLetter	General
+ShellSong	General
+DolphinLeap	General
+BigCatch	General
+OctoHat	General
+CocoFizz	General
+HarborLight	General
+JellyDrift	General
+SandKeep	General
+PirateHelm	General
+
+# 机关工坊
+MagnetTest	General
+RotorHat	General
+PowerLever	General
+SteamTrial	General
+SpringBoot	General
+BrassBird	General
+AirBlast	General
+PocketCircuit	General
+StarRescue	General
+
+# 近战对决
+PawDrive	General
+JadeLance	General
+LionMaul	General
+NinjaDash	General
+IronWall	General
+TwinFangs	General
+BambooPalm	General
+AxeRush	General
+
+# 异能战技
+EmberOrb	General
+CrystalRise	General
+StormCall	General
+PetalWheel	General
+SunBell	General
+ArcCannon	General
+VoidPull	General
+RuneChain	General
+TideSlash	General
+StarfallDive	General
+
+# 疾速挑战
+DirtRush	General
+SlalomCarve	General
+ScooterPop	General
+PaddleSprint	General
+BoostBoots	General
+KartSlide	General
+
+# 赛场绝技
+SpinChop	General
+NetBlock	General
+RopeSlam	General
+RinkShot	General
+HomeSwing	General
+
+# 街机闯关
+CoinReach	General
+GateBend	General
+PhotonSalvo	General
+PrismSling	General
+BarrageDodge	General
+BoreBreak	General
+VacuumTrap	General
+DroneSignal	General
+WallRebound	General
+ChainTrigger	General
+
+# 允许中键持续点播的片段。与帧表的默认轮数独立。
+# 活力运动
+@loop	StarJump,OneTwo,PomCheer,HoopSpin,SideStretch
+# 日常问候
+@loop	Curtsy,PawWave,LoveLetter,HappyClap,Peekaboo,Salute,BellCall,NewYearBow,WatchTap,Farewell
+# 桌边生活
+@loop	Laptop,Sketch,WipeGlass,Seedling,PaperPlane,Knitting,Portrait,BeatSway,BookBalance,Approve
+# 乐器演奏
+@loop	MarchDrum,Harmonica,Maracas,Violin,Accordion,Trumpet,Cymbals,Ukulele,LittleHarp,Conduct
+# 魔法练习
+@loop	MoonCauldron,BroomRide,HatRabbit,StarTrance,SneezeSpell,WishStar
+# 四季物语
+@loop	SpringDrizzle,Dandelion,DaisyFan,DuckFloat,MapleHide,PumpkinLift,SnowFriend,WarmMittens
+# 甜点时光
+@loop	RollingPin,PancakeFlip,Frosting,MochiPound,Taiyaki,DonutScope,HotCocoa,IceTower,TaffyPull,CandleWish
+# 动物伙伴
+@loop	PuppyPaw,TabbyNap,ChickParade,ButterflyKiss,CapyRide,SquirrelHug,PenguinSlide,GoldfishLeap,CarrotTug,OwlFlight
+# 冒险剧场
+@loop	TreasureMap,ScoutHorizon,DigTreasure,TreasureChest
+# 迷宫寻宝
+@loop	GemBat,StarKey,RuneBlock,RockEscape,DizzyCompass,CrystalPick,JellyBounce,FluteGuardian,CartJump,DragonHatch
+# 星际远征
+@loop	MoonHop,SaucerPilot,PlanetFlag,AlienFive,MeteorGuard,OrbitLunch,RoverRepair,RingSurfer,EarthReply,Splashdown
+# 奇幻职业
+@loop	BloomFawn,RewindVase,InkSwallow,CallGriffin,StarForge,MoonHeist,SnowOops,LampWish,DragonPost,SleepOracle
+# 游乐街机
+@loop	ClawVictory,BumperCar,MolePrank,BeatDrum,RodeoNap,GhostScare,SpinCup,CometArcade,FestivalToss,ChickCapsule
+# 童话舞台
+@loop	BerryWolf,ClockGuard,PaperKeep,FrogSpell,MoonSwing,PuppetRainbow,CloudBean,CarpetRide,DragonSneeze,RoseCurtain
+# 海岛奇遇
+@loop	BottleLetter,ShellSong,DolphinLeap,BigCatch,OctoHat,CocoFizz,HarborLight,JellyDrift,SandKeep,PirateHelm
+# 机关工坊
+@loop	TinFriend,MagnetTest,RotorHat,PowerLever,SteamTrial,SpringBoot,BrassBird,AirBlast,PocketCircuit,StarRescue
+# 相伴时光
+@loop	Study2,Listen3,Cinema2,Work1,Draw2,Sing2,Dance2,Tea2,Garden1,Stars2
+# 悠闲日常
+@loop	ReadTime2,Game2,Parkour2,Meal2,Fit1,Fit2,Fish2,Fix2,Nap2,Pup1,Origami2

@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 ; Independent pet host. GPU crash must not kill macros.
 ; AHK sends data/logic only; the host plays clips and draws the balloon.
-; Commands: ping / say / tips / quit / macro / pet / visibility / stopAnimation
+; Commands: ping / say / tips / quit / macro / pet / visibility / stopAnimation / reaction
 class PetHostBase {
     static StartLines := ["开始干活啦", "出发咯", "看好了哦", "交给我吧"]
     static EndLines := ["搞定啦", "休息一下", "辛苦啦", "收工了"]
@@ -36,8 +36,11 @@ class PetHostBase {
                 return
         }
         sent := this.Send(Map("cmd", "visibility", "hidden", hidden ? 1 : 0))
-        if sent && this.Bar
+        if sent && this.Bar {
+            if !hidden
+                PetHost.SyncPhases()
             return
+        }
         if retries
             SetTimer(ObjBindMethod(this, "_SendVisibility", hidden, retries - 1), -70)
         else if !sent && !this.IsRunning() && !hidden
@@ -77,6 +80,7 @@ class PetHostBase {
     }
 
     static Start() {
+        RmtExtensionCatalog.MigratePetRoot()
         ; 首次探测必定失败（宿主还没起），Ping 必须静默，否则每次开桌宠都弹一条假警告。
         if (this.Ping()) {
             this.SendTips()
@@ -148,21 +152,26 @@ class PetHostBase {
         return this.Ping()
     }
 
-    static OnMacroWorking(working) {
+    static OnMacroWorking(working, cancelled := false) {
         global MainSoftData
         if PeripheralHost.Enabled
             PeripheralHost.Send(Map("cmd", "macro", "active", working ? 1 : 0))
         if (!PetHost.Enabled)
             return
-        PetHost.Send(Map("cmd", "macro", "active", working ? 1 : 0))
-        if !MainSoftData.PetSayKind
+        PetHost.SendState("Cmd", Map("cmd", "macro", "active", working ? 1 : 0, "animate", 1, "cancel", cancelled ? 1 : 0))
+        if cancelled || !MainSoftData.PetSayKind
             return
         this.SayKind(working ? "start" : "end")
     }
 
     static SayKind(kind) {
-        if (PetChat.IsBusy())
+        ; 文字请求、独立听写和唤醒对话各自占用气泡或麦克风。
+        if PetChat.IsBusy() || PetChat.MicHold || PetChatPopup.Tab || PetChatPopup.Dictating()
             return
+        try {
+            if TtsVoiceShared().IsSpeaking()
+                return
+        }
         keys := (kind = "start") ? this.StartLines : this.EndLines
         texts := []
         for k in keys
@@ -283,6 +292,78 @@ class PetHost extends PetHostBase {
 
     static ScalePct() => Max(40, Min(150, Integer(MainSoftData.PetScale)))
 
+    ; 只记录持续阶段。短提醒、气泡文字和已完成的收尾都不能在重连时补播。
+    static ActivePhases := Map()
+    static Signal(phase, bubble := 0) {
+        static starts := Map("Wake", "Voice", "Hear", "Voice", "Think", "Voice", "Speak", "Voice", "Follow", "Voice"
+            , "Chat", "Chat", "Task", "Task")
+        static ends := Map("Heard", "Voice", "Spoken", "Voice", "VoiceCancel", "Voice"
+            , "Answer", "Chat", "ChatCancel", "Chat", "TaskEnd", "Task", "TaskCancel", "Task")
+        try {
+            if starts.Has(phase) {
+                source := starts[phase]
+                this.ActivePhases[source] := phase
+            } else if ends.Has(phase) {
+                source := ends[phase]
+                current := this.ActivePhases.Get(source, "")
+                if (phase == "Heard" && current != "Hear") || (phase == "Spoken" && current != "Speak")
+                    return
+                if current != ""
+                    this.ActivePhases.Delete(source)
+            } else {
+                if (phase == "Alert1" || phase == "Alert2" || phase == "Alert3") && !this.Hidden && this.DisplayMode == 1
+                    this.Send(Map("cmd", "reaction", "name", phase))
+                return
+            }
+            if !this.Enabled
+                return
+            if bubble
+                bubble["phase"] := phase
+            this.SendState(source, bubble ? bubble : Map("cmd", "reaction", "name", phase))
+        }
+    }
+
+    ; 连接暂不可用时只重查最新状态，不能把已经取消的对话或宏重新启动。
+    static Retries := Map()
+    static SendState(source, message, retries := 2) {
+        if this.Retries.Has(source)
+            SetTimer(this.Retries.Delete(source), 0)
+        if !this.Send(message) && retries && this.IsRunning() {
+            this.Retries[source] := ObjBindMethod(this, "_SyncPhase", source, retries - 1)
+            SetTimer(this.Retries[source], -100)
+        }
+    }
+
+    static _SyncPhase(source, retries := 2) {
+        global MySoftData
+        if !this.Enabled
+            return
+        phase := source == "Cmd" ? (MySoftData.IsMacroWorking ? "Cmd" : "") : this.ActivePhases.Get(source, "")
+        if phase != ""
+            msg := Map("cmd", "reaction", "name", phase, "snapshot", 1)
+        else if source == "Cmd"
+            msg := Map("cmd", "macro", "active", 0, "animate", 1, "cancel", 1)
+        else
+            msg := Map("cmd", "reaction", "name", source "Cancel")
+        this.SendState(source, msg, retries)
+    }
+
+    static SyncPhases() {
+        global MySoftData
+        for source in ["Voice", "Chat", "Task", "Cmd"] {
+            if (source == "Cmd" ? MySoftData.IsMacroWorking : this.ActivePhases.Has(source))
+                this._SyncPhase(source)
+        }
+    }
+
+    static Stop() {
+        SetTimer(PetHostSyncPhases, 0)
+        super.Stop()
+        for source, retry in this.Retries
+            SetTimer(retry, 0)
+        this.Retries.Clear()
+    }
+
     ; 热键重新打开时沿用本次运行最后选择的风格。
     static LastStyle := 1
     static ApplyDisplayType(mode) {
@@ -295,6 +376,7 @@ class PetHost extends PetHostBase {
             this.Stop()
         else if this.IsRunning() {
             this.Configure()
+            this.SyncPhases()
             try this.Bar.Start()
         } else {
             this.Start()
@@ -317,6 +399,8 @@ class PetHost extends PetHostBase {
     static SendTips() {
         super.SendTips()
         this.Configure()
+        this.SyncPhases()
+        SetTimer(PetHostSyncPhases, 20000)
     }
 
     static Configure(retries := 2) {
@@ -334,6 +418,7 @@ class PetHost extends PetHostBase {
 }
 
 PetHostPollReady(*) => PetHost._PollReady()
+PetHostSyncPhases(*) => PetHost.SyncPhases()
 
 ; 共用宿主程序，独立管道、进程、窗口和位置，不接入桌宠语音或交互按钮。
 class PeripheralHost extends PetHostBase {

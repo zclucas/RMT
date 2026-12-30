@@ -541,13 +541,14 @@ class DownloadManagerGui {
 
     _StatusEntryRowXaml(index, entry, category, label, description, detail, button) {
         badge := this._StatusCategoryColor(category)
+        layout := category == "pet" ? 'TextWrapping="Wrap"' : 'TextTrimming="CharacterEllipsis"'
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . this._StatusEntryIconXaml(entry, "StatusExtensionIcon_" index)
             . '<StackPanel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">'
             . '<Border Background="' badge '" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4" Padding="7,3" HorizontalAlignment="Left">'
             . '<TextBlock Text="' this._XmlEsc(label) '" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextMain}"/></Border>'
-            . '<TextBlock Text="' this._XmlEsc(description) '" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="' this._XmlEsc(description) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
+            . '<TextBlock Text="' this._XmlEsc(description) '" FontSize="12" Margin="0,6,0,0" ' layout ' ToolTip="' this._XmlEsc(description) '" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             . '<StackPanel Grid.Column="2" VerticalAlignment="Center">'
             . '<TextBlock Text="' this._XmlEsc(detail) '" FontSize="12" Margin="0,0,0,5" HorizontalAlignment="Right" Foreground="{DynamicResource TextSub}"/>'
             . '<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">' button '</StackPanel>'

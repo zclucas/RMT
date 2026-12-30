@@ -8,4 +8,6 @@
 Plugins/YOLO/models/yolo26n-LICENSE.txt text eol=crlf
 
 # 固定桌宠扩展帧表的字节，确保各平台打包后与下载摘要一致。
-Images/Soft/Pet/**/actions.tsv text eol=lf
+Pet/**/actions.tsv text eol=lf
+Pet/scenes.tsv text eol=lf
+Pet/tags.tsv text eol=lf

@@ -66,6 +66,8 @@ Plugins/YOLO/models/*
 /Plugins/LiveSubtitle/models/
 
 # 桌宠按需下载的动画，与原画分开保存。
+/Pet/Extensions/
+# 升级前的旧安装目录也不纳入源码。
 /Images/Soft/Pet/Extensions/
 
 # 桌宠语音合成模型（MeloTTS 约 160MB，走 GetTtsModel.ps1 下载）。

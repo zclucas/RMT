@@ -27,6 +27,7 @@ StartXamlCountDown(token, total, x, y, done, workerPid := 0, name := "", options
         overlay.Close()
         throw
     }
+    PetHost.Signal("Alert2")
 }
 
 CloseXamlCountDownForWorker(pid) {

@@ -70,6 +70,12 @@ function Get-RmtInstallPath([string]$Root, [string]$Relative) {
     return $target
 }
 
+# 与发行包相同，根目录 Pet 只接收内置待机和外设图集。
+function Test-RmtPetImage([string]$Relative) {
+    return $Relative -match '^Pet\\(?:Idle|Mini\\(?:Idle|Sit|WalkLeft))\\RMT_[a-z0-9_-]+\.webp$' -and
+        $Relative -ine 'Pet\Idle\RMT_Dizzy.webp'
+}
+
 function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [string]$PackageName, [switch]$FullPackage) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     if ($PackageName -notmatch '^RMTv([0-9.]+(?:F\d+)?)_(x64|x86|x32)\.zip$') { throw 'Invalid package name.' }
@@ -95,10 +101,13 @@ function Expand-RmtPackage([string]$Zip, [string]$Destination, [string]$Arch, [s
             Assert-RmtRelativePath $relative
             # 完整包、增量更新和旧版中转目录都不能替换个人知识库。
             if ($relative -match '^(Docs|Thread\\UpgradeDocs)\\MyKnowledge(\\|$)') { continue }
+            # 完整包和增量更新均不替换用户下载的扩展。
+            if ($relative -match '^Images\\Soft\\Pet\\Extensions\\') { continue }
+            if ($relative -match '^Pet\\' -and !(Test-RmtPetImage $relative)) { continue }
             if ($relative -ieq $legacyExe) {
                 $relative = 'RMT.exe'
             } elseif (!$FullPackage -and $relative -inotin @('RMT.exe', 'index.html', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'README.en.md') -and
-                    $relative -notmatch '^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread)\\' -and
+                    $relative -notmatch '^(Audio|Docs|Images|Joy|Lang|MinTool|Pet|Plugins|Thread)\\' -and
                     $relative -notmatch '^Themes\\builtin\\') {
                 continue
             }
@@ -165,8 +174,9 @@ function Invoke-RmtRollback($Job) {
     $hasOriginal = $false
     foreach ($row in $plan.Files) {
         $target = Get-RmtInstallPath $root $row.Relative
-        if ($row.Relative -notmatch '^(RMT(?:v[\d.F]+)?\.exe|index\.html|LICENSE|DISCLAIMER\.md|README(?:\.en)?\.md)$|^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread|Themes\\builtin)\\' -or
-            $row.Relative -match '^(Docs\\MyKnowledge|Images\\(?:ScreenShot|FreePaste))\\') { throw 'Invalid rollback target.' }
+        if (($row.Relative -notmatch '^(RMT(?:v[\d.F]+)?\.exe|index\.html|LICENSE|DISCLAIMER\.md|README(?:\.en)?\.md)$|^(Audio|Docs|Images|Joy|Lang|MinTool|Plugins|Thread|Themes\\builtin)\\' -and
+                !(Test-RmtPetImage $row.Relative)) -or
+            $row.Relative -match '^(Docs\\MyKnowledge|Images\\(?:ScreenShot|FreePaste|Soft\\Pet\\Extensions))\\') { throw 'Invalid rollback target.' }
         if ($row.HadFile) {
             $saved = Get-RmtInstallPath $backup $row.Relative
             if (![IO.File]::Exists($saved) -or (Get-RmtPackageHash $saved) -ne $row.SavedHash) {

@@ -11,7 +11,7 @@
 /* 缩放百分比来自命令行（见 parse_scale_pct），40~150 之间钳一次。 */
 #define SCALE_PCT_MIN 40
 #define SCALE_PCT_MAX 150
-#define MAX_CMD 8
+#define MAX_CMD 16
 #define CMD_LEN 512
 #define SAY_MAX 8
 #define SAY_LEN 96
@@ -37,6 +37,10 @@ void desk_set_working(int active);
 void desk_close(void);
 void desk_cycle_action(int return_idle);
 void desk_stop_animation(const char *id);
+void desk_react(const char *event);
+void desk_snapshot(const char *event);
+void desk_visibility(int hidden);
+int desk_in_conversation(void);
 
 static CRITICAL_SECTION g_lock;
 static char g_cmds[MAX_CMD][CMD_LEN];
@@ -234,12 +238,23 @@ static void say_pick(char lines[][SAY_LEN], int n, int *last) {
     say_set(lines[i], NULL, NULL, 4500.f);
 }
 
+static void visual_event(const char *event) {
+    /* 隐藏期间仍同步业务阶段，短反馈由调度器丢弃。 */
+    if (!g_peripheral)
+        desk_react(event);
+}
+
 static void on_model_click(int x, int y) {
+    int local = y - g_pad_top;
     (void)x;
-    if (y - g_pad_top < g_mh * 45 / 100)
-        say_pick(g_head_lines, g_head_n, &g_head_last);
-    else
-        say_pick(g_body_lines, g_body_n, &g_body_last);
+    if (!desk_in_conversation() && !g_say_reply) {
+        if (local < g_mh * 45 / 100)
+            say_pick(g_head_lines, g_head_n, &g_head_last);
+        else
+            say_pick(g_body_lines, g_body_n, &g_body_last);
+    }
+    visual_event(local < g_mh * 45 / 100 ? "Touch1" : local < g_mh * 65 / 100 ? "Touch2" :
+                 local < g_mh * 86 / 100 ? "Touch3" : "Touch4");
 }
 
 static float clampf(float v, float lo, float hi) {
@@ -645,6 +660,13 @@ static void apply_cmd(const char *line) {
         desk_stop_animation(name);
         return;
     }
+    if (ieq(cmd, "reaction") && json_str(line, "name", name, sizeof name)) {
+        if (!g_peripheral && json_num(line, "snapshot", &x) && x == 1.f)
+            desk_snapshot(name);
+        else
+            visual_event(name);
+        return;
+    }
     if (ieq(cmd, "tips")) {
         char head[CMD_LEN] = {0}, body[CMD_LEN] = {0};
         json_str(line, "head", head, CMD_LEN);
@@ -654,6 +676,8 @@ static void apply_cmd(const char *line) {
     }
     if (ieq(cmd, "say")) {
         ms = 4500;
+        if (json_str(line, "phase", name, sizeof name))
+            visual_event(name);
         json_str(line, "text", text, SAY_LEN);
         json_str(line, "lines", lines, CMD_LEN);
         json_str(line, "hint", hint, SAY_LEN);
@@ -666,8 +690,70 @@ static void apply_cmd(const char *line) {
         }
         return;
     }
-    if (ieq(cmd, "macro") && json_num(line, "active", &x))
+    if (ieq(cmd, "macro") && json_num(line, "active", &x)) {
         desk_set_working(x != 0.f);
+        if (json_num(line, "animate", &y) && y != 0.f) {
+            int cancelled = x == 0.f && json_num(line, "cancel", &y) && y != 0.f;
+            visual_event(x != 0.f ? "Cmd" : cancelled ? "CmdCancel" : "CmdEnd");
+        }
+    }
+}
+
+/* 只在管道拥塞时合并同一来源的旧状态。卸载指令对应不同安装包，不能合并。 */
+enum CmdStream {
+    CMD_CUE, CMD_BUBBLE, CMD_VOICE, CMD_CHAT, CMD_TASK, CMD_MACRO, CMD_WORKING, CMD_CONFIG,
+    CMD_VISIBILITY, CMD_PING, CMD_TIPS, CMD_QUIT, CMD_UNIQUE
+};
+
+static enum CmdStream cmd_stream(const char *line) {
+    char cmd[64], phase[96];
+    float animate;
+    if (!json_str(line, "cmd", cmd, sizeof cmd)) return CMD_CUE;
+    if (ieq(cmd, "macro"))
+        return json_num(line, "animate", &animate) && animate != 0.f ? CMD_MACRO : CMD_WORKING;
+    if (ieq(cmd, "pet")) return CMD_CONFIG;
+    if (ieq(cmd, "visibility")) return CMD_VISIBILITY;
+    if (ieq(cmd, "ping")) return CMD_PING;
+    if (ieq(cmd, "tips")) return CMD_TIPS;
+    if (ieq(cmd, "quit")) return CMD_QUIT;
+    if (ieq(cmd, "stopAnimation")) return CMD_UNIQUE;
+    if (ieq(cmd, "say")) {
+        if (!json_str(line, "phase", phase, sizeof phase)) return CMD_BUBBLE;
+    } else if (!ieq(cmd, "reaction") || !json_str(line, "name", phase, sizeof phase))
+        return CMD_CUE;
+    if (!strncmp(phase, "Alert", 5) || !strncmp(phase, "Touch", 5)) return CMD_CUE;
+    if (!strncmp(phase, "Cmd", 3)) return CMD_MACRO;
+    if (!strncmp(phase, "Task", 4)) return CMD_TASK;
+    if (!strncmp(phase, "Chat", 4) || ieq(phase, "Answer")) return CMD_CHAT;
+    return CMD_VOICE;
+}
+
+static void enqueue_cmd(const char *line) {
+    if (g_ncmd == MAX_CMD) {
+        /* 先丢提醒，再丢纯气泡，最后才合并已有后继的状态，保留各来源最终的结束或取消。 */
+        bool seen[CMD_UNIQUE + 1] = {false};
+        enum CmdStream incoming = cmd_stream(line);
+        int cue = -1, bubble = -1, superseded = -1, drop;
+        seen[incoming] = true;
+        for (int i = g_ncmd - 1; i >= 0; --i) {
+            enum CmdStream stream = cmd_stream(g_cmds[i]);
+            if (stream == CMD_CUE)
+                cue = i;
+            else if (stream == CMD_BUBBLE && incoming != CMD_CUE)
+                bubble = i;
+            else if (stream != CMD_UNIQUE && seen[stream] && incoming != CMD_CUE && incoming != CMD_BUBBLE)
+                superseded = i;
+            seen[stream] = true;
+        }
+        drop = cue >= 0 ? cue : bubble >= 0 ? bubble : superseded;
+        if (drop < 0)
+            return;
+        --g_ncmd;
+        if (drop < g_ncmd)
+            memmove(g_cmds[drop], g_cmds[drop + 1], (g_ncmd - drop) * CMD_LEN);
+    }
+    strncpy_s(g_cmds[g_ncmd], CMD_LEN, line, _TRUNCATE);
+    ++g_ncmd;
 }
 
 static DWORD WINAPI pipe_thread(LPVOID unused) {
@@ -691,10 +777,7 @@ static DWORD WINAPI pipe_thread(LPVOID unused) {
             line = strtok_s(buf, "\r\n", &ctx);
             while (line) {
                 EnterCriticalSection(&g_lock);
-                if (g_ncmd < MAX_CMD) {
-                    strncpy_s(g_cmds[g_ncmd], CMD_LEN, line, _TRUNCATE);
-                    g_ncmd++;
-                }
+                enqueue_cmd(line);
                 LeaveCriticalSection(&g_lock);
                 line = strtok_s(NULL, "\r\n", &ctx);
             }
@@ -906,6 +989,8 @@ static void tick_fullscreen(HWND hwnd) {
     if (hide == g_fs_hide && !(g_pending_ready && !hide && !IsWindowVisible(hwnd)))
         return;
     g_fs_hide = hide;
+    if (!g_peripheral)
+        desk_visibility(hide);
     ShowWindow(hwnd, hide ? SW_HIDE : SW_SHOWNOACTIVATE);
 }
 
@@ -994,6 +1079,8 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT pt;
                 RECT rc;
                 g_drag = 1;
+                if (g_model_press)
+                    visual_event("Drag");
                 GetCursorPos(&pt);
                 GetWindowRect(hwnd, &rc);
                 g_dx = pt.x - rc.left;
@@ -1024,6 +1111,8 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == WM_CAPTURECHANGED) {
+        if (g_drag && g_model_press)
+            visual_event("Drop");
         g_say_press = g_model_press = g_drag = 0;
         return 0;
     }
@@ -1034,7 +1123,8 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 say_clear();
             else if (g_model_press && !g_peripheral && !g_fs_hide)
                 on_model_click(x, y);
-        }
+        } else if (g_model_press)
+            visual_event("Drop");
         g_say_press = 0;
         g_model_press = 0;
         g_drag = 0;

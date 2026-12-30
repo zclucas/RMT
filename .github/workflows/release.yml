@@ -241,7 +241,7 @@ jobs:
           & .github/scripts/signpath-artifacts.ps1 -Mode ApplyRelease -SigningPolicy $env:RMT_SIGNING_POLICY -ReleaseDirectory (Join-Path $env:RUNNER_TEMP 'RMTRelease') -ReleaseVersion $env:RMT_TAG_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 校验双架构更新程序、MCP 与知识库资产
+      - name: 校验双架构更新程序、桌宠、MCP 与知识库资产
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -253,6 +253,8 @@ jobs:
           $expected += @(Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'Docs/Web') -Filter '*.md' -File |
             Where-Object Name -ne '图片资源.md' | ForEach-Object { 'Manual/' + $_.Name })
           $expected += 'Manual/README.md'
+          $petImages = (Get-Content -LiteralPath 'Scripts/ResourceLayout.json' -Raw -Encoding UTF8 | ConvertFrom-Json).pet_builtins
+          if ($petImages.Count -ne 9) { throw '内置桌宠清单应包含 9 张图集' }
 
           function Assert-RmtPackage($zipPath, $updater) {
             $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -262,6 +264,15 @@ jobs:
                 throw "包中包含个人知识库或 AI 缓存：$zipPath"
               }
               $required = @($updater, 'Docs/index.html', 'Docs/Knowledge/files.txt')
+              $petEntries = @($names -match '^(Pet|Images/Soft/Pet)/')
+              if ($updater -eq 'Thread/Update.exe') {
+                if (Compare-Object $petImages $petEntries -CaseSensitive) {
+                  throw "完整包内置桌宠与清单不一致：$zipPath"
+                }
+                $required += $petImages
+              } elseif ($petEntries.Count) {
+                throw "修复包不应包含桌宠图片：$zipPath"
+              }
               foreach ($name in 'RMTMcps.Core.dll','Newtonsoft.Json.dll','Tomlyn.dll','THIRD-PARTY-NOTICES.txt','README.md','Linux-Mono.md') {
                 $required += "Plugins/RMTMcps/$name"
               }

@@ -632,6 +632,8 @@ class PetChatPopup {
     }
 
     static Closed(*) {
+        if this.Draft
+            PetHost.Signal("VoiceCancel")
         this.Draft := 0
         this.ui := 0
         try {
@@ -701,11 +703,15 @@ class PetChatPopup {
         recording := state == "recording"
         if recording {
             this.Draft := VoiceDraft(this.ui, "PetInput")
+            PetHost.Signal("Hear")
             this.VoiceStatus(GetLang("正在聆听…"))
         } else {
             this.ReleaseMic()
-            if this.Draft
-                this.VoiceStatus(this.Draft.last == "" ? GetLang("未识别到文字") : "")
+            if this.Draft {
+                heard := this.Draft.last != ""
+                PetHost.Signal(heard ? "Heard" : "VoiceCancel")
+                this.VoiceStatus(heard ? "" : GetLang("未识别到文字"))
+            }
             this.Draft := 0
         }
         this.ui.Update("PetMicIcon", "Text", Chr(recording ? 0xE71A : 0xE720))
@@ -769,11 +775,11 @@ class PetChatPopup {
             try this.Refresh()
         } else {
             this.Close()
-            PetChat._Bubble(GetLang("正在思考…"), 60000)
+            PetChat._Bubble(GetLang("正在思考…"), 60000, "", false, "Chat")
         }
     }
 
-    static Finish(t, text, success := true) {
+    static Finish(t, text, success := true, showResult := true) {
         if this.Tab != t
             return
         this.Messages := []
@@ -781,6 +787,6 @@ class PetChatPopup {
         wake := this.FromWake
         this.FromWake := false
         try this.Refresh()
-        PetChat.TaskFinished(text, success, wake)
+        PetChat.TaskFinished(text, success, wake, showResult)
     }
 }

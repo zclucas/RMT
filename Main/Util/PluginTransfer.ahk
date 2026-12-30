@@ -4,8 +4,8 @@
 class RmtPluginTransfer {
     static Busy := false
 
-    static Rules() {
-        exact := Map(), trees := []
+    static Rules(&pendingPet := unset) {
+        exact := Map(), trees := [], pendingPet := []
         for group in RmtResourceFileGroups() {
             for file in group {
                 if (InStr(file.path, "Plugins\") != 1)
@@ -23,18 +23,25 @@ class RmtPluginTransfer {
         for entry in RmtExtensionCatalog.entries {
             for file in entry.files
                 exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
-            ; 支持只装过旧版主题包的用户继续导出、导入已下载的图集。
+            ; 新包完整时，旧副本只参与导入校验，不再重复导出或写回。
             if (entry.HasOwnProp("legacyFiles")) {
+                needLegacy := !RmtExtensionCatalog.AnimationReady(entry)
+                if (needLegacy)
+                    pendingPet.Push(entry)
                 for path in entry.legacyFiles
-                    exact[RmtPaths.RelativeTo(path, RmtPaths.App())] := true
+                    exact[RmtPaths.RelativeTo(path, RmtPaths.App())] := needLegacy
                 ; 允许读取旧导出包，跳过已下架的图集。
                 if (entry.HasOwnProp("retiredFiles")) {
                     for path in entry.retiredFiles
                         exact[RmtPaths.RelativeTo(path, RmtPaths.App())] := false
                 }
-                for dir, folder in entry.legacyDirs
-                    if (InStr(folder, "Actions") == 1)
-                        exact[RmtPaths.RelativeTo(RmtPaths.Join(dir, "actions.tsv"), RmtPaths.App())] := true
+                ; 旧帧表由多个类别共用，任一类仍依赖旧包时保留。
+                for dir, folder in entry.legacyDirs {
+                    if (!RmtExtensionCatalog.LegacyPetTable(folder))
+                        continue
+                    path := RmtPaths.RelativeTo(RmtPaths.Join(dir, "actions.tsv"), RmtPaths.App())
+                    exact[path] := needLegacy || exact.Get(path, false)
+                }
             }
         }
         for file in AiLocalModels.RuntimeFiles()
@@ -126,7 +133,12 @@ class RmtPluginTransfer {
             SplitPath(path, &name)
             if (StrLower(name) != "rmt-plugins.zip")
                 throw Error(GetLang("只能选择 RMT-Plugins.zip 文件。"))
-            result := this.Run({mode: "import", root: RmtPaths.App(), archive: path, rules: this.Rules()}, GetLang("扩展导入"), owner)
+            rules := this.Rules(&pendingPet)
+            result := this.Run({mode: "import", root: RmtPaths.App(), archive: path, rules: rules}, GetLang("扩展导入"), owner)
+            ; 仅迁移本次从缺失或不完整变为完整的扩展，旧包单独导入时保留原布局。
+            for entry in pendingPet
+                if (RmtExtensionCatalog.AnimationReady(entry))
+                    RmtExtensionCleanup.PetUpgrade(entry)
             RmtDriverCatalog.checkedAt := 0
             message := GetLang("扩展导入完成，重启 RMT 后生效。")
             if (result.drivers)

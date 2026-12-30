@@ -106,6 +106,16 @@ def release_notes(run, version):
     (run / "release-notes.md").write_text(f"## RMTv{version}更新内容\n\n{body}\n", encoding="utf-8")
 
 
+def audit_pet_images(archive, stage, builtins):
+    expected = set(builtins)
+    actual = {name for name in archive.namelist() if re.match(r"(?i)^(Pet|Images/Soft/Pet)/", name)}
+    if len(expected) != 9 or actual != expected:
+        raise ValueError(f"桌宠内置图片差异 {actual ^ expected}")
+    for name in expected:
+        if archive.read(name) != (stage / name).read_bytes():
+            raise ValueError(f"包内桌宠图片不一致 {name}")
+
+
 def audit_zip(run, out, version, arch):
     stage = run / "src"
     layout = json.loads(read(stage / "Scripts/ResourceLayout.json"))
@@ -127,6 +137,7 @@ def audit_zip(run, out, version, arch):
             rows.append([path.name, path.stat().st_size, len(names), digest(path)])
             if path != main:
                 continue
+            audit_pet_images(z, stage, layout["pet_builtins"])
             for exe in ["RMT.exe", "Thread/Update.exe", "Thread/Work.exe"]:
                 data = z.read(exe)
                 pe = int.from_bytes(data[60:64], "little")

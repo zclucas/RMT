@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
-#include <memory_resource>
 #include <random>
 #include <sstream>
 #include <string>
@@ -40,16 +39,53 @@ ULONGLONG idleStart;
 ARGB *output;
 int width,offsetY;
 constexpr int cell=300,miniCell=80,anchorX=150,anchorY=284;
+// 大块解码暂存区单独归还系统，避免连续切换图集时进程堆保留空闲块。
+struct FreePages {
+    void operator()(void *p) const noexcept {VirtualFree(p,0,MEM_RELEASE);}
+};
+template<class T>
+std::unique_ptr<T[],FreePages> allocatePages(size_t count,DWORD flags=MEM_RESERVE|MEM_COMMIT){
+    auto *p=static_cast<T*>(VirtualAlloc(nullptr,count*sizeof(T),flags,PAGE_READWRITE));
+    if(!p)throw std::bad_alloc();
+    return std::unique_ptr<T[],FreePages>(p);
+}
 // 保留每个播放位置。只共享像素逐字节相同的图块，包括透明留白和静止部分。
 struct Frames {
     static constexpr int side=10;
     static_assert(cell%side==0 && miniCell%side==0);
     using Tile=std::array<ARGB,side*side>;
-    struct Hash {
-        size_t operator()(const Tile &t) const noexcept {
-            unsigned h=2166136261u;
-            for(ARGB pixel:t)h=(h^pixel)*16777619u;
-            return h;
+    // 解码时按块扩展临时字典，槽里只存编号，避免散列表扩容时复制大量像素。
+    struct Dictionary {
+        static constexpr unsigned batch=512;
+        size_t mask;
+        std::unique_ptr<unsigned[],FreePages> slots;
+        std::unique_ptr<Tile[],FreePages> data;
+        unsigned count=0;
+        explicit Dictionary(unsigned limit):mask(std::bit_ceil(limit+limit/3+1)-1),
+            slots(allocatePages<unsigned>(mask+1)),
+            data(allocatePages<Tile>((limit/batch+1)*batch,MEM_RESERVE)){add(Tile{});}
+        const Tile &operator[](unsigned id) const {return data[id];}
+        unsigned add(const Tile &tile){
+            if(count%batch==0 && !VirtualAlloc(data.get()+count,batch*sizeof(Tile),MEM_COMMIT,PAGE_READWRITE))
+                throw std::bad_alloc();
+            data[count]=tile;
+            return count++;
+        }
+        unsigned index(const Tile &t){
+            if(t==(*this)[0])return 0;
+            size_t h=2166136261u;
+            static_assert(sizeof(t)%sizeof(size_t)==0);
+            for(size_t i=0;i<sizeof(t);i+=sizeof(size_t)){
+                size_t word;
+                memcpy(&word,reinterpret_cast<const BYTE*>(t.data())+i,sizeof(word));
+                h=(h^word)*16777619u;
+            }
+            auto slot=(h^(h>>(sizeof(h)*4)))&mask;
+            while(auto id=slots[slot]){
+                if(t==(*this)[id])return id;
+                slot=(slot+1)&mask;
+            }
+            return slots[slot]=add(t);
         }
     };
     // 每行按位标记非零像素。整行不透明时只存 BGR，其余保留原始预乘 BGRA。
@@ -108,6 +144,9 @@ struct Frames {
     };
     std::vector<PackedTile> tiles;
     std::vector<BYTE> pixels;
+    // 时间轴保留所有帧位；像素完全相同的帧共用一份图块索引。
+    std::vector<unsigned> offsets;
+    std::vector<WORD> compact;
     std::vector<unsigned> indices;
     int count=0;
     bool empty() const {return !count;}
@@ -117,12 +156,44 @@ Frames idleFrames,idleBlinkFrames;
 Frames actionFrames,followupFrames;
 constexpr ULONGLONG dozeDurationMs=30000;
 std::filesystem::path petRoot;
-const char *packName(bool longForm,int number){
-    if(longForm)return number==1?"Anime1":"Anime2";
-    return number==1?"Chibi1":"Chibi2";
-}
+constexpr const char *chibiFolders[]={"ChibiTouch","ChibiLife","ChibiSport","ChibiQuest"};
+static_assert(std::size(chibiFolders)==std::size(chibiPackIds));
+// 基础资源固定从根目录 Pet 读取。只有尚未迁完的扩展可以从旧目录只读补齐。
+struct Extensions {
+    using Path=std::filesystem::path;
+    std::vector<Path> roots;
+    Extensions(){
+        std::error_code ec;
+        for(const auto &root:{petRoot/L"Extensions",petRoot.parent_path()/L"Images"/L"Soft"/L"Pet"/L"Extensions"})
+            if(std::filesystem::is_directory(root,ec))roots.push_back(root);
+    }
+    Path file(const Path &pack,const Path &name) const {
+        std::error_code ec;
+        for(const auto &root:roots){
+            auto path=root/pack/name;
+            if(std::filesystem::is_regular_file(path,ec))return path;
+        }
+        return {};
+    }
+    Path manifest(const Path &folder) const {
+        auto local=folder/L"actions.tsv";
+        std::error_code ec;
+        // 两处都有表时各自配对。只有本目录缺表，才借用同名包的另一份表。
+        if(roots.size()<2 || std::filesystem::exists(local,ec) || ec)return local;
+        return file(folder.filename(),L"actions.tsv");
+    }
+    Path special(std::initializer_list<const char*> names,const char *first,const char *second=nullptr) const {
+        std::error_code ec;
+        for(const auto &root:roots)for(auto name:names){
+            auto folder=root/name;
+            if(!std::filesystem::is_regular_file(folder/first,ec))continue;
+            if(!second || !file(name,second).empty())return folder;
+        }
+        return {};
+    }
+};
 std::filesystem::path chibiExtras(){
-    return petRoot/L"Extensions"/L"Chibi1";
+    return Extensions{}.special({chibiFolders[0],"Chibi1"},"RMT_Dizzy.webp");
 }
 enum class DeskAction { Idle, Read, Iaido, Soccer, Doze, Sleep, Sequence };
 DeskAction deskAction=DeskAction::Idle;
@@ -139,40 +210,73 @@ Bitmap *idleFrame(ULONGLONG elapsed){
     int index=idleIndex(elapsed);
     return idleBlink(index)?idleBlinkFrames.frame(index%idleCount-11):idleFrames.frame(index%idleCount);
 }
+// 只读映射在解码结束时释放，不持有源文件或另一份压缩数据。
+struct SheetInput {
+    std::unique_ptr<const BYTE,decltype(&UnmapViewOfFile)> data{nullptr,UnmapViewOfFile};
+    size_t size=0;
+    bool open(const std::filesystem::path &path,int w,int h){
+        HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,nullptr,
+            OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(file==INVALID_HANDLE_VALUE)return false;
+        LARGE_INTEGER length{};
+        HANDLE mapping=nullptr;
+        if(GetFileSizeEx(file,&length) && length.QuadPart>0 && length.QuadPart<=16*1024*1024)
+            mapping=CreateFileMappingW(file,nullptr,PAGE_READONLY,0,0,nullptr);
+        CloseHandle(file);
+        if(!mapping)return false;
+        size=size_t(length.QuadPart);
+        data.reset(static_cast<const BYTE*>(MapViewOfFile(mapping,FILE_MAP_READ,0,0,size)));
+        CloseHandle(mapping);
+        int sw,sh;
+        return data && WebPGetInfo(data.get(),size,&sw,&sh) && sw==w && sh==h;
+    }
+};
 std::unique_ptr<Bitmap> loadSheet(const std::filesystem::path &path,int w,int h){
-    std::ifstream file(path,std::ios::binary|std::ios::ate);
-    auto bytes=file.tellg();
-    if(bytes<=0 || bytes>16*1024*1024)return nullptr;
-    std::vector<BYTE> encoded(static_cast<size_t>(bytes));
-    if(!file.seekg(0).read(reinterpret_cast<char*>(encoded.data()),bytes))return nullptr;
-    int sw,sh;
-    if(!WebPGetInfo(encoded.data(),encoded.size(),&sw,&sh) || sw!=w || sh!=h)return nullptr;
+    SheetInput encoded;
+    if(!encoded.open(path,w,h))return nullptr;
     auto sheet=std::make_unique<Bitmap>(w,h,PixelFormat32bppARGB);
     Rect rect(0,0,w,h);
     BitmapData data{};
     if(sheet->LockBits(&rect,ImageLockModeWrite,PixelFormat32bppARGB,&data)!=Ok)return nullptr;
-    bool ok=data.Stride>=4*w && WebPDecodeBGRAInto(encoded.data(),encoded.size(),
+    bool ok=data.Stride>=4*w && WebPDecodeBGRAInto(encoded.data.get(),encoded.size,
         static_cast<BYTE*>(data.Scan0),size_t(data.Stride)*h,data.Stride);
     if(sheet->UnlockBits(&data)!=Ok || !ok)return nullptr;
     return sheet;
 }
-bool loadFrames(const std::filesystem::path &path,int columns,int rows,Frames &frames,int size=cell){
+bool loadFrames(const std::filesystem::path &path,int columns,int rows,Frames &frames,int size=cell) try{
     const int w=size*columns,h=size*rows;
-    auto sheet=loadSheet(path,w,h);
-    if(!sheet)return false;
+    SheetInput encoded;
+    if(!encoded.open(path,w,h))return false;
+    const size_t stride=w*sizeof(ARGB),bytesTotal=stride*h;
+    auto sheet=allocatePages<BYTE>(bytesTotal);
+    std::unique_ptr<WebPIDecoder,decltype(&WebPIDelete)> decoder(
+        WebPINewRGB(MODE_BGRA,sheet.get(),bytesTotal,int(stride)),WebPIDelete);
+    if(!decoder)return false;
     constexpr int side=Frames::side;
-    // 加载后一次性释放临时查重表，避免大量小对象滞留在进程堆中。
-    std::pmr::monotonic_buffer_resource scratch(64*1024);
-    std::pmr::unordered_map<Frames::Tile,unsigned,Frames::Hash> dictionary{&scratch};
     Frames loaded;
     loaded.count=columns*rows;
-    loaded.indices.reserve(loaded.count*(size/side)*(size/side));
-    const Frames::Tile blank{};
-    dictionary.emplace(blank,0);
-    for(int i=0;i<loaded.count;i++){
-        Rect bounds(i%columns*size,i/columns*size,size,size);
+    const unsigned blocks=(size/side)*(size/side);
+    loaded.offsets.reserve(loaded.count);
+    auto ids=allocatePages<unsigned>(loaded.count*blocks);
+    unsigned used=0;
+    Frames::Dictionary dictionary(loaded.count*blocks);
+    auto collect=[&](int i){
+        const size_t line=size*sizeof(ARGB);
+        auto *src=sheet.get()+(i/columns*size)*stride+i%columns*line;
+        // 停顿经常连用相同的帧。同一排相邻原图完全一致时，连预乘和分块也可以省下。
+        if(i%columns){
+            int y=0;
+            while(y<size && !memcmp(src+y*stride,src+y*stride-line,line))++y;
+            if(y==size){
+                loaded.offsets.push_back(loaded.offsets.back());
+                return true;
+            }
+        }
+        Bitmap frame(size,size,int(stride),PixelFormat32bppARGB,src);
+        Rect bounds(0,0,size,size);
         BitmapData data{};
-        if(sheet->LockBits(&bounds,ImageLockModeRead,PixelFormat32bppPARGB,&data)!=Ok)return false;
+        if(frame.LockBits(&bounds,ImageLockModeRead,PixelFormat32bppPARGB,&data)!=Ok)return false;
+        unsigned offset=used;
         for(int y=0;y<size;y+=side){
             for(int x=0;x<size;x+=side){
                 Frames::Tile tile;
@@ -180,29 +284,65 @@ bool loadFrames(const std::filesystem::path &path,int columns,int rows,Frames &f
                     auto *row=(const ARGB*)((const BYTE*)data.Scan0+(y+j)*data.Stride);
                     memcpy(tile.data()+j*side,row+x,side*sizeof(ARGB));
                 }
-                // 透明块最多，命中时跳过散列计算。其余块由完整像素比较确认相等。
-                unsigned id=0;
-                if(tile!=blank)
-                    id=dictionary.try_emplace(tile,unsigned(dictionary.size())).first->second;
-                loaded.indices.push_back(id);
+                ids[used++]=dictionary.index(tile);
             }
         }
-        if(sheet->UnlockBits(&data)!=Ok)return false;
-    }
+        if(frame.UnlockBits(&data)!=Ok)return false;
+        unsigned first=0;
+        while(first<offset && memcmp(ids.get()+first,ids.get()+offset,blocks*sizeof(unsigned)))first+=blocks;
+        if(first<offset)used=offset;
+        loaded.offsets.push_back(first);
+        return true;
+    };
+    // WebP 按扫描行输出。处理完一整行图集后释放对应的完整内存页，保留尚未写完的尾页。
+    SYSTEM_INFO sys{};
+    GetSystemInfo(&sys);
+    size_t consumed=0,released=0;
+    int y=0;
+    do{
+        consumed=std::min(encoded.size,std::max<size_t>(consumed+256*1024,encoded.size/8+256));
+        auto status=WebPIUpdate(decoder.get(),encoded.data.get(),consumed);
+        if(status!=VP8_STATUS_OK && status!=VP8_STATUS_SUSPENDED)return false;
+        int ready=0;
+        WebPIDecGetRGB(decoder.get(),&ready,nullptr,nullptr,nullptr);
+        if(ready>h)return false;
+        if(status==VP8_STATUS_OK){
+            decoder.reset();
+            encoded.data.reset();
+        }
+        while(y+size<=ready){
+            for(int x=0;x<columns;++x)if(!collect(y/size*columns+x))return false;
+            y+=size;
+            const auto complete=(y-1)*stride/sys.dwPageSize*sys.dwPageSize;
+            if(complete>released){
+                VirtualFree(sheet.get()+released,complete-released,MEM_DECOMMIT);
+                released=complete;
+            }
+        }
+        if(status==VP8_STATUS_OK)break;
+        if(consumed==encoded.size)return false;
+    }while(true);
+    if(y!=h)return false;
     sheet.reset();
-    loaded.tiles.resize(dictionary.size());
+    if(dictionary.count<=65536){
+        loaded.compact.reserve(used);
+        for(unsigned i=0;i<used;++i)loaded.compact.push_back(WORD(ids[i]));
+    }else loaded.indices.assign(ids.get(),ids.get()+used);
+    loaded.tiles.resize(dictionary.count);
     // 先算出每个图块的位置，一次分配，避免扩容时同时持有两份像素。
     unsigned bytes=0;
-    for(const auto &[tile,id]:dictionary){
+    for(unsigned id=0;id<dictionary.count;id++){
         auto &packed=loaded.tiles[id];
         packed.offset=bytes;
-        bytes+=packed.measure(tile);
+        bytes+=packed.measure(dictionary[id]);
     }
     loaded.pixels.resize(std::max(1u,bytes));
-    for(const auto &[tile,id]:dictionary)
-        loaded.tiles[id].store(tile,loaded.pixels.data()+loaded.tiles[id].offset);
+    for(unsigned id=0;id<dictionary.count;id++)
+        loaded.tiles[id].store(dictionary[id],loaded.pixels.data()+loaded.tiles[id].offset);
     frames=std::move(loaded);
     return true;
+}catch(const std::bad_alloc&){
+    return false;
 }
 float approach(float from,float to,float dt){return from+(to-from)*(1-expf(-dt*24));}
 void oval(Graphics &g,ARGB c,float x,float y,float rx,float ry){
@@ -399,6 +539,7 @@ struct Dizzy {
     Frames poses;
     ULONGLONG start=0,readyAt=0;
     int direction=0;
+    bool legacy=false;
     static constexpr int fps=24,blink=4,columns=4,rows=8,period=columns*rows;
     static constexpr int duration=(2*period+2*blink)*1000/fps;
 
@@ -415,10 +556,12 @@ struct Dizzy {
         }
         direction=orbit.update(now,dx/scale,dy/scale);
         if(!direction)return false;
-        if(!loadFrames(chibiExtras()/L"RMT_Dizzy.webp",columns,rows,poses)){
+        const auto folder=chibiExtras();
+        if(folder.empty() || !loadFrames(folder/L"RMT_Dizzy.webp",columns,rows,poses)){
             readyAt=now+5000;
             return false;
         }
+        legacy=folder.filename()==L"Chibi1";
         start=now;
         return true;
     }
@@ -509,23 +652,25 @@ Bitmap *Frames::frame(int index) const {
     if(same && playback.index==index)return image;
     const int size=peripheral?miniCell:cell;
     const int blocks=size/side;
-    const auto *src=indices.data()+index*blocks*blocks;
-    const auto *last=same?indices.data()+playback.index*blocks*blocks:nullptr;
-    if(last && !memcmp(last,src,blocks*blocks*sizeof(*src))){
+    if(same && offsets[playback.index]==offsets[index]){
         playback.index=index;
-        attention.source=nullptr;
         return image;
     }
     Rect bounds(0,0,size,size);
     BitmapData data{};
     if(image->LockBits(&bounds,ImageLockModeRead|ImageLockModeWrite,PixelFormat32bppPARGB,&data)!=Ok)
         return image;
-    for(int i=0;i<blocks*blocks;i++){
-        if(last && last[i]==src[i])continue;
-        const auto &tile=tiles[src[i]];
-        auto *dest=(BYTE*)data.Scan0+(i/blocks)*side*data.Stride+(i%blocks)*side*sizeof(ARGB);
-        tile.draw(pixels.data()+tile.offset,dest,data.Stride);
-    }
+    auto paint=[&](const auto &ids){
+        const auto *src=ids.data()+offsets[index];
+        const auto *last=same?ids.data()+offsets[playback.index]:nullptr;
+        for(int i=0;i<blocks*blocks;i++){
+            if(last && last[i]==src[i])continue;
+            const auto &tile=tiles[src[i]];
+            auto *dest=(BYTE*)data.Scan0+(i/blocks)*side*data.Stride+(i%blocks)*side*sizeof(ARGB);
+            tile.draw(pixels.data()+tile.offset,dest,data.Stride);
+        }
+    };
+    if(compact.empty())paint(indices);else paint(compact);
     image->UnlockBits(&data);
     playback.clip=this;
     playback.index=index;
@@ -609,20 +754,23 @@ struct Sequence {
         if(continuous && tick>=enter)return enter+int((tick-enter)%loop);
         return frameIndex(tick<duration()?int(tick):duration()-1);
     }
-    bool load(const std::filesystem::path &folder,const std::string &row,Frames &frames){
+    bool timing(const std::string &row,std::string &stem,int &columns){
         std::istringstream fields(row);
-        std::string stem;
-        int columns,mirror;
+        int mirror;
         if(!(fields>>stem>>columns>>fps>>enter>>loop>>repeat>>leave>>mirror))return false;
         constexpr auto allowed="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
         if(stem.size()>64 || stem.find_first_not_of(allowed)!=std::string::npos
             || columns<1 || columns>32 || (fps!=12 && fps!=24) || (mirror!=0 && mirror!=1)
             || enter<0 || enter>256 || loop<1 || loop>256 || leave<0 || leave>256
             || repeat<1 || repeat>100)return false;
-        const int count=enter+loop+leave;
-        const int rows=(count+columns-1)/columns;
-        if(count>256)return false;
         directional=mirror!=0;
+        return enter+loop+leave<=256;
+    }
+    bool load(const std::filesystem::path &folder,const std::string &row,Frames &frames){
+        std::string stem;
+        int columns;
+        if(!timing(row,stem,columns))return false;
+        const int rows=(enter+loop+leave+columns-1)/columns;
         return loadFrames(folder/("RMT_"+stem+".webp"),columns,rows,frames);
     }
 } sequence;
@@ -635,51 +783,101 @@ struct ActionEntry {
     std::string key,row;
 };
 using Actions=std::vector<ActionEntry>;
-void readActions(Actions &pool,int pack,const std::filesystem::path &folder){
-    std::ifstream manifest(folder/L"actions.tsv",std::ios::binary|std::ios::ate);
+template<typename Accept>
+void readActions(const std::filesystem::path &path,Accept accept){
+    if(path.empty())return;
+    std::ifstream manifest(path,std::ios::binary|std::ios::ate);
     if(!manifest || manifest.tellg()>64*1024)return;
-    // 旧混合包和已安装的分包可能仍含下架项，只读当前风格保留的动作。
-    const auto allowed=anime?animeActionIds:chibiActionIds;
     manifest.seekg(0);
     std::string row;
     while(std::getline(manifest,row)){
         const auto tab=row.find('\t');
         if(tab==0 || tab>64 || row[0]=='#')continue;
-        const auto key=row.substr(0,tab);
-        if(allowed.find("|"+key+"|")==std::string_view::npos)continue;
-        pool.push_back({DeskAction::Sequence,pack,folder,key,row});
+        accept(row.substr(0,tab),row);
     }
 }
-Actions availableActions(){
-    const auto root=petRoot/L"Extensions";
+static std::string_view takeStep(std::string_view &list){
+    const auto split=list.find(',');
+    auto key=list.substr(0,split);
+    list=split==list.npos?std::string_view{}:list.substr(split+1);
+    return key;
+}
+Actions availableActions(std::string_view steps={}){
+    const Extensions installed;
     Actions pool;
     std::error_code ec;
-    if(!std::filesystem::is_directory(root,ec))return pool;
-    auto extra=[&](DeskAction kind,int pack,const char *legacy,const char *file){
-        auto folder=root/packName(anime,pack);
-        if(*legacy && !std::filesystem::is_regular_file(folder/"actions.tsv",ec))folder=root/legacy;
-        if(std::filesystem::is_regular_file(folder/file,ec))
-            pool.push_back({kind,pack,folder,file,{}});
+    if(installed.roots.empty())return pool;
+    auto oldFolder=[](int n){
+        return std::string(n<10?"Actions0":"Actions")+std::to_string(n);
+    };
+    auto extra=[&](DeskAction kind,int pack,std::initializer_list<const char*> names,
+                   const char *file,const char *followup=nullptr){
+        auto folder=installed.special(names,file,followup);
+        if(!folder.empty())pool.push_back({kind,pack,folder,file,{}});
     };
     if(anime){
-        extra(DeskAction::Iaido,2,"Iaido","RMT_Iaido_Loop.webp");
-        extra(DeskAction::Soccer,1,"Soccer","RMT_Run_Loop.webp");
-    }else{
-        extra(DeskAction::Read,1,"","RMT_Read_Loop.webp");
-        extra(DeskAction::Doze,2,"Sleep","RMT_Doze_Loop.webp");
-    }
-    for(int pack:{1,2}){
-        const auto folder=root/packName(anime,pack);
-        if(std::filesystem::is_regular_file(folder/"actions.tsv",ec)){
-            readActions(pool,pack,folder);
-            continue;
+        extra(DeskAction::Iaido,2,{"Anime2","Iaido"},"RMT_Iaido_Loop.webp");
+        extra(DeskAction::Soccer,1,{"Anime1","Soccer"},"RMT_Run_Loop.webp","RMT_Shoot.webp");
+        for(int pack:{1,2}){
+            auto add=[&](const std::filesystem::path &folder){
+                readActions(installed.manifest(folder),[&](const auto &key,const auto &row){
+                    if(animeActionIds.find("|"+key+"|")!=std::string_view::npos &&
+                        std::none_of(pool.begin(),pool.end(),[&](const auto &a){return a.key==key;}) &&
+                        std::filesystem::is_regular_file(folder/("RMT_"+key+".webp"),ec))
+                        pool.push_back({DeskAction::Sequence,pack,folder,key,row});
+                });
+            };
+            for(const auto &root:installed.roots){
+                add(root/(pack==1?"Anime1":"Anime2"));
+                for(int n=pack*10-9;n<=pack*10;n++)add(root/oldFolder(n));
+            }
         }
-        // 已安装的旧版主题包可继续使用。混合主题只取当前画风，避免升级后重复。
-        for(int n=pack*10-9;n<=pack*10;n++){
-            const auto name=std::string(n<10?"Actions0":"Actions")+std::to_string(n);
-            readActions(pool,pack,root/name);
+        return pool;
+    }
+    // 按新包的清单顺序留位。新包优先，旧包只补本机缺少的图集，不重复列出同一动作。
+    std::unordered_map<std::string,size_t> positions;
+    auto fill=[&](const std::filesystem::path &folder,int onlyPack){
+        readActions(installed.manifest(folder),[&](const auto &key,const auto &row){
+            auto pos=positions.find(key);
+            if(pos==positions.end())return;
+            auto &entry=pool[pos->second];
+            if((onlyPack && entry.pack!=onlyPack) || !entry.folder.empty())return;
+            if(!std::filesystem::is_regular_file(folder/("RMT_"+key+".webp"),ec))return;
+            entry.folder=folder;
+            entry.row=row;
+        });
+    };
+    bool wanted[std::size(chibiFolders)]{};
+    auto includes=[&](std::string_view key){
+        if(steps.empty())return true;
+        auto list=steps;
+        while(!list.empty())if(takeStep(list)==key)return true;
+        return false;
+    };
+    for(int pack=1;pack<=int(std::size(chibiFolders));pack++){
+        if(steps.empty() && pack==1)
+            extra(DeskAction::Read,1,{chibiFolders[0],"Chibi1"},"RMT_Read_Loop.webp");
+        if(steps.empty() && pack==2)
+            extra(DeskAction::Doze,2,{chibiFolders[1],"Chibi2","Sleep"},"RMT_Doze_Loop.webp","RMT_Sleep_Loop.webp");
+        auto ids=chibiPackIds[pack-1];
+        while(!ids.empty()){
+            ids.remove_prefix(1);
+            auto key=ids.substr(0,ids.find('|'));
+            ids.remove_prefix(key.size());
+            if(key.empty() || !includes(key))continue;
+            wanted[pack-1]=true;
+            positions.emplace(key,pool.size());
+            pool.push_back({DeskAction::Sequence,pack,{},std::string(key),{}});
         }
     }
+    for(const auto &root:installed.roots){
+        for(int i=0;i<int(std::size(chibiFolders));++i)if(wanted[i])fill(root/chibiFolders[i],i+1);
+        fill(root/"Chibi1",0);
+        fill(root/"Chibi2",0);
+        if(std::any_of(pool.begin(),pool.end(),[](const auto &a){return a.folder.empty();}))
+            for(int n=1;n<=20;n++)fill(root/oldFolder(n),0);
+    }
+    std::erase_if(pool,[](const auto &a){return a.folder.empty();});
     return pool;
 }
 
@@ -1504,14 +1702,77 @@ void controller(Graphics &g,DWORD now){
     drawController(g,visiblePad(pad.Gamepad));
 }
 }
-static std::string activeKey,lastRandom,finishedManual;
+static std::string activeKey,lastRandom,finishedManual,activeSource;
 static int activePack=0;
+static std::string packId(std::string name){
+    for(char &c:name)if(c>='A' && c<='Z')c+='a'-'A';
+    return "pet-"+name;
+}
 static ULONGLONG nextRandom=0,randomEnd=0;
-static void resetAction(){
+
+// 情景决定唯一标签，播放表只负责该标签下的可选动作及其内部衔接。
+enum class Source { Drag, Voice, Chat, Task, Macro, Count, Touch, Alert };
+struct Phase {
+    std::string_view name;
+    Source source;
+    int priority;
+};
+static constexpr Phase phases[]={
+    {"Drag",Source::Drag,100},
+    {"Wake",Source::Voice,90},{"Hear",Source::Voice,90},{"Think",Source::Voice,90},
+    {"Speak",Source::Voice,90},{"Follow",Source::Voice,90},{"Chat",Source::Chat,85},
+    {"Task",Source::Task,70},{"Cmd",Source::Macro,60}
+};
+struct Request {
+    std::string_view tag;
+    Source source{};
+    int priority=0;
+    ULONGLONG serial=0,ready=0,expires=0;
+    const PetProgram *program=nullptr;
+    bool resume=false,ending=false,failed=false;
+};
+static std::array<Request,size_t(Source::Count)> states;
+static Request effect;
+static ULONGLONG serial=0,responding=0,alertAfter=0;
+static bool hidden=false;
+static Request &state(Source source){return states[size_t(source)];}
+static constexpr ULONGLONG reactionLimit=60000,storyLimit=45000;
+static std::vector<std::string_view> history;
+static Actions parts;
+static size_t part=0;
+static ULONGLONG deadline=0;
+static struct {
+    int pack=0;
+    ULONGLONG elapsed=0;
+    std::string source,row;
+} paused;
+static bool manualPending=false;
+static std::string manualRow;
+
+static const ActionEntry *findAction(const Actions &pool,std::string_view key){
+    if(key=="Read")key="RMT_Read_Loop.webp";
+    else if(key=="Doze")key="RMT_Doze_Loop.webp";
+    auto it=std::find_if(pool.begin(),pool.end(),[&](const auto &a){return a.key==key;});
+    return it==pool.end()?nullptr:&*it;
+}
+static ULONGLONG actionEnd(){
+    const auto fps=actionFps();
+    return actionStart+(actionCycleFrames()*1000+fps/2)/fps;
+}
+static bool manualActive(){return !responding && !randomEnd && !activeKey.empty();}
+static void pauseManual(ULONGLONG now){
+    if(!manualActive())return;
+    finishedManual=activeKey;
+    if(deskAction!=DeskAction::Sequence || sequence.continuous)
+        paused={activePack,(now>actionStart?now-actionStart:0)+(deskAction==DeskAction::Sleep?dozeDurationMs:0),
+                activeSource,manualRow};
+}
+// 切换画面时释放上一份图集。各来源的业务状态、当前编排与点播书签分开管理。
+static void clearFrame(){
     activeKey.clear();
-    finishedManual.clear();
+    activeSource.clear();
     activePack=0;
-    nextRandom=randomEnd=0;
+    manualRow.clear();
     currentFrame.source=nullptr;
     reading=Reading{};
     playback.clip=nullptr;
@@ -1523,11 +1784,130 @@ static void resetAction(){
     idleStart=actionStart=GetTickCount64();
     attention=Attention{};
 }
+static void finishTemporary(){
+    responding=0;
+    parts.clear();
+    part=0;
+    deadline=nextRandom=randomEnd=0;
+    if(!activeKey.empty() || !attention.dizzy.poses.empty())clearFrame();
+}
+static void resetAction(){
+    finishTemporary();
+    states={};
+    effect={};
+    paused={};
+    manualPending=false;
+    finishedManual.clear();
+    history.clear();
+    alertAfter=0;
+    lastRandom.clear();
+}
+static Request *foreground(ULONGLONG now){
+    Request *best=nullptr;
+    for(auto &r:states){
+        if(r.expires && now>=r.expires){
+            if(r.source==Source::Macro)working=false;
+            r={};
+        }
+        if(r.serial && now>=r.ready && (!best || r.priority>best->priority))best=&r;
+    }
+    // 短反馈一旦被遮住就过期，不排队等待下一次空闲。
+    if(effect.serial && ((best && best->priority>effect.priority) ||
+        (effect.priority<55 && (manualPending || paused.pack || manualActive()))))effect={};
+    if(effect.serial && (!best || effect.priority>best->priority))best=&effect;
+    // 即使前台仍在循环，新到达的后台阶段也只能恢复到中段。
+    if(best)for(auto &other:states)if(other.serial && &other!=best)other.resume=true;
+    return best;
+}
+static bool anyState(){
+    return std::any_of(states.begin(),states.end(),[](const auto &r){return r.serial!=0;});
+}
+extern "C" int desk_in_conversation(){
+    return state(Source::Voice).serial || state(Source::Chat).serial ||
+        (effect.serial && (effect.source==Source::Voice || effect.source==Source::Chat));
+}
+extern "C" void desk_visibility(int value){
+    hidden=value!=0;
+    if(!hidden || peripheral)return;
+    state(Source::Drag)={};
+    effect={};
+    for(auto &r:states)if(r.serial)r.resume=true;
+    pauseManual(GetTickCount64());
+    finishTemporary();
+    attention=Attention{};
+}
+static void signalPhase(std::string_view event,bool snapshot){
+    if(peripheral || anime)return;
+    const auto now=GetTickCount64();
+    for(auto &p:phases){
+        if(p.name!=event)continue;
+        if(p.source==Source::Drag && hidden)return;
+        auto &r=state(p.source);
+        if(p.source==Source::Macro)working=true;
+        const auto until=p.source==Source::Drag?0:now+reactionLimit;
+        if(r.tag==event){
+            r.expires=until;
+            if(snapshot && r.failed){r.failed=false;r.resume=true;}
+            return;
+        }
+        if(effect.source==p.source)effect={};
+        r={p.name,p.source,p.priority,++serial,now+(p.source==Source::Macro && !snapshot?300:0),until};
+        r.resume=snapshot || hidden;
+        for(const auto &other:states)
+            if(other.priority>p.priority && other.ready<=now && (!other.expires || now<other.expires))r.resume=true;
+        if(effect.priority>p.priority)r.resume=true;
+        return;
+    }
+    if(snapshot)return;
+    // 只有仍然可见且前序匹配的阶段可以播放同一套动作的正常收尾。
+    static constexpr struct {std::string_view name; Source source; std::string_view prior;} ends[]={
+        {"Drop",Source::Drag,"Drag"},{"Heard",Source::Voice,"Hear"},{"Spoken",Source::Voice,"Speak"},
+        {"Answer",Source::Chat,"Chat"},{"TaskEnd",Source::Task,"Task"},{"CmdEnd",Source::Macro,"Cmd"},
+        {"VoiceCancel",Source::Voice,{}},{"ChatCancel",Source::Chat,{}},
+        {"TaskCancel",Source::Task,{}},{"CmdCancel",Source::Macro,{}}
+    };
+    for(auto &e:ends){
+        if(e.name!=event)continue;
+        auto &r=state(e.source);
+        if(!e.prior.empty() && e.prior!=r.tag)return;
+        if(e.source==Source::Macro)working=false;
+        if(effect.source==e.source)effect={};
+        if(!hidden && !e.prior.empty() && r.serial==responding && r.program && !r.program->end.empty()
+           && (!r.expires || now<r.expires)){
+            effect=r;
+            effect.ending=true;
+            effect.resume=false;
+            effect.serial=++serial;
+            if(e.source==Source::Drag)effect.priority=82;
+        }
+        r={};
+        return;
+    }
+    if(hidden)return;
+    static constexpr std::string_view touches[]={"Touch1","Touch2","Touch3","Touch4"};
+    static constexpr std::string_view doubles[]={"Double1","Double2","Double3","Double4"};
+    for(size_t i=0;i<std::size(touches);i++){
+        if(event!=touches[i])continue;
+        const bool live=effect.serial && (effect.serial!=responding || now<actionEnd());
+        if(live && effect.tag==doubles[i])return;
+        const bool again=live && effect.tag==touches[i];
+        if(!effect.serial || effect.priority<=80)
+            effect={again?doubles[i]:touches[i],Source::Touch,80,++serial};
+        return;
+    }
+    for(std::string_view tag:{"Alert1","Alert2","Alert3"}){
+        if(event==tag && now>=alertAfter && !effect.serial)
+            effect={tag,Source::Alert,50,++serial};
+    }
+}
+extern "C" void desk_react(const char *event){signalPhase(event,false);}
+extern "C" void desk_snapshot(const char *event){signalPhase(event,true);}
 static bool loadPair(const std::filesystem::path &folder,const wchar_t *first,int columns,int rows,
                      const wchar_t *second,int nextColumns,int nextRows){
     Frames initial;
-    if(!loadFrames(folder/first,columns,rows,initial)
-        || !loadFrames(folder/second,nextColumns,nextRows,followupFrames))return false;
+    const auto followup=Extensions{}.file(folder.filename(),second);
+    if(followup.empty() || !loadFrames(folder/first,columns,rows,initial)
+        || !loadFrames(followup,nextColumns,nextRows,followupFrames))return false;
     actionFrames=std::move(initial);
     return true;
 }
@@ -1555,67 +1935,252 @@ static bool playAction(const ActionEntry &entry){
     default:return false;
     }
     activePack=entry.pack;
+    activeSource=packId(folder.filename().string());
     activeKey=entry.key;
     deskAction=entry.kind;
     actionStart=GetTickCount64();
     return true;
 }
+static bool startManual(const ActionEntry &entry){
+    if(!playAction(entry))return false;
+    manualRow=entry.row;
+    if(deskAction==DeskAction::Sequence)
+        sequence.continuous=anime ? sequence.repeat>1 : petManualLoops.find("|"+activeKey+"|")!=petManualLoops.npos;
+    return true;
+}
+static void resumeManual(){
+    auto saved=std::move(paused);
+    paused={};
+    manualPending=false;
+    const auto pool=availableActions();
+    const auto *entry=findAction(pool,finishedManual);
+    if(!entry || (saved.pack && (entry->pack!=saved.pack || saved.row!=entry->row ||
+       packId(entry->folder.filename().string())!=saved.source)) || !startManual(*entry))return;
+    actionStart-=std::min(actionStart,saved.elapsed);
+}
 extern "C" void desk_cycle_action(int returnIdle){
-    if(peripheral)return;
-    const auto previous=activeKey.empty()?finishedManual:activeKey;
-    resetAction();
+    if(peripheral || hidden)return;
+    auto previous=manualActive()?activeKey:finishedManual;
+    manualPending=false;
+    paused={};
+    finishedManual.clear();
+    if(effect.priority<55)effect={};
+    if(!responding)finishTemporary();
     if(returnIdle)return;
     const auto pool=availableActions();
-    auto it=std::find_if(pool.begin(),pool.end(),[&](const ActionEntry &a){return a.key==previous;});
+    auto it=std::find_if(pool.begin(),pool.end(),[&](const auto &a){return a.key==previous;});
     if(it==pool.end())it=pool.begin();
     else ++it;
-    for(;it!=pool.end();++it)if(playAction(*it)){
-        if(deskAction==DeskAction::Sequence)sequence.continuous=sequence.repeat>1;
-        return;
+    // 正在拖动或应答时只替换预定的点播项，不打断业务状态。
+    const bool defer=responding || foreground(GetTickCount64());
+    for(;it!=pool.end();++it){
+        if(defer || startManual(*it)){
+            finishedManual=it->key;
+            manualPending=defer;
+            return;
+        }
     }
 }
-static ULONGLONG actionEnd(){
-    // 与 actionFrameNumber 同样按最近毫秒取整，避免 50 帧等片段收尾时提前闪回首帧。
-    const auto fps=actionFps();
-    return actionStart+(actionCycleFrames()*1000+fps/2)/fps;
+// 开播前核对整组的帧表和时长。旧版独立前作可省略或单独播放，残缺的续篇不能跳到结尾。
+static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending){
+    parts.clear();
+    part=0;
+    if(!p.end.empty()){
+        auto end=findAction(pool,p.end);
+        Sequence timing;
+        std::string stem;
+        int columns;
+        if(!end || !timing.timing(end->row,stem,columns))return false;
+        if(ending){
+            parts.push_back(*end);
+            return true;
+        }
+    }
+    auto list=p.steps;
+    bool prelude=false,missing=false;
+    unsigned duration=0;
+    while(!list.empty()){
+        auto key=takeStep(list);
+        const bool optional=key.starts_with('?');
+        if(optional)key.remove_prefix(1);
+        auto entry=findAction(pool,key);
+        if(!entry){missing|=!optional;continue;}
+        if(entry->kind==DeskAction::Sequence){
+            Sequence timing;
+            std::string stem;
+            int columns;
+            if(!timing.timing(entry->row,stem,columns)){
+                if(optional)continue;
+                return false;
+            }
+            duration+=(timing.duration()*1000+timing.fps/2)/timing.fps;
+        }else if(entry->kind==DeskAction::Read)duration+=9000;
+        else if(entry->kind==DeskAction::Doze)duration+=dozeDurationMs+6000;
+        prelude|=optional;
+        parts.push_back(*entry);
+    }
+    if(parts.empty() || (missing && !(prelude && parts.size()==1)))return false;
+    return !automatic || duration<=storyLimit;
+}
+static bool startPart(Request *r){
+    if(part>=parts.size())return false;
+    if(!playAction(parts[part]))return false;
+    if(r){
+        const bool hold=r!=&effect && part+1==parts.size();
+        if(part+1<parts.size())sequence.repeat=1;
+        sequence.continuous=hold;
+        if(hold && r->resume)actionStart-=(sequence.enter*1000+sequence.fps/2)/sequence.fps;
+        responding=r->serial;
+        if(r->source==Source::Alert)alertAfter=actionStart+10000;
+    }else{
+        if(!part)deadline=actionStart+storyLimit;
+        if(deskAction==DeskAction::Read)randomEnd=actionStart+9000;
+        else if(deskAction==DeskAction::Doze)randomEnd=actionStart+dozeDurationMs+6000;
+        else randomEnd=actionEnd();
+    }
+    return true;
+}
+static bool nextPart(Request *r){
+    if(++part>=parts.size())return false;
+    clearFrame();
+    return startPart(r);
+}
+// 每个标签只匹配完整名称。每个入口至多一票。优先未播过的，候选不足才从最早的记录开始放宽。
+static bool chooseProgram(std::string_view tag,Request *r=nullptr){
+    const std::string token="|"+std::string(tag)+"|";
+    std::vector<const PetProgram*> choices;
+    std::string wanted;
+    for(const auto &p:petPrograms){
+        if(r && r->program && r->program!=&p)continue;
+        if(p.tags.find(token)==p.tags.npos)continue;
+        choices.push_back(&p);
+        if(r){wanted+=p.steps;wanted+=',';wanted+=p.end;wanted+=',';}
+    }
+    if(choices.empty())return false;
+    std::shuffle(choices.begin(),choices.end(),actionRng);
+    if(!r && !history.empty()){
+        auto rank=[](auto *p){
+            auto it=std::find(history.begin(),history.end(),p->id);
+            return it==history.end()?0:int(it-history.begin())+1;
+        };
+        std::stable_sort(choices.begin(),choices.end(),[&](auto a,auto b){return rank(a)<rank(b);});
+    }
+    const auto pool=availableActions(wanted);
+    for(auto p:choices){
+        if(!prepare(*p,pool,!r,r && r->ending))continue;
+        if(r && r->resume)part=parts.size()-1;
+        if(!startPart(r)){
+            // 可省略前作的图集可能损坏。必要片段失败时只能改选同标签的另一整组。
+            auto steps=p->steps;
+            if(!steps.starts_with('?') || parts.size()<2 || parts.front().key!=takeStep(steps).substr(1)
+                || !nextPart(r))continue;
+            if(!r)deadline=actionStart+storyLimit;
+        }
+        if(r)r->program=p;
+        else{
+            std::erase(history,p->id);
+            history.push_back(p->id);
+            if(history.size()>8)history.erase(history.begin());
+        }
+        return true;
+    }
+    parts.clear();
+    return false;
+}
+// 本地时间只在待机到点时读取。每个窗口只占一次机会，跨午夜仍属于同一晚。
+static std::string_view idleTag(const SYSTEMTIME &local){
+    const int h=local.wHour;
+    const int slot=h>=11 && h<13?0:h==13?1:h>=18 && h<20?2:h>=22 || h<6?3:-1;
+    if(slot<0)return "General";
+    FILETIME ft{};
+    if(!SystemTimeToFileTime(&local,&ft))return "General";
+    const ULONGLONG hours=((ULONGLONG(ft.dwHighDateTime)<<32)|ft.dwLowDateTime)/36000000000ULL;
+    const auto day=(hours-6)/24;
+    static ULONGLONG seen[4]{};
+    if(seen[slot]==day)return "General";
+    seen[slot]=day;
+    return slot==3?"Night":slot==1?"Lunch":"Meal";
+}
+static bool updateReaction(ULONGLONG now){
+    auto *r=foreground(now);
+    if(r && responding==r->serial){
+        if(sequence.continuous || now<actionEnd())return true;
+        if(nextPart(r))return true;
+        if(r==&effect)effect={};
+        else r->failed=true;
+        r=foreground(now);
+    }
+    if(responding)finishTemporary();
+    if(!r)return false;
+    if(r->failed)return true;
+    pauseManual(now);
+    finishTemporary();
+    if(chooseProgram(r->tag,r))return true;
+    if(r==&effect)effect={};
+    else r->failed=true;
+    return true;
 }
 static void autoplay(ULONGLONG now,bool busy){
+    if(hidden)return;
     static ULONGLONG last=0;
-    bool resume=last && now-last>1000;
+    const bool resume=last && now>last+1000;
     last=now;
-    // 非周期的中键点播自然结束，记住位置，下一次中键仍可选到后一个动作。
-    if(!randomEnd && deskAction==DeskAction::Sequence && !sequence.continuous && now>=actionEnd()){
-        auto previous=std::move(activeKey);
-        resetAction();
-        finishedManual=std::move(previous);
+    if(resume && effect.serial==responding)effect={};
+    if(updateReaction(now))return;
+    busy|=working && !state(Source::Macro).serial;
+    if(paused.pack || manualPending)resumeManual();
+    if(manualActive() && deskAction==DeskAction::Sequence && !sequence.continuous && now>=actionEnd()){
+        finishedManual=activeKey;
+        finishTemporary();
     }
-    if(randomEnd && (now>=randomEnd || busy || resume))resetAction();
-    if(busy || resume || deskAction!=DeskAction::Idle || !attention.dizzy.poses.empty()){
+    if(randomEnd && (now>=randomEnd || busy || resume)){
+        if(!busy && !resume && now<deadline && nextPart(nullptr))return;
+        finishTemporary();
+    }
+    if(busy || resume || working || anyState() || deskAction!=DeskAction::Idle || !attention.dizzy.poses.empty()){
         nextRandom=0;
         return;
     }
     if(!nextRandom)nextRandom=now+std::uniform_int_distribution<int>(30000,60000)(actionRng);
     if(now<nextRandom)return;
     nextRandom=0;
+    if(!anime){
+        SYSTEMTIME local{};
+        GetLocalTime(&local);
+        if(chooseProgram(idleTag(local)))attention=Attention{};
+        return;
+    }
     auto pool=availableActions();
     shuffleActions(pool,lastRandom);
-    for(const auto &entry:pool){
-        if(!playAction(entry))continue;
+    for(const auto &entry:pool)if(playAction(entry)){
         attention=Attention{};
-        lastRandom=entry.key;
-        // 主题动作含进入、规定次数的循环、收尾。趴读三轮，瞌睡接两轮熟睡。
-        if(deskAction==DeskAction::Read)randomEnd=actionStart+9000;
-        else if(deskAction==DeskAction::Doze)randomEnd=actionStart+dozeDurationMs+6000;
-        else randomEnd=actionEnd();
+        lastRandom=activeKey;
+        randomEnd=actionEnd();
         break;
     }
 }
 extern "C" void desk_stop_animation(const char *id){
     if(peripheral)return;
     const std::string_view name(id);
-    auto pack=anime?(name=="pet-anime1"?1:name=="pet-anime2"?2:0)
-                   :(name=="pet-chibi1"?1:name=="pet-chibi2"?2:0);
-    if(pack && (pack==activePack || (pack==1 && !attention.dizzy.poses.empty())))resetAction();
+    if(name.empty())return;
+    // 新包卸载连同旧目录中属于它的动作一起停止。旧版卸载通知只针对实际来源。
+    int pack=0;
+    if(anime)pack=name=="pet-anime1"?1:name=="pet-anime2"?2:0;
+    else for(int i=0;i<int(std::size(chibiFolders));++i)
+        if(name==packId(chibiFolders[i]))pack=i+1;
+    const bool oldTouch=name=="pet-chibi1";
+    if(pack==1 || (oldTouch && (activeSource==name ||
+        Extensions{}.file(chibiFolders[0],"actions.tsv").empty()))){
+        if(effect.ending || !effect.program || activePack==1)effect={};
+        for(auto &r:states)if(r.serial){r.failed=true;r.resume=true;}
+    }
+    if((pack && pack==paused.pack) || name==paused.source)paused={};
+    const auto &dizzy=attention.dizzy;
+    if((pack && pack==activePack) || name==activeSource ||
+        (!dizzy.poses.empty() && (pack==1 || (oldTouch && dizzy.legacy)))){
+        if(effect.serial==responding)effect={};
+        finishTemporary();
+    }
 }
 extern "C" void desk_close(){
     resetAction();
@@ -1657,7 +2222,7 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     scale=size/320.f;top=(float)padTop;
     canvas=new Bitmap(size,size+padTop,size*4,PixelFormat32bppPARGB,pixels);
     if(canvas->GetLastStatus()!=Ok)return 0;
-    petRoot=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet";
+    petRoot=std::filesystem::path(dir).parent_path().parent_path()/L"Pet";
     const int frameSize=peripheral?miniCell:cell;
     const auto idleRoot=(peripheral?petRoot/L"Mini":petRoot)/L"Idle";
     if(loadFrames(idleRoot/L"RMT_idle_Pink.webp",6,3,idleFrames,frameSize))
@@ -1795,7 +2360,7 @@ extern "C" void desk_input(HRAWINPUT h){
 }
 // 主桌宠单独接收窗口内坐标，外设不参与视线跟随和气泡。
 extern "C" void desk_attention(HWND hwnd,int busy,float dt){
-    autoplay(GetTickCount64(),busy || working);
+    autoplay(GetTickCount64(),busy);
     const auto now=GetTickCount64();
     if(directionalAction()){
         attention.lastFrame=now; // 与 desk_draw 使用同一时刻，避免在循环边界错开一帧。
@@ -1803,7 +2368,7 @@ extern "C" void desk_attention(HWND hwnd,int busy,float dt){
     }else if(deskAction==DeskAction::Idle){
         POINT p{};
         bool valid=GetCursorPos(&p) && ScreenToClient(hwnd,&p);
-        attention.update(now,dt,p,busy || !valid);
+        attention.update(now,dt,p,busy || anyState() || !valid);
     }
 }
 extern "C" void desk_draw(float dt){
