@@ -1577,6 +1577,10 @@ function New-RMTAssets {
         @{ Dest = $_; Src = "Images\Soft\$_" }
     })
 
+    # 桌宠主题包在两个架构中共用。先核对宿主播放清单和下载摘要，再生成 ZIP。
+    & python -B -X utf8 (Join-Path $PSScriptRoot 'SyncPetActions.py') --check --output $assetsDir
+    if ($LASTEXITCODE -ne 0) { throw "桌宠主题包校验失败：$Arch" }
+
     # 为「文件校验」生成 YOLO 修复包。
     $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"
     $yoloFiles = @("RMT_YOLO.dll", "DirectML.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll")

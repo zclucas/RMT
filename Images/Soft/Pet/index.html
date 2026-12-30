@@ -40,7 +40,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;padding-bot
 .tools select{padding:0 5px}
 #badges{position:absolute;top:15px;left:16px;display:flex;gap:7px}
 .badge,.stageinfo{font-size:12px;background:#17171fe8;padding:6px 10px;border-radius:7px;color:#f2eff7}
-.badge{display:flex;align-items:center;gap:7px}
+.badge{display:flex;align-items:center;gap:7px;min-width:0}
+#clipName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--tone)}
 .stageinfo{position:absolute;bottom:13px;left:15px;max-width:calc(100% - 30px);flex-wrap:wrap;gap:5px 14px}
 #problem{position:absolute;background:#552436;padding:14px;color:#ffd9df;max-width:90%;overflow-wrap:anywhere;border-radius:8px}
@@ -79,6 +80,8 @@ aside{display:flex;flex-direction:column;gap:16px}
 .block{display:grid;gap:12px}
 .title{display:flex;align-items:center;gap:9px}
 .title select{flex:1;min-width:0;font-weight:600;height:38px}
+.title .category{flex:0 0 36%;font-size:13px;font-weight:400;padding:0 5px}
+.part select{flex:1;min-width:0}
 .letter{font:bold 15px/30px "Segoe UI",sans-serif;text-align:center;width:30px;border-radius:8px;background:color-mix(in srgb,var(--tone) 15%,var(--well));color:var(--tone)}
 #block0{--tone:var(--pink)}#block1{--tone:var(--mint)}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -93,15 +96,33 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
 .settings{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:15px}
 .note{font-size:12px;line-height:1.8;color:var(--muted);margin-top:auto}
 .summary{font-size:12px;color:var(--tone);line-height:1.6}
+#allFrames{height:30px;font-size:13px;gap:5px;color:var(--pink)}
+#allFrames svg{width:15px}
+.show-source aside{height:clamp(590px,calc(100dvh - 100px),1050px)}
+.show-source :is(.fields,.part,.summary,.settings,.note,.tabs,#join){display:none}
+#sources{display:flex;flex-direction:column;min-height:0;gap:10px;flex:1}
+#sheets{overflow-y:auto;scrollbar-color:#52515d transparent;scrollbar-width:thin;padding-right:5px}
+#sheets h3{position:sticky;top:0;margin:0 0 6px;padding:6px 0;background:var(--panel);color:var(--tone);font-size:14px}
+#sheets small{font-weight:400}
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px;margin-bottom:10px}
+.source{display:block;min-width:0;padding:0 0 4px;height:auto;background:#2b2b35;border-color:transparent}
+.source canvas{display:block;width:100%;aspect-ratio:1}
+.source span{display:block;font-size:12px;color:var(--muted)}
+.source[data-part=进入] span{color:var(--mint)}
+.source[data-part=收尾] span{color:#ffce98}
+.source.current{border-color:var(--tone);background:color-mix(in srgb,var(--tone) 15%,#23232a)}
+.source.current span{color:var(--tone)}
 [hidden]{display:none!important}
 @media(min-width:801px){
  main{align-items:start}
+ main.show-source{grid-template-columns:minmax(0,1fr) clamp(330px,41%,575px)}
+ #badges{max-width:calc(100% - 278px)}
  .viewer{position:sticky;top:10px;height:clamp(590px,calc(100dvh - 100px),1050px)}
  .stage{min-height:0}
  .stage:fullscreen{min-height:100vh}
 }
 @media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 310px;gap:10px}.controls,aside{padding:14px}.transport,.group{gap:3px}.tools{right:8px}#badges{left:8px}}
-@media(max-width:800px){main{grid-template-columns:1fr}header{height:62px}.brand span{display:none}.stage{min-height:390px}#badges{top:55px}.stageinfo{font-size:11px}.transport{gap:6px}.controls{padding:12px}.tools{top:9px}.thumb{flex-basis:54px}.thumb canvas{width:50px;height:50px}}
+@media(max-width:800px){main{grid-template-columns:1fr}header{height:62px}.brand span{display:none}.stage{min-height:390px}#badges{top:55px;max-width:calc(100% - 24px)}.stageinfo{font-size:11px}.transport{gap:6px}.controls{padding:12px}.tools{top:9px}.thumb{flex-basis:54px}.thumb canvas{width:50px;height:50px}}
 </style>
 </head>
 <body>
@@ -117,7 +138,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
  <div class="brand"><svg viewBox="0 0 40 40"><path fill="#ffabc31a" d="M11 18C5 9 7 2 11 3Q16 3 18 15H22Q25 2 30 3Q36 5 29 18C39 25 34 37 20 37C5 37 1 25 11 18Z"/><path stroke-width="3" d="M14 25v1m12-1v1"/><path d="M18 29q2 3 4 0"/></svg><h1>若梦兔</h1><span>动画预览</span></div>
  <a href="README.md" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M5 3H20V21H5Q3 21 3 19V5Q3 3 5 3ZM3 18Q3 16 5 16H20M8 8H15M8 11H12"/></svg>资源清单</a>
 </header>
-<main>
+<main id="preview">
 <section class="viewer" aria-label="动画播放器">
  <div class="stage" id="stage" data-bg="plain">
   <canvas id="actor" aria-label="当前帧"></canvas>
@@ -148,7 +169,10 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
  </div>
 </section>
 <aside>
- <div class="row"><h2>播放编排</h2><button class="link" id="reset"><svg><use href="#restartIcon"/></svg>恢复默认</button></div>
+ <div class="row"><h2 id="panelTitle">播放编排</h2><div class="group">
+  <button id="allFrames" aria-expanded="false" aria-controls="sources" hidden><svg viewBox="0 0 24 24"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg><span id="panelToggle">全帧</span></button>
+  <button class="link" id="reset"><svg><use href="#restartIcon"/></svg>恢复默认</button>
+ </div></div>
  <div class="tabs"><button id="single" class="active" aria-pressed="true">单动作</button><button id="pair" aria-pressed="false">双动作衔接</button></div>
  <div class="block" id="block0"></div>
  <div id="join" hidden>
@@ -157,6 +181,10 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <button id="boundary">逐帧检查</button>
  </div>
  <div class="block" id="block1" hidden></div>
+ <div id="sources" hidden>
+  <div id="sheets" aria-label="原始图集帧序"></div>
+  <p class="sub">保留停顿帧，循环段只列一遍。点击帧号暂停定位，未编入的片段会恢复完整动作。</p>
+ </div>
  <div class="settings">
   <div class="row"><h2>片段设置</h2><span id="duration" class="sub"></span></div>
   <label><input type="checkbox" id="transitions" checked>包含进入和退出过渡</label>
@@ -166,6 +194,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
  <p class="note">进入和退出各一次，中间按本体次数循环。<br>关闭整段循环可在退出后停止。<br>空格播放或暂停，方向键逐帧查看。<br>调整仅用于本页预览，不修改桌宠设置。</p>
 </aside>
 </main>
+<script src="actions.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -181,9 +210,10 @@ const readContext=readCanvas.getContext('2d');
 function readFrame(j){
  const id=readTimeline[j],ctx=readContext;
  ctx.clearRect(0,0,300,300);
- ctx.drawImage(images.read,0,0,300,300,0,0,300,300);
+ const image=images.get(clips.read[0]);
+ ctx.drawImage(image,0,0,300,300,0,0,300,300);
  ctx.clearRect(48,32,160,176);
- ctx.drawImage(images.read,id%2*160,304+Math.floor(id/2)*176,160,176,48,32,160,176);
+ ctx.drawImage(image,id%2*160,304+Math.floor(id/2)*176,160,176,48,32,160,176);
  return readCanvas;
 }
 const clips = {
@@ -206,15 +236,37 @@ const clips = {
 const actions = {
  idle:['待机呼吸'], dizzy:['晕头转向'], read:['趴着看书'], iaido:['居合斩'], run:['带球奔跑'], shoot:['射门'], doze:['抱膝打瞌睡'], sleep:['呼呼睡觉'], sit:['坐姿休息','sitEnter','sitLeave'], left:['向左走动'], walk:['向右走动']
 };
+const groups=new Map([['常用动作',Object.keys(actions)],['外设片段',['sitEnter','sit','sitBlink','sitLeave','left','leftBlink','walk','blink'].map(key=>'clip-'+key)]]);
+const partNames=['坐下','坐姿 · 本体','坐姿 · 眨眼替换帧','起身（倒放）','左走 · 本体','左走 · 眨眼替换帧','右走 · 本体','右走 · 眨眼替换帧'];
+// 同一张图集内按进入、本体、收尾顺序排帧。末行透明格不参与播放。
+for(const [group,id,name,path,cols,fps,enter,loop,exit] of window.petActions||[]){
+ const key='pet-'+id, count=enter+loop+exit, ms=1000/fps;
+ const intro=enter?key+'-in':null, outro=exit?key+'-out':null;
+ actions[key]=[name,intro,outro];
+ clips[key]=[path,cols,loop,ms,intro||outro?'循环':name,enter,count];
+ if(intro)clips[intro]=[path,cols,enter,ms,'进入',0,count];
+ if(outro)clips[outro]=[path,cols,exit,ms,'收尾',enter+loop,count];
+ if(!groups.has(group))groups.set(group,[]);
+ groups.get(group).push(key);
+}
 const tones=['#ffabc3','#87dacc'];
 const rightClips={walk:'left',blink:'leftBlink'};
 const clipKey=key=>rightClips[key]||(key==='sitLeave'?'sitEnter':key);
-const defaults = key => ({
- key,loops:key==='run'?4:key==='shoot'||key==='dizzy'||key.startsWith('clip-')?1:3,
- ms:clips[clipKey(key.replace('clip-',''))][3],transition:1000/12
-});
-const images = {};
-let slots=[defaults('idle'),defaults('walk')],paired=false,playing=true,repeat=true;
+function defaults(key,part=''){
+ const ms=clips[clipKey(part||key.replace('clip-',''))][3];
+ const single=part||key==='shoot'||key==='dizzy'||key.startsWith('clip-');
+ // 网页完整预览固定三轮，独立于宿主分组清单的播放次数。
+ const loops=single?1:key==='run'?4:3;
+ return {key,part,loops,ms,transition:key==='sit'?1000/12:ms};
+}
+function linkedAction(){
+ const key='pet-'+location.hash.slice(1).split('/')[0];
+ return actions[key]?key:'idle';
+}
+const images=new Map();
+let galleryOpen=location.hash.endsWith('/all'),sourceButtons=[[],[]],currentSource=null;
+let wasFullPreview=false;
+let slots=[defaults(linkedAction()),defaults('walk')],paired=false,playing=true,repeat=true;
 let frames=[],segments=[],duration=0,joinFrame=0,position=0,current=-1,minTravel=0,maxTravel=0,ready=false;
 const fmt=n=>String(+n.toFixed(2));
 const seconds=ms=>(ms/1000).toFixed(2);
@@ -224,20 +276,34 @@ const frameSize=300;
 const sourceSize=key=>clips[clipKey(key)][0].startsWith('Mini/')?80:frameSize;
 function setupBlock(i){
  const slot=slots[i], box=$('block'+i);
- const actionOptions=Object.entries(actions).map(([key,a])=>'<option value="'+key+'">'+a[0]+'</option>').join('');
- const parts=['sitEnter','sit','sitBlink','sitLeave','left','leftBlink','walk','blink'];
- const names=['坐下','坐姿 · 本体','坐姿 · 眨眼替换帧','起身（倒放）','左走 · 本体','左走 · 眨眼替换帧','右走 · 本体','右走 · 眨眼替换帧'];
- const options='<optgroup label="完整动作">'+actionOptions+'</optgroup><optgroup label="单独片段">'+
-   parts.map((key,k)=>'<option value="clip-'+key+'">'+names[k]+'</option>').join('')+'</optgroup>';
- box.innerHTML='<div class="title"><span class="letter">'+(i?'B':'A')+'</span><select aria-label="动作 '+(i?'B':'A')+'" id="action'+i+'">'+options+'</select></div>'+
-  '<div class="fields"><label>本体帧率 · FPS<input type="number" min="12" max="60" step="0.01" value="'+fmt(1000/slot.ms)+'" id="fps'+i+'"></label>'+
-  '<label>'+(slot.key.startsWith('clip-')?'片段循环':'本体循环')+'（次）<input type="number" min="1" max="10" step="1" value="'+slot.loops+'" id="loops'+i+'"></label></div>'+
+ const letter=i?'B':'A', single=slot.part||slot.key.startsWith('clip-');
+ box.innerHTML='<div class="title"><span class="letter">'+letter+'</span><select class="category" aria-label="分组 '+letter+'" id="group'+i+'"></select><select aria-label="动作 '+letter+'" id="action'+i+'"></select></div>'+
+  '<label class="part" hidden>播放片段<select id="part'+i+'"></select></label>'+
+  '<div class="fields"><label>'+(single?'片段帧率':'本体帧率')+' · FPS<input type="number" min="12" max="60" step="0.01" value="'+fmt(1000/slot.ms)+'" id="fps'+i+'"></label>'+
+  '<label>'+(single?'片段循环':'本体循环')+'（次）<input type="number" min="1" max="10" step="1" value="'+slot.loops+'" id="loops'+i+'"></label></div>'+
   '<div class="fields" id="transRow'+i+'"><label>过渡 · 毫秒 / 帧<input type="number" min="10" max="83.33" step="0.01" value="'+fmt(slot.transition)+'" id="trans'+i+'"></label>'+
   '<label>过渡帧率<span id="transFps'+i+'"></span></label></div>'+
   '<div class="summary" id="summary'+i+'"></div>';
- const pick=$('action'+i);
- pick.value=slot.key;
- pick.onchange=()=>{slots[i]=defaults(pick.value);setupBlock(i);build()};
+ const group=$('group'+i),pick=$('action'+i),part=$('part'+i);
+ for(const [name,keys] of groups){
+  const active=keys.includes(slot.key);
+  group.add(new Option(name,name,false,active));
+  if(active)keys.forEach((key,n)=>pick.add(new Option(actions[key]?.[0]||partNames[n],key,false,key===slot.key)));
+ }
+ const [,enter,exit]=actions[slot.key]||[];
+ if(slot.key.startsWith('pet-')&&(enter||exit)){
+  part.parentElement.hidden=false;
+  part.add(new Option('完整动作',''));
+  for(const key of [enter,slot.key,exit])if(key)part.add(new Option(clips[key][4]+' · '+clips[key][2]+' 帧',key));
+  part.value=slot.part;
+ }
+ function choose(control,key,segment){
+  slots[i]=defaults(key,segment);
+  setupBlock(i);startSelection();build();$(control.id).focus({preventScroll:true});
+ }
+ group.onchange=()=>choose(group,groups.get(group.value)[0]);
+ pick.onchange=()=>choose(pick,pick.value);
+ part.onchange=()=>choose(part,slot.key,part.value);
  for(const name of ['fps','loops','trans']){
   const input=$(name+i);
   input.onchange=()=>{
@@ -260,12 +326,15 @@ function build(keepFrame=false){
  const active=slots.slice(0,paired?2:1);
  $('blinkRow').hidden=!active.some(s=>['walk','left','idle','sit'].includes(s.key));
  $('moveRow').hidden=!active.some(s=>['walk','left','clip-left','clip-walk'].includes(s.key));
- $('transitions').parentElement.hidden=!active.some(s=>actions[s.key]?.[1]);
+ $('transitions').parentElement.hidden=!active.some(s=>!s.part&&(actions[s.key]?.[1]||actions[s.key]?.[2]));
  $('join').hidden=$('block1').hidden=!paired;
  for(const [i,s] of active.entries()){
   const [,enter,exit]=actions[s.key]||[], start=duration;
-  const mainKey=s.key.replace('clip-','');
-  const withTransitions=enter && $('transitions').checked;
+  const mainKey=s.part||s.key.replace('clip-','');
+  const withTransitions=!s.part&&(enter||exit)&&$('transitions').checked;
+  // 主题动作在同一槽位跨片段累计未取整的时间，避免每轮舍入误差叠加。
+  const themed=s.key.startsWith('pet-');
+  let elapsed=0;
   if(i)joinFrame=frames.length;
   function append(key,ms,round=0,blink=false){
    const mirror=key in rightClips, reverse=key==='sitLeave';
@@ -285,7 +354,14 @@ function build(keepFrame=false){
       imageFrame=j<2?0:j>=70?2:1;
      }else imageFrame=(j-4)%32;
     }
-    const delay=ms===1000/12||ms===1000/24?Math.round((frame+1)*ms)-Math.round(frame*ms):ms;
+    let delay=ms;
+    if(themed){
+     const next=elapsed+ms;
+     delay=Math.round(next)-Math.round(elapsed);
+     elapsed=next;
+    }else if(ms===1000/12||ms===1000/24){
+     delay=Math.round((frame+1)*ms)-Math.round(frame*ms);
+    }
     const step=stride*delay/(ms*count);
     frames.push({key,j,i,text,start:duration,ms:delay,fps:1000/ms,travel,step,replace,mirror,imageKey,imageFrame});
     duration+=delay;travel+=step;
@@ -295,12 +371,12 @@ function build(keepFrame=false){
    maxTravel=Math.max(maxTravel,travel);
    segments.push({i,text,length:duration-begin,index});
   }
-  if(withTransitions)append(enter,s.transition);
+  if(withTransitions&&enter)append(enter,s.transition);
   for(let n=1;n<=s.loops;n++){
    const blink=$('blink').value==='each'||($('blink').value==='third'&&n%3===0);
    append(mainKey,s.ms,n,blink);
   }
-  if(withTransitions)append(exit,s.transition);
+  if(withTransitions&&exit)append(exit,s.transition);
   $('transRow'+i).hidden=!withTransitions;
   $('transFps'+i).textContent=fmt(1000/s.transition)+' FPS';
   $('summary'+i).textContent=clips[clipKey(mainKey)][2]+' 帧 × '+s.loops+' 轮 · '+fmt(s.ms)+' ms/帧 · 共 '+seconds(duration-start)+' 秒';
@@ -314,10 +390,42 @@ function build(keepFrame=false){
  }
  $('seek').max=duration;
  position=keepFrame&&frames[oldIndex]?frames[oldIndex].start:0;
- if(ready){makeStrip();render();last=undefined}
+ return loadAtlases();
+}
+// 仅解码当前编排使用的图集。快速切换时，过期的解码结果不得覆盖新选择。
+let loadVersion=0;
+async function loadAtlases(){
+ const version=++loadVersion;
+ const needed=new Map(frames.map(f=>[clips[f.imageKey][0],f.imageKey]));
+ for(const path of images.keys())if(!needed.has(path))images.delete(path);
+ const missing=[...needed].filter(([path])=>!images.has(path));
+ $('problem').hidden=true;
+ if(missing.length){
+  ready=false;strip.replaceChildren();makeGallery();
+  context.clearRect(0,0,actor.width,actor.height);
+  $('clipName').title='';$('clipName').textContent='加载中…';
+  for(const id of ['frameInfo','fpsInfo','blinkInfo','file','counter','duration','time'])$(id).textContent='';
+  try{
+   const loaded=await Promise.all(missing.map(async ([path,key])=>{
+    const img=new Image();img.src=path;
+    try{await img.decode()}catch{throw Error('无法读取 '+path+'，请确认网页与素材目录放在一起。')}
+    const [,cols,count,,,,total]=clips[key],side=sourceSize(key);
+    const [w,h]=key==='read'?[320,3824]:key==='dizzy'?[1200,2400]:[cols*side,Math.ceil((total||count)/cols)*side];
+    if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('图片尺寸不符 '+path);
+    return [path,img];
+   }));
+   if(version!==loadVersion)return;
+   for(const [path,img] of loaded)images.set(path,img);
+  }catch(e){
+   if(version!==loadVersion)return;
+   $('problem').hidden=false;$('problem').textContent=e.message;$('clipName').textContent='加载失败';
+   return;
+  }
+ }
+ ready=true;makeStrip();makeGallery();render();last=undefined;
 }
 function paint(ctx,f,x,y,size){
- const key=f.imageKey, j=f.imageFrame, cols=clips[key][1];
+ const key=f.imageKey,[path,cols,,,,offset=0]=clips[key], j=f.imageFrame+offset;
  if(key==='read'){ctx.drawImage(readFrame(j),x,y,size,size);return}
  if(f.mirror){
   ctx.save();
@@ -326,11 +434,26 @@ function paint(ctx,f,x,y,size){
   x=y=0;
  }
  const side=sourceSize(key);
- ctx.drawImage(images[key],j%cols*side,Math.floor(j/cols)*side,side,side,x,y,size,size);
+ ctx.drawImage(images.get(path),j%cols*side,Math.floor(j/cols)*side,side,side,x,y,size,size);
  if(f.mirror)ctx.restore();
 }
+// 先绘制时间轴首屏，其余缩略图分批补齐。切换图集或关闭全帧即停止旧任务。
+function paintLater(queue){
+ const version=loadVersion;
+ let index=0;
+ function batch(){
+  if(version!==loadVersion||!queue[index][0].isConnected)return;
+  const end=performance.now()+3,limit=Math.min(index+10,queue.length);
+  do{
+   const [canvas,f]=queue[index++];
+   paint(canvas.getContext('2d'),f,0,0,canvas.width);
+  }while(index<limit&&performance.now()<end);
+  if(index<queue.length)requestAnimationFrame(batch);
+ }
+ if(queue.length)requestAnimationFrame(batch);
+}
 function makeStrip(){
- const fragment=document.createDocumentFragment();
+ const fragment=document.createDocumentFragment(),queue=[];
  for(const [k,f] of frames.entries()){
   const b=document.createElement('button'), c=document.createElement('canvas'), t=document.createElement('span');
   b.className='thumb'+(f.j===0&&k?' start':'');
@@ -338,11 +461,99 @@ function makeStrip(){
   b.title=(f.i?'B':'A')+' · '+f.text+' · 第 '+(f.j+1)+' 帧';
   b.setAttribute('aria-label',b.title);
   c.width=c.height=100;
-  paint(c.getContext('2d'),f,0,0,100);
+  if(k>=18&&f.imageKey.startsWith('pet-'))queue.push([c,f]);
+  else paint(c.getContext('2d'),f,0,0,100);
   t.textContent=(f.i?'B':'A')+' '+String(f.j+1).padStart(2,'0');
   b.append(c,t);b.onclick=()=>seekFrame(k);fragment.append(b);
  }
- strip.replaceChildren(fragment);
+ strip.replaceChildren(fragment);paintLater(queue);
+}
+// 只在高亮行离开可视区时按行翻页。主动滚动后保留位置，重播或换动作恢复跟随。
+let followSource=true,sourceTop=0,sourceActions='';
+function resetSourceScroll(){
+ followSource=true;
+ $('sheets').scrollTop=sourceTop=0;
+}
+function trackSourceScroll(){
+ const top=$('sheets').scrollTop;
+ if(galleryOpen&&ready&&Math.abs(top-sourceTop)>1){
+  followSource=false;
+  sourceTop=top;
+ }
+}
+$('sheets').onscroll=trackSourceScroll;
+function markSource(f){
+ currentSource?.classList.remove('current');
+ currentSource=sourceButtons[f.i][(clips[f.imageKey][5]||0)+f.imageFrame];
+ currentSource?.classList.add('current');
+ trackSourceScroll();
+ if(!playing||!followSource||!currentSource)return;
+ const sheets=$('sheets'),box=sheets.getBoundingClientRect(),row=currentSource.getBoundingClientRect();
+ const top=box.top+sheets.children[0].offsetHeight+3;
+ if(row.top<top-1||row.bottom>box.top+sheets.clientHeight+1){
+  sheets.scrollTop+=row.top-top;
+  sourceTop=sheets.scrollTop;
+ }
+}
+async function seekSource(i,key,j){
+ function index(){return frames.findIndex(f=>f.i===i&&f.key===key&&f.j===j)}
+ play(false);
+ if(index()<0){
+  // 单看某片段或关闭过渡时，恢复完整编排再跳转到此前缺少的帧。
+  if(slots[i].part){slots[i]=defaults(slots[i].key);setupBlock(i)}
+  $('transitions').checked=true;
+  startSelection();play(false);
+  const loading=build(),revision=loadVersion;
+  await loading;
+  if(revision!==loadVersion)return;
+ }
+ seekFrame(index());
+}
+function makeGallery(){
+ const active=slots.slice(0,paired?2:1),sheets=$('sheets');
+ const keys=active.map(s=>s.key).join('|');
+ if(keys!==sourceActions){sourceActions=keys;resetSourceScroll()}
+ const available=active.some(s=>s.key.startsWith('pet-'));
+ galleryOpen=galleryOpen&&available;
+ $('allFrames').hidden=!available;
+ $('allFrames').setAttribute('aria-expanded',galleryOpen);
+ $('preview').classList.toggle('show-source',galleryOpen);
+ $('sources').hidden=!galleryOpen;
+ $('panelTitle').textContent=galleryOpen?'全帧':'播放编排';
+ $('panelToggle').textContent=galleryOpen?'返回编排':'全帧';
+ sheets.replaceChildren();sourceButtons=[[],[]];currentSource=null;
+ if(!galleryOpen||!ready)return;
+ const queue=[];
+ for(const [i,slot] of active.entries()){
+  if(!slot.key.startsWith('pet-'))continue;
+  const [name,enter,exit]=actions[slot.key],title=(i?'B':'A')+' · '+name;
+  const heading=document.createElement('h3'),count=document.createElement('small'),grid=document.createElement('div');
+  heading.className='row';heading.textContent=title;
+  count.textContent='图集 '+clips[slot.key][6]+' 帧';heading.append(count);
+  grid.className='sheet';
+  for(const el of [heading,grid])el.style.setProperty('--tone',tones[i]);
+  for(const key of [enter,slot.key,exit]){
+   if(!key)continue;
+   const label=key===slot.key?'循环':clips[key][4];
+   for(let j=0;j<clips[key][2];j++){
+    const n=clips[key][5]+j;
+    const b=document.createElement('button'),c=document.createElement('canvas'),t=document.createElement('span');
+    b.className='source';b.dataset.part=label;
+    b.title=title+' · 图集第 '+(n+1)+' 帧 · '+label+'第 '+(j+1)+' 帧';
+    b.setAttribute('aria-label',b.title);
+    c.width=c.height=180;
+    queue.push([c,{imageKey:key,imageFrame:j}]);
+    t.textContent=label+' · '+String(n+1).padStart(2,'0');
+    b.append(c,t);b.onclick=()=>seekSource(i,key,j);grid.append(b);
+    sourceButtons[i][n]=b;
+   }
+  }
+  sheets.append(heading,grid);
+ }
+ sheets.scrollTop=sourceTop;
+ sourceTop=sheets.scrollTop;
+ paintLater(queue);
+ if(current>=0)markSource(frames[current]);
 }
 function draw(){
  if(!ready||current<0)return;
@@ -379,12 +590,16 @@ function render(force=false){
   const rect=b.getBoundingClientRect(),box=strip.getBoundingClientRect();
   if(rect.left<box.left||rect.right>box.right)strip.scrollLeft+=rect.left-box.left-box.width/2+rect.width/2;
   $('status').style.setProperty('--tone',tones[f.i]);
-  $('clipName').textContent=(f.i?'B':'A')+' · '+f.text;
+  const slot=slots[f.i],action=actions[slot.key];
+  const name=slot.key.startsWith('pet-')&&(action[1]||action[2])?action[0]+' · ':'';
+  $('clipName').textContent=(f.i?'B':'A')+' · '+name+f.text;
+  $('clipName').title=$('clipName').textContent;
   $('frameInfo').textContent='第 '+(f.j+1)+' / '+clip[2]+' 帧';
   const ms=f.ms/+$('rate').value;
   $('fpsInfo').textContent=fmt(f.fps*+$('rate').value)+' FPS · '+fmt(ms)+' ms/帧';
-  $('blinkInfo').textContent=f.replace?'眨眼替换 '+(f.imageFrame+1):'';
-  $('file').textContent=clips[f.imageKey][0].split('/')[1]+(f.mirror?' · 水平翻转':'');
+  if(galleryOpen)markSource(f);
+  $('blinkInfo').textContent=slot.key.startsWith('pet-')?'图集 '+(clip[5]+f.imageFrame+1)+' / '+clip[6]:f.replace?'眨眼替换 '+(f.imageFrame+1):'';
+  $('file').textContent=clips[f.imageKey][0].split('/').pop()+(f.mirror?' · 水平翻转':'');
   $('counter').textContent='总帧序 '+(k+1)+' / '+frames.length;
   $('duration').textContent='实播 '+seconds(duration/+$('rate').value)+' 秒';
   draw();
@@ -394,7 +609,7 @@ function render(force=false){
  $('cursor').style.left='calc('+position/duration*100+'% - 1px)';
 }
 function play(on){
- if(on&&position>=duration)position=0;
+ if(on&&position>=duration){position=0;resetSourceScroll()}
  playing=on;
  $('playMark').setAttribute('href',on?'#pauseIcon':'#playIcon');
  $('play').title=on?'暂停（空格）':'播放（空格）';
@@ -403,14 +618,24 @@ function seekFrame(k){
  if(!ready)return;
  play(false);position=frames[Math.max(0,Math.min(frames.length-1,k))].start;render(true);
 }
+// 播完整套主题动作后停在末帧。单段检查与原有动作沿用整段循环。
+function startSelection(){
+ const full=slots.slice(0,paired?2:1).some(s=>s.key.startsWith('pet-')&&!s.part);
+ if(full||wasFullPreview){
+  $('repeat').setAttribute('aria-pressed',repeat=!full);
+  play(true);
+ }
+ wasFullPreview=full;
+}
 function setPair(on){
  paired=on;
  for(const [id,active] of [['single',!on],['pair',on]]){
   $(id).classList.toggle('active',active);
   $(id).setAttribute('aria-pressed',active);
  }
- build();
+ startSelection();build();
 }
+$('allFrames').onclick=()=>{galleryOpen=!galleryOpen;makeGallery()};
 $('single').onclick=()=>setPair(false);
 $('pair').onclick=()=>setPair(true);
 $('swap').onclick=()=>{slots.reverse();setupBlock(0);setupBlock(1);build()};
@@ -423,7 +648,7 @@ $('boundary').onclick=()=>seekFrame(joinFrame-1);
 $('play').onclick=()=>play(!playing);
 $('prev').onclick=()=>seekFrame(current-1);
 $('next').onclick=()=>seekFrame(current+1);
-$('restart').onclick=()=>{position=0;play(true);render(true)};
+$('restart').onclick=()=>{position=0;resetSourceScroll();play(true);render(true)};
 $('repeat').onclick=()=>{$('repeat').setAttribute('aria-pressed',repeat=!repeat)};
 $('seek').oninput=()=>{play(false);position=+$('seek').value;render()};
 $('rate').onchange=()=>render(true);
@@ -447,7 +672,7 @@ new ResizeObserver(draw).observe(stage);
 window.addEventListener('resize',draw);
 let last;
 function tick(now){
- if(playing&&last!==undefined){
+ if(ready&&playing&&last!==undefined){
   position+=(now-last)*+$('rate').value;
   if(position>=duration){
    if(repeat)position%=duration;
@@ -458,17 +683,13 @@ function tick(now){
  last=now;requestAnimationFrame(tick);
 }
 document.addEventListener('visibilitychange',()=>last=undefined);
-setupBlock(0);setupBlock(1);build();
-Promise.all(Object.entries(clips).map(async ([key,[path,cols,count]])=>{
- const img=new Image();img.src=path;
- try{await img.decode()}catch{throw Error('无法读取 '+path+'，请确认网页与素材目录放在一起。')}
- const side=sourceSize(key);
- const [w,h]=key==='read'?[320,3824]:key==='dizzy'?[1200,2400]:[cols*side,count/cols*side];
- if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error('图片尺寸不符 '+path);
- images[key]=img;
-})).then(()=>{ready=true;build();requestAnimationFrame(tick)}).catch(e=>{
- $('problem').hidden=false;$('problem').textContent=e.message;$('clipName').textContent='加载失败';
+window.addEventListener('hashchange',()=>{
+ galleryOpen=location.hash.endsWith('/all');
+ slots[0]=defaults(linkedAction());setupBlock(0);
+ $('transitions').checked=true;setPair(false);play(true);
 });
+setupBlock(0);setupBlock(1);startSelection();build();
+requestAnimationFrame(tick);
 </script>
 </body>
 </html>

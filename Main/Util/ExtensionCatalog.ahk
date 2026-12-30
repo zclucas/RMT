@@ -1,4 +1,5 @@
 #Requires AutoHotkey v2.0
+#Include PetActionPacks.ahk
 
 ; 按需下载的模型与外部组件，共用现有下载及安装流程。
 ; 下载大小于 2026-12-10 按发布文件核实，单位为字节；更新资源时同步维护。
@@ -93,11 +94,12 @@ class RmtExtensionCatalog {
         }
     }
 
-    static Bundle(id, name, category, archive, bytes, dir, files, description) {
+    static Bundle(id, name, category, archive, bytes, dir, files, description, resourceTag := "Common") {
         entry := this.NewEntry(id, name, "bundle")
         entry.category := category, entry.archive := archive, entry.dir := dir
         entry.description := description, entry.icon := category == "ocr" ? 0xE8D2 : 0xE714
-        entry.url := RmtAssetsBaseUrl("Common") archive, entry.urls := [entry.url]
+        entry.resourceTag := resourceTag
+        entry.url := RmtAssetsBaseUrl(resourceTag) archive, entry.urls := [entry.url]
         if ((alternative := RmtDownloadDirectUrl(entry.url)) != "")
             entry.urls.Push(alternative)
         for file in files
@@ -134,6 +136,27 @@ class RmtExtensionCatalog {
         pet.icon := 0xE708
         pet.files[1].sha256 := "9a18029b468fc44b229dbd217e2c99e898e1b374e8b64894a0ca06dcf72e3407"
         pet.files[2].sha256 := "8ed32d3842d83e91676589348731b530fac5d37924e40ab7000de047f4ecb3a7"
+
+        ; 主题包只登记本版有成品的动作。帧表最后安装，避免中键切换时读到未装完的图集。
+        for pack in RmtPetActionPacks() {
+            files := []
+            for name in pack.files {
+                if (name != "actions.tsv")
+                    files.Push(name)
+            }
+            description := Format(GetLang("共 {} 个动作，用鼠标中键切换。"), files.Length)
+            files.Push("actions.tsv")
+            pet := this.Bundle("pet-" StrLower(pack.folder), pack.title, "pet", "Pet" pack.folder ".zip", pack.bytes,
+                RmtPaths.Script("Images\Soft\Pet\Extensions\" pack.folder), files, description, RmtAssetsReleaseTag())
+            pet.icon := 0xE768
+            pins := ""
+            for file in pet.files {
+                file.sha256 := pack.files[file.entry]
+                pins .= file.sha256
+            }
+            ; 同一预览版也可能重发。按本版文件摘要区分缓存，安装时仍逐项校验 SHA-256。
+            pet.cacheRevision := Format("{:08X}", DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", pins, "UInt", StrLen(pins) * 2, "UInt"))
+        }
     }
 
     static AddAiModels() {
@@ -368,9 +391,12 @@ class RmtExtensionCatalog {
             } else if (entry.kind == "asset" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
                 archive := entry.kind == "bundle" ? entry.archive : "TesseractOcr_20261203_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
-                target := RmtPaths.Cache("Downloads\Common\" archive)
+                ; 主题包按发行版清单解析逻辑包名，版本附件优先，缺失时由下载器转到清单指定的共享包。
+                tag := entry.kind == "bundle" ? entry.resourceTag : "Common"
+                cache := entry.HasOwnProp("cacheRevision") ? tag "\" entry.cacheRevision : tag
+                target := RmtPaths.Cache("Downloads\" cache "\" archive)
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
-                    ObjBindMethod(this, "InstallAsset", entry), "Common")
+                    ObjBindMethod(this, "InstallAsset", entry), tag)
             } else if (entry.kind == "stt")
                 SttGui._BeginModelDownload(entry.language, urls[1])
             else if (entry.kind == "ai")

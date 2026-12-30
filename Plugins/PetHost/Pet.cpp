@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <memory>
 #include <memory_resource>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <array>
 #include <bit>
@@ -112,7 +114,7 @@ Frames idleFrames,idleBlinkFrames;
 Frames actionFrames,followupFrames;
 constexpr ULONGLONG dozeDurationMs=30000;
 std::filesystem::path petRoot;
-enum class DeskAction { Idle, Read, Iaido, Soccer, Doze, Sleep };
+enum class DeskAction { Idle, Read, Iaido, Soccer, Doze, Sleep, Sequence };
 DeskAction deskAction=DeskAction::Idle;
 ULONGLONG actionStart=0;
 // Idle V2 每轮 18 帧，按 83、84、83 ms 重复，第三轮替换第 12～14 帧。
@@ -583,12 +585,79 @@ struct Reading {
     }
 } reading;
 
-constexpr unsigned actionFps=24;
+// 每行对应一张图集，按起始、循环、收尾顺序排帧，末行透明补位不参与播放。
+struct Sequence {
+    std::string pack;
+    int line=0;
+    int fps=0,enter=0,loop=0,repeat=0,leave=0;
+    bool directional=false;
+    int duration() const {return enter+loop*repeat+leave;}
+    int frameIndex(int index) const {
+        if(index<enter)return index;
+        if(index<enter+loop*repeat)return enter+(index-enter)%loop;
+        return index-loop*(repeat-1);
+    }
+    bool load(const std::filesystem::path &folder,const std::string &row){
+        std::istringstream fields(row);
+        std::string stem;
+        int columns,mirror;
+        if(!(fields>>stem>>columns>>fps>>enter>>loop>>repeat>>leave>>mirror))return false;
+        constexpr auto allowed="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+        if(stem.size()>64 || stem.find_first_not_of(allowed)!=std::string::npos
+            || columns<1 || columns>32 || (fps!=12 && fps!=24) || (mirror!=0 && mirror!=1)
+            || enter<0 || enter>256 || loop<1 || loop>256 || leave<0 || leave>256
+            || repeat<1 || repeat>100)return false;
+        const int count=enter+loop+leave;
+        const int rows=(count+columns-1)/columns;
+        if(count>256)return false;
+        directional=mirror!=0;
+        return loadFrames(folder/("RMT_"+stem+".webp"),columns,rows,actionFrames);
+    }
+} sequence;
+
+// 每次中键重新枚举已安装包，仅解码下一个可用动作，安装、卸载无需重启。
+bool nextSequence(const std::filesystem::path &extensions,const Sequence &last){
+    std::vector<std::string> packs;
+    std::error_code ec;
+    for(std::filesystem::directory_iterator it(extensions,ec),end;!ec && it!=end;it.increment(ec)){
+        const auto name=it->path().filename().wstring();
+        if(name.size()!=9 || !name.starts_with(L"Actions") || name==L"Actions00"
+            || name.find_first_not_of(L"0123456789",7)!=std::wstring::npos)continue;
+        std::string pack{char(name[7]),char(name[8])};
+        if(pack>=last.pack)packs.push_back(pack);
+    }
+    std::sort(packs.begin(),packs.end());
+    for(const auto &pack:packs){
+        const auto folder=extensions/("Actions"+pack);
+        std::ifstream manifest(folder/L"actions.tsv",std::ios::binary|std::ios::ate);
+        if(!manifest || manifest.tellg()>64*1024)continue;
+        manifest.seekg(0);
+        Sequence next;
+        next.pack=pack;
+        std::string row;
+        while(std::getline(manifest,row)){
+            ++next.line;
+            if(last.pack==pack && next.line<=last.line)continue;
+            if(next.load(folder,row)){
+                sequence=std::move(next);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 constexpr int soccerRunLoops=4;
 bool directionalAction(){
-    return deskAction==DeskAction::Iaido || deskAction==DeskAction::Soccer;
+    return deskAction==DeskAction::Iaido || deskAction==DeskAction::Soccer
+        || (deskAction==DeskAction::Sequence && sequence.directional);
+}
+unsigned actionFps(){
+    if(deskAction==DeskAction::Sequence)return sequence.fps;
+    return directionalAction()?24:12;
 }
 int actionCycleFrames(){
+    if(deskAction==DeskAction::Sequence)return sequence.duration();
     if(deskAction==DeskAction::Soccer)
         return soccerRunLoops*actionFrames.count+followupFrames.count;
     return actionFrames.count;
@@ -603,7 +672,7 @@ struct ActionFacing {
     bool initialized=false,mirror=false;
     void update(HWND hwnd,ULONGLONG now){
         const auto elapsed=now>=actionStart?now-actionStart:0;
-        const auto roundIndex=actionFrameNumber(elapsed,actionFps)/actionCycleFrames();
+        const auto roundIndex=actionFrameNumber(elapsed,actionFps())/actionCycleFrames();
         if(initialized && cycle==roundIndex)return;
         POINT center{width/2,offsetY+width/2};
         if(!ClientToScreen(hwnd,&center))return;
@@ -633,10 +702,11 @@ void character(ULONGLONG now){
             actionStart+=dozeDurationMs;
             elapsed-=dozeDurationMs;
         }
-        const unsigned fps=directionalAction()?actionFps:12;
-        const int index=int(actionFrameNumber(elapsed,fps)%actionCycleFrames());
+        const int index=int(actionFrameNumber(elapsed,actionFps())%actionCycleFrames());
         const int shotStart=soccerRunLoops*actionFrames.count;
-        if(deskAction==DeskAction::Soccer && index>=shotStart)
+        if(deskAction==DeskAction::Sequence)
+            currentFrame.render(actionFrames.frame(sequence.frameIndex(index)));
+        else if(deskAction==DeskAction::Soccer && index>=shotStart)
             currentFrame.render(followupFrames.frame(index-shotStart));
         else
             currentFrame.render(actionFrames.frame(index%actionFrames.count));
@@ -1392,6 +1462,7 @@ static void resetAction(){
     playback.clip=nullptr;
     actionFrames=Frames{};
     followupFrames=Frames{};
+    sequence=Sequence{};
     deskAction=DeskAction::Idle;
     actionFacing={};
     idleStart=actionStart=GetTickCount64();
@@ -1405,10 +1476,12 @@ static bool loadPair(const std::filesystem::path &folder,const wchar_t *first,in
     actionFrames=std::move(initial);
     return true;
 }
-extern "C" void desk_cycle_action(){
+extern "C" void desk_cycle_action(int returnIdle){
     if(peripheral)return;
     const auto previous=deskAction;
+    const auto last=sequence;
     resetAction();
+    if(returnIdle)return;
     const auto extensions=petRoot/L"Extensions";
     // 按枚举顺序跳过未安装的动作。双片段扩展必须完整安装。
     if(previous<DeskAction::Read && reading.load(petRoot/L"Read"/L"RMT_Read_Loop.webp"))
@@ -1421,12 +1494,15 @@ extern "C" void desk_cycle_action(){
     else if(previous<DeskAction::Doze && loadPair(extensions/L"Sleep",
             L"RMT_Doze_Loop.webp",6,10,L"RMT_Sleep_Loop.webp",6,6))
         deskAction=DeskAction::Doze;
+    else if(nextSequence(extensions,last))
+        deskAction=DeskAction::Sequence;
     actionStart=GetTickCount64();
 }
 extern "C" void desk_stop_animation(const char *id){
     const std::string_view name(id);
     if((name=="pet-iaido" && deskAction==DeskAction::Iaido)
         || (name=="pet-soccer" && deskAction==DeskAction::Soccer)
+        || (deskAction==DeskAction::Sequence && name=="pet-actions"+sequence.pack)
         || (name=="pet-sleep" && (deskAction==DeskAction::Doze || deskAction==DeskAction::Sleep)))
         resetAction();
 }

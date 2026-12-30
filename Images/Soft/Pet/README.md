@@ -1,8 +1,8 @@
 # 桌宠动画资源清单
 
-若梦兔 V10 沿用原设定比例，外设使用 V7 撑坐。默认分发 11 张 WebP 动画图，另有 5 张扩展动画图，文件名保留原资源编号。
+若梦兔 V10 沿用原设定比例，外设使用 V7 撑坐。默认分发 11 张 WebP 动画图。居合、射门和睡眠共用 5 张扩展动画图。其他主题包按动作各用一张透明 WebP 图集。
 
-- 主桌宠默认使用 300 × 300 的高清 Idle。在「扩展与下载 → 其他 → 桌宠动画」按需下载，无需重启。中键依次切换待机、趴着看书、居合斩、足球射门、瞌睡，跳过未安装的扩展。打瞌睡满 30 秒自动进入呼呼睡觉，打瞌睡或熟睡时再点中键回到待机。
+- 主桌宠默认使用 300 × 300 的高清 Idle。在「扩展与下载 → 其他 → 桌宠动画」按需下载，无需重启。中键依次切换待机、趴着看书、居合斩、足球射门、瞌睡及已安装的主题动作，再回到待机。打瞌睡满 30 秒自动进入呼呼睡觉。随时按 Shift + 中键可直接回到待机。
 - 外设直接读取 [Mini/Idle](Mini/Idle/)、[Mini/WalkLeft](Mini/WalkLeft/) 和 [Sit](Mini/Sit/)，单帧 80 × 80，共 85 帧。
 
 | 目录 | 动作 | 本体 | 附加素材 | 一次播放 |
@@ -17,7 +17,39 @@
 | [Sit](Mini/Sit/) | 坐姿休息 | 24 帧 | 坐下 10 帧、起身倒放、3 帧眨眼替换 | 每轮 2 秒，每三轮眨眼一次 |
 | [WalkLeft](Mini/WalkLeft/) | 左右走动 | 24 帧 | 右走镜像、3 帧眨眼替换 | 每轮 2 秒 |
 
-「其他 → 桌宠动画」同时列出内置动作与可选扩展。内置动作只显示用途，不提供卸载。瞌睡和熟睡共用一个下载包。新增动作时，在 Main/Util/ExtensionCatalog.ahk 的 BuiltInPetAnimations 或 AddPetAnimations 中登记对应条目。
+「其他 → 桌宠动画」同时列出内置动作与可选扩展。内置动作只显示用途，不提供卸载。瞌睡和熟睡共用一个下载包。内置动作在 Main/Util/ExtensionCatalog.ahk 的 BuiltInPetAnimations 中登记。
+
+## 主题动作
+
+共 200 个动作，每包 10 个。55 个长身动作以运动、竞技和战斗为主，其余 145 个为 Q 版。每个动作使用 33～42 张不同的角色原画，画格为 300 × 300 像素，按 24 FPS 播放。停顿会让同一张原画占用多个画格。
+
+| 主题包 | 动作示例 | 主题包 | 动作示例 |
+| --- | --- | --- | --- |
+| 01 · 活力运动 | [开合跳](index.html#StarJump/all)、[侧腰拉伸](index.html#SideStretch/all) | 11 · 主角登场 | [三步上篮](index.html#Layup/all)、[凌空倒钩](index.html#BicycleGoal/all) |
+| 02 · 日常问候 | [提裙屈膝礼](index.html#Curtsy/all)、[挥帕告别](index.html#Farewell/all) | 12 · 兵器对决 | [重锤破阵](index.html#MagmaBreaker/all)、[悬空臂炮](index.html#JetCannon/all) |
+| 03 · 桌边生活 | [专注打字](index.html#Laptop/all)、[盖星章](index.html#Approve/all) | 13 · 极限挑战 | [滑板翻板](index.html#Kickflip/all)、[翼装竞速](index.html#WingRace/all) |
+| 04 · 竞技赛场 | [排球正面垫球](index.html#VolleyPass/all)、[棒球极速挑战](index.html#Fastball/all) | 14 · 迷宫寻宝 | [提灯寻踪](index.html#GemBat/all)、[龙蛋破壳](index.html#DragonHatch/all) |
+| 05 · 乐器演奏 | [鼓点跳跳鸡](index.html#MarchDrum/all)、[指挥青蛙合唱](index.html#Conduct/all) | 15 · 星际远征 | [月面漫步](index.html#MoonHop/all)、[返回舱溅落](index.html#Splashdown/all) |
+| 06 · 魔法练习 | [凝冰反弹火球](index.html#FrostWard/all)、[掌心许愿星](index.html#WishStar/all) | 16 · 奇幻职业 | [鹿角开花](index.html#BloomFawn/all)、[水晶球预言](index.html#SleepOracle/all) |
+| 07 · 四季物语 | [速滑冲刺](index.html#SpeedSkate/all)、[冬日呵手](index.html#WarmMittens/all) | 17 · 游乐街机 | [抓娃娃](index.html#ClawVictory/all)、[扭蛋藏小鸡](index.html#ChickCapsule/all) |
+| 08 · 甜点时光 | [擀饼干面团](index.html#RollingPin/all)、[生日吹蜡烛](index.html#CandleWish/all) | 18 · 童话舞台 | [草莓与小狼](index.html#BerryWolf/all)、[玫瑰谢幕](index.html#RoseCurtain/all) |
+| 09 · 动物伙伴 | [和柯基握手](index.html#PuppyPaw/all)、[猫头鹰试飞](index.html#OwlFlight/all) | 19 · 海岛奇遇 | [漂流瓶来信](index.html#BottleLetter/all)、[船长破浪](index.html#PirateHelm/all) |
+| 10 · 冒险剧场 | [弓步戳棍](index.html#StaffThrust/all)、[开启宝箱](index.html#TreasureChest/all) | 20 · 机关工坊 | [发条小伙伴](index.html#TinFriend/all)、[星徽机甲救援](index.html#StarRescue/all) |
+
+第 11 包还可直接预览[见切开刃](index.html#BladeCounter/all)、[遗迹日盾](index.html#SunBuckler/all)、[掩体换能](index.html#CoverReload/all)、[街机三连击](index.html#ArcadeCombo/all)、[太极云手](index.html#CloudHands/all)、[忍影飞星](index.html#ShadowStars/all)、[裂隙穿梭](index.html#RiftDive/all)、[日轮装甲变身](index.html#SolarKnight/all)。
+
+从[开合跳](index.html#StarJump/all)开始，可在预览页按主题选动作，再选完整播放、进入、循环或收尾。主题动作预览默认进入一次、循环三次、收尾一次后停下。纯循环只播放本体。打开「全帧」可按图集顺序查看带编号的每一帧，点缩略图定位。宿主会重复播放整个动作，按包号和清单行序切换，只加载当前图集，跳过缺失或无法解码的动作。卸载当前包后回到待机。
+
+每个 `ActionsNN` 目录对应一个 `PetActionsNN.zip`。下载时优先使用当前版本和架构的附件，两个来源均返回 404 时再读取资源清单指定的共享包。缓存按版本、架构及素材修订分开存放。安装时把包内文件直接放在 `Images/Soft/Pet/Extensions/ActionsNN/`。动画使用整幅逐帧原画，播放器只选取画格，不需要骨骼、蒙皮或运行时补间。
+
+每包的 `actions.tsv` 用 UTF-8 无 BOM、LF 换行，按制表符分九列。依次填写英文标识、列数、帧率、进入帧数、循环帧数、循环次数、收尾帧数、按屏幕位置镜像（0 或 1）和中文名。标识在各包间唯一，文件名为 `RMT_英文标识.webp`。各段顺序排列，末行空位透明，停顿由原画占用多个播放帧表示。原画和清单修改后在仓库根目录执行下列命令。
+
+```powershell
+python -B Scripts/SyncPetActions.py --update
+python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
+```
+
+第一条命令同步离线预览索引 `actions.js`、下载清单 `Main/Util/PetActionPacks.ahk` 和分发资源表。第二条检查图集规格与登记内容并在本地生成 ZIP。发布脚本使用相同的打包方式。
 
 ## 本地播放
 
@@ -35,13 +67,13 @@
 - 所有帧均为透明背景，锚点统一用 300 × 300 逻辑坐标表示。网格按「列 × 行」表示，从左上角开始，先从左到右，再从上到下。
 - 本体和附加帧分别从 1 编号。附加帧先排进入，再排退出，最后排替换。每张图内的帧号也从 1 开始。
 - 帧时长以毫秒为准。主桌宠以帧内坐标 (150, 284) 为脚底锚点，外设坐姿使用下文的坐面锚点。
-- 本清单记录当前播放规则。宿主从 [Pet.cpp](../../../Plugins/PetHost/Pet.cpp) 读取路径、网格和时间参数，修改清单本身不会改变播放效果。
+- 原有动作的路径、网格和时间参数由 [Pet.cpp](../../../Plugins/PetHost/Pet.cpp) 定义。主题动作由宿主读取各包的 `actions.tsv`，修改本说明不影响播放。
 
 ## 动画缓存
 
 除看书外，PetHost 在加载时把每帧分成 10 × 10 的图块。相同图块在每张图集中只保存一次，各帧按索引引用，随后释放原图。图块按行压缩，跳过全零像素，整行不透明时省略透明度通道，半透明边缘保留预乘颜色和透明度。播放时，主桌宠和外设各自复用一张工作位图，仅更新变化的图块。切换图集时整帧重建，透明像素也会覆盖。帧序、时长、视线跟随和外设镜像沿用原有规则。
 
-打瞌睡和熟睡一起加载，进入熟睡后释放打瞌睡的图块。回到待机时释放扩展动作。扩展 WebP 重新编码后，按打包脚本生成 ZIP，核对 `Main/Util/ExtensionCatalog.ahk` 中的下载字节数和每个文件的 SHA-256。
+打瞌睡和熟睡一起加载，进入熟睡后释放打瞌睡的图块。回到待机时释放扩展动作。居合、射门或睡眠的 WebP 重新编码后，用打包脚本生成 ZIP，核对 `Main/Util/ExtensionCatalog.ahk` 中的下载字节数和每个文件的 SHA-256。主题包的大小和文件摘要由 `Scripts/SyncPetActions.py` 同步。
 
 ## Idle · 待机呼吸
 
@@ -111,4 +143,5 @@ PetSoccer.zip 包含[带球奔跑](Soccer/RMT_Run_Loop.webp)和[射门](Soccer/R
 
 1. 保留文件名、网格、脚底锚点和透明背景。看书使用上文的局部图集，其余整图宽高分别为列数和行数乘以单帧边长。
 2. 改动帧数或顺序时，同步核对本体时长、进入和退出时长、眨眼索引及呼吸时每帧的眼睛位置。
-3. 素材路径或时长变化时同步更新 index.html。运行 Plugins/PetHost/build.bat 重新生成 PetHost.exe。首次构建下载并校验 libwebp 1.6.0，使用 VS CMake 和 Ninja 静态编译解码器。发布包只需 11 张动画图片，设定集、预览网页和本清单留在源码目录。
+3. 原有动作的路径或时长变化时，同步更新 `index.html` 和宿主参数。修改宿主后运行 `Plugins/PetHost/build.bat` 重新生成 `PetHost.exe`。首次构建下载并校验 libwebp 1.6.0，使用 VS CMake 和 Ninja 静态编译解码器。
+4. 主题动作按[主题动作](#主题动作)一节更新帧表和生成清单。主程序包只带 11 张动画图片，扩展动画单独打包。设定集、预览网页和本清单留在源码目录。

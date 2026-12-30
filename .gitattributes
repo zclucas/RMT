@@ -6,3 +6,6 @@
 
 # 保持内置模型许可证的 SHA-256 与资源清单一致。
 Plugins/YOLO/models/yolo26n-LICENSE.txt text eol=crlf
+
+# 固定桌宠扩展帧表的字节，确保各平台打包后与下载摘要一致。
+Images/Soft/Pet/Actions[0-9][0-9]/actions.tsv text eol=lf

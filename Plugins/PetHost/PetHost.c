@@ -34,7 +34,7 @@ void desk_draw(float dt);
 int desk_configure(const char *name);
 void desk_set_working(int active);
 void desk_close(void);
-void desk_cycle_action(void);
+void desk_cycle_action(int return_idle);
 void desk_stop_animation(const char *id);
 
 static CRITICAL_SECTION g_lock;
@@ -968,7 +968,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return HTCLIENT;
     }
     if (msg == WM_MBUTTONUP && !g_peripheral && !g_drag && !say_hit(x, y) && pixel_alpha(x, y) >= HIT_ALPHA) {
-        desk_cycle_action();
+        desk_cycle_action((wp & MK_SHIFT) != 0);
         return 0;
     }
     if (msg == WM_LBUTTONDOWN) {
