@@ -52,12 +52,54 @@ class VariableCommit {
 }
 
 ; 新赋值：裸内容按原值保存，完整引用保留变量值类型，混合文本执行变量替换。
-TryGetAssignmentValue(&value, tableItem, index, source) {
-    if (RegExMatch(source, "^\{([^{}\r\n]+)\}$", &reference))
+; 支持可选 valueType（"" 自动 / "str" / "int" / "float" / "arr"），与命令行 --set 规则一致。
+TryGetAssignmentValue(&value, tableItem, index, source, valueType := "") {
+    if (valueType == "" && RegExMatch(source, "^\{([^{}\r\n]+)\}$", &reference))
         return TryGetTabVarValue(&value, tableItem, index, GetBuiltinVarName(reference[1]), true, false)
-    value := source
+    raw := source
     if (InStr(source, "{") || InStr(source, "}"))
-        GetSmartReplaceVarText(tableItem, index, &value)
+        GetSmartReplaceVarText(tableItem, index, &raw)
+    if (valueType == "str") {
+        value := String(raw)
+        return true
+    }
+    trimmed := Trim(String(raw))
+    if (valueType == "int") {
+        if (!RegExMatch(trimmed, "^[+-]?\d+$"))
+            return false
+        value := Integer(trimmed)
+        return true
+    }
+    if (valueType == "float") {
+        if (!RegExMatch(trimmed, "^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$"))
+            return false
+        value := Float(trimmed)
+        return true
+    }
+    if (valueType == "arr") {
+        try {
+            value := RmtCmdParseArray(trimmed)
+            return true
+        } catch {
+            return false
+        }
+    }
+    ; 自动模式：方括号数组 -> arr，整数 -> int，浮点数 -> float，其余 -> str
+    if (StrLen(trimmed) >= 2) {
+        if (SubStr(trimmed, 1, 1) = "[" && SubStr(trimmed, -1) = "]" && FindMatchingArrayBracket(trimmed, 0) == StrLen(trimmed)) {
+            try {
+                value := RmtCmdParseArray(trimmed)
+                return true
+            }
+        }
+    }
+    value := raw
+    if (value is String) {
+        if (RegExMatch(trimmed, "^[+-]?\d+$"))
+            value := Integer(trimmed)
+        else if (RegExMatch(trimmed, "^[+-]?(\d+\.\d*|\.\d+)([eE][+-]?\d+)?$") || RegExMatch(trimmed, "^[+-]?\d+[eE][+-]?\d+$"))
+            value := Float(trimmed)
+    }
     return true
 }
 

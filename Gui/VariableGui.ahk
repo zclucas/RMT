@@ -254,8 +254,14 @@ class VariableGui {
             this.Data.CopyVariableArr.RemoveAt(this.Data.CopyVariableArr.Length)
         while (this.Data.MinVariableArr.Length > n)
             this.Data.MinVariableArr.RemoveAt(this.Data.MinVariableArr.Length)
+        if (!this.Data.HasOwnProp("ValueTypeArr") || !(this.Data.ValueTypeArr is Array))
+            this.Data.ValueTypeArr := []
+        while (this.Data.ValueTypeArr.Length < n)
+            this.Data.ValueTypeArr.Push("")
         while (this.Data.MaxVariableArr.Length > n)
             this.Data.MaxVariableArr.RemoveAt(this.Data.MaxVariableArr.Length)
+        while (this.Data.ValueTypeArr.Length > n)
+            this.Data.ValueTypeArr.RemoveAt(this.Data.ValueTypeArr.Length)
     }
 
     _IconBtnXml(name, glyph, tip, vis := "Visible", col := "", margin := "") {
@@ -306,17 +312,97 @@ class VariableGui {
         return xml '</Grid>'
     }
 
+    static ValueTypeCodes := ["", "str", "int", "float", "arr"]
+
+    static _ValueTypeIconXml(code) {
+        c := '{DynamicResource TextMain}'
+        switch code {
+            case "":
+                ; 自动：环形双箭头 + 中间闪电（纯矢量）
+                return '<Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">'
+                    . '<Path Data="M6,9.5 A6.5,6.5 0 0,1 18,7.5" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '<Path Data="M15.2,4.6 L18.4,7.6 L14.8,8.5" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '<Path Data="M18,14.5 A6.5,6.5 0 0,1 6,16.5" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '<Path Data="M8.8,19.4 L5.6,16.4 L9.2,15.5" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '<Path Data="M12.9,7.5 L9.4,12.5 L12.1,12.5 L11.1,16.5 L14.6,11.5 L11.9,11.5 Z" Fill="' c '"/>'
+                    . '</Canvas></Viewbox>'
+            case "str":
+                ; 字符串：四角框 + Aa（纯矢量，不依赖字体缩放）
+                return '<Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">'
+                    . '<Path Data="M2.5,8 L2.5,3.5 L7,3.5 M17,3.5 L21.5,3.5 L21.5,8 M21.5,16 L21.5,20.5 L17,20.5 M7,20.5 L2.5,20.5 L2.5,16" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '<Path Data="M6,16.5 L8.8,7.5 L11.6,16.5 M7,13.5 L10.6,13.5" Stroke="' c '" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '<Path Data="M13.8,11.8 C14.5,10.5 17.5,10.5 17.6,12.4 L17.6,16.5 M17.6,13.6 C15,13.4 13.5,14.2 13.5,15.3 C13.5,16.4 15.6,17 17.6,15.7" Stroke="' c '" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '</Canvas></Viewbox>'
+            case "int":
+                ; 整数：圆角方框 + 123（纯矢量，不依赖字体缩放）
+                return '<Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">'
+                    . '<Rectangle Canvas.Left="1.5" Canvas.Top="4" Width="21" Height="16" RadiusX="3.5" RadiusY="3.5" Stroke="' c '" StrokeThickness="1.9"/>'
+                    . '<Path Data="M5.5,9.8 L7,8.5 L7,15.5" Stroke="' c '" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '<Path Data="M10.2,10 C10.4,8.6 13.4,8.6 13.4,10.3 C13.4,12 10.2,13.6 10.2,15.5 L13.8,15.5" Stroke="' c '" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '<Path Data="M16.2,9.2 C17.5,8 19.6,8.8 19.6,10.2 C19.6,11.3 18.6,11.9 17.5,11.9 C18.8,11.9 19.8,12.7 19.8,13.9 C19.8,15.5 17.5,16.2 16,14.8" Stroke="' c '" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '</Canvas></Viewbox>'
+            case "float":
+                ; 浮点数：圆角方框 + 0.5（纯矢量，不依赖字体缩放）
+                return '<Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">'
+                    . '<Rectangle Canvas.Left="1.5" Canvas.Top="4" Width="21" Height="16" RadiusX="3.5" RadiusY="3.5" Stroke="' c '" StrokeThickness="1.9"/>'
+                    . '<Ellipse Canvas.Left="5.2" Canvas.Top="8.5" Width="4.4" Height="7" Stroke="' c '" StrokeThickness="1.6"/>'
+                    . '<Ellipse Canvas.Left="11.2" Canvas.Top="14" Width="1.9" Height="1.9" Fill="' c '"/>'
+                    . '<Path Data="M18.4,8.7 L15,8.7 L14.8,11.6 C16.2,11 18.6,11.7 18.6,13.5 C18.6,15.3 16.4,16.1 14.6,15" Stroke="' c '" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>'
+                    . '</Canvas></Viewbox>'
+            case "arr":
+                ; 数组：方括号 + 2x2 方格 + 底线（纯矢量）
+                return '<Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24">'
+                    . '<Path Data="M6,3 L3,3 L3,21 L6,21 M18,3 L21,3 L21,21 L18,21" Stroke="' c '" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '<Rectangle Canvas.Left="7" Canvas.Top="5" Width="4" Height="4" RadiusX="0.8" RadiusY="0.8" Stroke="' c '" StrokeThickness="1.5"/>'
+                    . '<Rectangle Canvas.Left="13" Canvas.Top="5" Width="4" Height="4" RadiusX="0.8" RadiusY="0.8" Stroke="' c '" StrokeThickness="1.5"/>'
+                    . '<Rectangle Canvas.Left="7" Canvas.Top="11" Width="4" Height="4" RadiusX="0.8" RadiusY="0.8" Stroke="' c '" StrokeThickness="1.5"/>'
+                    . '<Rectangle Canvas.Left="13" Canvas.Top="11" Width="4" Height="4" RadiusX="0.8" RadiusY="0.8" Stroke="' c '" StrokeThickness="1.5"/>'
+                    . '<Line X1="7" Y1="18.5" X2="17" Y2="18.5" Stroke="' c '" StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>'
+                    . '</Canvas></Viewbox>'
+        }
+        return ""
+    }
+
+    static _ValueTypeDefs() => [
+        {code: "", label: GetLang("自动")},
+        {code: "str", label: GetLang("字符串")},
+        {code: "int", label: GetLang("整数")},
+        {code: "float", label: GetLang("浮点数")},
+        {code: "arr", label: GetLang("数组")}
+    ]
+
+    static _ValueTypeIndex(code) {
+        for i, v in VariableGui.ValueTypeCodes {
+            if (v == code)
+                return i - 1
+        }
+        return 0
+    }
+
     _VarRowXml(i) {
         ns := 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
         opItems := ""
         for type in GetLangArr(CmdEnumVariableNames())
             opItems .= '<ComboBoxItem Content="' this._EscapeXml(type) '"/>'
+        valTypeItems := ""
+        for def in VariableGui._ValueTypeDefs() {
+            escLabel := this._EscapeXml(def.label)
+            valTypeItems .= '<ComboBoxItem ToolTip="' escLabel '">'
+                . '<StackPanel Orientation="Horizontal" VerticalAlignment="Center">'
+                . VariableGui._ValueTypeIconXml(def.code)
+                . '<TextBlock Text="' escLabel '" Margin="6,0,0,0" VerticalAlignment="Center">'
+                . '<TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>'
+                . '<Style.Triggers><DataTrigger Binding="{Binding IsVisible, RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="True">'
+                . '<Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>'
+                . '</TextBlock></StackPanel></ComboBoxItem>'
+        }
         combo := ' Height="26" MinHeight="26" VerticalAlignment="Center" VerticalContentAlignment="Center"'
             . ' Background="{DynamicResource InputBg}" Foreground="{DynamicResource InputText}"'
             . ' BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1"'
         type := CmdEnumOpera(this.Data.OperaTypeArr[i])
         random := type == "随机数值"
         copyOn := type == "赋值" || type == "系统" || type == "时间"
+        isAssign := type == "赋值"
         randomVisibility := random ? "Visible" : "Collapsed"
         ; 跨列值区域随列宽伸展，右侧留出布局取整余量，避免边框裁切。
         return '<Grid ' ns ' Height="32">' this._VarColumnsXml()
@@ -324,10 +410,11 @@ class VariableGui {
             . '<ComboBox Name="Var' i '" IsEditable="True"' combo '/></Grid>'
             . '<ComboBox Grid.Column="2" Name="OpType' i '"' combo '>' opItems '</ComboBox>'
             . '<Grid Grid.Column="4" Name="CopyCell' i '" Grid.ColumnSpan="3" Margin="0,0,1,0" Visibility="' (random ? "Collapsed" : "Visible") '">'
-            . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
+            . '<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . '<ComboBox Name="Copy' i '" IsEditable="True" Visibility="' (copyOn ? "Visible" : "Hidden") '"' combo '/>'
+            . '<ComboBox Grid.Column="1" Name="ValueType' i '" Width="52" Margin="6,0,0,0" ToolTip="' this._EscapeXml(GetLang("类型")) '" Visibility="' (isAssign ? "Visible" : "Collapsed") '"' combo '>' valTypeItems '</ComboBox>'
             . '<TextBlock Name="HintCopy' i '" Text="—" Visibility="' (copyOn ? "Hidden" : "Visible") '" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/>'
-            . this._IconBtnXml("EditChar" i, "&#xE70F;", GetLang("编辑"), type == "赋值" ? "Visible" : "Collapsed", "1", "8,0,0,0")
+            . this._IconBtnXml("EditChar" i, "&#xE70F;", GetLang("编辑"), isAssign ? "Visible" : "Collapsed", "2", "8,0,0,0")
             . '</Grid>'
             . '<Grid Grid.Column="4" Name="MinCell' i '" Visibility="' randomVisibility '">'
             . '<ComboBox Name="Min' i '" IsEditable="True"' combo '/></Grid>'
@@ -388,6 +475,8 @@ class VariableGui {
             batch.Push({ControlName: "OpType" i, PropertyName: "SelectedIndex", Value: String(this._UiOpIndex(i))})
             copyVal := this.Data.CopyVariableArr[i]
             this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(CmdEnumFromIndex(this._UiOpIndex(i), CmdEnumVariableNames())), TranslateBuiltinVarReferences(copyVal, true))
+            valType := (this.Data.HasOwnProp("ValueTypeArr") && this.Data.ValueTypeArr.Has(i)) ? this.Data.ValueTypeArr[i] : ""
+            batch.Push({ControlName: "ValueType" i, PropertyName: "SelectedIndex", Value: String(VariableGui._ValueTypeIndex(valType))})
             this._BatchSetCombo(batch, "Min" i, VariableInputItems("number"), GetLang(this.Data.MinVariableArr[i]))
             this._BatchSetCombo(batch, "Max" i, VariableInputItems("number"), GetLang(this.Data.MaxVariableArr[i]))
         }
@@ -413,6 +502,7 @@ class VariableGui {
             this.Data.CopyVariableArr.Push("0")
             this.Data.MinVariableArr.Push("0")
             this.Data.MaxVariableArr.Push("10")
+            this.Data.ValueTypeArr.Push("")
             this.ui.Update("VarRowsPanel", "AddXamlItem", this._VarRowXml(n))
             this._BindRowEvents(n, n)
             this._FillRows(n, n)
@@ -447,6 +537,8 @@ class VariableGui {
         this.Data.CopyVariableArr.RemoveAt(n)
         this.Data.MinVariableArr.RemoveAt(n)
         this.Data.MaxVariableArr.RemoveAt(n)
+        if (this.Data.HasOwnProp("ValueTypeArr") && this.Data.ValueTypeArr.Has(n))
+            this.Data.ValueTypeArr.RemoveAt(n)
     }
 
     GetGuiVarArrByType(type) {
@@ -488,6 +580,7 @@ class VariableGui {
             batch.Push({ControlName: cell i, PropertyName: "Visibility", Value: random ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "Copy" i, PropertyName: "Visibility", Value: copyOn ? "Visible" : "Hidden"})
         batch.Push({ControlName: "HintCopy" i, PropertyName: "Visibility", Value: copyOn ? "Hidden" : "Visible"})
+        batch.Push({ControlName: "ValueType" i, PropertyName: "Visibility", Value: type == "赋值" ? "Visible" : "Collapsed"})
         batch.Push({ControlName: "EditChar" i, PropertyName: "Visibility", Value: type == "赋值" ? "Visible" : "Collapsed"})
         this._BatchSetCombo(batch, "Copy" i, this.GetGuiVarArrByType(type), state["Copy" i])
         if (this.ui == ui && i <= this.Data.ToggleArr.Length)
@@ -700,7 +793,7 @@ class VariableGui {
         names := ["IsIgnoreExist", "RemarkCon"]
         loop this.Data.ToggleArr.Length {
             i := A_Index
-            names.Push("Var" i, "OpType" i ">SelectedIndex", "Copy" i, "Min" i, "Max" i)
+            names.Push("Var" i, "OpType" i ">SelectedIndex", "Copy" i, "ValueType" i ">SelectedIndex", "Min" i, "Max" i)
         }
         ; 在同一份快照上校验并保存，防止取值中途切换行或关闭窗口。
         ui := this.ui
@@ -714,7 +807,7 @@ class VariableGui {
             }
             return false
         }
-        if (this.ui != ui || names.Length != 2 + 5 * this.Data.ToggleArr.Length)
+        if (this.ui != ui || names.Length != 2 + 6 * this.Data.ToggleArr.Length)
             return false
         for name in names {
             if (!state.Has(name)) {
@@ -740,6 +833,9 @@ class VariableGui {
                 ? TranslateBuiltinVarReferences(state["Copy" i]) : GetBuiltinVarName(VariableSelectionName(state["Copy" i]))
             this.Data.MinVariableArr[i] := VariableInputText(state["Min" i])
             this.Data.MaxVariableArr[i] := VariableInputText(state["Max" i])
+            vtIdx := state["ValueType" i ">SelectedIndex"]
+            this.Data.ValueTypeArr[i] := (IsInteger(vtIdx) && vtIdx >= 0 && vtIdx < VariableGui.ValueTypeCodes.Length)
+                ? VariableGui.ValueTypeCodes[vtIdx + 1] : ""
         }
         this._remarkText := state["RemarkCon"]
         return true
@@ -747,8 +843,18 @@ class VariableGui {
 
     SaveVariableData() {
         loop this.Data.ToggleArr.Length {
-            if (this.Data.ToggleArr[A_Index])
-                MySoftData.GlobalVariMap[this.Data.VariableArr[A_Index]] := true
+            if (!this.Data.ToggleArr[A_Index])
+                continue
+            name := this.Data.VariableArr[A_Index]
+            vt := (this.Data.HasOwnProp("ValueTypeArr") && this.Data.ValueTypeArr.Has(A_Index)) ? this.Data.ValueTypeArr[A_Index] : ""
+            src := Trim(String(this.Data.CopyVariableArr[A_Index]))
+            isArr := CmdEnumOpera(this.Data.OperaTypeArr[A_Index]) == "赋值"
+                && (vt == "arr" || (vt == "" && StrLen(src) >= 2 && SubStr(src, 1, 1) = "[" && SubStr(src, -1) = "]" && FindMatchingArrayBracket(src, 0) == StrLen(src)))
+            if (isArr) {
+                MySoftData.GlobalArrMap[name] := true
+            } else {
+                MySoftData.GlobalVariMap[name] := true
+            }
         }
         CommandStr := FormatCommandAutoRemark(this.Data, this._remarkText, this._autoRemark
             , this._GenerateRemark.Bind(this), true)

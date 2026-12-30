@@ -145,7 +145,7 @@ class OperationSubGui {
         for pair in this._NumProcPairs {
             isText := (pair[2] == "BtnNumMax" || pair[2] == "BtnNumMin")
             btn := numRow.Add("Button").Name(pair[2]).Content(pair[1]).Height(30).MinHeight(30).Margin("0,0,6,0")
-                .Cursor("Hand").ToolTip(pair[2] == "BtnNumFixed" ? GetLang(pair[4]) "  fixed(3.1415, 2) -> 3.14" : GetLang(pair[4])).Padding(isText ? "8,0" : "0")
+                .Cursor("Hand").ToolTip(GetLang(pair[4])).Padding(isText ? "8,0" : "0")
                 .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
                 .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
                 .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")

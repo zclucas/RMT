@@ -2043,7 +2043,7 @@
             borderThickness := (idx < total) ? "0,0,0,1" : "0"
             lbl := this._XmlEsc(GetLang("键盘") " " slot)
             tipBind := this._XmlEsc(GetLang("绑定"))
-            tipClear := this._XmlEsc(GetLang("清除"))
+            tipClear := this._XmlEsc(GetLang("解绑"))
             tipRemove := this._XmlEsc(GetLang("移除"))
             xaml .= '<Border Name="KbdSlotRow_' slot '" Height="44" BorderBrush="{DynamicResource InputStroke}" BorderThickness="' borderThickness '" Padding="8,0">'
                 . '<Grid VerticalAlignment="Center">'
@@ -2061,7 +2061,7 @@
                 . '<TextBlock Grid.Column="1" Text="' lbl '" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMain}" Margin="0,0,6,0"/>'
                 . '<TextBox Grid.Column="2" Name="KbdSlotAlias_' slot '" Text="' this._XmlEsc(this._FormatKeyboardSlotText(slot)) '" ToolTip="' this._XmlEsc(this._GetKeyboardSlotTip(slot)) '" IsEnabled="' (isActive ? "True" : "False") '" Style="{StaticResource RmtSingleLineTextBox}" Height="30" MinHeight="30" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" Margin="0,0,6,0"/>'
                 . '<Button Grid.Column="3" Name="BtnBindKbdSlot_' slot '" Content="&#xE71B;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" Margin="0,0,4,0" ToolTip="' tipBind '" AutomationProperties.Name="' tipBind '"/>'
-                . '<Button Grid.Column="4" Name="BtnClearKbdSlot_' slot '" Content="&#xE894;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" Margin="0,0,4,0" ToolTip="' tipClear '" AutomationProperties.Name="' tipClear '"/>'
+                . '<Button Grid.Column="4" Name="BtnClearKbdSlot_' slot '" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" Margin="0,0,4,0" ToolTip="' tipClear '" AutomationProperties.Name="' tipClear '"><Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M10.5,8 L7,8 C4.2,8 2,10 2,12 C2,14 4.2,16 7,16 L10.5,16" Stroke="{DynamicResource TextMain}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Path Data="M13.5,8 L17,8 C19.8,8 22,10 22,12 C22,14 19.8,16 17,16 L13.5,16" Stroke="{DynamicResource TextMain}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/><Line X1="10.5" Y1="5" X2="13.5" Y2="19" Stroke="{DynamicResource TextMain}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox></Button>'
                 . '<Button Grid.Column="5" Name="BtnRemoveKbdSlot_' slot '" Content="&#xE74D;" FontFamily="' iconFont '" FontSize="13" Width="30" Height="30" MinWidth="30" MinHeight="30" Padding="0" ToolTip="' tipRemove '" AutomationProperties.Name="' tipRemove '"/>'
                 . '</Grid></Border>'
         }
