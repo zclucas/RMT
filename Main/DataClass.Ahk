@@ -361,6 +361,8 @@ class MainConfig {
         this.PeripheralScale := 100
         this.PeripheralShowPet := true
         this.PetScale := 100
+        this.PetAnimationFrequency := 1
+        this.PetWeatherCity := ""
         this.PetHideFullscreen := false
         this.PetShowButtons := true
         this.PetSayKind := true

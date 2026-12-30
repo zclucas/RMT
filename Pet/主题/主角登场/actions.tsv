@@ -2,9 +2,9 @@ Layup	8	24	4	12	3	57	1	三步上篮
 BladeCounter	8	24	5	59	3	20	1	见切开刃
 SunBuckler	8	24	4	59	3	15	1	遗迹日盾
 CoverReload	8	24	5	62	3	9	1	掩体换能
-ArcadeCombo	8	24	6	60	3	8	1	街机三连击
+ArcadeCombo	8	24	1	70	3	3	1	街机三连击
 CloudHands	8	24	18	66	3	24	0	太极云手
-ShadowStars	8	24	6	58	3	5	1	忍影飞星
+ShadowStars	8	24	1	64	3	4	1	忍影飞星
 RiftDive	8	24	32	22	3	26	0	裂隙穿梭
 SolarKnight	8	24	53	22	3	21	0	日轮装甲变身
 BicycleGoal	8	24	4	56	3	5	1	凌空倒钩

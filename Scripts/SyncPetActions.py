@@ -1,7 +1,8 @@
-"""同步桌宠扩展包的下载清单和预览索引，校验帧表，按需输出与发行版相同的 ZIP。
+"""同步主桌宠和外设动画各自的下载清单和预览索引，校验帧表，按需输出独立 ZIP。
 
 python -B Scripts/SyncPetActions.py --update
 python -B Scripts/SyncPetActions.py --check [--output Test/output/PetActions]
+python -B Scripts/SyncPetActions.py --check --output Test/output/PetMini --packs Mini
 """
 import argparse
 import hashlib
@@ -37,6 +38,12 @@ CHIBI_PACKS = {
     "ChibiSport": ("运动竞技", {1, 17, 26, 27, 28, 29, 30}),
     "ChibiQuest": ("奇幻冒险", {6, 10, 14, 15, 16, 18, 19, 20}),
 }
+# 设备只决定素材来源及允许的触发标签。所有外设共用 Mini 扩展和一张帧表。
+MINI_TAGS = {
+    "Keys": {"KeyHop", "KeyRush", "KeyTired", "KeyHold", "KeyChord", "KeySpace", "KeyEnter", "KeyErase"},
+    "Mouse": {"MouseChase", "MouseTap", "MouseMenu", "MouseWheel", "MouseDrag", "MouseDouble"},
+    "Pad": {"PadLeft", "PadRight", "PadDpad", "PadFace", "PadShoulder", "PadTrigger"},
+}
 ANIME_THEMES = {4, 11, 12, 13}
 ANIME_ACTIONS = {"Arabesque", "FoilLunge",
                  "FrostWard", "ThunderSlam", "GaleKick", "FlameUppercut",
@@ -59,6 +66,7 @@ EXTRAS = {
     "ChibiQuest": (0, "", "", ()),
     "Anime1": (1, "Soccer", "", ("Soccer/RMT_Run_Loop.webp", "Soccer/RMT_Shoot.webp")),
     "Anime2": (1, "Iaido", "", ("Iaido/RMT_Iaido_Loop.webp",)),
+    "Mini": (0, "", "", ()),
 }
 PACK = re.compile(r"Pet(?:Actions[0-9]{2}|Sleep|Iaido|Soccer|(?:Chibi[12]|"
                   + "|".join(EXTRAS) + r")(?:_\d+of\d+)?)\.zip")
@@ -106,7 +114,23 @@ def table_rows(manifest):
         yield line_no, row
 
 
-def read_actions(pet, directory, seen):
+def lossless_webp(data):
+    # 带元数据的图集先写 VP8X 画布，按 RIFF 区块寻找真正的无损图像。
+    pos = 12
+    while pos + 8 <= len(data):
+        chunk = data[pos:pos + 4]
+        size = int.from_bytes(data[pos + 4:pos + 8], "little")
+        if pos + 8 + size > len(data) or chunk == b"VP8 ":
+            return False
+        if chunk == b"VP8L":
+            return size >= 5 and data[pos + 8] == 0x2F
+        pos += 8 + size + (size & 1)
+    return False
+
+
+def read_actions(pet, directory, seen, *, mini=False):
+    cell = 80 if mini else 300
+    unlisted = {path.name for path in (pet / directory).glob("*.webp")}
     manifest = pet / directory / "actions.tsv"
     for line_no, row in table_rows(manifest):
         # 前八列与 PetHost 的 Sequence::load 一致。第九列是预览用的中文名。
@@ -115,6 +139,8 @@ def read_actions(pet, directory, seen):
                 or not all(re.fullmatch("[0-9]+", value) for value in fields[1:8])):
             raise ValueError(f"{manifest} 第 {line_no} 行需要九列，末列为中文显示名")
         cols, fps, enter, loop, repeat, leave, mirror = map(int, fields[1:8])
+        if mini and fps != 24:
+            raise ValueError(f"{manifest} 第 {line_no} 行外设图集需使用 24 FPS")
         frames = enter + loop + leave
         if (not 1 <= cols <= 32 or fps not in (12, 24) or not loop or frames > 256
                 or frames > cols * 54 or not 1 <= repeat <= 100 or mirror > 1):
@@ -125,11 +151,16 @@ def read_actions(pet, directory, seen):
         seen.add(stem.lower())
         name = f"RMT_{stem}.webp"
         sheet = (manifest.parent / name).read_bytes()
-        size = (cols * 300, (frames + cols - 1) // cols * 300)
+        size = (cols * cell, (frames + cols - 1) // cols * cell)
         if webp_size(sheet) != size:
             raise ValueError(f"{manifest.parent / name} 需要 {size} 的透明 WebP 图集，最大 16 MiB")
+        if mini and not lossless_webp(sheet):
+            raise ValueError(f"{manifest.parent / name} 外设图集需采用无损 WebP")
+        unlisted.discard(name)
         yield row, [stem, fields[8].strip(), (directory / name).as_posix(),
                     cols, fps, enter, loop, leave, repeat]
+    if unlisted:
+        raise ValueError(f"{manifest} 未登记全部图集 {sorted(unlisted)}")
 
 
 def read_scenes(manifest, action_themes):
@@ -165,6 +196,7 @@ def read_scenes(manifest, action_themes):
 DAILY_TAGS = {"General", "Meal", "Lunch", "Night"}
 ONCE_TAGS = {"Touch1", "Touch2", "Touch3", "Touch4", "Double1", "Double2", "Double3", "Double4",
              "Alert1", "Alert2", "Alert3"}
+CONTEXT_TAGS = {"Rain", "Snow", "Sunny", "Cold", "Hot", "Sick", "Hungry", "CpuBusy", "GpuBusy"}
 HOLD_TAGS = {"Wake", "Think", "Follow"}
 FINISH_TAGS = {"Drag", "Cmd", "Task", "Chat", "Hear", "Speak"}
 
@@ -212,7 +244,12 @@ def read_programs(manifest, action_themes, scenes):
         if len(tags) != len(names):
             raise ValueError(f"{location} 同一入口标签重复 {labels}")
         end = ""
-        if tags <= DAILY_TAGS:
+        if tags & CONTEXT_TAGS:
+            # 宿主按同名 ID 检查扩展是否已安装，只在对应情景触发时加载。
+            if tags != {key} or key not in interactive or parts:
+                raise ValueError(f"{location} 情景提示须绑定同名桌面互动动作 {key}")
+            steps = key
+        elif tags <= DAILY_TAGS:
             if parts or key not in daily:
                 raise ValueError(f"{location} 日常入口只能引用独立动作或完整场景 {key}")
             steps = daily[key]
@@ -242,6 +279,26 @@ def read_programs(manifest, action_themes, scenes):
     return programs, loops
 
 
+def mini_program_header(manifest, owners):
+    header = ["struct MiniProgram { std::string_view id,tags; };",
+              "inline constexpr MiniProgram miniPrograms[] = {"]
+    seen = set()
+    for line_no, row in table_rows(manifest):
+        key, _, labels = row.partition("\t")
+        folder = owners.get(key)
+        if not folder or key in seen:
+            raise ValueError(f"{manifest} 第 {line_no} 行外设动作未登记或重复 {key}")
+        seen.add(key)
+        tags = labels.split(",")
+        if len(set(tags)) != len(tags) or not set(tags) <= MINI_TAGS[folder]:
+            raise ValueError(f"{manifest} 第 {line_no} 行 {folder} 的标签错误或重复 {labels}")
+        header.append(f'    {{"{key}", "|{"|".join(tags)}|"}},')
+    missing = owners.keys() - seen
+    if missing:
+        raise ValueError(f"{manifest} 未登记外设动作标签 {sorted(missing)}")
+    return "\n".join(header) + "\n};\n"
+
+
 def preview_array(name, rows):
     body = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in rows)
     return f"window.{name} = [\n{body}\n];\n" if rows else f"window.{name} = [];\n"
@@ -266,7 +323,7 @@ def split_archives(files, limit):
         used += entry_size
     groups.append((names, used))
     if len(groups) > 9:
-        raise ValueError("单个桌宠扩展最多支持 9 个附件")
+        raise ValueError("单个动画扩展最多支持 9 个附件")
     return groups
 
 
@@ -303,18 +360,18 @@ def sync_file(path, text, update):
         path.write_bytes(data)
 
 
-def sync(update=False, output=None):
+def sync(update=False, output=None, packs=None):
     policy = ROOT / "Scripts/ResourceLayout.json"
     catalog = ROOT / "Main/Util/PetActionPacks.ahk"
     pet = ROOT / "Pet"
     layout = json.loads(policy.read_bytes())
     builtins = layout["pet_builtins"]
     if len(builtins) != 9 or len({path.lower() for path in builtins}) != 9:
-        raise ValueError("内置桌宠清单需要 9 张互不重复的图集")
+        raise ValueError("主桌宠和外设动画共需 9 张互不重复的内置图集")
     for path in builtins:
         if (not re.fullmatch(r"Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp", path)
                 or webp_size((ROOT / path).read_bytes()) is None):
-            raise ValueError(f"内置桌宠图集路径或格式错误 {path}")
+            raise ValueError(f"内置动画图集路径或格式错误 {path}")
     lines = ["#Requires AutoHotkey v2.0", "", "; 由 Scripts/SyncPetActions.py --update 生成。",
              "RmtPetActionPacks() {", "    packs := []"]
     purposes, archives = {}, []
@@ -325,7 +382,6 @@ def sync(update=False, output=None):
     directories = theme_directories(pet)
     seen.update(key.lower() for group in RETIRED_LEGACY.values() for key in group)
     for index, directory in directories.items():
-        unlisted = {path.name for path in (pet / directory).glob("*.webp")}
         for row, action in read_actions(pet, directory, seen):
             style = "chibi"
             if index in ANIME_THEMES or action[0] in ANIME_ACTIONS:
@@ -338,9 +394,6 @@ def sync(update=False, output=None):
                 old_chibi[path.name] = previous
             # 旧混合包装在 Extensions/ActionsXX，卸载清单必须保留历史目录名。
             legacy[path.name] = f"Actions{index:02d}" if index <= LEGACY_THEME_COUNT else ""
-            unlisted.discard(path.name)
-        if unlisted:
-            raise ValueError(f"{directory}/actions.tsv 未登记全部图集 {sorted(unlisted)}")
 
     anime_ids = [a[0] for _, _, a, style, _ in actions if style == "anime"]
     missing = ANIME_ACTIONS.difference(anime_ids)
@@ -358,6 +411,16 @@ def sync(update=False, output=None):
         manifests[folder].append(row)
         path = pet / action[2]
         sheets[folder][path.name] = path
+    # 外设与主桌宠只共用帧表格式和分发流程。80 像素图集不进入主桌宠预览、场景和宿主候选。
+    mini_preview = []
+    mini_sources = {}
+    for device in MINI_TAGS:
+        for row, action in read_actions(pet, Path("Mini") / device, seen, mini=True):
+            mini_sources[action[0]] = device
+            mini_preview.append(["外设动画", *action, "mini", "Mini"])
+            manifests["Mini"].append(row)
+            path = pet / action[2]
+            sheets["Mini"][path.name] = path
     header = ("#pragma once\n#include <string_view>\n\n"
               "// 由 Scripts/SyncPetActions.py --update 生成，包含播放编排与旧帧表过滤清单。\n")
     header += f'constexpr std::string_view animeActionIds = "|{"|".join(anime_ids)}|";\n'
@@ -372,6 +435,7 @@ def sync(update=False, output=None):
         ids = [row.partition("\t")[0] for row in manifests[folder]]
         header += f'    "|{"|".join(ids)}|",\n'
     header += "};\n"
+    header += mini_program_header(pet / "Mini/tags.tsv", mini_sources)
     sync_file(ROOT / "Plugins/PetHost/LegacyActions.h", header, update)
     for folder, (extra_count, old_dir, old_pack, extras) in EXTRAS.items():
         files = sheets[folder]
@@ -389,15 +453,21 @@ def sync(update=False, output=None):
         files["actions.tsv"] = frame_table
         digests = {key: hashlib.sha256(contents(source)).hexdigest() for key, source in files.items()}
         groups = split_archives(files, layout["max_asset_bytes"])
-        label = "Q版" + CHIBI_PACKS[folder][0] if folder in CHIBI_PACKS else "动漫扩展 " + folder[-1]
+        if folder == "Mini":
+            label = "外设动画"
+        elif folder in CHIBI_PACKS:
+            label = "主桌宠 · Q版" + CHIBI_PACKS[folder][0]
+        else:
+            label = "主桌宠 · 动漫扩展 " + folder[-1]
         total = 0
         for part, (names, size) in enumerate(groups, 1):
             suffix = f"_{part}of{len(groups)}" if len(groups) > 1 else ""
             name = f"Pet{folder}{suffix}.zip"
             if part == 1:
                 first = name
-            purposes[name] = f"桌宠{label}" + (f"（{part}/{len(groups)}）" if suffix else "")
-            archives.append((name, names, files, digests, size))
+            purposes[name] = label + (f"（{part}/{len(groups)}）" if suffix else "")
+            if not packs or folder in packs:
+                archives.append((name, names, files, digests, size))
             total += size
         count = len(rows) + extra_count
         lines.append(f'    packs.Push({{folder:"{folder}", archive:"{first}", count:{count}, bytes:{total}, files:Map(')
@@ -408,7 +478,7 @@ def sync(update=False, output=None):
                    for key, index in RETIRED_LEGACY.get(folder, {}).items()]
         if retired:
             lines.append(f'    packs[-1].retired := Map({", ".join(retired)})')
-        print(f"{folder}  {count} 个动作  {len(groups)} 个附件  {total} 字节")
+        print(f"{label}（{folder}）  {count} 个动作  {len(groups)} 个附件  {total} 字节")
     lines.extend(["    return packs", "}", ""])
     sync_layout(layout, purposes)
     if layout != json.loads(policy.read_bytes()):
@@ -417,6 +487,7 @@ def sync(update=False, output=None):
     script = preview_array("petActions", preview)
     if scenes:
         script += preview_array("petScenes", scenes)
+    script += preview_array("petMiniActions", mini_preview)
     sync_file(pet / "actions.js", script, update)
     if output:
         output.mkdir(parents=True, exist_ok=True)
@@ -424,17 +495,21 @@ def sync(update=False, output=None):
             write_archive(output / name, names, files, digests)
             if (output / name).stat().st_size != size:
                 raise ValueError(f"{name} 实际打包字节数与清单不符")
-    print(f"已核对 {len(EXTRAS)} 个桌宠扩展包")
+    print(f"已核对主桌宠扩展 {len(EXTRAS) - 1} 个、外设动画扩展 1 个")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="只核对清单（默认）")
-    mode.add_argument("--update", action="store_true", help="同步播放标签、预览索引、下载摘要、大小与发行资源清单")
-    parser.add_argument("--output", type=Path, help="核对通过后将扩展包写入指定目录")
+    mode.add_argument("--check", action="store_true", help="校验主桌宠和外设动画的帧表、播放标签及清单（默认）")
+    mode.add_argument("--update", action="store_true", help="同步主桌宠和外设动画的播放索引、下载摘要与发行资源清单")
+    parser.add_argument("--output", type=Path, help="校验后将主桌宠和外设动画分别打包写入指定目录")
+    parser.add_argument("--packs", nargs="+", choices=EXTRAS, metavar="包名",
+                        help="只输出指定包，仍校验全部清单。\n可选 " + "、".join(EXTRAS))
     args = parser.parse_args()
+    if args.packs and not args.output:
+        parser.error("--packs 需与 --output 同时指定")
     try:
-        sync(args.update, args.output)
+        sync(args.update, args.output, args.packs)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

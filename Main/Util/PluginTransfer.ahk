@@ -138,7 +138,7 @@ class RmtPluginTransfer {
             ; 仅迁移本次从缺失或不完整变为完整的扩展，旧包单独导入时保留原布局。
             for entry in pendingPet
                 if (RmtExtensionCatalog.AnimationReady(entry))
-                    RmtExtensionCleanup.PetUpgrade(entry)
+                    RmtExtensionCatalog.FinishPetInstall(entry)
             RmtDriverCatalog.checkedAt := 0
             message := GetLang("扩展导入完成，重启 RMT 后生效。")
             if (result.drivers)

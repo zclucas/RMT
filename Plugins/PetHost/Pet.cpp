@@ -3,7 +3,13 @@
 #include <windows.h>
 #include <gdiplus.h>
 #include <Xinput.h>
+#include <pdh.h>
+#include <pdhmsg.h>
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -22,6 +28,7 @@
 #include "Orbit.h"
 #include "LegacyActions.h"
 #pragma comment(lib,"Xinput9_1_0.lib")
+#pragma comment(lib,"pdh.lib")
 using namespace Gdiplus;
 
 namespace {
@@ -89,8 +96,18 @@ struct Frames {
         }
     };
     // 每行按位标记非零像素。整行不透明时只存 BGR，其余保留原始预乘 BGRA。
-    static constexpr WORD fullRow=(1u<<side)-1,opaqueRow=0xffff;
+    static constexpr WORD fullRow=(1u<<side)-1,opaqueRow=0xffff,deltaRow=0xfffe;
     static_assert(side<16);
+    // 不透明行的相邻色差均在 [-16,15] 时逐通道无损编码，超出范围则整行保留 BGR。
+    static unsigned delta(ARGB p,ARGB prev){
+        unsigned result=0;
+        for(unsigned i=0;i<3;i++){
+            unsigned d=((p>>(8*i))&255)+16-((prev>>(8*i))&255);
+            if(d>31)return 0xffff;
+            result|=d<<(5*i);
+        }
+        return result;
+    }
     struct PackedTile {
         unsigned offset;
         WORD masks[side];
@@ -105,13 +122,26 @@ struct Frames {
                     if(p)mask|=1u<<x;
                     if((p>>24)!=255)opaque=false;
                 }
-                masks[y]=opaque?opaqueRow:mask;
-                bytes+=opaque?side*3:std::popcount(mask)*sizeof(ARGB);
+                bool compact=opaque;
+                for(int x=1;compact && x<side;x++)
+                    compact=delta(tile[y*side+x],tile[y*side+x-1])!=0xffff;
+                masks[y]=compact?deltaRow:opaque?opaqueRow:mask;
+                bytes+=compact?3+(side-1)*2:opaque?side*3:std::popcount(mask)*sizeof(ARGB);
             }
             return bytes;
         }
         void store(const Tile &tile,BYTE *dst) const {
             for(int y=0;y<side;y++){
+                if(masks[y]==deltaRow){
+                    const auto *row=tile.data()+y*side;
+                    memcpy(dst,row,3);
+                    dst+=3;
+                    for(int x=1;x<side;x++,dst+=2){
+                        WORD d=static_cast<WORD>(delta(row[x],row[x-1]));
+                        memcpy(dst,&d,2);
+                    }
+                    continue;
+                }
                 const unsigned bytes=masks[y]==opaqueRow?3:sizeof(ARGB);
                 for(int x=0;x<side;x++){
                     if(!(masks[y]&(1u<<x)))continue;
@@ -128,6 +158,13 @@ struct Frames {
                 else if(mask==fullRow){
                     memcpy(row,src,side*sizeof(ARGB));
                     src+=side*sizeof(ARGB);
+                }else if(mask==deltaRow){
+                    row[0]=0xff000000u|src[0]|(src[1]<<8)|(src[2]<<16);
+                    src+=3;
+                    for(int x=1;x<side;x++,src+=2){
+                        unsigned d=src[0]|(src[1]<<8);
+                        row[x]=row[x-1]+(d&31)+((d&992)<<3)+((d&31744)<<6)-0x101010u;
+                    }
                 }else if(mask==opaqueRow){
                     for(int x=0;x<side;x++,src+=3)
                         row[x]=0xff000000u|src[0]|(src[1]<<8)|(src[2]<<16);
@@ -984,7 +1021,7 @@ struct KeyState {
 };
 struct InputState {
     KeyState physical[256],macro[256];
-    DWORD driverAt[256]{};
+    DWORD driverAt[256]{},driverMouse[2]{};
     XINPUT_GAMEPAD joy{};
 } keys;
 // 垫内预留鼠标轮廓和包边，中心点在余下范围内移动。
@@ -1110,11 +1147,192 @@ struct Sit {
         return loop.frame(j);
     }
 } sit;
+// 外设每次输入只决定一个触发标签。生成表关联动作，单包帧表控制播放和镜像。
+enum MiniAction {
+    NoAction,KeyHop,KeyRush,KeyTired,KeyHold,KeyChord,KeySpace,KeyEnter,KeyErase,
+    MouseChase,MouseTap,MouseMenu,MouseWheel,MouseDrag,MouseDouble,
+    PadLeft,PadRight,PadDpad,PadFace,PadShoulder,PadTrigger,MiniCount
+};
+struct MiniAtlas {
+    struct Clip {
+        Sequence timing;
+        int columns=0;
+        Frames frames;
+        ULONGLONG used=0;
+    };
+    static std::filesystem::path folder(){return petRoot/L"Extensions"/L"Mini";}
+    static constexpr std::string_view tags[MiniCount]={"",
+        "|KeyHop|","|KeyRush|","|KeyTired|","|KeyHold|","|KeyChord|","|KeySpace|","|KeyEnter|","|KeyErase|",
+        "|MouseChase|","|MouseTap|","|MouseMenu|","|MouseWheel|","|MouseDrag|","|MouseDouble|",
+        "|PadLeft|","|PadRight|","|PadDpad|","|PadFace|","|PadShoulder|","|PadTrigger|"};
+    Clip clips[std::size(miniPrograms)];
+    std::vector<size_t> choices[MiniCount];
+    ULONGLONG order=0;
+    int resident=0;
+
+    bool checked=false;
+    void scan(){
+        checked=true;
+        readActions(folder()/L"actions.tsv",[&](const auto &key,const auto &row){
+            for(size_t i=0;i<std::size(miniPrograms);++i){
+                const auto &p=miniPrograms[i];
+                if(p.id!=key || clips[i].columns)continue;
+                Sequence info;
+                int columns;
+                std::string stem;
+                if(!info.timing(row,stem,columns) || stem!=key || info.fps!=24)break;
+                clips[i].timing=info;
+                clips[i].columns=columns;
+                for(int t=KeyHop;t<MiniCount;++t)
+                    if(p.tags.find(tags[t])!=p.tags.npos)choices[t].push_back(i);
+                break;
+            }
+        });
+        for(auto &pool:choices)std::shuffle(pool.begin(),pool.end(),actionRng);
+    }
+    // 每种情景只查一个完整标签。多候选时避开上一次，坏图等安装刷新后重试。
+    Clip *load(MiniAction tag,bool roll=false){
+        if(tag==NoAction || !peripheral || !showMini)return nullptr;
+        if(!checked)scan();
+        auto &pool=choices[tag];
+        if(roll && pool.size()>1 && clips[pool.back()].used)
+            std::swap(pool.back(),pool[std::uniform_int_distribution<size_t>(0,pool.size()-2)(actionRng)]);
+        while(!pool.empty()){
+            auto i=pool.back();
+            auto &clip=clips[i];
+            clip.used=++order;
+            if(!clip.frames.empty())return &clip;
+            if(clip.columns){
+                auto path=folder()/("RMT_"+std::string(miniPrograms[i].id)+".webp");
+                const auto &s=clip.timing;
+                int rows=(s.enter+s.loop+s.leave+clip.columns-1)/clip.columns;
+                if(loadFrames(path,clip.columns,rows,clip.frames,miniCell)){
+                    ++resident;
+                    return &clip;
+                }
+                clip.columns=0;
+            }
+            pool.pop_back();
+        }
+        return nullptr;
+    }
+    void release(Clip &clip){
+        if(clip.frames.empty())return;
+        if(playback.clip==&clip.frames)playback.clip=nullptr;
+        clip.frames=Frames{};
+        --resident;
+    }
+    // 只缓存最近用过的四张小图集。当前帧选定后再淘汰，避免同帧多键把仍在绘制的图集释放。
+    void trim(const Clip *active,int limit=4){
+        while(resident>limit){
+            Clip *oldest=nullptr;
+            for(auto &c:clips)if(&c!=active && !c.frames.empty() && (!oldest || c.used<oldest->used))oldest=&c;
+            if(!oldest)break;
+            release(*oldest);
+        }
+    }
+    void clear(){
+        if(!checked)return;
+        for(auto &clip:clips){
+            release(clip);
+            clip=Clip{};
+        }
+        for(auto &pool:choices)pool.clear();
+        order=0;
+        checked=false;
+    }
+} miniAtlas;
+
+bool miniHidden=false;
+bool miniVisible(){return showMini && !miniHidden;}
+bool mouseAction(MiniAction a){return a>=MouseChase && a<=MouseDouble;}
+
+// 一帧只取最新的实际操作。按下沿可以直接接管画面，持续输入和重复通知不能重播起势。
+struct MiniReaction {
+    MiniAction action=NoAction,pulse=NoAction;
+    MiniAtlas::Clip *clip=nullptr;
+    DWORD start=0,pulsed=0;
+    unsigned release=0;
+    int index=0;
+    static constexpr unsigned leadMs=64,joinMs=36,tailMs=72;
+
+    void signal(MiniAction id,DWORD now){
+        if(id==NoAction)return;
+        pulse=id;
+        pulsed=now;
+    }
+    static unsigned flightMs(MiniAction id){return id==KeySpace?240:160;}
+    static unsigned tapMs(MiniAction id){
+        switch(id){
+        case KeyChord:case MouseDouble:return 144;
+        case KeyEnter:case KeyErase:return 108;
+        case MouseTap:case MouseMenu:case PadFace:return 80;
+        default:return 0;
+        }
+    }
+    static int span(int first,int end,unsigned ms,unsigned duration){
+        return first+int((end-first)*ms/duration);
+    }
+    // 80 像素原画只显示约 40 个逻辑像素。按阶段取样，首帧就给出可辨识的姿势。
+    int sample(unsigned ms,bool held){
+        const auto &s=clip->timing;
+        if(action==KeyTired){
+            auto tick=actionFrameNumber(ms,s.fps);
+            return tick<unsigned(s.duration())?s.frameIndex(int(tick)):-1;
+        }
+        int tail=s.enter+s.loop,end=tail+s.leave;
+        if(action==KeyHop || action==KeySpace){
+            unsigned flight=flightMs(action),up=action==KeySpace?96:80;
+            int peak=s.enter+s.loop/2,land=tail+s.leave/3;
+            if(ms<up)return span(s.enter/4,peak,ms,up);
+            if(ms<flight)return span(peak,land,ms-up,flight-up);
+            return ms<flight+tailMs && land<end?span(land,end,ms-flight,tailMs):-1;
+        }
+        if(ms<leadMs)return span(s.enter/2,s.enter,ms,leadMs);
+        if(unsigned tap=tapMs(action)){
+            if(ms<leadMs+tap)return span(s.enter,tail,ms-leadMs,tap);
+            ms-=leadMs+tap;
+        }else{
+            // 长状态以原帧率循环。松开时把本轮剩余姿势压缩到 36 ms，再接一次收尾。
+            if(held)release=0;
+            else if(!release)release=ms;
+            auto pos=int(actionFrameNumber((release?release:ms)-leadMs,s.fps)%s.loop);
+            if(!release)return s.enter+pos;
+            ms-=release;
+            if(ms<joinMs)return span(s.enter+pos,tail,ms,joinMs);
+            ms-=joinMs;
+        }
+        return ms<tailMs && s.leave?span(tail,end,ms,tailMs):-1;
+    }
+    void update(DWORD now,MiniAction sustain){
+        MiniAction fresh=LONG(now-pulsed)<=80?pulse:NoAction;
+        pulse=NoAction;
+        if(action!=NoAction){
+            // 重复敲击沿用原相位。已落地时允许起新的一跳，短动作收尾时直接回到手势。
+            if(fresh==action){
+                if((action==KeyHop || action==KeySpace) && now-start>=flightMs(action))start=now;
+                if(unsigned tap=tapMs(action);tap && now-start>=leadMs+tap)start=now-leadMs;
+            }
+            index=sample(now-start,sustain==action);
+            if(index<0){action=NoAction;clip=nullptr;}
+            else if(fresh==NoAction || fresh==action)return;
+        }
+        auto next=fresh!=NoAction?fresh:sustain;
+        auto *nextClip=miniAtlas.load(next,true);
+        if(!nextClip)return;
+        clip=nextClip;
+        action=next;
+        start=now;
+        release=0;
+        index=sample(0,true);
+    }
+};
+
 struct MiniPet {
     bool held[256+16]{},rawHeld[256]{};
     int recent=0,target=-1,pending=-1;
     PointF pos,goal,next;
-    float remaining=0,duration=0,height=0;
+    float remaining=0,duration=0,height=0,travel=0;
     DWORD lastInput=0,restAt=0;
     int spot=0,pose=-1,wakePose=-1;
     DWORD wakeAt=0;
@@ -1151,15 +1369,149 @@ struct MiniPet {
         return walk.stepFrame(elapsed);
     }
 
-    void input(int vk,bool down){
-        if(!showMini)return;
+    MiniReaction reaction;
+    DWORD changed=0,stroke=0,moved=0,wheeled=0,clicked=0;
+    unsigned slowMoves=0;
+    DWORD slowStart=0;
+    unsigned streak=0;
+    bool left=false,rightButton=false,dragging=false,mouseOnRight=false;
+    POINT press{};
+    bool facingLeft=false,stickLeft[2]{},stickLive[2]{};
+    int padTap=-1;
+    DWORD padAt=0;
+    PointF padFeet[16]{};
+    ULONGLONG padOrder[16]{},padSerial=0;
+    static constexpr int mouseTarget=272;
+
+    void input(int vk,bool down,DWORD now=GetTickCount()){
+        if(!miniVisible() || rawHeld[vk]==down)return;
         keyboardEvent=true;
-        if(down && !rawHeld[vk])recent=vk;
+        changed=now;
         rawHeld[vk]=down;
+        if(!down)return;
+        if(mouseAction(reaction.action) || mouseAction(reaction.pulse))reaction={};
+        moved=wheeled=0;
+        recent=vk;
+        streak=stroke && now-stroke<=220?streak+1:1;
+        stroke=now;
+        // 按下沿计数，系统自动重复及键帽的延时高亮都不算新的敲击。
+        bool chord=std::count(std::begin(rawHeld),std::end(rawHeld),true)>1;
+        bool modifier=rawHeld[VK_LSHIFT] || rawHeld[VK_RSHIFT] || rawHeld[VK_LCONTROL] ||
+            rawHeld[VK_RCONTROL] || rawHeld[VK_LMENU] || rawHeld[VK_RMENU] ||
+            rawHeld[VK_LWIN] || rawHeld[VK_RWIN];
+        MiniAction id=chord && (modifier || streak<4)?KeyChord:
+            vk==VK_SPACE?KeySpace:vk==VK_RETURN || vk==VK_SEPARATOR?KeyEnter:vk==VK_BACK?KeyErase:
+            streak>=4?KeyRush:KeyHop;
+        if(id!=KeyHop && id!=KeyRush && (id!=KeyChord || modifier))streak=0;
+        reaction.signal(id,now);
+    }
+    void mouseButton(int vk,bool down,DWORD now){
+        if(!miniVisible() || mode==keyboardOnly || (vk!=VK_LBUTTON && vk!=VK_RBUTTON))return;
+        auto &heldButton=vk==VK_LBUTTON?left:rightButton;
+        if(heldButton==down)return;
+        heldButton=down;
+        if(down){streak=0;wheeled=moved=0;}
+        if(vk==VK_RBUTTON){
+            if(down){clicked=0;reaction.signal(MouseMenu,now);}
+            return;
+        }
+        if(!down){
+            if(dragging)clicked=0;
+            dragging=false;
+            return;
+        }
+        POINT pt{};
+        GetCursorPos(&pt);
+        bool twice=clicked && now-clicked<=GetDoubleClickTime() &&
+            std::abs(pt.x-press.x)<=GetSystemMetrics(SM_CXDOUBLECLK)/2 &&
+            std::abs(pt.y-press.y)<=GetSystemMetrics(SM_CYDOUBLECLK)/2;
+        press=pt;
+        clicked=twice?0:now;
+        reaction.signal(twice?MouseDouble:MouseTap,now);
+    }
+    void mouseInput(bool wheel,DWORD now,bool macro=false){
+        if(!miniVisible() || mode==keyboardOnly)return;
+        if(wheel){
+            wheeled=now;
+            streak=0;
+            reaction.signal(MouseWheel,now);
+            return;
+        }
+        if(!left && !rightButton && (!moved || now-moved>=110) && reaction.pulse==NoAction &&
+           !mouseAction(reaction.action) && std::none_of(std::begin(rawHeld),std::end(rawHeld),[](bool v){return v;}))
+            reaction.signal(MouseChase,now);
+        moved=now;
+        if(left && !dragging){
+            POINT p{};
+            // 后台宏会移动目标窗口内的指针，但不一定改变系统光标位置。
+            if(macro || (GetCursorPos(&p) && (std::abs(p.x-press.x)>=4 || std::abs(p.y-press.y)>=4))){
+                dragging=true;
+                reaction.signal(MouseDrag,now);
+            }
+        }
+    }
+    // 原生慢移只有首尾两条通知。多个 Worker 可并行移动，重复开始不重播。
+    void slowMove(bool begin,DWORD now){
+        if(keySource==Physical || !miniVisible() || (mode!=2 && mode!=3))return;
+        if(!begin){if(slowMoves)--slowMoves;return;}
+        if(slowMoves++)return;
+        slowStart=now;
+        if(left || reaction.action==NoAction || reaction.action==MouseChase)mouseInput(false,now,true);
+    }
+    bool stick(int side,SHORT x,SHORT y){
+        if(!miniVisible())return false;
+        // 径向死区加回差，摇杆回中时不会连续进出动画。
+        const int dead=side?XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE:XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE;
+        int limit=stickLive[side]?dead*4/5:dead;
+        stickLive[side]=int64_t(x)*x+int64_t(y)*y>int64_t(limit)*limit;
+        if(std::abs(int(x))>dead/2)stickLeft[side]=x<0;
+        return stickLive[side] && miniAtlas.load(side?PadRight:PadLeft);
+    }
+    // 宏可以在同一帧完成多次按下和松开。只取最后一次新按下，不依赖控制器绘制顺序。
+    void padEvent(int code,const XINPUT_GAMEPAD &before,const XINPUT_GAMEPAD &p){
+        if(!miniVisible() || keySource==Physical)return;
+        int id=-1;
+        if(code==256 || code==257){
+            constexpr WORD bits[]={1,8,2,4,XINPUT_GAMEPAD_Y,XINPUT_GAMEPAD_B,XINPUT_GAMEPAD_A,XINPUT_GAMEPAD_X,
+                XINPUT_GAMEPAD_LEFT_SHOULDER,XINPUT_GAMEPAD_RIGHT_SHOULDER,0,0,0,0,
+                XINPUT_GAMEPAD_LEFT_THUMB,XINPUT_GAMEPAD_RIGHT_THUMB};
+            for(int i=0;i<16;++i)
+                if(p.wButtons&~before.wButtons&bits[i])id=256+i;
+        }else if(code>=258 && code<=261){
+            bool right=code>=260;
+            auto live=[right](const XINPUT_GAMEPAD &state){
+                SHORT x=right?state.sThumbRX:state.sThumbLX,y=right?state.sThumbRY:state.sThumbLY;
+                int dead=right?XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE:XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE;
+                return int64_t(x)*x+int64_t(y)*y>int64_t(dead)*dead;
+            };
+            if(!live(before) && live(p))id=270+right;
+        }else if(code==262 || code==263){
+            auto pressed=[code](const XINPUT_GAMEPAD &state){
+                return (code==262?state.bLeftTrigger:state.bRightTrigger)>XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+            };
+            if(!pressed(before) && pressed(p))id=266+code-262;
+        }else if(code==264)padTap=-1;
+        if(id>=0){padTap=id;padAt=GetTickCount();}
+    }
+    static MiniAction padAction(int id){
+        if(id<256)return NoAction;
+        if(id<260)return PadDpad;
+        if(id<264)return PadFace;
+        if(id<266)return PadShoulder;
+        if(id<268)return PadTrigger;
+        return id==270?PadLeft:id==271?PadRight:NoAction;
     }
     void button(int id,bool down,float x,float y){
-        if(!showMini)return;
+        if(!miniVisible())return;
         PointF feet(std::clamp(x,16.f,304.f),y);
+        if(id>=256){
+            padFeet[id-256]=feet;
+            if(id==padTap && !down && GetTickCount()-padAt<=80 && miniAtlas.load(padAction(id)))down=true;
+            if(down && !held[id]){
+                padOrder[id-256]=++padSerial;
+                reaction.signal(padAction(id),GetTickCount());
+            }
+        }
         if(down){
             // 同一帧多个键亮起时，优先响应最后一次实际按下的键。
             if(id==recent || (!held[id] && pending!=recent)){
@@ -1169,6 +1521,63 @@ struct MiniPet {
             if(pending==id)next=feet;
         }
         held[id]=down;
+    }
+    void selectReaction(DWORD now){
+        MiniAction sustain=NoAction;
+        int padTarget=-1;
+        if(mode==4){
+            if(padTap>=0 && held[padTap] && now-padAt<=80 && miniAtlas.load(padAction(padTap))){
+                pending=padTap;
+                next=padFeet[padTap-256];
+                padOrder[padTap-256]=++padSerial;
+                reaction.signal(padAction(padTap),now);
+            }
+            padTap=-1;
+            for(int i:{270,271,256,257,258,259,264,265,266,267}){
+                if(!held[i])continue;
+                if(padTarget>=0 && padOrder[i-256]<padOrder[padTarget-256])continue;
+                sustain=padAction(i);
+                padTarget=i;
+            }
+        }else{
+            // 坐标变化只给已有追逐续时。抢占、停滞或丢失结束通知后，不再跟随裸坐标。
+            if(slowMoves){
+                if((reaction.pulse==NoAction?reaction.action:reaction.pulse)!=MouseChase ||
+                   now-moved>=180 || now-slowStart>=30000)slowMoves=0;
+                else if(mouseMotion.moved==now)moved=now;
+            }
+            auto count=std::count(std::begin(rawHeld),std::end(rawHeld),true);
+            if(dragging)sustain=MouseDrag;
+            else if(wheeled && now-wheeled<100)sustain=MouseWheel;
+            else if(streak>=4 && now-stroke<180)sustain=KeyRush;
+            else if(count==1 && now-changed>=600)sustain=KeyHold;
+            else if(moved && now-moved<110 && !left && !rightButton && !count)sustain=MouseChase;
+            if(streak>=8 && now-stroke>=420){
+                if(!count && sustain==NoAction && now-stroke<800)reaction.signal(KeyTired,now);
+                streak=0;
+            }
+        }
+        const auto before=reaction.action;
+        reaction.update(now,sustain);
+        miniAtlas.trim(reaction.clip);
+        if(padTarget>=0 && reaction.action==sustain && before!=sustain && target!=padTarget){
+            pending=padTarget;
+            next=padFeet[padTarget-256];
+        }
+        if(mouseAction(reaction.action)){
+            // 在鼠标斜上方跟随，留出两键与滚轮。跨过中心一小段后才换边。
+            bool wasRight=mouseOnRight;
+            if(mouseX<mouseCenter-6)mouseOnRight=true;
+            else if(mouseX>mouseCenter+6)mouseOnRight=false;
+            PointF to(padLeft(mode==3)+mouseX+(mouseOnRight?21.f:-21.f),mouseY-20);
+            if(target!=mouseTarget){pending=mouseTarget;next=to;}
+            else{
+                pending=-1; // 同帧键鼠交替时，取消较早键帽高亮留下的落点。
+                if(wasRight!=mouseOnRight && remaining<=0)jump(to,.16f,12);
+                else goal=to;
+            }
+            keyboardEvent=true;
+        }
     }
     PointF rest() const {
         if(mode==4){
@@ -1180,7 +1589,7 @@ struct MiniPet {
     }
     void jump(PointF to,float seconds,float lift){
         goal=to;
-        remaining=duration=seconds;
+        travel=remaining=duration=seconds;
         height=lift;
     }
     void draw(Graphics &g,DWORD now,float dt){
@@ -1191,14 +1600,21 @@ struct MiniPet {
             resting=true;
             restAt=lastInput=now;
         }
+        selectReaction(now);
         recent=0;
-        bool startingJump=pending>=0 && (resting || remaining<=0);
+        bool redirect=!resting && remaining>0 && reaction.action!=NoAction;
+        bool startingJump=pending>=0 && (resting || remaining<=0 || redirect);
         if(startingJump){
             target=pending;
             pending=-1;
             resting=false;
             lastInput=now;
-            jump(next,.16f,17);
+            if(std::abs(next.X-pos.X)>1)facingLeft=next.X<pos.X;
+            if(redirect)goal=next;
+            else if(target==VK_SPACE && reaction.action==KeySpace)jump(next,.24f,30);
+            else jump(next,.16f,17);
+            // 快速改落点时，80 ms 内对准新目标，保持当前抛物线的高度与相位。
+            if(reaction.action!=NoAction)travel=std::min(.08f,remaining);
         }
         auto pressed=[](bool b){return b;};
         if(startingJump || keyboardEvent || std::any_of(std::begin(held),std::end(held),pressed)
@@ -1215,6 +1631,8 @@ struct MiniPet {
             stroll=Stroll::Waiting;
         }
         keyboardEvent=false;
+        // 休息时仅保留标签索引，重新互动再按需解码。
+        if(miniAtlas.resident && !reaction.clip && now-lastInput>=sitAfter)miniAtlas.trim(nullptr,0);
         if(!resting && now-lastInput>=3000){
             resting=true;
             target=-1;
@@ -1231,10 +1649,11 @@ struct MiniPet {
             restAt=now;
             jump(rest(),.42f,30);
         }
-        // 连按只保留最新目标，落地后再起跳，避免连续输入时悬空。
+        // 新反馈只修改当前跳跃的目标，完整的下一跳仍从落地后开始。
         float lift=0;
         if(remaining>0){
-            float step=std::min(dt/remaining,1.f);
+            float step=travel>0?std::min(dt/travel,1.f):1.f;
+            travel=std::max(0.f,travel-dt);
             pos.X+=(goal.X-pos.X)*step;
             pos.Y+=(goal.Y-pos.Y)*step;
             remaining=std::max(0.f,remaining-dt);
@@ -1243,6 +1662,7 @@ struct MiniPet {
         }else pos=goal;
         bool right=false;
         Bitmap *frame=mode!=4 && resting && remaining<=0?strollFrame(now,right):nullptr;
+        if(reaction.action!=NoAction)wakePose=-1;
         if(wakePose>=0){
             int i=wakePose-int((now-wakeAt)/10);
             if(i>=0)frame=sit.enter.frame(i);
@@ -1256,13 +1676,26 @@ struct MiniPet {
                 frame=sit.frame(elapsed-delay,mode!=4 && !done,pose);
         }
         bool sitting=frame && stroll!=Stroll::Walking;
+        bool custom=!frame && reaction.action!=NoAction;
+        if(custom){
+            frame=reaction.clip->frames.frame(reaction.index);
+            if(reaction.clip->timing.directional){
+                if(mouseAction(reaction.action))right=mouseOnRight;
+                else if(reaction.action==PadLeft || reaction.action==PadRight)right=stickLeft[reaction.action==PadRight];
+                else if(reaction.action==PadShoulder || reaction.action==PadTrigger)right=(target==264 || target==266);
+                else if(reaction.action==PadDpad)right=target==259;
+                else right=facingLeft;
+            }
+        }
         if(!frame)frame=idleFrame(tick-idleStart);
         constexpr float zoom=.132f;
         if(!sitting && stroll!=Stroll::Walking)oval(g,0x45000000,pos.X,pos.Y,10-lift*.2f,1.6f);
         auto saved=g.Save();
         g.TranslateTransform(pos.X,pos.Y-lift);
         if(right)g.ScaleTransform(-1,1);
-        g.DrawImage(frame,RectF(-anchorX*zoom,-(sitting?260:anchorY)*zoom,cell*zoom,cell*zoom));
+        constexpr float miniZoom=cell*zoom/miniCell;
+        if(custom)g.DrawImage(frame,RectF(-40*miniZoom,-76*miniZoom,miniCell*miniZoom,miniCell*miniZoom));
+        else g.DrawImage(frame,RectF(-anchorX*zoom,-(sitting?260:anchorY)*zoom,cell*zoom,cell*zoom));
         g.Restore(saved);
     }
 } mini;
@@ -1516,7 +1949,7 @@ void stick(Graphics &g,float x,float y,SHORT rawX,SHORT rawY,bool down,bool righ
     oval(g,colors.panel,x,y,21,21);
     oval(g,colors.shade,x,y,18,18);
     x+=dx*6;y+=dy*6;
-    mini.button(270+right,down,x,y-14);
+    mini.button(270+right,mini.stick(right,rawX,rawY) || down,x,y-14);
     oval(g,colors.outline,x,y+1,16,16);
     oval(g,down?colors.pressed:colors.panel,x,y,14,14);
     ARGB padColor=down?colors.pressedText:colors.paw;
@@ -1578,7 +2011,9 @@ void faceKeys(Graphics &g,float cx,float cy,WORD bits){
 void shoulder(Graphics &g,bool right,bool down,BYTE value){
     float x=right?238.f:82.f;
     mini.button(264+right,down,x,149);
-    mini.button(266+right,value>XINPUT_GAMEPAD_TRIGGER_THRESHOLD,x,126);
+    bool pressed=value>XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+    if(!pressed && value>=20 && miniVisible() && mini.held[266+right] && miniAtlas.load(PadTrigger))pressed=true;
+    mini.button(266+right,pressed,x,126);
     float travel=value/255.f;
     const wchar_t *trigger=ps5?(right?L"R2":L"L2"):(right?L"RT":L"LT");
     const wchar_t *bumper=ps5?(right?L"R1":L"L1"):(right?L"RB":L"LB");
@@ -1709,6 +2144,7 @@ static std::string packId(std::string name){
     return "pet-"+name;
 }
 static ULONGLONG nextRandom=0,randomEnd=0;
+static int frequency=1;
 
 // 情景决定唯一标签，播放表只负责该标签下的可选动作及其内部衔接。
 enum class Source { Drag, Voice, Chat, Task, Macro, Count, Touch, Alert };
@@ -1736,9 +2172,15 @@ static Request effect;
 static ULONGLONG serial=0,responding=0,alertAfter=0;
 static bool hidden=false;
 static Request &state(Source source){return states[size_t(source)];}
-static constexpr ULONGLONG reactionLimit=60000,storyLimit=45000;
+static constexpr ULONGLONG reactionLimit=60000,storyLimit=75000;
+static constexpr unsigned readingMs=18000;
 static std::vector<std::string_view> history;
-static Actions parts;
+struct Part : ActionEntry {
+    Sequence timing;
+    std::string_view entryId{}; // 仅自动播放入口的首段携带，成功解码后才计入历史。
+    bool optional=false;
+};
+static std::vector<Part> parts;
 static size_t part=0;
 static ULONGLONG deadline=0;
 static struct {
@@ -1748,6 +2190,180 @@ static struct {
 } paused;
 static bool manualPending=false;
 static std::string manualRow;
+
+// 同类提示只保留最近的一条，各标签独立冷却。队列不打断点播、场景和业务交互。
+struct Context {
+    std::string_view tag;
+    int group;
+    ULONGLONG expires=0,ready=0;
+    bool fromWeather=false;
+};
+static Context contexts[]={
+    {"Rain",0},{"Snow",0},{"Cold",0},{"Hot",0},{"Sunny",0},
+    {"Sick",1},{"Hungry",1},{"CpuBusy",2},{"GpuBusy",3}
+};
+static Context *contextFor(std::string_view tag){
+    for(auto &c:contexts)if(tag==c.tag)return &c;
+    return nullptr;
+}
+static void clearContexts(){
+    for(auto &c:contexts)c.expires=0;
+}
+extern "C" void desk_context(const char *tag,int weather){
+    if(peripheral || anime || hidden || !frequency)return;
+    if(std::string_view(tag)=="ClearWeather"){
+        for(auto &c:contexts)if(c.fromWeather)c.expires=0;
+        return;
+    }
+    auto *cue=contextFor(tag);
+    if(!cue || (weather && cue->group!=0))return;
+    const auto now=GetTickCount64();
+    for(auto &c:contexts)if(c.group==cue->group){
+        // 自动刷新或更换城市不覆盖用户刚刚说出的天气。
+        if(weather && c.expires>now && !c.fromWeather)return;
+        c.expires=0;
+    }
+    cue->fromWeather=weather!=0;
+    if(now>=cue->ready)cue->expires=now+180000;
+}
+
+// 连续三个有效的 5 秒区间才提示。负载回落到 80% 以下才允许下一次越线。
+struct LoadThreshold {
+    int count=0;
+    bool busy=false;
+    bool crossed(double percent){
+        if(percent>=0 && percent<80)busy=false;
+        if(!(percent>=95 && percent<=100) || busy){count=0;return false;}
+        if(++count<3)return false;
+        busy=true;
+        return true;
+    }
+};
+struct LoadSample {
+    enum {Cpu=1,Gpu=2};
+    LoadThreshold cpu,gpu;
+    ULONGLONG last=0,idle=0,total=0;
+    PDH_HQUERY query=nullptr;
+    PDH_HCOUNTER engine=nullptr;
+    ~LoadSample(){if(query)PdhCloseQuery(query);}
+    double processor(){
+        FILETIME i,k,u;
+        if(!GetSystemTimes(&i,&k,&u)){total=0;return -1;}
+        auto time=[](FILETIME f){return (ULONGLONG(f.dwHighDateTime)<<32)|f.dwLowDateTime;};
+        const auto sum=time(k)+time(u),rest=time(i);
+        const auto elapsed=sum-total,unused=rest-idle;
+        const bool valid=total && sum>total && unused<=elapsed;
+        total=sum;
+        idle=rest;
+        return valid?100.*(elapsed-unused)/elapsed:-1;
+    }
+    // 与状态栏相同，只合并同一显卡同一引擎的占用，取最忙引擎，不能将多卡或多引擎相加。
+    static double peak(const PDH_FMT_COUNTERVALUE_ITEM_W *items,DWORD count){
+        std::unordered_map<std::wstring_view,double> engines;
+        double result=-1;
+        for(DWORD n=0;n<count;n++){
+            const auto &v=items[n].FmtValue;
+            if(!items[n].szName || (v.CStatus!=PDH_CSTATUS_VALID_DATA && v.CStatus!=PDH_CSTATUS_NEW_DATA)
+                || !(v.doubleValue>=0 && v.doubleValue<=100))continue;
+            std::wstring_view name(items[n].szName);
+            const auto pos=name.find(L"_luid_");
+            if(!name.starts_with(L"pid_") || pos==name.npos || name.find(L"_eng_")==name.npos)continue;
+            result=std::max(result,engines[name.substr(pos)]+=v.doubleValue);
+        }
+        return std::min(100.,result);
+    }
+    double graphics(){
+        if(!query){
+            if(PdhOpenQueryW(nullptr,0,&query)!=ERROR_SUCCESS)return -1;
+            if(PdhAddEnglishCounterW(query,L"\\GPU Engine(*)\\Utilization Percentage",0,&engine)!=ERROR_SUCCESS)
+                return -1;
+        }
+        if(!engine || PdhCollectQueryData(query)!=ERROR_SUCCESS)return -1;
+        DWORD bytes=0,count=0;
+        if(PdhGetFormattedCounterArrayW(engine,PDH_FMT_DOUBLE,&bytes,&count,nullptr)!=PDH_MORE_DATA
+            || !bytes || bytes>4*1024*1024)return -1;
+        std::vector<BYTE> buffer(bytes);
+        auto items=reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
+        if(PdhGetFormattedCounterArrayW(engine,PDH_FMT_DOUBLE,&bytes,&count,items)!=ERROR_SUCCESS)return -1;
+        return peak(items,count);
+    }
+    unsigned collect(unsigned enabled){
+        const auto now=GetTickCount64();
+        const bool valid=last && now>last && now-last<=10000;
+        last=now;
+        double c=(enabled&Cpu)?processor():-1,g=-1;
+        if(enabled&Gpu)try{g=graphics();}catch(const std::bad_alloc &){}
+        return (cpu.crossed(valid?c:-1)?Cpu:0)|(gpu.crossed(valid?g:-1)?Gpu:0);
+    }
+};
+// 只在装有对应动作时启动一个采样线程。PDH 的查询和释放都在后台，绘制线程只取越线信号。
+static struct LoadWatch {
+    std::thread worker;
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::atomic<unsigned> alerts=0;
+    unsigned wanted=0,generation=0;
+    ULONGLONG probe=0;
+    static constexpr unsigned quit=4;
+    void run(){
+        for(;;){
+            std::unique_lock lock(mutex);
+            changed.wait(lock,[&]{return wanted!=0;});
+            if(wanted==quit)return;
+            const auto mask=wanted,version=generation;
+            lock.unlock();
+            LoadSample sample;
+            for(;;){
+                const auto high=sample.collect(mask);
+                std::unique_lock guard(mutex);
+                if(generation!=version)break;
+                if(high)alerts.fetch_or(high);
+                if(changed.wait_for(guard,std::chrono::seconds(5),[&]{return generation!=version;}))break;
+            }
+        }
+    }
+    void enable(unsigned mask){
+        if(mask==wanted)return;
+        std::lock_guard lock(mutex);
+        if(!worker.joinable()){
+            try{worker=std::thread(&LoadWatch::run,this);}
+            catch(const std::exception &){return;}
+        }
+        ++generation;
+        wanted=mask;
+        alerts=0;
+        changed.notify_one();
+    }
+    void pause(){probe=0;enable(0);}
+    void close(){
+        if(worker.joinable()){
+            enable(quit);
+            worker.join();
+            wanted=0;
+        }
+        probe=0;
+    }
+    ~LoadWatch(){close();}
+    void poll(ULONGLONG now){
+        if(now>=probe){
+            probe=now+60000;
+            unsigned mask=0;
+            for(const auto &entry:availableActions("CpuBusy,GpuBusy")){
+                Sequence timing;
+                int columns;
+                std::string stem;
+                if(!timing.timing(entry.row,stem,columns))continue;
+                if(entry.key=="CpuBusy")mask|=LoadSample::Cpu;
+                if(entry.key=="GpuBusy")mask|=LoadSample::Gpu;
+            }
+            enable(mask);
+        }
+        if(!alerts.load())return;
+        const auto high=alerts.exchange(0);
+        if(high&LoadSample::Cpu)desk_context("CpuBusy",0);
+        if(high&LoadSample::Gpu)desk_context("GpuBusy",0);
+    }
+} loadWatch;
 
 static const ActionEntry *findAction(const Actions &pool,std::string_view key){
     if(key=="Read")key="RMT_Read_Loop.webp";
@@ -1793,6 +2409,7 @@ static void finishTemporary(){
 }
 static void resetAction(){
     finishTemporary();
+    clearContexts();
     states={};
     effect={};
     paused={};
@@ -1826,9 +2443,59 @@ extern "C" int desk_in_conversation(){
     return state(Source::Voice).serial || state(Source::Chat).serial ||
         (effect.serial && (effect.source==Source::Voice || effect.source==Source::Chat));
 }
+extern "C" void desk_frequency(int value){
+    if(peripheral || value<0 || value>10 || frequency==value)return;
+    frequency=value;
+    nextRandom=0;
+    if(frequency)return;
+    // 只停演出，当前业务状态仍然接收取消和结束消息。重新开启时只恢复仍在进行的中段。
+    loadWatch.pause();
+    clearContexts();
+    effect={};
+    paused={};
+    manualPending=false;
+    finishedManual.clear();
+    for(auto &r:states)if(r.serial)r.resume=true;
+    finishTemporary();
+    attention=Attention{};
+}
+// 恢复可见性或切换输入源时重建按住状态，不补发隐藏期间的点击。
+static void restoreMiniHolds(){
+    if(!miniVisible())return;
+    auto down=[](int id){
+        return (keySource!=Macro && keys.physical[id].held) || (keySource!=Physical && keys.macro[id].held);
+    };
+    for(int id=VK_XBUTTON2+1;id<256;id++)if(down(id)){
+        mini.rawHeld[id]=true;
+        mini.recent=id;
+        mini.changed=GetTickCount();
+    }
+    if(mode!=keyboardOnly){
+        mini.left=down(VK_LBUTTON);
+        mini.rightButton=down(VK_RBUTTON);
+        if(mini.left)GetCursorPos(&mini.press);
+    }
+}
 extern "C" void desk_visibility(int value){
+    if(peripheral){
+        // 重新显示时只响应仍按住的键，避免隐藏期间的短按高亮触发补跳。
+        bool reveal=miniHidden && !value;
+        if(reveal){
+            for(auto &k:keys.physical)if(!k.held)k.pressed=0;
+            for(auto &k:keys.macro)if(!k.held)k.pressed=0;
+        }
+        miniHidden=value!=0;
+        if(miniHidden){
+            mini=MiniPet{};
+            miniAtlas.trim(nullptr,0);
+        }
+        else if(reveal)restoreMiniHolds();
+        return;
+    }
     hidden=value!=0;
-    if(!hidden || peripheral)return;
+    if(!hidden)return;
+    loadWatch.pause();
+    clearContexts();
     state(Source::Drag)={};
     effect={};
     for(auto &r:states)if(r.serial)r.resume=true;
@@ -1852,7 +2519,7 @@ static void signalPhase(std::string_view event,bool snapshot){
         }
         if(effect.source==p.source)effect={};
         r={p.name,p.source,p.priority,++serial,now+(p.source==Source::Macro && !snapshot?300:0),until};
-        r.resume=snapshot || hidden;
+        r.resume=snapshot || hidden || !frequency;
         for(const auto &other:states)
             if(other.priority>p.priority && other.ready<=now && (!other.expires || now<other.expires))r.resume=true;
         if(effect.priority>p.priority)r.resume=true;
@@ -1883,7 +2550,7 @@ static void signalPhase(std::string_view event,bool snapshot){
         r={};
         return;
     }
-    if(hidden)return;
+    if(hidden || !frequency)return;
     static constexpr std::string_view touches[]={"Touch1","Touch2","Touch3","Touch4"};
     static constexpr std::string_view doubles[]={"Double1","Double2","Double3","Double4"};
     for(size_t i=0;i<std::size(touches);i++){
@@ -1941,11 +2608,14 @@ static bool playAction(const ActionEntry &entry){
     actionStart=GetTickCount64();
     return true;
 }
+static bool loopAllowed(const std::string &key){
+    return petManualLoops.find("|"+key+"|")!=petManualLoops.npos;
+}
 static bool startManual(const ActionEntry &entry){
     if(!playAction(entry))return false;
     manualRow=entry.row;
     if(deskAction==DeskAction::Sequence)
-        sequence.continuous=anime ? sequence.repeat>1 : petManualLoops.find("|"+activeKey+"|")!=petManualLoops.npos;
+        sequence.continuous=anime ? sequence.repeat>1 : loopAllowed(activeKey);
     return true;
 }
 static void resumeManual(){
@@ -1959,7 +2629,7 @@ static void resumeManual(){
     actionStart-=std::min(actionStart,saved.elapsed);
 }
 extern "C" void desk_cycle_action(int returnIdle){
-    if(peripheral || hidden)return;
+    if(peripheral || hidden || !frequency)return;
     auto previous=manualActive()?activeKey:finishedManual;
     manualPending=false;
     paused={};
@@ -1981,8 +2651,19 @@ extern "C" void desk_cycle_action(int returnIdle){
         }
     }
 }
+// 只延长已经确认首尾相接的中段，按完整轮数补足时长。入场和收尾都只播一次。
+static unsigned extendLoop(Sequence &timing,unsigned extraMs){
+    const unsigned loop=timing.loop*1000;
+    const int count=std::min(100-timing.repeat,int((extraMs*timing.fps+loop/2)/loop));
+    timing.repeat+=count;
+    return (count*loop+timing.fps/2)/timing.fps;
+}
+static unsigned targetMs(bool story){
+    return story?std::uniform_int_distribution<unsigned>(35000,55000)(actionRng)
+                :std::uniform_int_distribution<unsigned>(10000,16000)(actionRng);
+}
 // 开播前核对整组的帧表和时长。旧版独立前作可省略或单独播放，残缺的续篇不能跳到结尾。
-static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending){
+static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending,unsigned prefixMs=0){
     parts.clear();
     part=0;
     if(!p.end.empty()){
@@ -1992,49 +2673,74 @@ static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool 
         int columns;
         if(!end || !timing.timing(end->row,stem,columns))return false;
         if(ending){
-            parts.push_back(*end);
+            parts.push_back({*end,timing});
             return true;
         }
     }
     auto list=p.steps;
     bool prelude=false,missing=false;
-    unsigned duration=0;
+    unsigned duration=0,loops=0;
     while(!list.empty()){
         auto key=takeStep(list);
         const bool optional=key.starts_with('?');
         if(optional)key.remove_prefix(1);
         auto entry=findAction(pool,key);
         if(!entry){missing|=!optional;continue;}
+        Sequence timing;
         if(entry->kind==DeskAction::Sequence){
-            Sequence timing;
             std::string stem;
             int columns;
             if(!timing.timing(entry->row,stem,columns)){
                 if(optional)continue;
                 return false;
             }
+            if(automatic && loopAllowed(entry->key))++loops;
+            else if(!automatic || !contextFor(entry->key))timing.repeat=1;
             duration+=(timing.duration()*1000+timing.fps/2)/timing.fps;
-        }else if(entry->kind==DeskAction::Read)duration+=9000;
+        }else if(entry->kind==DeskAction::Read)duration+=readingMs;
         else if(entry->kind==DeskAction::Doze)duration+=dozeDurationMs+6000;
         prelude|=optional;
-        parts.push_back(*entry);
+        parts.push_back({*entry,timing,{},optional});
     }
     if(parts.empty() || (missing && !(prelude && parts.size()==1)))return false;
-    return !automatic || duration<=storyLimit;
+    if(automatic)parts.front().entryId=p.id;
+    if(loops){
+        const auto target=targetMs(parts.size()>1);
+        for(auto &clip:parts){
+            if(duration>=target)break;
+            if(clip.kind==DeskAction::Sequence && loopAllowed(clip.key)){
+                duration+=extendLoop(clip.timing,(target-duration)/loops);
+                --loops;
+            }
+        }
+    }
+    return !automatic || prefixMs+duration<=storyLimit;
 }
 static bool startPart(Request *r){
     if(part>=parts.size())return false;
-    if(!playAction(parts[part]))return false;
+    const size_t first=part;
+    if(!playAction(parts[part])){
+        // 开场或饭点提示后的可选前作损坏时，仍可从完整的剧情第一段开始。
+        if(!parts[part].optional || part+1>=parts.size())return false;
+        clearFrame();
+        if(!playAction(parts[++part]))return false;
+    }
     if(r){
         const bool hold=r!=&effect && part+1==parts.size();
-        if(part+1<parts.size())sequence.repeat=1;
+        sequence.repeat=1;
         sequence.continuous=hold;
         if(hold && r->resume)actionStart-=(sequence.enter*1000+sequence.fps/2)/sequence.fps;
         responding=r->serial;
         if(r->source==Source::Alert)alertAfter=actionStart+10000;
     }else{
-        if(!part)deadline=actionStart+storyLimit;
-        if(deskAction==DeskAction::Read)randomEnd=actionStart+9000;
+        if(!first)deadline=actionStart+storyLimit;
+        if(auto id=parts[first].entryId;!id.empty()){
+            std::erase(history,id);
+            history.push_back(id);
+            if(history.size()>8)history.erase(history.begin());
+        }
+        if(deskAction==DeskAction::Sequence)sequence.repeat=parts[part].timing.repeat;
+        if(deskAction==DeskAction::Read)randomEnd=actionStart+readingMs;
         else if(deskAction==DeskAction::Doze)randomEnd=actionStart+dozeDurationMs+6000;
         else randomEnd=actionEnd();
     }
@@ -2046,7 +2752,7 @@ static bool nextPart(Request *r){
     return startPart(r);
 }
 // 每个标签只匹配完整名称。每个入口至多一票。优先未播过的，候选不足才从最早的记录开始放宽。
-static bool chooseProgram(std::string_view tag,Request *r=nullptr){
+static bool chooseProgram(std::string_view tag,Request *r=nullptr,unsigned prefixMs=0){
     const std::string token="|"+std::string(tag)+"|";
     std::vector<const PetProgram*> choices;
     std::string wanted;
@@ -2065,27 +2771,35 @@ static bool chooseProgram(std::string_view tag,Request *r=nullptr){
         };
         std::stable_sort(choices.begin(),choices.end(),[&](auto a,auto b){return rank(a)<rank(b);});
     }
+    if(!r && contextFor(tag))wanted=tag;
     const auto pool=availableActions(wanted);
     for(auto p:choices){
-        if(!prepare(*p,pool,!r,r && r->ending))continue;
+        if(!prepare(*p,pool,!r,r && r->ending,prefixMs))continue;
         if(r && r->resume)part=parts.size()-1;
-        if(!startPart(r)){
-            // 可省略前作的图集可能损坏。必要片段失败时只能改选同标签的另一整组。
-            auto steps=p->steps;
-            if(!steps.starts_with('?') || parts.size()<2 || parts.front().key!=takeStep(steps).substr(1)
-                || !nextPart(r))continue;
-            if(!r)deadline=actionStart+storyLimit;
-        }
+        if(!prefixMs && !startPart(r))continue;
         if(r)r->program=p;
-        else{
-            std::erase(history,p->id);
-            history.push_back(p->id);
-            if(history.size()>8)history.erase(history.begin());
-        }
         return true;
     }
     parts.clear();
     return false;
+}
+static bool playContext(Context &cue,ULONGLONG now){
+    if(now<cue.ready)return false;
+    const bool played=chooseProgram(cue.tag);
+    cue.ready=now+(played?900000:5000);
+    if(played)attention=Attention{};
+    return played;
+}
+static bool playAmbient(std::string_view tag,ULONGLONG now){
+    if(tag=="Meal" && playContext(*contextFor("Hungry"),now)){
+        // 饭点的饥饿提示作为已开播的前奏。只预排完整剧情，下一段仍到接缝处才解码。
+        auto intro=std::move(parts.front());
+        parts.clear();
+        chooseProgram(tag,nullptr,unsigned(randomEnd-actionStart));
+        parts.insert(parts.begin(),std::move(intro));
+        return true;
+    }
+    return chooseProgram(tag);
 }
 // 本地时间只在待机到点时读取。每个窗口只占一次机会，跨午夜仍属于同一晚。
 static std::string_view idleTag(const SYSTEMTIME &local){
@@ -2120,11 +2834,18 @@ static bool updateReaction(ULONGLONG now){
     else r->failed=true;
     return true;
 }
+static unsigned idleDelay(){
+    // 1 档沿用原有的 30～60 秒。10 档在同一帧衔接下一项，缺包时仍退避。
+    constexpr unsigned seconds[]={0,30,24,18,13,9,6,4,2,1,0};
+    const unsigned min=seconds[frequency]*1000;
+    return min?std::uniform_int_distribution<unsigned>(min,min*2)(actionRng):0;
+}
 static void autoplay(ULONGLONG now,bool busy){
     if(hidden)return;
     static ULONGLONG last=0;
     const bool resume=last && now>last+1000;
     last=now;
+    if(!frequency){foreground(now);return;}
     if(resume && effect.serial==responding)effect={};
     if(updateReaction(now))return;
     busy|=working && !state(Source::Macro).serial;
@@ -2133,7 +2854,7 @@ static void autoplay(ULONGLONG now,bool busy){
         finishedManual=activeKey;
         finishTemporary();
     }
-    if(randomEnd && (now>=randomEnd || busy || resume)){
+    if(randomEnd && (now>=randomEnd || (deadline && now>=deadline) || busy || resume)){
         if(!busy && !resume && now<deadline && nextPart(nullptr))return;
         finishTemporary();
     }
@@ -2141,27 +2862,48 @@ static void autoplay(ULONGLONG now,bool busy){
         nextRandom=0;
         return;
     }
-    if(!nextRandom)nextRandom=now+std::uniform_int_distribution<int>(30000,60000)(actionRng);
+    if(!anime)for(auto &cue:contexts)if(cue.expires){
+        const bool fresh=now<cue.expires;
+        cue.expires=0;
+        if(fresh && playContext(cue,now))return;
+    }
+    if(!nextRandom)nextRandom=now+idleDelay();
     if(now<nextRandom)return;
     nextRandom=0;
     if(!anime){
         SYSTEMTIME local{};
         GetLocalTime(&local);
-        if(chooseProgram(idleTag(local)))attention=Attention{};
-        return;
+        const auto tag=idleTag(local);
+        if(playAmbient(tag,now) || (frequency==10 && tag!="General" && chooseProgram("General"))){
+            attention=Attention{};
+            return;
+        }
+    }else{
+        auto pool=availableActions();
+        shuffleActions(pool,lastRandom);
+        for(const auto &entry:pool)if(playAction(entry)){
+            if(deskAction==DeskAction::Sequence && sequence.repeat>1){
+                const auto target=targetMs(false),ms=unsigned(actionEnd()-actionStart);
+                if(ms<target)extendLoop(sequence,target-ms);
+            }
+            attention=Attention{};
+            lastRandom=activeKey;
+            randomEnd=actionEnd();
+            return;
+        }
     }
-    auto pool=availableActions();
-    shuffleActions(pool,lastRandom);
-    for(const auto &entry:pool)if(playAction(entry)){
-        attention=Attention{};
-        lastRandom=activeKey;
-        randomEnd=actionEnd();
-        break;
-    }
+    nextRandom=now+std::max(5000u,idleDelay());
 }
 extern "C" void desk_stop_animation(const char *id){
-    if(peripheral)return;
     const std::string_view name(id);
+    if(peripheral){
+        if(name=="pet-mini"){
+            mini.reaction={};
+            mini.slowMoves=0;
+            miniAtlas.clear();
+        }
+        return;
+    }
     if(name.empty())return;
     // 新包卸载连同旧目录中属于它的动作一起停止。旧版卸载通知只针对实际来源。
     int pack=0;
@@ -2171,6 +2913,9 @@ extern "C" void desk_stop_animation(const char *id){
     const bool oldTouch=name=="pet-chibi1";
     if(pack==1 || (oldTouch && (activeSource==name ||
         Extensions{}.file(chibiFolders[0],"actions.tsv").empty()))){
+        loadWatch.pause();
+        loadWatch.probe=GetTickCount64()+2000; // 卸载通知早于实际移除图集。
+        clearContexts();
         if(effect.ending || !effect.program || activePack==1)effect={};
         for(auto &r:states)if(r.serial){r.failed=true;r.resume=true;}
     }
@@ -2183,7 +2928,9 @@ extern "C" void desk_stop_animation(const char *id){
     }
 }
 extern "C" void desk_close(){
+    loadWatch.close();
     resetAction();
+    miniAtlas.clear();
     sit=Sit{};
     walk=Walk{};
     idleFrames=Frames{};
@@ -2235,6 +2982,8 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     }
     loadFrames(idleRoot/L"RMT_Idle_V2_Blink_12-14.webp",3,1,idleBlinkFrames,frameSize);
     idleStart=GetTickCount64();
+    // 等主端下发首次配置。频率为 0 或隐藏的窗口不必初始化性能计数器。
+    if(!peripheral)loadWatch.probe=idleStart+2000;
     return 1;
 }
 extern "C" int desk_configure(const char *name){
@@ -2248,6 +2997,7 @@ extern "C" int desk_configure(const char *name){
     if(!peripheral){
         const bool wantAnime=m==2;
         if(anime!=wantAnime){
+            loadWatch.pause();
             resetAction();
             anime=wantAnime;
         }
@@ -2256,7 +3006,9 @@ extern "C" int desk_configure(const char *name){
     for(auto &c:extra)c|=0xff000000;
     if(source<Both || source>Macro)source=Both;
     setVirtualSlot(joySlot);
-    if(mode!=m || ps5!=(layout==1) || showMini!=(visible!=0) || keySource!=source)mini=MiniPet{};
+    bool resetMini=mode!=m || ps5!=(layout==1) || showMini!=(visible!=0) || keySource!=source;
+    if(resetMini)mini=MiniPet{};
+    if(!visible || mode!=m)miniAtlas.clear();
     keySource=source;
     showMini=visible!=0;
     ps5=layout==1;
@@ -2268,19 +3020,27 @@ extern "C" int desk_configure(const char *name){
         mode=m;
         keys={};
     }
+    if(resetMini)restoreMiniHolds();
     applyColors(rgb,fields>=10?extra:nullptr);
     return 1;
 }
 extern "C" void desk_set_working(int active){
     working=active!=0;
 }
-// 0x82B3：键鼠传 VK，手柄传按钮掩码、方向或轴值。只改变外设可视化。
+// 同一键可能同时由实体与宏按住，实际松开后才停止相应长动作。
+static void miniKey(int id,DWORD now){
+    bool down=(keySource!=Macro && keys.physical[id].held) || (keySource!=Physical && keys.macro[id].held);
+    if(id>VK_XBUTTON2)mini.input(id,down,now);
+    else mini.mouseButton(id,down,now);
+}
+// 0x82B3：键鼠传 VK，手柄传按钮掩码、方向或轴值，265/266 分别为移动和滚轮脉冲。
 extern "C" void desk_macro_input(WPARAM code,LPARAM value){
     int id=LOWORD(code);
     if(mode==4){
         if(id<256 || id>264 || HIWORD(code)>4)return;
         setVirtualSlot(int(HIWORD(code))-1);
         auto &p=keys.joy;
+        auto before=p;
         SHORT axis=SHORT(std::min(32767L,lroundf(std::clamp(int(value),0,100)*655.36f-32768)));
         switch(id){
             case 256:
@@ -2296,6 +3056,26 @@ extern "C" void desk_macro_input(WPARAM code,LPARAM value){
             case 263:p.bRightTrigger=BYTE(value);break;
             case 264:p={};break;
         }
+        mini.padEvent(id,before,p);
+        return;
+    }
+    if(id==265 || id==266){
+        auto now=GetTickCount();
+        if(id==265 && (value==4 || value==8)){
+            mini.slowMove(value==4,now);
+            return;
+        }
+        if(value&2){
+            keys.driverMouse[id-265]=now;
+            auto &previous=id==266?mini.wheeled:mini.moved;
+            if(keySource==Physical && now-previous<35){
+                auto cue=mini.reaction.pulse;
+                if(id==266?cue==MouseWheel:cue==MouseChase || cue==MouseDrag)mini.reaction.pulse=NoAction;
+                if(id==265 && mini.dragging)mini.dragging=false;
+                previous=0;
+            }
+        }
+        if(keySource!=Physical)mini.mouseInput(id==266,now,true);
         return;
     }
     if(id<=0 || id>=256)return;
@@ -2307,16 +3087,25 @@ extern "C" void desk_macro_input(WPARAM code,LPARAM value){
     // 驱动输出也会回送原始输入，合并先到的同键事件，保留此前已按住的物理键。
     if(value&2){
         keys.driverAt[id]=now;
-        if(down && now-keys.physical[id].pressed<35)keys.physical[id]={};
+        if(down && keys.physical[id].pressed && now-keys.physical[id].pressed<35){
+            if(keySource==Physical && miniVisible()){
+                // 原始输入先到时，撤下尚未播放的同键反馈，不能把驱动回送识别为第二次按键。
+                if(mini.reaction.pulsed==keys.physical[id].pressed && (mini.recent==id || id<=VK_RBUTTON))
+                    mini.reaction.pulse=NoAction;
+                if(mini.recent==id){mini.recent=0;mini.streak=0;}
+                if(id==VK_LBUTTON)mini.clicked=0;
+            }
+            keys.physical[id]={};
+        }
     }
     keys.macro[id].update(down,now);
-    if(keySource!=Physical && id>VK_XBUTTON2)mini.input(id,down);
+    if(keySource!=Physical || (value&2))miniKey(id,now);
 }
 void physicalKey(int vk,bool down,DWORD now){
     if(vk<=0 || vk>=256)return;
     if(keys.driverAt[vk] && now-keys.driverAt[vk]<35 && (down || !keys.physical[vk].held))return;
     keys.physical[vk].update(down,now);
-    if(keySource!=Macro && vk>VK_XBUTTON2)mini.input(vk,down);
+    if(keySource!=Macro)miniKey(vk,now);
 }
 extern "C" void desk_input(HRAWINPUT h){
     if(mode!=2&&mode!=3&&mode!=keyboardOnly)return;
@@ -2344,7 +3133,7 @@ extern "C" void desk_input(HRAWINPUT h){
         if(vk==VK_CONTROL)vk=k.Flags&RI_KEY_E0?VK_RCONTROL:VK_LCONTROL;
         if(vk==VK_MENU)vk=k.Flags&RI_KEY_E0?VK_RMENU:VK_LMENU;
         if((vk==VK_RETURN && (k.Flags&RI_KEY_E0)) || (vk>=VK_NUMPAD0 && vk<=VK_DIVIDE)){
-            if(keySource!=Macro)mini.input(vk==VK_RETURN?VK_SEPARATOR:vk,!(k.Flags&RI_KEY_BREAK));
+            if(keySource!=Macro)mini.input(vk==VK_RETURN?VK_SEPARATOR:vk,!(k.Flags&RI_KEY_BREAK),now);
             return;
         }
         physicalKey(vk,!(k.Flags&RI_KEY_BREAK),now);
@@ -2356,11 +3145,20 @@ extern "C" void desk_input(HRAWINPUT h){
         if(f&RI_MOUSE_RIGHT_BUTTON_UP)physicalKey(VK_RBUTTON,false,now);
         if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)physicalKey(VK_MBUTTON,true,now);
         if(f&RI_MOUSE_MIDDLE_BUTTON_UP)physicalKey(VK_MBUTTON,false,now);
+        if(keySource!=Macro && miniVisible()){
+            if((input.data.mouse.lLastX || input.data.mouse.lLastY) &&
+               (!keys.driverMouse[0] || now-keys.driverMouse[0]>=35))mini.mouseInput(false,now);
+            if((f&(RI_MOUSE_WHEEL|RI_MOUSE_HWHEEL)) &&
+               (!keys.driverMouse[1] || now-keys.driverMouse[1]>=35))mini.mouseInput(true,now);
+        }
     }
 }
 // 主桌宠单独接收窗口内坐标，外设不参与视线跟随和气泡。
 extern "C" void desk_attention(HWND hwnd,int busy,float dt){
-    autoplay(GetTickCount64(),busy);
+    const auto tick=GetTickCount64();
+    if(frequency && !anime && !hidden && !peripheral)loadWatch.poll(tick);
+    autoplay(tick,busy);
+    if(!frequency)return;
     const auto now=GetTickCount64();
     if(directionalAction()){
         attention.lastFrame=now; // 与 desk_draw 使用同一时刻，避免在循环边界错开一帧。
@@ -2383,5 +3181,5 @@ extern "C" void desk_draw(float dt){
     g.TranslateTransform(0,top);g.ScaleTransform(scale,scale);
     if(mode==4){g.TranslateTransform(0,5);controller(g,now);}
     else board(g,now,dt);
-    if(showMini)mini.draw(g,now,dt);
+    if(miniVisible())mini.draw(g,now,dt);
 }

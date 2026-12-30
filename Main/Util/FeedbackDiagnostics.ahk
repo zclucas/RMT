@@ -61,6 +61,10 @@ class FeedbackDiagnostics {
         "WheelShowTooltipCon", "显示扇区名称",
         "WheelSelectModeCon", "选择模式",
         "CmbPetMode", "显示桌宠",
+        "PetScaleCon", "桌宠大小", "EditPetScale", "桌宠大小",
+        "PetAnimationFrequencyCon", "动画频率", "EditPetAnimationFrequency", "动画频率",
+        "EditPetWeatherCity", "天气城市",
+        "PetTtsSpeedCon", "语速", "EditPetTtsSpeed", "语速",
         "CmbPeripheralMode", "显示类型", "CmbPeripheralKeyType", "按键类型", "ChkPeripheralShowPet", "显示桌宠",
         "PeripheralScaleCon", "显示大小", "PeripheralScaleVal", "显示大小",
         "WheelScaleCon", "轮盘大小",
@@ -501,6 +505,8 @@ class FeedbackDiagnostics {
         if (parts.Length != 2)
             return
         control := parts[2]
+        if (control == "EditPetWeatherCity")
+            return
         if (control == "MacroText") {
             static textActions := Map("text", "修改文本指令", "copy", "复制文本指令", "paste", "粘贴文本指令",
                 "cut", "剪切文本指令", "undo", "撤销文本编辑", "redo", "重做文本编辑")

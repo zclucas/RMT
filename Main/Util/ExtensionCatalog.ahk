@@ -108,15 +108,6 @@ class RmtExtensionCatalog {
         return entry
     }
 
-    ; 内置动作只供列表展示，不进入下载、卸载或扩展导出清单。
-    static BuiltInPetAnimations() {
-        return [
-            {id:"PetIdle", icon:0xE7B3, name:GetLang("待机动画"), description:GetLang("桌宠和外设待机时呼吸、眨眼。")},
-            {id:"PetSit", icon:0xE7FC, name:GetLang("外设") " · " GetLang("坐姿休息"), description:GetLang("键盘或手柄空闲时坐下休息。")},
-            {id:"PetWalk", icon:0xE726, name:GetLang("外设") " · " GetLang("左右走动"), description:GetLang("键盘空闲时沿上边缘来回走动。")}
-        ]
-    }
-
     static PetRoot(previous := false) => RmtPaths.Script(previous ? "Images\Soft\Pet\Extensions" : "Pet\Extensions")
 
     static PreviousPetPath(path) => RmtPaths.Join(this.PetRoot(true), RmtPaths.RelativeTo(path, this.PetRoot()))
@@ -193,6 +184,9 @@ class RmtExtensionCatalog {
         RmtExtensionCleanup.Prune(oldTable)
     }
 
+    ; 桌宠与外设分组展示、分别通知宿主，共用帧表校验和安装流程。
+    static IsAnimation(entry) => entry.HasOwnProp("category") && (entry.category == "pet" || entry.category == "peripheral")
+
     static AddPetAnimations() {
         this.MigratePetRoot()
         root := this.PetRoot()
@@ -202,11 +196,17 @@ class RmtExtensionCatalog {
             "ChibiLife", GetLang("共 {} 个动作，含瞌睡、乐器演奏和动物陪伴。"),
             "ChibiSport", GetLang("共 {} 个动作，含运动训练、对战和街机挑战。"),
             "ChibiQuest", GetLang("共 {} 个动作，含魔法、寻宝和星际冒险。"),
+            "Mini", GetLang("共 {} 个动作，含跳键、追逐光标和摇杆瞄准。"),
             "Anime1", GetLang("含足球射门，共 {} 个动作。"),
             "Anime2", GetLang("含居合斩，共 {} 个动作。"))
         for pack in RmtPetActionPacks() {
-            title := categories.Has(pack.folder) ? GetLang("Q版") " · " categories[pack.folder]
-                : GetLang("动漫") " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
+            peripheral := pack.folder == "Mini"
+            if peripheral
+                title := GetLang("键盘、鼠标和手柄")
+            else if (categories.Has(pack.folder))
+                title := GetLang("Q版") " · " categories[pack.folder]
+            else
+                title := GetLang("动漫") " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
             description := Format(descriptions[pack.folder], pack.count)
             files := []
             for name in pack.files {
@@ -215,9 +215,10 @@ class RmtExtensionCatalog {
             }
             ; 所有图集校验后再写帧表，切换时不会读到安装了一半的扩展。
             files.Push("actions.tsv")
-            pet := this.Bundle("pet-" StrLower(pack.folder), title, "pet", pack.archive, pack.bytes,
+            category := peripheral ? "peripheral" : "pet"
+            pet := this.Bundle("pet-" StrLower(pack.folder), title, category, pack.archive, pack.bytes,
                 RmtPaths.Join(root, pack.folder), files, description, RmtAssetsReleaseTag())
-            pet.icon := 0xE768
+            pet.icon := peripheral ? 0xE7FC : 0xE768
             ; 下载地址指向首个附件，本地缓存是自动合并后的完整 ZIP。
             pet.archive := "Pet" pack.folder ".zip"
             pet.legacyFiles := [], pet.legacyDirs := Map()
@@ -378,7 +379,7 @@ class RmtExtensionCatalog {
                     try localBytes += FileGetSize(file.fullPath)
             }
             entry.installed := installed && entry.files.Length > 0
-            if (entry.HasOwnProp("category") && entry.category == "pet") {
+            if (this.IsAnimation(entry)) {
                 entry.installed := entry.installed && this.AnimationReady(entry)
                 ; 旧版主题包可能只含当前扩展的一小部分，仍提供删除入口和完整包下载。
                 entry.petLocal := localBytes > 0
@@ -504,7 +505,7 @@ class RmtExtensionCatalog {
                 tag := entry.kind == "bundle" ? entry.resourceTag : "Common"
                 cache := entry.HasOwnProp("cacheRevision") ? tag "\" entry.cacheRevision : tag
                 target := RmtPaths.Cache("Downloads\" cache "\" archive)
-                timeout := entry.HasOwnProp("category") && entry.category == "pet" ? 1800 : 120
+                timeout := this.IsAnimation(entry) ? 1800 : 120
                 RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, timeout,
                     ObjBindMethod(this, "InstallAsset", entry), tag)
             } else if (entry.kind == "stt")
@@ -542,15 +543,27 @@ class RmtExtensionCatalog {
                 try FileDelete(job.targetPath)
                 Toast.Error(job.error)
             } else {
-                ; 仅在本次所有图集通过校验且帧表成功写入后，清理旧版同名项。
-                if (entry.HasOwnProp("legacyFiles"))
-                    RmtExtensionCleanup.PetUpgrade(entry)
+                if (this.IsAnimation(entry))
+                    this.FinishPetInstall(entry)
                 if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
                     if (IsSet(MyMainWin) && IsObject(MyMainWin))
                         try MyMainWin._RefreshOcrLanguage()
                 }
             }
         } finally entry.installing := false
+    }
+
+    ; 下载和导入都在整包校验通过后清理旧图集，并让外设重新读取当前包。
+    static FinishPetInstall(entry) {
+        RmtExtensionCleanup.PetUpgrade(entry)
+        if (entry.category == "peripheral")
+            this.StopPetAnimation(entry)
+    }
+
+    static StopPetAnimation(entry) {
+        host := entry.category == "peripheral" ? PeripheralHost : PetHost
+        if host.Enabled
+            host.Send(Map("cmd", "stopAnimation", "name", entry.id))
     }
 
     static Delete(id) {
@@ -567,8 +580,8 @@ class RmtExtensionCatalog {
                     return false
             }
             RmtExtensionCleanup.Apply(plan)
-            if (entry.HasOwnProp("category") && entry.category == "pet" && PetHost.Enabled)
-                PetHost.Send(Map("cmd", "stopAnimation", "name", entry.id))
+            if (this.IsAnimation(entry))
+                this.StopPetAnimation(entry)
             if (entry.HasOwnProp("module") && (entry.module == "ocr-rapid" || entry.module == "ocr-tesseract")) {
                 if (IsSet(MyMainWin) && IsObject(MyMainWin))
                     try MyMainWin._RefreshOcrLanguage()

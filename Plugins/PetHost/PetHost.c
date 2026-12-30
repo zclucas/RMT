@@ -39,6 +39,8 @@ void desk_cycle_action(int return_idle);
 void desk_stop_animation(const char *id);
 void desk_react(const char *event);
 void desk_snapshot(const char *event);
+void desk_frequency(int value);
+void desk_context(const char *tag, int weather);
 void desk_visibility(int hidden);
 int desk_in_conversation(void);
 
@@ -119,25 +121,31 @@ static void tips_set(const char *head, const char *body) {
         g_body_n = n;
 }
 
-static int json_str(const char *j, const char *key, char *out, int cap) {
+// cmd 和字段名都可为 "context"。只匹配后接冒号的键，跳过同名的值。
+static const char *json_value(const char *j, const char *key) {
     char pat[80];
-    const char *p;
-    int n = 0, klen = (int)strlen(key);
-    if (klen > 60)
-        return 0;
+    const char *p = j;
+    size_t len = strlen(key);
+    if (len + 3 > sizeof pat)
+        return NULL;
     pat[0] = '"';
-    memcpy(pat + 1, key, (size_t)klen);
-    pat[1 + klen] = '"';
-    pat[2 + klen] = 0;
-    p = strstr(j, pat);
+    memcpy(pat + 1, key, len);
+    pat[len + 1] = '"';
+    pat[len + 2] = 0;
+    while ((p = strstr(p, pat)) != NULL) {
+        p += len + 2;
+        p += strspn(p, " \t\r\n");
+        if (*p == ':')
+            return p + 1 + strspn(p + 1, " \t\r\n");
+    }
+    return NULL;
+}
+
+static int json_str(const char *j, const char *key, char *out, int cap) {
+    const char *p = json_value(j, key);
+    int n = 0;
     if (!p)
         return 0;
-    p = strchr(p + klen + 2, ':');
-    if (!p)
-        return 0;
-    p++;
-    while (*p == ' ' || *p == '\t')
-        p++;
     if (*p != '"')
         return 0;
     p++;
@@ -151,23 +159,12 @@ static int json_str(const char *j, const char *key, char *out, int cap) {
 }
 
 static int json_num(const char *j, const char *key, float *out) {
-    char pat[80];
-    const char *p;
-    int klen = (int)strlen(key);
-    if (klen > 60)
-        return 0;
-    pat[0] = '"';
-    memcpy(pat + 1, key, (size_t)klen);
-    pat[1 + klen] = '"';
-    pat[2 + klen] = 0;
-    p = strstr(j, pat);
+    const char *p = json_value(j, key);
+    char *end;
     if (!p)
         return 0;
-    p = strchr(p + klen + 2, ':');
-    if (!p)
-        return 0;
-    *out = (float)atof(p + 1);
-    return 1;
+    *out = strtof(p, &end);
+    return end != p && strchr(",} \t\r\n", *end) != NULL;
 }
 
 static void say_clear(void) {
@@ -642,6 +639,8 @@ static void apply_cmd(const char *line) {
     if (ieq(cmd, "pet")) {
         if (json_num(line, "active", &x))
             g_hide_fullscreen = x != 0.f;
+        if (!g_peripheral && json_num(line, "frequency", &x) && x >= 0 && x <= 10 && x == (int)x)
+            desk_frequency((int)x);
         if (g_peripheral && json_num(line, "scale", &y) && y >= SCALE_PCT_MIN && y <= SCALE_PCT_MAX) {
             g_scale_pct = (int)y;
             g_normal_width = dip(MulDiv(270, g_scale_pct, 80));
@@ -658,6 +657,11 @@ static void apply_cmd(const char *line) {
     }
     if (ieq(cmd, "stopAnimation") && json_str(line, "name", name, sizeof name)) {
         desk_stop_animation(name);
+        return;
+    }
+    if (!g_peripheral && (ieq(cmd, "context") || ieq(cmd, "weather"))
+        && json_str(line, "context", name, sizeof name)) {
+        desk_context(name, ieq(cmd, "weather"));
         return;
     }
     if (ieq(cmd, "reaction") && json_str(line, "name", name, sizeof name)) {
@@ -989,8 +993,7 @@ static void tick_fullscreen(HWND hwnd) {
     if (hide == g_fs_hide && !(g_pending_ready && !hide && !IsWindowVisible(hwnd)))
         return;
     g_fs_hide = hide;
-    if (!g_peripheral)
-        desk_visibility(hide);
+    desk_visibility(hide);
     ShowWindow(hwnd, hide ? SW_HIDE : SW_SHOWNOACTIVATE);
 }
 

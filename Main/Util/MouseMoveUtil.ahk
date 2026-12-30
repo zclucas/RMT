@@ -102,8 +102,8 @@ MouseMoveAbsByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") 
         return hm.Move(x, y, , item)
     }
 
-    MouseGetPos(&startX, &startY)
     if (keyMode == "AHI") {
+        MouseGetPos(&startX, &startY)
         ok := AhiMoveAbsSmooth(x, y, uiSpeed, item)
         MouseGetPos(&endX, &endY)
         MouseMoveLog("ABS", Format("{} target=({},{}) start=({},{}) end=({},{}) dXY=({},{}) eXY=({},{}) speed={}"
@@ -141,6 +141,8 @@ MoveDriverCursorAbs(x, y, speed, sendPoint, item) {
             return false
         currentX += MouseMoveAxisStep(x - currentX, ahkSpeed, minX, width)
         currentY += MouseMoveAxisStep(y - currentY, ahkSpeed, minY, height)
+        ; AHI 先标记来源，宿主收到驱动回送的原始输入时可避免重复响应。
+        PeripheralMoveEvent(sendPoint == AhiSendAbsolutePoint)
         if !sendPoint(currentX, currentY, left, top, width, height)
             return false
         Sleep(A_MouseDelay)
@@ -170,6 +172,7 @@ MoveDriverCursorRel(dx, dy, speed, sendDelta, item) {
             return true
         stepX := MouseMoveAxisStep(targetX - currentX, ahkSpeed, minX, maxStep)
         stepY := MouseMoveAxisStep(targetY - currentY, ahkSpeed, minY, maxStep)
+        PeripheralMoveEvent(sendDelta == AhiMoveR)
         if !sendDelta(stepX, stepY)
             return false
         Sleep(A_MouseDelay)
@@ -190,8 +193,11 @@ MoveDriverCursorRel(dx, dy, speed, sendDelta, item) {
 MouseMoveRelByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") {
     keyMode := RuntimeChoice.Key("KeyMode", keyMode)
     x := Integer(x), y := Integer(y)
-    if (keyMode == "VIIPER")
-        return ViiperInput.Move(x, y, speed, item)
+    if (keyMode == "VIIPER") {
+        host := (!item || !item.Killed) ? PeripheralMoveTo(x, y, true, UiSpeedToAhkSpeed(speed) > 0) : 0
+        try return ViiperInput.Move(x, y, speed, item)
+        finally PeripheralMoveEnd(host)
+    }
     uiSpeed := NormalizeUiMouseSpeed(speed)
     SendMode("Event")
     CoordMode("Mouse", "Screen")
@@ -203,8 +209,8 @@ MouseMoveRelByKeyMode(keyMode, x, y, speed := 90, isHuman := false, item := "") 
         return hm.Move(curX + x, curY + y, , item)
     }
 
-    MouseGetPos(&startX, &startY)
     if (keyMode == "AHI") {
+        MouseGetPos(&startX, &startY)
         ok := AhiMoveRSmooth(x, y, uiSpeed, item)
         MouseGetPos(&endX, &endY)
         MouseMoveLog("REL", Format("{} delta=({},{}) start=({},{}) end=({},{}) expect=({},{}) err=({},{}) speed={}"
@@ -220,7 +226,9 @@ MoveAhkCursor(x, y, uiSpeed, relative, item) {
         return false
     ; 由 AHK 原生 MouseMove 控制速度与步进。返回后处理排队的停止消息。
     speed := UiSpeedToAhkSpeed(uiSpeed)
-    MouseMove(x, y, speed, relative ? "R" : "")
+    host := PeripheralMoveTo(x, y, relative, speed > 0)
+    try MouseMove(x, y, speed, relative ? "R" : "")
+    finally PeripheralMoveEnd(host)
     if (item && speed != 0)
         Sleep(-1)
     return !item || !item.Killed
@@ -230,6 +238,8 @@ MoveAhkCursor(x, y, uiSpeed, relative, item) {
 MoveMouseGameView(x, y) {
     x := Integer(x), y := Integer(y)
     ; MOUSEEVENTF_MOVE = 0x0001：相对移动（游戏通常通过 Raw Input 读取）
+    if (x || y)
+        PeripheralMoveEvent()
     DllCall("mouse_event", "UInt", 0x0001, "UInt", x, "UInt", y, "UInt", 0, "UPtr", 0)
     return true
 }
@@ -263,10 +273,12 @@ MouseMoveByStrategy(keyMode, moveMode, x, y, speed := 90, clickCount := 0, isHum
         SendMode("Event")
         CoordMode("Mouse", "Screen")
         SetDefaultMouseSpeed(UiSpeedToAhkSpeed(uiSpeed))
-        if (moveMode == "相对移动")
-            Click(Format("{} {} {} Relative", Integer(x), Integer(y), clickCount))
-        else
-            Click(Format("{} {} {}", Round(x), Round(y), clickCount))
+        relative := moveMode == "相对移动"
+        x := relative ? Integer(x) : Round(x)
+        y := relative ? Integer(y) : Round(y)
+        host := PeripheralMoveTo(x, y, relative, uiSpeed < 100)
+        try Click(Format("{} {} {}", x, y, clickCount) (relative ? " Relative" : ""))
+        finally PeripheralMoveEnd(host)
         return true
     }
 
@@ -308,7 +320,9 @@ SearchMouseActionByStrategy(keyMode, actionType, x, y, speed := 90, clickCount :
     SendMode("Event")
     CoordMode("Mouse", "Screen")
     SetDefaultMouseSpeed(UiSpeedToAhkSpeed(uiSpeed))
-    Click(Format("{} {} {} {}", button == "RButton" ? "Right" : "Left", Round(x), Round(y), n))
+    host := PeripheralMoveTo(Round(x), Round(y), false, uiSpeed < 100)
+    try Click(Format("{} {} {} {}", button == "RButton" ? "Right" : "Left", Round(x), Round(y), n))
+    finally PeripheralMoveEnd(host)
     return true
 }
 

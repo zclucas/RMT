@@ -40,6 +40,7 @@ global MyHotReloadBus := HotReloadBus()
 #Include Util\RmtSettingsHistory.ahk
 #Include RMTUtil.ahk
 #Include PetHost.ahk
+#Include PetWeather.ahk
 #Include PetButtons.ahk
 #Include PetChat.ahk
 #Include WorkPool.ahk

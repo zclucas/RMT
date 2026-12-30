@@ -253,10 +253,13 @@ LoadMainSetting() {
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
     MainSoftData.PetHotkey := CfgRead(SettingFile, SettingSection, "PetHotkey", "")
     for key, spec in Map("PeripheralDisplayType", [1, 1, 5], "PeripheralKeyType", [1, 1, 3]
-        , "PeripheralScale", [100, 40, 150], "PetScale", [100, 40, 150]) {
+        , "PeripheralScale", [100, 40, 150], "PetScale", [100, 40, 150], "PetAnimationFrequency", [1, 0, 10]) {
         raw := CfgRead(SettingFile, SettingSection, key, spec[1])
         MainSoftData.%key% := IsInteger(raw) ? Max(spec[2], Min(spec[3], Integer(raw))) : spec[1]
     }
+    raw := CfgRead(SettingFile, SettingSection, "PetWeatherCity", "")
+    MainSoftData.PetWeatherCity := Type(raw) == "String" && StrLen(raw) <= 100 && !RegExMatch(raw, "[[:cntrl:]]")
+        ? Trim(raw, " `t　") : ""
     ; 桌宠：唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。
     MainSoftData.PetWake := !!CfgRead(SettingFile, SettingSection, "PetWake", true)
     MainSoftData.PetWakeWords := Trim(CfgRead(SettingFile, SettingSection, "PetWakeWords", "小兔小兔,若小兔"))

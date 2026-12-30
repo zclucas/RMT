@@ -3,6 +3,8 @@
 ; 扩展与下载使用独立窗口；任务生命周期由下载中心管理，不随窗口关闭停止。
 class DownloadManagerGui {
     static instance := ""
+    static Tabs => [["Extensions", "模型", 0xE99A], ["OCR", "OCR", 0xE8D2], ["Drivers", "驱动", 0xE964],
+        ["Pet", "桌宠", RmtFormLabel.GlyphFor("桌宠")], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]]
 
     static Open() {
         SetTimer(ObjBindMethod(DownloadManagerGui, "_OpenDeferred"), -1)
@@ -47,8 +49,8 @@ class DownloadManagerGui {
         this.ui.OnEvent("StatusPluginExport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "export"))
         this.ui.OnEvent("StatusPluginImport", "Click", ObjBindMethod(this, "_StatusPluginTransfer", "import"))
         this.ui.OnEvent("StatusPopAction", "Click", ObjBindMethod(this, "_StatusPopAction"))
-        for spec in [["Extensions", "extensions"], ["OCR", "ocr"], ["Drivers", "drivers"], ["Other", "other"], ["Downloaded", "downloaded"], ["Downloads", "downloads"]]
-            this.ui.OnEvent("StatusTab" spec[1], "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", spec[2]))
+        for spec in DownloadManagerGui.Tabs
+            this.ui.OnEvent("StatusTab" spec[1], "Click", ObjBindMethod(this, "_SelectStatusDownloadTab", StrLower(spec[1])))
         if (!XamlWin.Open(this.ui, "", 0)) {
             this.OnClosing()
             return
@@ -156,12 +158,12 @@ class DownloadManagerGui {
         }
         tabs := head.Add("WrapPanel").Orientation("Horizontal").HorizontalAlignment("Left").VerticalAlignment("Center").Name("StatusDownloadTabs").Margin("0")
         pop.InjectResources(XamlStateButtonStyle("StatusDownloadTab", "RadioButton", "8,4"))
-        for spec in [["Extensions", "模型", 0xE99A], ["OCR", "OCR", 0xE8D2], ["Drivers", "驱动", 0xE964], ["Other", "其他", 0xE712], ["Downloaded", "已下载", 0xE930], ["Downloads", "下载中", 0xE896]] {
+        for spec in DownloadManagerGui.Tabs {
             tab := tabs.Add("RadioButton").Name("StatusTab" spec[1]).GroupName("StatusDownloadsTab")
                 .Style("{StaticResource StatusDownloadTab}").MinHeight(0).Height(30).IsChecked(spec[1] == "Extensions" ? "True" : "False")
             row := tab.Add("StackPanel").Orientation("Horizontal").VerticalAlignment("Center")
-            row.Add("TextBlock").Name("StatusTab" spec[1] "Glyph").Text(Chr(spec[3])).FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets").FontSize(16)
-                .Width(20).Margin("0,0,6,0").VerticalAlignment("Center").TextAlignment("Center")
+            RmtFormLabel._AddGlyph(row, spec[3], 16).Name("StatusTab" spec[1] "Glyph")
+                .Margin("2,0,8,0").VerticalAlignment("Center")
             row.Add("TextBlock").Name("StatusTab" spec[1] "Text").Text(GetLang(spec[2])).VerticalAlignment("Center")
         }
         scroll := g.Add("ScrollViewer").Name("StatusPopScroll").Grid_Row(1).VerticalScrollBarVisibility("Auto").Margin("10,0,10,0")
@@ -250,13 +252,6 @@ class DownloadManagerGui {
             visibleCount++
             this._StatusGroupAdd(groups, this._StatusEntryCategory(entry), this._StatusExtensionRowXaml(index, entry))
         }
-        if (this._statusDownloadTab == "other") {
-            for animation in RmtExtensionCatalog.BuiltInPetAnimations() {
-                visibleCount++
-                this._StatusGroupAdd(groups, "pet", this._StatusEntryRowXaml(animation.id, animation, "pet",
-                    animation.name, animation.description, GetLang("内置"), ""))
-            }
-        }
         ; 已完成的普通文件也归入「已下载」，保留打开目录、重试和删除入口。
         completed := []
         if (this._statusDownloadTab == "downloaded") {
@@ -293,9 +288,9 @@ class DownloadManagerGui {
             return entry.installed || (entry.HasOwnProp("petLocal") && entry.petLocal)
         if (entry.kind == "viiper" || entry.kind == "driver-installer")
             return false
+        if (RmtExtensionCatalog.IsAnimation(entry))
+            return this._statusDownloadTab == "pet"
         category := this._StatusEntryCategory(entry)
-        if (category == "pet")
-            return this._statusDownloadTab == "other"
         if (InStr(category, "ocr") == 1)
             return this._statusDownloadTab == "ocr"
         return this._statusDownloadTab == "extensions" && !entry.installed && !entry.busy
@@ -316,6 +311,7 @@ class DownloadManagerGui {
     _StatusCategoryTitle(category) {
         switch category {
             case "pet": return GetLang("桌宠动画")
+            case "peripheral": return GetLang("外设动画")
             case "ai": return GetLang("若小兔")
             case "stt": return GetLang("语音模型")
             case "translate": return GetLang("翻译模型")
@@ -331,6 +327,7 @@ class DownloadManagerGui {
     _StatusCategoryColor(category) {
         switch category {
             case "pet": return "#20EC4899"
+            case "peripheral": return "#200EA5E9"
             case "ai": return "#208B5CF6"
             case "stt": return "#200EA5E9"
             case "translate": return "#208B5CF6"
@@ -397,6 +394,7 @@ class DownloadManagerGui {
                 order.Push(category)
         for category in order {
             rows := groups[category]
+            span := category == "peripheral" && rows.Length == 1 ? ' Grid.ColumnSpan="2"' : ""
             xaml := '<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0,0,0,12">'
                 . '<TextBlock Text="' this._XmlEsc(this._StatusCategoryTitle(category)) '" FontWeight="SemiBold" Margin="4,8,4,4" Foreground="{DynamicResource TextSub}"/>'
                 . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions>'
@@ -404,7 +402,7 @@ class DownloadManagerGui {
                 xaml .= '<RowDefinition Height="Auto"/>'
             xaml .= '</Grid.RowDefinitions>'
             for index, row in rows
-                xaml .= '<Border Grid.Row="' ((index - 1) // 2) '" Grid.Column="' Mod(index - 1, 2) '" Margin="4" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4">' row '</Border>'
+                xaml .= '<Border Grid.Row="' ((index - 1) // 2) '" Grid.Column="' Mod(index - 1, 2) '"' span ' Margin="4" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1" CornerRadius="4">' row '</Border>'
             updates.Push({ControlName: "StatusPopItems", PropertyName: "AddXamlItem", Value: xaml '</Grid></StackPanel>'})
         }
         return updates
@@ -482,7 +480,7 @@ class DownloadManagerGui {
 
     _StatusEntryIconXaml(entry, name := "") {
         attr := name == "" ? "" : ' Name="' name '"'
-        if (entry.id == "viiper")
+        if (entry.id == "viiper" || entry.id == "pet-mini")
             return '<Grid' attr ' Width="34" Height="40" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalAlignment="Center">'
                 . '<TextBlock Text="' Chr(0xE765) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="28" HorizontalAlignment="Left" VerticalAlignment="Top" Foreground="{DynamicResource TextMain}"/>'
                 . '<Border Background="{DynamicResource InputBg}" CornerRadius="3" Margin="5,16,0,0" VerticalAlignment="Top"><TextBlock Text="' Chr(0xE7FC) '" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="27" Foreground="{DynamicResource TextMain}"/></Border></Grid>'
@@ -541,7 +539,7 @@ class DownloadManagerGui {
 
     _StatusEntryRowXaml(index, entry, category, label, description, detail, button) {
         badge := this._StatusCategoryColor(category)
-        layout := category == "pet" ? 'TextWrapping="Wrap"' : 'TextTrimming="CharacterEllipsis"'
+        layout := RmtExtensionCatalog.IsAnimation(entry) ? 'TextWrapping="Wrap"' : 'TextTrimming="CharacterEllipsis"'
         return '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Margin="0" Padding="10,10" Background="Transparent" BorderThickness="0">'
             . '<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>'
             . this._StatusEntryIconXaml(entry, "StatusExtensionIcon_" index)

@@ -28,10 +28,55 @@ NotifyHoldKeyChange(tableItem, index, key, state, source := "") {
 }
 
 ; 主进程和 Worker 都可能发送按键。只向外设窗异步投递显示状态，不等待渲染。
+PostPeripheralInput(code, flags, expectedHwnd := 0) {
+    ; 普通和 AHI 位移分别节流，左键按下后的首步必须送达，避免短拖动被吞掉。
+    static lastMove := Map(0, -16, 2, -16)
+    try {
+        if (code == 265 && flags < 4) {
+            now := A_TickCount
+            if (((now - lastMove[flags]) & 0xFFFFFFFF) < 16)
+                return
+            lastMove[flags] := now
+        } else if (code == 1 && (flags & 1))
+            lastMove[0] := lastMove[2] := -16
+        hwnd := DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
+        if (hwnd && (!expectedHwnd || hwnd == expectedHwnd)
+            && DllCall("PostMessageW", "Ptr", hwnd, "UInt", 0x82B3, "UPtr", code, "Ptr", flags))
+            return hwnd
+    }
+    return 0
+}
+
+; 位移和滚轮是一次性事件，不进入长按记录。标志 2 供宿主过滤 AHI 回送的原始输入。
+PeripheralMoveEvent(ahi := false) => PostPeripheralInput(265, ahi ? 2 : 0)
+PeripheralWheelEvent(ahi := false) => PostPeripheralInput(266, ahi ? 2 : 0)
+
+; 与随后执行的 MouseMove / Click 使用相同的坐标模式，原地点击不触发移动。
+; 原生慢移只在调用前后各通知一次。4 同时表示首步，8 只结束；两者不参与节流。
+PeripheralMoveTo(x, y, relative := false, slow := false) {
+    try {
+        if relative
+            startX := startY := 0
+        else
+            MouseGetPos(&startX, &startY)
+        if (x != startX || y != startY) {
+            if slow
+                return PostPeripheralInput(265, 4)
+            PeripheralMoveEvent()
+        }
+    }
+    return 0
+}
+
+PeripheralMoveEnd(hwnd) {
+    ; 未启用外设或宿主已重启时，不向新窗口发送孤立的结束事件。
+    if hwnd
+        PostPeripheralInput(265, 8, hwnd)
+}
+
 PeripheralKeyEvent(key, down, source := "") {
     try {
-        hwnd := DllCall("FindWindowW", "Str", "RMT_PeripheralHost", "Ptr", 0, "Ptr")
-        if !hwnd || InStr(key, "Joy") == 1
+        if InStr(key, "Joy") == 1
             return
         if InStr(key, "BGKey:") == 1
             key := StrSplit(key, ":", , 3)[3]
@@ -41,17 +86,21 @@ PeripheralKeyEvent(key, down, source := "") {
             return
         vk := GetKeyVK(key)
         if vk > 0 && vk < 256
-            DllCall("PostMessageW", "Ptr", hwnd, "UInt", 0x82B3, "UPtr", vk, "Ptr", !!down | (source == "AHI" ? 2 : 0))
+            PostPeripheralInput(vk, !!down | (source == "AHI" ? 2 : 0))
     }
 }
 
 TrackDown(bucket, key, source, tableItem := "", index := 0) {
     if !MySoftData.OnlyDownKeyMap.Has(key) {
+        ; 后台拖动每步都会更新释放坐标，不重复显示为按下。
+        updatePoint := InStr(key, "BGMouse:") == 1 && bucket.Has(key)
         bucket[key] := source
-        PeripheralKeyEvent(key, true, source)
+        if (!updatePoint)
+            PeripheralKeyEvent(key, true, source)
         if (tableItem != "")
             NotifyHoldKeyChange(tableItem, index, key, 1, source)
-    }
+    } else if (source != "AHI" && InStr(key, "Wheel") == 1)
+        PeripheralWheelEvent()
 }
 
 TrackUp(bucket, key, tableItem := "", index := 0) {
@@ -220,6 +269,8 @@ SendAHIKey(Key, state, tableItem, index) {
     ; 发送失败时回退到普通 AHK Send，而不是静默丢弃。
     ; SendNormalKey 内部会自己 TrackDown/TrackUp（source 记为 Normal），所以这里直接 return。
     ; down/up 对称：失败与否只由键名决定，一次宏期间不变，不会出现按下与抬起走不同通道。
+    if (state && InStr(Key, "Wheel") == 1)
+        PeripheralWheelEvent(true)
     if !AhiSendKey(Key, state) {
         SendNormalKey(Key, state, tableItem, index)
         return

@@ -7,7 +7,7 @@ const {createHash} = require('node:crypto')
 const root = path.resolve(__dirname, '..')
 const pet = path.join(root, 'Pet')
 const sharp = require(require.resolve('sharp', {paths: [path.join(root, 'Test/tools/PetFrames')]}))
-const [command, draft, arg, title, previous] = process.argv.slice(2)
+const [command, draft, arg, title, previous] = process.argv.slice(2).filter(a => a !== '--mini')
 const identifier = /^[a-zA-Z0-9_-]{1,64}$/
 assert(draft && identifier.test(draft), 'PetFrames.cjs init|build|accept <draft> ...')
 const source = path.join(root, 'Test/reference/PetFrames', draft)
@@ -17,7 +17,9 @@ const out = name => path.join(output, name)
 const read = file => fs.readFileSync(file, 'utf8')
 const save = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', 'utf8')
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-const size = 300, columns = 8, fps = 24
+const columns = 8, fps = 24
+const settings = command === 'build' ? JSON.parse(read(input('timing.json'))) : null
+const size = settings?.mini ? 80 : 300
 const raw = (width, height) => ({width, height, channels: 4})
 const validName = (stem, name) => {
   assert(typeof stem === 'string' && identifier.test(stem) && typeof name === 'string'
@@ -38,7 +40,9 @@ async function init() {
     left: index % row[4] * size, top: Math.floor(index / row[4]) * size}).png().toFile(input('reference.png'))
   fs.writeFileSync(input('prompt.txt'), prompt[1] + '\n', 'utf8')
   // Starting exposure sheet from Touch1. Replace all three parts for a different action.
-  save(input('timing.json'), {stem: arg, name: title, reference: [row[1], index], scale: 1.285,
+  const mini = process.argv.includes('--mini')
+  save(input('timing.json'), {stem: arg, name: title, reference: [row[1], index],
+    ...(mini ? {mini:true,scale:'fit',mirror:false} : {scale:1.285}),
     dx: 0, rise: 0, repeats: 1, order: [
       [[0,2],1,[2,2],3,[4,2],5,6,[7,2],8,9,[10,2]],
       [11,[12,2],13,[14,3],[15,3],14,13,12],
@@ -114,9 +118,9 @@ function split(data, w, h) {
 
 async function place(cel, i, {scale, dx, rise}) {
   const at = value => Array.isArray(value) ? value[i] : value
-  const x = 150 + at(dx), lift = at(rise)
+  const x = size/2 + at(dx), lift = at(rise)
   const width = Math.round(cel.width*scale), height = Math.round(cel.height*scale)
-  const left = Math.round(x-cel.pivot*scale), top = Math.round(284-lift-cel.base*scale)
+  const left = Math.round(x-cel.pivot*scale), top = Math.round((size===80?76:284)-lift-cel.base*scale)
   assert(Number.isFinite(scale) && scale > 0 && Number.isFinite(at(dx)) && Number.isFinite(lift)
     && Math.min(left, top, size-left-width, size-top-height) >= 0, 'Check scale, dx, rise at pose ' + i)
   const input = await sharp(cel.buf, {raw: raw(cel.width, cel.height)})
@@ -125,7 +129,9 @@ async function place(cel, i, {scale, dx, rise}) {
     '<ellipse cx="150" cy="284" rx="' + Math.max(0,46*(1-lift/190)) +
     '" ry="' + Math.max(0,4-lift*.021) + '" fill="#50283c" opacity="' +
     Math.max(0,.19-lift*.0024) + '"/></svg>'
-  const buf = await sharp(Buffer.from(svg)).composite([{input,left,top}]).raw().toBuffer()
+  // 外设的阴影由宿主根据跳跃高度实时绘制。
+  const canvas = size===80 ? sharp({create:{width:size,height:size,channels:4,background:'#00000000'}}) : sharp(Buffer.from(svg))
+  const buf = await canvas.composite([{input,left,top}]).raw().toBuffer()
   let margin = size, area = 0, sx = 0, sy = 0
   for (let p = 0; p < size*size; p++) {
     if (buf[4*p+3] < 98) continue
@@ -201,8 +207,8 @@ function reviewPage(file, phases, metrics) {
       list.append(heading)
       for (const pose of poses) {
         const button = document.createElement('button'), tile = document.createElement('canvas')
-        tile.width = tile.height = 300
-        tile.getContext('2d').drawImage(atlas, n%8*300, Math.floor(n/8)*300, 300, 300, 0, 0, 300, 300)
+        tile.width = tile.height = ${size}
+        tile.getContext('2d').drawImage(atlas, n%8*${size}, Math.floor(n/8)*${size}, ${size}, ${size}, 0, 0, ${size}, ${size})
         button.append(tile, '#' + (++n) + ' · 姿势 ' + pose)
         button.onclick = () => {
           selected?.setAttribute('aria-pressed','false')
@@ -210,7 +216,7 @@ function reviewPage(file, phases, metrics) {
           selected.setAttribute('aria-pressed','true')
           document.querySelector('#label').textContent = button.textContent
           detail.width = 300
-          detail.getContext('2d').drawImage(tile, 0, 0)
+          detail.getContext('2d').drawImage(tile, 0, 0, detail.width, detail.height)
           window.scrollTo(0, 0)
         }
         list.append(button)
@@ -228,8 +234,8 @@ function fingerprints(file) {
 }
 
 async function build() {
-  const settings = JSON.parse(read(input('timing.json')))
   const {stem, name, order, repeats} = settings
+  if (settings.mirror !== undefined) assert.equal(typeof settings.mirror,'boolean','mirror must be true or false')
   validName(stem, name)
   assert(Number.isInteger(repeats) && repeats >= 1 && repeats <= 100)
   assert.equal(order.length, 3)
@@ -244,6 +250,13 @@ async function build() {
     .toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
   assert.equal(info.channels, 4, 'Transparent RGBA sheet required')
   const poses = split(data, info.width, info.height)
+  if (settings.mini && settings.scale === 'fit') {
+    // 所有原画统一等比缩放。必要时为举起的道具和跨步让出空间。
+    const at = (v,i) => Array.isArray(v) ? v[i] : v
+    settings.scale = Math.min(...poses.map((p,i) => Math.min(
+      (74-at(settings.rise,i))/p.base, (38+at(settings.dx,i))/p.pivot,
+      (38-at(settings.dx,i))/(p.width-p.pivot), (4+at(settings.rise,i))/(p.height-p.base))))
+  }
   const art = []
   for (const i of new Set(frames)) art[i] = await place(poses[i], i, settings)
   const unique = new Set(frames.map(i => digest(art[i].buf))).size
@@ -264,7 +277,7 @@ async function build() {
     if (sheet[i+3] !== decoded[i+3] || (sheet[i+3] && sheet.readUInt32LE(i) !== decoded.readUInt32LE(i)))
       throw Error('Lossless round trip failed at ' + i)
   }
-  const row = [stem,columns,fps,enter.length,loop.length,repeats,exit.length,0,name].join('\t')
+  const row = [stem,columns,fps,enter.length,loop.length,repeats,exit.length,settings.mirror ? 1 : 0,name].join('\t')
   fs.writeFileSync(out('actions.tsv'), row+'\n', 'utf8')
   const playback = [...enter,...loop,...loop,...loop,...exit]
   const delay = playback.map((_,i) => 10*(Math.round(100*(i+1)/fps)-Math.round(100*i/fps)))

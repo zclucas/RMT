@@ -11,3 +11,4 @@ Plugins/YOLO/models/yolo26n-LICENSE.txt text eol=crlf
 Pet/**/actions.tsv text eol=lf
 Pet/scenes.tsv text eol=lf
 Pet/tags.tsv text eol=lf
+Pet/Mini/tags.tsv text eol=lf

@@ -239,7 +239,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <div id="badges"><span class="badge"><i class="dot" id="status"></i><span id="clipName">加载中…</span></span></div>
   <div class="tools">
    <select id="bg" aria-label="预览背景"><option value="plain">纯色背景</option><option value="grid">透明网格</option><option value="light">暖白背景</option><option value="dark">纯黑背景</option></select>
-   <select id="zoom" aria-label="预览缩放"><option value="auto">清晰预览</option><option value="native">原始像素</option><option value="0">适应窗口</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select>
+   <select id="zoom" aria-label="预览缩放"><option value="auto">清晰预览</option><option value="native">原始像素</option><option value="device">外设小图</option><option value="0">适应窗口</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select>
    <button id="full" title="全屏预览" aria-label="切换全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4V9M15 4H20V9M4 15V20H9M15 20H20V15"/></svg></button>
   </div>
   <div id="frameArea"><canvas id="actor" aria-label="当前帧"></canvas></div>
@@ -311,7 +311,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <div class="progress"><div id="progress"></div></div>
   <div class="row">
    <select id="styleFilter" aria-label="动画风格、筛选批次或扩展包">
-    <option value="">全部风格</option><option value="chibi">Q版</option><option value="anime">动漫</option>
+    <option value="">全部风格</option><option value="chibi">Q版</option><option value="anime">动漫</option><option value="mini">外设动画</option>
     <optgroup label="本轮筛选">
      <option value="new-chibi">新增 Q 版</option>
      <option value="scene-actions" id="sceneFilter" hidden>场景新作</option>
@@ -408,7 +408,7 @@ const catalogue=new Map();
 const packNames={ChibiTouch:'Q版 · 桌面互动',ChibiLife:'Q版 · 休闲生活',ChibiSport:'Q版 · 运动竞技',ChibiQuest:'Q版 · 奇幻冒险',Anime1:'动漫扩展 1',Anime2:'动漫扩展 2'};
 // 重绘保留原 ID 和分享链接。旧版标记归档，本版可重新评审。
 const revised=new Set(['pet-Arabesque','pet-BeatSway']);
-const batchNames={'new-chibi':'新增 Q 版','scene-actions':'场景新作',revised:'重绘'};
+const batchNames={'new-chibi':'新增 Q 版','scene-actions':'场景新作',revised:'重绘',mini:'外设动画'};
 // 按主题识别新画的动作。联播中引用的前作仍沿用原来的编号、标记和单独播放轮数。
 const sceneThemes=new Set(['桌面互动','相伴时光','悠闲日常']);
 function matchesBatch(item,batch){
@@ -418,7 +418,7 @@ function register(key,group,style,pack,batch=''){
  if(revised.has(key))batch='revised';
  const name=actions[key][0],number=String(catalogue.size+1).padStart(3,'0');
  const label=packNames[pack]||'内置';
- const detail=[label,group,batchNames[batch]].filter(Boolean).join(' · ');
+ const detail=style==='mini'?group:[label,group,batchNames[batch]].filter(Boolean).join(' · ');
  // 旧记录使用版本 1、2。场景新作独立存档，避免复用英文 ID 时继承下架动作的标记。
  const revision=batch==='scene-actions'?3:revised.has(key)?2:1;
  catalogue.set(key,{key,number,name,style,pack,batch,detail,revision,
@@ -432,19 +432,20 @@ register('doze','瞌睡','chibi','ChibiLife');
 register('sleep','瞌睡 30 秒后','chibi','ChibiLife');
 for(const key of ['sit','left','walk'])register(key,'外设空闲','chibi','');
 // 同一张图集内按进入、本体、收尾顺序排帧。末行透明格不参与播放。
-for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of window.petActions||[]){
+// 外设动作排在主桌宠之后，保留既有预览编号和评审记录。
+for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of (window.petActions||[]).concat(window.petMiniActions||[])){
  const key='pet-'+id, count=enter+loop+exit, ms=1000/fps;
  const intro=enter?key+'-in':null, outro=exit?key+'-out':null;
  const newChibi=path.startsWith('Q版/主题/'),sceneAction=newChibi&&sceneThemes.has(group);
  // 宿主可只播放一次。预览场景新作时，单独查看与联播都要检查本体三轮。
- const previewRounds=sceneAction?3:rounds;
+ const previewRounds=sceneAction||style==='mini'?3:rounds;
  actions[key]=[name,intro,outro,previewRounds];
  clips[key]=[path,cols,loop,ms,intro||outro?(previewRounds>1?'循环':'本体'):name,enter,count];
  if(intro)clips[intro]=[path,cols,enter,ms,'进入',0,count];
  if(outro)clips[outro]=[path,cols,exit,ms,'收尾',enter+loop,count];
  if(!groups.has(group))groups.set(group,[]);
  groups.get(group).push(key);
- const batch=sceneAction?'scene-actions':newChibi?'new-chibi':'';
+ const batch=style==='mini'?'mini':sceneAction?'scene-actions':newChibi?'new-chibi':'';
  if(sceneAction)$('sceneFilter').hidden=false;
  register(key,group,style,pack,batch);
 }
@@ -1106,7 +1107,10 @@ function draw(){
  const rect=frameArea.getBoundingClientRect();
  const fit=Math.max(.1,Math.min(rect.width/(frameSize+distance),rect.height/frameSize));
  // 高密度屏幕有足够空间时按 300 CSS 像素展示，原始像素模式仍逐像素绘制。
- const scale=zoom==='native'?sourceSize(f.imageKey)/frameSize:zoom==='auto'?Math.min(fit*dpr,Math.max(1.5,dpr)):(+zoom||fit)*dpr;
+ // 外设小图按宿主 320 逻辑单位画布中的比例预览。主桌宠仍使用清晰预览。
+ const scale=zoom==='device'&&sourceSize(f.imageKey)===80 ? .132*dpr :
+  zoom==='native'?sourceSize(f.imageKey)/frameSize:
+  zoom==='auto'||zoom==='device'?Math.min(fit*dpr,Math.max(1.5,dpr)):(+zoom||fit)*dpr;
  const h=Math.round(frameSize*scale), w=h+Math.round(distance*h/frameSize);
  if(actor.width!==w||actor.height!==h){actor.width=w;actor.height=h}
  // 将画布边缘对齐到设备像素，避免居中时产生二次插值。

@@ -48,6 +48,8 @@ OnSaveSetting(applyMacros := false, *) {
     if applyMacros && !ItemMacroEditors.ApplyPending()
         return false
 
+    MyMainWin._CommitPetWeatherCity()
+
     ; 静态变量：保存上次写入的值，用于脏检查
     static lastSavedSettings := Map()
     dirtySettings := Map()  ; 只收集发生变化的设置
@@ -91,7 +93,7 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
     CheckAndAddDirty("PetScaleBase", 100)
-    for _k in ["ShowPet", "PetHotkey", "PetScale"
+    for _k in ["ShowPet", "PetHotkey", "PetScale", "PetAnimationFrequency", "PetWeatherCity"
         , "PetHideFullscreen", "PetShowButtons", "PetSayKind"
         , "PeripheralDisplayType", "PeripheralKeyType", "PeripheralScale", "PeripheralShowPet"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
@@ -546,6 +548,9 @@ global RMT_StatusPollFn := ""
 ; 仅由启动链及首次开启在线功能触发；本次使用的上报状态跨应用内重启保留。
 ReportRMTStatus(trigger := "startup") {
     global RMT_Http, RMT_StatusPollFn
+    ; 在线功能的切换、还原和下载确认都走这里。天气受在线开关控制，独立于使用状态上报。
+    if (trigger == "online-enabled")
+        try PetWeather.Sync()
     RmtEventFeed.Start()
     if (!RmtDataReportSession.CanReport(trigger))
         return

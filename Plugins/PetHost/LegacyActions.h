@@ -15,6 +15,15 @@ inline constexpr PetProgram petPrograms[] = {
     {"Alert1", "|Alert1|", "Alert1", ""},
     {"Alert2", "|Alert2|", "Alert2", ""},
     {"Alert3", "|Alert3|", "Alert3", ""},
+    {"Rain", "|Rain|", "Rain", ""},
+    {"Snow", "|Snow|", "Snow", ""},
+    {"Sunny", "|Sunny|", "Sunny", ""},
+    {"Cold", "|Cold|", "Cold", ""},
+    {"Hot", "|Hot|", "Hot", ""},
+    {"Sick", "|Sick|", "Sick", ""},
+    {"Hungry", "|Hungry|", "Hungry", ""},
+    {"CpuBusy", "|CpuBusy|", "CpuBusy", ""},
+    {"GpuBusy", "|GpuBusy|", "GpuBusy", ""},
     {"Drag", "|Drag|", "Drag1,Drag2", "Drag3"},
     {"Cmd", "|Cmd|", "Cmd1,Cmd2", "Cmd3"},
     {"Task", "|Task|", "Task1,Task2", "Task3"},
@@ -221,8 +230,31 @@ inline constexpr PetProgram petPrograms[] = {
 };
 constexpr std::string_view petManualLoops = "|StarJump|OneTwo|PomCheer|HoopSpin|SideStretch|Curtsy|PawWave|LoveLetter|HappyClap|Peekaboo|Salute|BellCall|NewYearBow|WatchTap|Farewell|Laptop|Sketch|WipeGlass|Seedling|PaperPlane|Knitting|Portrait|BeatSway|BookBalance|Approve|MarchDrum|Harmonica|Maracas|Violin|Accordion|Trumpet|Cymbals|Ukulele|LittleHarp|Conduct|MoonCauldron|BroomRide|HatRabbit|StarTrance|SneezeSpell|WishStar|SpringDrizzle|Dandelion|DaisyFan|DuckFloat|MapleHide|PumpkinLift|SnowFriend|WarmMittens|RollingPin|PancakeFlip|Frosting|MochiPound|Taiyaki|DonutScope|HotCocoa|IceTower|TaffyPull|CandleWish|PuppyPaw|TabbyNap|ChickParade|ButterflyKiss|CapyRide|SquirrelHug|PenguinSlide|GoldfishLeap|CarrotTug|OwlFlight|TreasureMap|ScoutHorizon|DigTreasure|TreasureChest|GemBat|StarKey|RuneBlock|RockEscape|DizzyCompass|CrystalPick|JellyBounce|FluteGuardian|CartJump|DragonHatch|MoonHop|SaucerPilot|PlanetFlag|AlienFive|MeteorGuard|OrbitLunch|RoverRepair|RingSurfer|EarthReply|Splashdown|BloomFawn|RewindVase|InkSwallow|CallGriffin|StarForge|MoonHeist|SnowOops|LampWish|DragonPost|SleepOracle|ClawVictory|BumperCar|MolePrank|BeatDrum|RodeoNap|GhostScare|SpinCup|CometArcade|FestivalToss|ChickCapsule|BerryWolf|ClockGuard|PaperKeep|FrogSpell|MoonSwing|PuppetRainbow|CloudBean|CarpetRide|DragonSneeze|RoseCurtain|BottleLetter|ShellSong|DolphinLeap|BigCatch|OctoHat|CocoFizz|HarborLight|JellyDrift|SandKeep|PirateHelm|TinFriend|MagnetTest|RotorHat|PowerLever|SteamTrial|SpringBoot|BrassBird|AirBlast|PocketCircuit|StarRescue|Study2|Listen3|Cinema2|Work1|Draw2|Sing2|Dance2|Tea2|Garden1|Stars2|ReadTime2|Game2|Parkour2|Meal2|Fit1|Fit2|Fish2|Fix2|Nap2|Pup1|Origami2|";
 constexpr std::string_view chibiPackIds[] = {
-    "|Curtsy|PawWave|LoveLetter|HappyClap|Peekaboo|Salute|BellCall|NewYearBow|WatchTap|Farewell|Laptop|Sketch|WipeGlass|Seedling|Knitting|Portrait|BeatSway|BookBalance|Approve|HotCocoa|Touch1|Touch2|Touch3|Touch4|Mood1|Mood2|Mood3|Task1|Task2|Task3|Cmd1|Cmd2|Cmd3|Drag1|Drag2|Drag3|Wake1|Wake2|Wake3|Hear1|Hear2|Hear3|Speak1|Speak2|Speak3|Chat1|Chat2|Chat3|Think1|Think2|Think3|Alert1|Alert2|Alert3|Study1|Study2|Study3|Listen1|Listen2|Listen3|Cinema1|Cinema2|Cinema3|Work1|Work2|Work3|Draw1|Draw2|Draw3|Sing1|Sing2|Sing3|Dance1|Dance2|Dance3|Tea1|Tea2|Tea3|Tea4|Garden1|Garden2|Garden3|Garden4|Stars1|Stars2|Stars3|Stars4|",
+    "|Curtsy|PawWave|LoveLetter|HappyClap|Peekaboo|Salute|BellCall|NewYearBow|WatchTap|Farewell|Laptop|Sketch|WipeGlass|Seedling|Knitting|Portrait|BeatSway|BookBalance|Approve|HotCocoa|Touch1|Touch2|Touch3|Touch4|Mood1|Mood2|Mood3|Task1|Task2|Task3|Cmd1|Cmd2|Cmd3|Drag1|Drag2|Drag3|Wake1|Wake2|Wake3|Hear1|Hear2|Hear3|Speak1|Speak2|Speak3|Chat1|Chat2|Chat3|Think1|Think2|Think3|Alert1|Alert2|Alert3|Rain|Snow|Sunny|Cold|Hot|Sick|Hungry|CpuBusy|GpuBusy|Study1|Study2|Study3|Listen1|Listen2|Listen3|Cinema1|Cinema2|Cinema3|Work1|Work2|Work3|Draw1|Draw2|Draw3|Sing1|Sing2|Sing3|Dance1|Dance2|Dance3|Tea1|Tea2|Tea3|Tea4|Garden1|Garden2|Garden3|Garden4|Stars1|Stars2|Stars3|Stars4|",
     "|SideStretch|PaperPlane|MarchDrum|Harmonica|Maracas|Violin|Accordion|Trumpet|Cymbals|Ukulele|LittleHarp|Conduct|SpringDrizzle|Dandelion|DaisyFan|DuckFloat|MapleHide|PumpkinLift|SnowFriend|WarmMittens|RollingPin|PancakeFlip|Frosting|MochiPound|Taiyaki|DonutScope|IceTower|TaffyPull|CandleWish|PuppyPaw|TabbyNap|ChickParade|ButterflyKiss|CapyRide|SquirrelHug|PenguinSlide|GoldfishLeap|CarrotTug|OwlFlight|TinFriend|LowSlide|ReadTime1|ReadTime2|ReadTime3|Game1|Game2|Game3|Parkour1|Parkour2|Parkour3|Meal1|Meal2|Meal3|Fit1|Fit2|Fit3|Fish1|Fish2|Fish3|Fish4|Fix1|Fix2|Fix3|Fix4|Nap1|Nap2|Nap3|Nap4|Pup1|Pup2|Pup3|Origami1|Origami2|Origami3|",
     "|StarJump|OneTwo|PomCheer|HoopSpin|ClawVictory|BumperCar|MolePrank|BeatDrum|RodeoNap|GhostScare|SpinCup|CometArcade|FestivalToss|ChickCapsule|PawDrive|JadeLance|LionMaul|NinjaDash|IronWall|TwinFangs|BambooPalm|AxeRush|EmberOrb|CrystalRise|StormCall|PetalWheel|SunBell|ArcCannon|VoidPull|RuneChain|TideSlash|StarfallDive|DirtRush|SlalomCarve|ScooterPop|PaddleSprint|BoostBoots|KartSlide|SpinChop|NetBlock|RopeSlam|RinkShot|HomeSwing|CoinReach|GateBend|PhotonSalvo|PrismSling|BarrageDodge|BoreBreak|VacuumTrap|DroneSignal|WallRebound|ChainTrigger|",
     "|MoonCauldron|BroomRide|HatRabbit|StarTrance|SneezeSpell|WishStar|TreasureMap|ScoutHorizon|DigTreasure|TreasureChest|GemBat|StarKey|RuneBlock|RockEscape|DizzyCompass|CrystalPick|JellyBounce|FluteGuardian|CartJump|DragonHatch|MoonHop|SaucerPilot|PlanetFlag|AlienFive|MeteorGuard|OrbitLunch|RoverRepair|RingSurfer|EarthReply|Splashdown|BloomFawn|RewindVase|InkSwallow|CallGriffin|StarForge|MoonHeist|SnowOops|LampWish|DragonPost|SleepOracle|BerryWolf|ClockGuard|PaperKeep|FrogSpell|MoonSwing|PuppetRainbow|CloudBean|CarpetRide|DragonSneeze|RoseCurtain|BottleLetter|ShellSong|DolphinLeap|BigCatch|OctoHat|CocoFizz|HarborLight|JellyDrift|SandKeep|PirateHelm|MagnetTest|RotorHat|PowerLever|SteamTrial|SpringBoot|BrassBird|AirBlast|PocketCircuit|StarRescue|",
+};
+struct MiniProgram { std::string_view id,tags; };
+inline constexpr MiniProgram miniPrograms[] = {
+    {"KeyHop", "|KeyHop|"},
+    {"KeyRush", "|KeyRush|"},
+    {"KeyTired", "|KeyTired|"},
+    {"KeyHold", "|KeyHold|"},
+    {"KeyChord", "|KeyChord|"},
+    {"KeySpace", "|KeySpace|"},
+    {"KeyEnter", "|KeyEnter|"},
+    {"KeyErase", "|KeyErase|"},
+    {"MouseChase", "|MouseChase|"},
+    {"MouseTap", "|MouseTap|"},
+    {"MouseMenu", "|MouseMenu|"},
+    {"MouseWheel", "|MouseWheel|"},
+    {"MouseDrag", "|MouseDrag|"},
+    {"MouseDouble", "|MouseDouble|"},
+    {"PadLeft", "|PadLeft|"},
+    {"PadRight", "|PadRight|"},
+    {"PadDpad", "|PadDpad|"},
+    {"PadFace", "|PadFace|"},
+    {"PadShoulder", "|PadShoulder|"},
+    {"PadTrigger", "|PadTrigger|"},
 };

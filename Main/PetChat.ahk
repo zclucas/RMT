@@ -27,6 +27,42 @@ class PetChat {
     ; 麦克风借出状态：true = 唤醒词监听被扣着，会话结束且播报停止后才还
     static MicHold := false
 
+    ; 只匹配用户主动提交给桌宠的短句。限定完整分句，避免把问题、否定句或操作指令当成实况。
+    static ContextFor(text) {
+        static phrases := [
+            ["Sick", "(?:我)?(?:好像|有[点點]|好像有[点點])?(?:感冒|着凉|著涼)(?:了)?(?:怎么[办辦]|怎麼辦)?|i (?:have|caught) a cold|ich bin erkältet|je suis enrhumée?|estoy resfriad[oa]|ho il raffreddore|üşüttüm"],
+            ["Hungry", "(?:我)?(?:肚子)?(?:好|很|有[点點]|太|快|真)?[饿餓](?:了|[坏壞]了|死了)?|i(?: am|['’]m) (?:so |very )?hungry|ich habe hunger|j['’]ai faim|tengo hambre|ho fame|açım"],
+            ["Snow", "(?:正在|在|[开開]始|又)?下(?:起了?|着|著)?[大中小暴]?雪了?|it(?: is|['’]s) snowing|es schneit|il neige|nieva|nevica|kar yağıyor"],
+            ["Rain", "(?:正在|在|[开開]始|又)?下(?:起了?|着|著)?[大中小暴雷陣阵]*雨了?|it(?: is|['’]s) raining|es regnet|il pleut|llueve|piove|yağmur yağıyor"],
+            ["Cold", "(?:天气|天氣|天|我)?(?:好|很|太|真|有[点點])?冷(?:了|死了)?|it(?: is|['’]s) (?:very |so )?cold|es ist kalt|il fait froid|hace frío|fa freddo|hava soğuk"],
+            ["Hot", "(?:天气|天氣|天|我)?(?:好|很|太|真|有[点點])?[热熱](?:了|死了)?|it(?: is|['’]s) (?:very |so )?hot|es ist heiß|il fait chaud|hace calor|fa caldo|hava sıcak"],
+            ["Sunny", "(?:是?晴天|天晴|放晴|出太[阳陽]|[阳陽]光明媚|[艳艷]阳高照)了?|it(?: is|['’]s) sunny|es ist sonnig|il fait beau|hace sol|c['’]è il sole|hava güneşli"]
+        ]
+        if StrLen(text) > 128
+            return ""
+        ; 多个独立陈述以最新一项为准，输入法和听写都可能带末尾标点。
+        result := ""
+        for part in StrSplit(text, ["，", "。", "！", "!", ",", ".", "、"]) {
+            part := Trim(part, " " Chr(9) Chr(10) Chr(13) Chr(0x3000))
+            if part == ""
+                continue
+            for pair in phrases {
+                if RegExMatch(part, "i)^(?:今天|现在|現在|外面|窗外|这里|這裡){0,2}(?:" pair[2] ")[啊呀啦呢哦哎~～]*$") {
+                    result := pair[1]
+                    break
+                }
+            }
+        }
+        return result
+    }
+
+    static ReactTo(text) {
+        if !PetHost.Enabled || PetHost.Hidden || !MainSoftData.PetAnimationFrequency
+            return
+        if tag := this.ContextFor(text)
+            PetHost.Send(Map("cmd", "context", "context", tag))
+    }
+
     ; ===== 唤醒 =====
 
     ; 唤醒词集：只跟桌宠开关走，配置里给了自定义词就用配置的

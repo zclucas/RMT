@@ -1,0 +1,6 @@
+MouseChase	8	24	11	12	1	13	1	追逐光标
+MouseTap	8	24	13	7	1	16	0	轻拍左键
+MouseMenu	8	24	15	7	1	14	0	右键举旗
+MouseWheel	8	24	11	13	1	12	0	滚轮飞转
+MouseDrag	8	24	5	22	1	9	1	拖拽拔河
+MouseDouble	8	24	13	10	1	13	0	双击比心

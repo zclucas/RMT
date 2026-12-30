@@ -25,7 +25,10 @@ class HumanMouse {
 
     Move(targetX, targetY, speed := "", item := "") {
         if (!this.IsEnabled) {
-            MouseMove(targetX, targetY, speed)
+            slow := A_SendMode == "Event" && (speed == "" ? A_DefaultMouseSpeed : speed) > 0
+            host := PeripheralMoveTo(targetX, targetY, false, slow)
+            try MouseMove(targetX, targetY, speed)
+            finally PeripheralMoveEnd(host)
             return true
         }
 
@@ -231,6 +234,7 @@ class HumanMouse {
             if (item && item.Killed)
                 return false
             current := path[A_Index]
+            PeripheralMoveTo(Round(current.X), Round(current.Y))
             MouseMove(Round(current.X), Round(current.Y), 0)
             Sleep(baseDelay)
         }
@@ -238,6 +242,7 @@ class HumanMouse {
         if (item && item.Killed)
             return false
         lastPoint := path[path.Length]
+        PeripheralMoveTo(Round(lastPoint.X), Round(lastPoint.Y))
         MouseMove(Round(lastPoint.X), Round(lastPoint.Y), 0)
         return true
     }

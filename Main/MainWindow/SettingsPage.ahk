@@ -42,6 +42,7 @@
 
     static SettingSliders := [
         ["PetScale", "PetScaleCon", "EditPetScale", 40, 150],
+        ["PetAnimationFrequency", "PetAnimationFrequencyCon", "EditPetAnimationFrequency", 0, 10],
         ["PetTtsSpeed", "PetTtsSpeedCon", "EditPetTtsSpeed", 50, 200],
         ["PeripheralScale", "PeripheralScaleCon", "PeripheralScaleVal", 40, 150],
         ["YoloMaxDet", "YoloMaxDetCon", "YoloMaxDetVal", 1, 100],
@@ -480,11 +481,12 @@
             return row(label, '<StackPanel Orientation="Horizontal">' body '</StackPanel>', tip)
         }
 
-        txtRow(label, name, val, tip := "") {
+        txtRow(label, name, val, tip := "", maxLength := 0) {
+            limit := maxLength ? ' MaxLength="' maxLength '"' : ""
             escaped := this._XmlEsc(String(val))
             if (SubStr(escaped, 1, 1) == "{")
                 escaped := "{}" escaped
-            return row(label, '<TextBox Name="' name '" Text="' escaped '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip)
+            return row(label, '<TextBox Name="' name '"' limit ' Text="' escaped '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip)
         }
         num(label, name, val, tip := "", help := "", singleLineStyle := false) {
             return row(label, '<TextBox Name="' name '" Text="' this._XmlEsc(String(val)) '" Width="' optionWidth '" HorizontalAlignment="Left" Height="32" MinHeight="32" Style="{StaticResource RmtSingleLineTextBox}" VerticalContentAlignment="Center" FontSize="12" Foreground="{DynamicResource InputText}" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputStroke}" BorderThickness="1"/>', tip, , help)
@@ -677,6 +679,10 @@
         petCore := card(GetLang("桌宠"), "桌宠"
             , cmb(GetLang("显示桌宠"), "CmbPetMode", petModes, PetHost.DisplayMode, true)
             . sld(GetLang("桌宠大小"), "PetScaleCon", "EditPetScale", MainSoftData.PetScale, 40, 150, 1, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
+            . sld(GetLang("动画频率"), "PetAnimationFrequencyCon", "EditPetAnimationFrequency", MainSoftData.PetAnimationFrequency, 0, 10, 1
+                , GetLang("0 只播放待机动画。默认 1，数值越大，空闲时播放动作越频繁，10 连续播放。"))
+            . txtRow(GetLang("天气城市"), "EditPetWeatherCity", MainSoftData.PetWeatherCity
+                , GetLang("留空关闭。查询天气需开启“在线功能”。填写的城市名（2～100 个字符）会发送至 Open-Meteo，不会自动定位。"), 100)
             . tog(GetLang("全屏隐藏"), "ChkPetFullscreen", MainSoftData.PetHideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
             . tog(GetLang("显示按钮条"), "ChkPetButtons", MainSoftData.PetShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
             . tog(GetLang("宏起止说话"), "ChkPetSayKind", MainSoftData.PetSayKind, GetLang("宏开始与结束时让她说一句话"))
@@ -1246,6 +1252,7 @@
         this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
         this._Bind("CmbPeripheralKeyType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralKeyType"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
+        this._Bind("EditPetWeatherCity", "LostFocus", ObjBindMethod(this, "_CommitPetWeatherCity"))
         this._Bind("ChkPetFullscreen", "Click", ObjBindMethod(this, "OnCheckEdit", "PetHideFullscreen"))
         this._Bind("ChkPetButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "PetShowButtons"))
         this._Bind("ChkPetSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "PetSayKind"))

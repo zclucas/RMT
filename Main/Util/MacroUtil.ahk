@@ -1905,6 +1905,8 @@ RunBGMouseData(tableItem, index, Data) {
                         PostMessage(0x020A, (120 * scrollV) << 16, wheelPoint, , "ahk_id " hwnd)
                     if (scrollH != 0)
                         PostMessage(0x020E, (120 * scrollH) << 16, wheelPoint, , "ahk_id " hwnd)
+                    if (scrollV != 0 || scrollH != 0)
+                        PeripheralWheelEvent()
                     if (A_Index < scrollCount && (!item || !item.Killed))
                         InterruptibleSleep(tableItem, index, RandomizeDurationByPercent(scrollInterval, MainSoftData.PreIntervalFloat))
                 }
@@ -1914,6 +1916,8 @@ RunBGMouseData(tableItem, index, Data) {
                 PostMessage(0x020A, (120 * scrollV) << 16, wheelPoint, , "ahk_id " hwnd)
             if (scrollH != 0)
                 PostMessage(0x020E, (120 * scrollH) << 16, wheelPoint, , "ahk_id " hwnd)
+            if (scrollV != 0 || scrollH != 0)
+                PeripheralWheelEvent()
             continue
         }
         btnIdx := Map("左键", 1, "中键", 2, "右键", 3).Get(mouseBtn, 1)
@@ -1998,6 +2002,8 @@ BGMouseMoveTo(hwnd, fromX, fromY, toX, toY, speed, tableItem, index) {
             }
         }
         PostMessage(0x0200, flags, point, , "ahk_id " hwnd)
+        if (x != fromX || y != fromY)
+            PeripheralMoveEvent()
         if (item) {
             if (!item.HasOwnProp("BGMousePoints"))
                 item.BGMousePoints := Map()
@@ -2142,6 +2148,8 @@ SendBGKeyState(hwnd, Key, state, tableItem, index) {
             return
         try {
             PostMessage 0x100, VKCode, lParamDown, , "ahk_id " hwnd
+            if (InStr(Key, "Wheel") == 1)
+                PeripheralWheelEvent()
         }
 
         return

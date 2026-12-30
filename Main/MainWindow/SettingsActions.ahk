@@ -146,7 +146,7 @@
             pageId := "appearance"
         else if RegExMatch(ctrl, "i)^(Cmb)?Peripheral")
             pageId := "trigger"
-        else if RegExMatch(ctrl, "i)^(Chk|Edit|Cmb)Pet")
+        else if RegExMatch(ctrl, "i)^(Chk|Edit|Cmb)?Pet")
             pageId := "pet"
         else if (RegExMatch(ctrl, "i)^(Yolo|CmbOCR|CmbScreen|CmbSearchImage|ChkSearchImageAdaptive|ChkMacroGroups|ChkSplitBranch|ChkBGMouseCursor|ChkBoot|ChkAdmin|ChkData|ChkModal|CmbLang|CmbPreferred|CmbRemark|CmbTriggerJoy|CmbJoy|ChkJoy|EditMuti|EditTranslateTimeout)") )
             pageId := "behavior"
@@ -310,6 +310,8 @@
                 {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
             {id: "pet", fields: [{key: "ShowPet", def: 1, ctrl: "CmbPetMode", kind: "cmb0"},
                 {key: "PetScale", def: 100, ctrl: "PetScaleCon", val: "EditPetScale", kind: "sld"},
+                {key: "PetAnimationFrequency", def: 1, ctrl: "PetAnimationFrequencyCon", val: "EditPetAnimationFrequency", kind: "sld"},
+                {key: "PetWeatherCity", def: "", ctrl: "EditPetWeatherCity", kind: "txt"},
                 {key: "PetHideFullscreen", def: false, ctrl: "ChkPetFullscreen", kind: "chk"},
                 {key: "PetShowButtons", def: true, ctrl: "ChkPetButtons", kind: "chk"},
                 {key: "PetSayKind", def: true, ctrl: "ChkPetSayKind", kind: "chk"}]},
@@ -707,6 +709,8 @@
         MainSoftData.%fieldName% := stored
         if fieldName == "PeripheralScale"
             PeripheralHost.Configure()
+        else if fieldName == "PetAnimationFrequency"
+            PetHost.Configure()
         else if fieldName == "PetScale" && PetHost.Enabled {
             ; 拖动时只同步数值，停稳后按最终尺寸重开一次。
             static resizePet := (*) => (PetHost.Enabled && PetHost.ApplyScale())
@@ -1571,6 +1575,22 @@
         MainSoftData.%field% := choices[Integer(index) + 1].key
         this._RefreshOcrLanguage()
         this.MarkSettingDirty("CmbOCRLanguage")
+    }
+
+    ; 失焦或保存时才提交，输入中的地名不发往天气服务。设置页按需加载，未建控件时保留旧值。
+    _CommitPetWeatherCity(*) {
+        if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting"))
+            || !this.HasOwnProp("_pendingSettings") || this._pendingSettings.Has("pet"))
+            return
+        text := this.ui.Query("EditPetWeatherCity")
+        city := Trim(text, " `t　")
+        if (city != text)
+            this.ui.Update("EditPetWeatherCity", "Text", city)
+        if (MainSoftData.PetWeatherCity == city)
+            return
+        MainSoftData.PetWeatherCity := city
+        this.MarkSettingDirty("EditPetWeatherCity")
+        try PetWeather.Sync()
     }
 
     OnTextEdit(fieldName, state, ctrl, event) {

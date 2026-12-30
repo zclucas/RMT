@@ -3,7 +3,7 @@
 ; 由 Scripts/SyncPetActions.py --update 生成。
 RmtPetActionPacks() {
     packs := []
-    packs.Push({folder:"ChibiTouch", archive:"PetChibiTouch_1of2.zip", count:89, bytes:314634222, files:Map(
+    packs.Push({folder:"ChibiTouch", archive:"PetChibiTouch_1of2.zip", count:98, bytes:362602253, files:Map(
         "RMT_Curtsy.webp", ["9ceaeb4dacd859b3d538b4f7df82b52def482270aca96ef9221dcb360175d176", "Actions02", "Chibi1"],
         "RMT_PawWave.webp", ["cb77435253add570fee34172f05272d4cfc0bcf7ee442a75a04d033903ad537d", "Actions02", "Chibi1"],
         "RMT_LoveLetter.webp", ["15bf0e6987348fa0e337a8d3f1b65695ba106be2b31c871644f9d5d906617a7d", "Actions02", "Chibi1"],
@@ -58,6 +58,15 @@ RmtPetActionPacks() {
         "RMT_Alert1.webp", ["c7e8064855097da1d62cc82f3e6d0b7bd594249cc52d49778e4c3d1bc819b539", "", "Chibi1"],
         "RMT_Alert2.webp", ["82784aa7d787c5b6b716feebf03d64dbc30a03b36c4b1d3df767403d2d6fee68", "", "Chibi1"],
         "RMT_Alert3.webp", ["ce44cfa6a345955f0eddca858b7eb7de99ca276918bb1edbde806704cb213a94", "", "Chibi1"],
+        "RMT_Rain.webp", ["a14c94ccbb94cfb595fb2bbac6f6f0e3c9dce327005c62e4ec190ef9f2b60455", "", "Chibi1"],
+        "RMT_Snow.webp", ["118da51ab6de3b7031608846edc688930690d25b5f0f51c6db3b278f05c691d1", "", "Chibi1"],
+        "RMT_Sunny.webp", ["8bc1c76e4ccb488f7dc7e6613278a516a5dbb82745fa9947581bbdbdb47a5e24", "", "Chibi1"],
+        "RMT_Cold.webp", ["15842def4b791ebf38f21be48f533f8e62677f860d22f742464d219cd0b33c96", "", "Chibi1"],
+        "RMT_Hot.webp", ["2541d35425e2ad947d9093bef6fe6d3d03634d400a5025cd610900807e298e38", "", "Chibi1"],
+        "RMT_Sick.webp", ["f8de953bf1b2f701fdff6645e5fe8b98f6d2ba8a489222e69a05a7f48886517e", "", "Chibi1"],
+        "RMT_Hungry.webp", ["60879911b7fec2d10f75fd3ffd87d5d4c2666f39ed655d6fb8465fb789417b34", "", "Chibi1"],
+        "RMT_CpuBusy.webp", ["6317507c728182e8586b23c1ed6147646b820c1fcf37dcd803668c5889137f6e", "", "Chibi1"],
+        "RMT_GpuBusy.webp", ["c58b608aba1fdb5c58acf2198f11bef668f7f46c09a22a97afbb3fd5f731fe54", "", "Chibi1"],
         "RMT_Study1.webp", ["2a61bf3f0f12ccf12664bffb533234728bbad1f605af5c97cfb300916b9733ef", "", "Chibi1"],
         "RMT_Study2.webp", ["d25d9e84d6ec68ec98c7c529a1bee94b93a1686d6cb3a90c3135574cc99f6067", "", "Chibi1"],
         "RMT_Study3.webp", ["a611508a9574a9658fb8050a7a82baac34f9e496ed36f74baccb8f390b2307f5", "", "Chibi1"],
@@ -93,7 +102,7 @@ RmtPetActionPacks() {
         "RMT_Stars4.webp", ["2532c4622ec1774081c843a10b6db77f5f34055b3188f42d82fe25f198deae94", "", "Chibi2"],
         "RMT_Read_Loop.webp", ["87872ec82cbe8f49a8621b78589433209e59ae2fc7153c08a038f4dc592dd98f", "", "Chibi1"],
         "RMT_Dizzy.webp", ["7d3486968b68dc552f4590d7aae4f3914f9020eb9bcafc2490a69b22ad754214", "", "Chibi1"],
-        "actions.tsv", ["4ab568ec5b36aa6c166f946662744b876a7a2dad66c77d0d80bc6f4918946da9", "", ""]
+        "actions.tsv", ["47c59adbd4a6fac4d5603dfa3c3c080f5de5a63ba5fd0db8dd96ddb36db69d65", "", ""]
     )})
     packs.Push({folder:"ChibiLife", archive:"PetChibiLife_1of2.zip", count:76, bytes:281646248, files:Map(
         "RMT_SideStretch.webp", ["c619c993bdb15dce680668072a3cfa40c22d8490170ce248769f5325a5bc0190", "Actions01", "Chibi1"],
@@ -327,7 +336,7 @@ RmtPetActionPacks() {
         "actions.tsv", ["ac6bca204115efbcb785299ee093ba86aa19bca6eea08e61cf882291528da4e2", "", ""]
     )})
     packs[-1].retired := Map("RMT_SnapKick.webp", "Actions01", "RMT_Handstand.webp", "Actions04", "RMT_Hurdles.webp", "Actions04", "RMT_VolleyPass.webp", "Actions04", "RMT_LateralBound.webp", "Actions04", "RMT_StaffThrust.webp", "Actions10", "RMT_TwinArc.webp", "Actions10")
-    packs.Push({folder:"Anime2", archive:"PetAnime2.zip", count:31, bytes:70707480, files:Map(
+    packs.Push({folder:"Anime2", archive:"PetAnime2.zip", count:31, bytes:70707479, files:Map(
         "RMT_Layup.webp", ["a144db3acf7c247f42bbcfaccebef35226d38ee2f576967d6f61fe0e27a2bdc0", "Actions11", ""],
         "RMT_BladeCounter.webp", ["714fc86876a206f4a1a40ce3568e175ee87396760e5c000e78ddca7d3fc322f6", "Actions11", ""],
         "RMT_SunBuckler.webp", ["7641859e789ed64afc620e05bd36bd93e03c53da9b4e1d712bce50fcd8516556", "Actions11", ""],
@@ -359,7 +368,30 @@ RmtPetActionPacks() {
         "RMT_HighJump.webp", ["c86dca889798a42f2584788a6b58efb5e722bb49fcafa7f3a5d124831eaa4c0a", "Actions13", ""],
         "RMT_WingRace.webp", ["c1dcce66bae55f5f3c650ae250f0d97e07046a32ffe036dd9ddb46986161545d", "Actions13", ""],
         "RMT_Iaido_Loop.webp", ["39bd7c9b173a5e8d2b6dd61d588b1477f49d7f8f2962caec4b5cb88736133977", "Iaido", ""],
-        "actions.tsv", ["394afb77850511e1df9887fc1cee94778e123367385bdd4c812fbcbdd7fa71f4", "", ""]
+        "actions.tsv", ["c7b11bee8ffadf6087d3174f50694796c20174efa50efbba286cd21dffa80ce6", "", ""]
+    )})
+    packs.Push({folder:"Mini", archive:"PetMini.zip", count:20, bytes:5693160, files:Map(
+        "RMT_KeyHop.webp", ["81b648eb7f79f687778746ffa04066a4a8bee2cc4c4d5a26374f87f82c140ca2", "", ""],
+        "RMT_KeyRush.webp", ["b0de2ceeaf4a15097f1197f165aa4960125b0df40f5b06f29ec957f9d31d3d8d", "", ""],
+        "RMT_KeyTired.webp", ["9a4034e7778c0a2c2a548a83799158aaf609b0292e0f809294972c33a7ef747e", "", ""],
+        "RMT_KeyHold.webp", ["87417bac954bec452b8f3ff549f58322c556bd770ce18af40178461fc436123f", "", ""],
+        "RMT_KeyChord.webp", ["eeff200ce1bc93c2314aef9aa35dbda96e853553266580916003ca82057bcd12", "", ""],
+        "RMT_KeySpace.webp", ["fa013f6b3d0cb3bb7131e520b7d111a93c6d086e3d54dd81dd7f6c5187564bea", "", ""],
+        "RMT_KeyEnter.webp", ["1f5fa40de66453bf47bce857da21f841def0e84bdc65f13abddb7b9cf2523b1f", "", ""],
+        "RMT_KeyErase.webp", ["627df9f4013adff1fd805a68b46858814e9767b5d35db0d1594e4ef72fcaa3ed", "", ""],
+        "RMT_MouseChase.webp", ["9b4061128d11f8bedca8960a25f9b463665f2a42052d28a473ea9f5992e11882", "", ""],
+        "RMT_MouseTap.webp", ["17b8a87fd7a91f0e5310ec73c23749f50eaa05ae94d6a973484da9077face059", "", ""],
+        "RMT_MouseMenu.webp", ["b16d72fb063c095731b81040f18c12f4d6f8e1cf9d1d908b7b9147f01b6d7fe1", "", ""],
+        "RMT_MouseWheel.webp", ["f224c4ddf674e9232fabb6eef760f9f39179b135b9746c3f16cf65f0a903cf97", "", ""],
+        "RMT_MouseDrag.webp", ["d160df40cc460b0d31851bcb44fe19de4f34f70e714c7bbf7bfbb587a7a728a3", "", ""],
+        "RMT_MouseDouble.webp", ["943588c4fc577af815bb2377f0254e83c8519a90fb795d18eb03b6607ceb4644", "", ""],
+        "RMT_PadLeft.webp", ["987a5eb91b2f158e3a92c9402db62792c6880d6f6c776e6ac368cfe595f2c84b", "", ""],
+        "RMT_PadRight.webp", ["5bfdfad34416c1840211b4f4e6934d764b9376194fde0f03da2ea092deff4a06", "", ""],
+        "RMT_PadDpad.webp", ["c6f028fd931816b309ba9c6009df233a2f3f03b293b099e81c870cfafe8d1cb0", "", ""],
+        "RMT_PadFace.webp", ["54a65415c04dada226abe0ccaa38b37911eda6cea11d0dfcc62eb2dad44a0725", "", ""],
+        "RMT_PadShoulder.webp", ["b30b1f583e3c4c85c58bad149017ffd78ead996b0ff228f629328bf80ac240af", "", ""],
+        "RMT_PadTrigger.webp", ["4be460f17183013d7b1de63e7bf3b64aaa2fd101ea9332766157ec5edbde0b30", "", ""],
+        "actions.tsv", ["01da722ec9bd8507750ae4277638dc4376e9ae772ba18f41aa6708a28fa806b4", "", ""]
     )})
     return packs
 }

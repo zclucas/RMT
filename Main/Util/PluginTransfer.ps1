@@ -150,6 +150,12 @@ function Import-Plugins {
             $exists = [IO.File]::Exists($target)
             # 已加载但内容相同的 DLL 不改动，便于直接导入相同版本的扩展。
             if ($exists -and (Get-Item -LiteralPath $target).Length -eq $row.size -and (Get-Hash $target) -ceq $row.sha256) { continue }
+            # 旧包只有部分动作时保留完整帧表，避免新增图集在导入后失去索引。
+            if ($exists -and $path -match '^Pet\\Extensions\\(?:ChibiTouch|ChibiLife|ChibiSport|ChibiQuest|Mini)\\actions\.tsv$') {
+                $localRows = [Collections.Generic.HashSet[string]]::new([IO.File]::ReadAllLines($target), [StringComparer]::Ordinal)
+                $incomingRows = [IO.File]::ReadAllLines($prepared)
+                if ($incomingRows.Length -gt 0 -and $localRows.IsSupersetOf($incomingRows)) { continue }
+            }
             if ($exists -and $original -ine $path) { throw "Conflicting local pet extension: $path" }
             if (Test-Path -LiteralPath $target -PathType Container) { throw "Target is a directory: $path" }
             if ($exists) {

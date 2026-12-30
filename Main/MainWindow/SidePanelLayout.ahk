@@ -81,6 +81,7 @@
     }
 
     SendPetChat(text, fromWake := false) {
+        try PetChat.ReactTo(text)
         t := MainSoftData.TableIndex
         if !this._useVirtual.Has(t) {
             for idx in this._tabOrder {

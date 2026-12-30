@@ -6,21 +6,23 @@
 
 ## 扩展与播放
 
-「扩展与下载 → 其他 → 桌宠动画」目前按四类提供 Q 版扩展，可独立安装、卸载，安装后无需重启。两个动漫扩展暂时从「其他」和「已下载」隐藏，保留已安装的文件。下表列出全部资源包。
+「扩展与下载 → 桌宠」提供四个主桌宠扩展和一个外设动画扩展。各包可以独立安装、卸载。内置动画随程序提供，不占下载列表。两个动漫扩展暂时从「桌宠」和「已下载」隐藏，保留已安装的文件。下表列出全部资源包。
 
 | 扩展 | 安装目录 | 主题动作 | 专用动作 | 合计 | 发布卷数 |
 | --- | --- | ---: | --- | ---: | ---: |
-| Q版 · 桌面互动 | `ChibiTouch` | 87 | 晕头转向、趴着看书 | 89 | 2 |
+| Q版 · 桌面互动 | `ChibiTouch` | 96 | 晕头转向、趴着看书 | 98 | 2 |
 | Q版 · 休闲生活 | `ChibiLife` | 74 | 抱膝打瞌睡、呼呼睡觉 | 76 | 2 |
 | Q版 · 运动竞技 | `ChibiSport` | 53 | — | 53 | 1 |
 | Q版 · 奇幻冒险 | `ChibiQuest` | 69 | — | 69 | 2 |
+| [外设动画](#外设动画) | `Mini` | 20 | — | 20 | 1 |
 | 动漫 · 扩展 1 | `Anime1` | 18 | 足球射门 | 19 | 1 |
 | 动漫 · 扩展 2 | `Anime2` | 30 | 居合斩 | 31 | 1 |
 
-- 主桌宠连续待机 30～60 秒后选一次动画。Q 版按当前情景的唯一标签抽选，候选全部不可用时保持内置的呼吸和眨眼。趴读播放三轮，瞌睡 30 秒后熟睡两轮。动漫沿用同风格随机播放，居合斩和足球射门播放一轮。
+- 「设置 → 桌宠 → 桌宠大小」下方的「动画频率」控制主桌宠。0 只保留待机，仍可拖动和对话。默认 1 连续空闲 30～60 秒后选一次，2～9 逐档缩短，10 连续播放。缺少可用扩展时保持待机。外设小兔不受影响。
+- 日常剧情通常持续 35～55 秒，只延长适合循环的中段。例如玩游戏时只延长「紧张连按」，拿起手柄和通关庆祝各播一次。可循环的独立动作目标 10～16 秒，趴读 18 秒，瞌睡 30 秒后熟睡两轮。点击、拖动和语音跟随操作。
 - 用中键按顺序切换同风格的主桌宠动作。单次主题动作播完回待机，再按中键可衔接下一项。持续播放的主题动作只重复中段。切到末尾后再按一次回待机，也可用 Shift + 中键直接返回。未安装扩展时，主桌宠只播放待机。
 - 「Q版 · 桌面互动」的晕头转向由鼠标绕圈触发，不参与主桌宠的随机或中键切换。
-- 外设动画无需安装扩展。键盘或手柄空闲 12 秒后，小兔坐下休息。键盘空闲 30 秒后，小兔起身散步。
+- 外设小兔无需安装扩展即可跳动、休息。键盘或手柄空闲 12 秒后，小兔坐下休息。键盘空闲 30 秒后，小兔起身散步。安装[外设动画](#外设动画)后，按键、移动鼠标或推动摇杆会触发对应的表演。
 
 | 目录 | 动作 | 本体 | 附加素材 | 一次播放 |
 | --- | --- | --- | --- | --- |
@@ -34,11 +36,23 @@
 | [Sit](Mini/Sit/) | 坐姿休息 | 24 帧 | 坐下 10 帧、起身倒放、3 帧眨眼替换 | 每轮 2 秒，每三轮眨眼一次 |
 | [WalkLeft](Mini/WalkLeft/) | 左右走动 | 24 帧 | 右走镜像、3 帧眨眼替换 | 每轮 2 秒 |
 
-「其他 → 桌宠动画」同时列出内置动作与可选扩展。内置动作只显示用途，不提供卸载。内置动作在 Main/Util/ExtensionCatalog.ahk 的 BuiltInPetAnimations 中登记。
+## 外设动画
+
+在「扩展与下载 → 桌宠 → 外设动画」一次安装全部 20 个动作，并在外设设置中开启迷你小兔。键盘动作适用于键盘、键鼠和键鼠游戏布局，鼠标动作适用于两种带鼠标的布局，手柄动作适用于两种手柄外观。外设隐藏或关闭小兔时不播放。主桌宠不会抽到外设动画。
+
+| 输入设备 | 对应动作 |
+| --- | --- |
+| [键盘](Mini/Keys/) | [键帽轻跃](index.html#KeyHop/all)、[连打快步](index.html#KeyRush/all)、[跳累喘气](index.html#KeyTired/all)、[蓄力压键](index.html#KeyHold/all)、[双手合拍](index.html#KeyChord/all)、[空格腾跃](index.html#KeySpace/all)、[确认敬礼](index.html#KeyEnter/all)、[退格擦擦](index.html#KeyErase/all) |
+| [鼠标](Mini/Mouse/) | [追逐光标](index.html#MouseChase/all)、[轻拍左键](index.html#MouseTap/all)、[右键举旗](index.html#MouseMenu/all)、[滚轮飞转](index.html#MouseWheel/all)、[拖拽拔河](index.html#MouseDrag/all)、[双击比心](index.html#MouseDouble/all) |
+| [手柄](Mini/Pad/) | [摇杆掌舵](index.html#PadLeft/all)、[摇杆瞄准](index.html#PadRight/all)、[十字踏步](index.html#PadDpad/all)、[面键连拳](index.html#PadFace/all)、[肩键格挡](index.html#PadShoulder/all)、[扳机发射](index.html#PadTrigger/all) |
+
+在[外设动画预览](index.html#mini/all)中可用「外设小图」检查约 40 个逻辑像素的显示效果。审片模式按 24 FPS 播放进入、中段三轮和收尾，便于逐格查看。实际使用时短反馈按阶段快速采样，切键时立刻改落点，连续操作不排队。长按和摇杆偏转只在输入持续期间循环中段，松开后快速收尾。缺包、缺图或无法解码时保留内置表现。
+
+[外设标签表](Mini/tags.tsv) 按动作 ID 登记触发标签，与主桌宠的日常播放池独立。每个输入情景只查一个标签。同一设备下可为一个动作登记多个标签，也可以给同一标签增加多个动作。源码按设备维护帧表和无损 WebP，打包时合并为 `PetMini.zip`，安装到 `Pet/Extensions/Mini/`，所有动作共用一张 `actions.tsv`。画格为 80 × 80 像素，脚底锚点为 (40, 76)，跳跃阴影由宿主绘制。
 
 ## 主题动作
 
-源码按 28 个主题组织 331 个动作，其中 283 个为 Q 版，48 个为动漫。画格为 300 × 300 像素，按 24 FPS 播放，停顿画面可占多个播放帧。
+源码按 28 个主题组织 340 个动作，其中 292 个为 Q 版，48 个为动漫。画格为 300 × 300 像素，按 24 FPS 播放，停顿画面可占多个播放帧。
 
 打开对应分类下的主题目录即可找到 `actions.tsv` 和同组图集。主题编号用于固定预览顺序、分包和旧版升级。预览链接使用英文动作标识，例如 [赤拳连击](index.html#PawDrive/all) 对应 [Q版/主题/近战对决](Q版/主题/近战对决/) 中的 `RMT_PawDrive.webp`。
 
@@ -89,7 +103,7 @@ python -B Scripts/SyncPetActions.py --update
 python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
 ```
 
-场景清单 [scenes.tsv](scenes.tsv) 每行四列，分别为主题名、场景标识、场景名及用逗号分隔的动作标识。第一条命令同步离线预览索引 `actions.js`、下载清单 `Main/Util/PetActionPacks.ahk`、宿主动作及场景表 `Plugins/PetHost/LegacyActions.h` 和分发资源表。变更动作标识或场景顺序后运行 `Plugins/PetHost/build.bat` 重建宿主。第二条检查图集规格与登记内容并在本地生成 ZIP。发布脚本使用相同的打包方式。
+场景清单 [scenes.tsv](scenes.tsv) 每行四列，分别为主题名、场景标识、场景名及用逗号分隔的动作标识。第一条命令同步离线预览索引 `actions.js`、下载清单 `Main/Util/PetActionPacks.ahk`、宿主动作及场景表 `Plugins/PetHost/LegacyActions.h` 和分发资源表。变更动作标识或场景顺序后运行 `Plugins/PetHost/build.bat` 重建宿主。第二条检查图集规格与登记内容并在本地生成 ZIP。只打包外设动画时，在第二条命令末尾加 `--packs Mini`。发布脚本使用相同的打包方式。
 
 ## Q 版播放标签
 
@@ -102,32 +116,45 @@ python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
 | 22:00～次日 06:00 | `Night` | 趴着看书、一起观星、打瞌睡 |
 | 其余空闲机会 | `General` | 明确标注通用的独立动作与完整场景 |
 
-[tags.tsv](tags.tsv) 使用 UTF-8 无 BOM、LF 换行，按制表符分列。第一列为入口 ID，第二列为逗号分隔的标签。例如 `Read` 标有 `General,Lunch,Night`，`Mood1` 标有 `Double1,Double3`。日常连播填写 [scenes.tsv](scenes.tsv) 的场景 ID，内部片段不单独抽选。持续互动另填第三列片段顺序、第四列正常收尾，等待时只循环最后一段的中段。`@loop` 单独列出允许中键持续点播的片段，修改帧表轮数不会改变点播方式。
+[tags.tsv](tags.tsv) 使用 UTF-8 无 BOM、LF 换行，按制表符分列。第一列为入口 ID，第二列为逗号分隔的标签。例如 `Read` 标有 `General,Lunch,Night`，`Mood1` 标有 `Double1,Double3`。日常连播填写 [scenes.tsv](scenes.tsv) 的场景 ID，内部片段不单独抽选。持续互动另填第三列片段顺序、第四列正常收尾，等待时只循环最后一段的中段。`@loop` 列出允许中键持续点播、自动播放可延长的片段。天气、体感和负载标签与动作 ID 相同，按帧表轮数播放，只在对应情景触发。
 
 变更标签后运行 `python -B Scripts/SyncPetActions.py --update` 和 `Plugins/PetHost/build.bat`。标签随宿主编译，现有扩展不必重新下载。触发条件、优先级和恢复规则见[桌宠动画播放设计](../Docs/桌宠动画播放设计.md)。
 
+## 天气、身体状态与电脑负载
+
+更新「Q版 · 桌面互动」即可使用下列动作。预览和实机使用相同图集，审片时中段固定播放三轮。
+
+| 情景 | 触发条件 | 动画 |
+| --- | --- | --- |
+| 下雨、下雪、天晴 | 在桌宠对话中说「外面下雨了」「下雪了」「天晴了」，或启用天气查询 | [雨滴落掌](index.html#Rain/all)、[捧雪轻吹](index.html#Snow/all)、[迎光舒展](index.html#Sunny/all) |
+| 天冷、天热 | 说「今天好冷」「好热啊」，或查询到气温 ≤ 5 °C、≥ 30 °C | [抱肩打颤](index.html#Cold/all)、[西瓜扇消暑](index.html#Hot/all) |
+| 感冒、饥饿 | 说「我感冒了」「肚子好饿」。饭点的饥饿提示还可接开饭或喝茶 | [手帕喷嚏](index.html#Sick/all)、[肚子咕咕](index.html#Hungry/all) |
+| CPU、GPU 忙碌 | 系统 CPU 或最忙的 GPU 引擎连续三个 5 秒采样区间占用 ≥ 95%，降到 80% 以下后才可再次触发 | [芯片烫手](index.html#CpuBusy/all)、[显卡大风](index.html#GpuBusy/all) |
+
+「天气城市」默认为空。装好「Q版 · 桌面互动」并开启「在线功能」后，填写城市即可使用 [Open-Meteo](https://open-meteo.com/) 的首个匹配地点查询天气，不自动定位。中文地名无结果时会尝试加上或去掉末尾的「市」。雨雪优先，其次判断冷热，晴天只在白天触发。每 45 分钟更新，同样的天气至少间隔 3 小时。清空城市即可关闭查询。隐藏桌宠或将频率设为 0 时，暂停查询和负载采样。
+
 ## Q 版互动与连播
 
-[场景新作](index.html#scene-actions/all)收录 100 个新动作。点下表中的场景名可从第一段开始联播，进入一次、本体三轮、收尾一次，最后停在末帧。「全帧」按图集顺序列出画格，点击可定位。旧动作作为前作接入时不重复计数。
+[场景新作](index.html#scene-actions/all)收录 109 个新动作。点下表中的场景名可从第一段开始联播，进入一次、本体三轮、收尾一次，最后停在末帧。「全帧」按图集顺序列出画格，点击可定位。旧动作作为前作接入时不重复计数。
 
 | 主题 | 场景 | 扩展 |
 | --- | --- | --- |
-| 31 · 桌面互动 | [点击回应](index.html#scene/Touch/all)、[小情绪](index.html#scene/Mood/all)、[处理任务](index.html#scene/Task/all)、[执行指令](index.html#scene/Cmd/all)、[拖拽移动](index.html#scene/Drag/all)、[语音唤醒](index.html#scene/Wake/all)、[语音输入](index.html#scene/Hear/all)、[语音回答](index.html#scene/Speak/all)、[对话回答](index.html#scene/Chat/all)、[思考任务](index.html#scene/Think/all)、[消息通知](index.html#scene/Alert/all) | Q版 · 桌面互动 |
+| 31 · 桌面互动 | [点击回应](index.html#scene/Touch/all)、[小情绪](index.html#scene/Mood/all)、[处理任务](index.html#scene/Task/all)、[执行指令](index.html#scene/Cmd/all)、[拖拽移动](index.html#scene/Drag/all)、[语音唤醒](index.html#scene/Wake/all)、[语音输入](index.html#scene/Hear/all)、[语音回答](index.html#scene/Speak/all)、[对话回答](index.html#scene/Chat/all)、[思考任务](index.html#scene/Think/all)、[消息通知](index.html#scene/Alert/all)、[晴雨飘雪](index.html#scene/Weather/all)、[冷暖关怀](index.html#scene/Comfort/all)、[能量告急](index.html#scene/Energy/all) | Q版 · 桌面互动 |
 | 32 · 相伴时光 | [一起学习](index.html#scene/Study/all)、[一起听音乐](index.html#scene/Listen/all)、[一起看电影](index.html#scene/Cinema/all)、[一起工作](index.html#scene/Work/all)、[一起画画](index.html#scene/Draw/all)、[一起唱歌](index.html#scene/Sing/all)、[一起跳舞](index.html#scene/Dance/all)、[一起喝茶](index.html#scene/Tea/all)、[一起园艺](index.html#scene/Garden/all)、[一起观星](index.html#scene/Stars/all) | Q版 · 桌面互动 |
 | 33 · 悠闲日常 | [读书时光](index.html#scene/ReadTime/all)、[玩游戏](index.html#scene/Game/all)、[桌边跑酷](index.html#scene/Parkour/all)、[开饭啦](index.html#scene/Meal/all)、[日常锻炼](index.html#scene/Fit/all)、[小池垂钓](index.html#scene/Fish/all)、[修理工坊](index.html#scene/Fix/all)、[午后小憩](index.html#scene/Nap/all)、[照顾小狗](index.html#scene/Pup/all)、[折纸冒险](index.html#scene/Origami/all) | Q版 · 休闲生活 |
 
 - 安装「Q版 · 桌面互动」后，点击头顶、面颊、手边或脚边会得到不同回应。在回应结束前再点同一处，重复摸头或击掌会开心起跳，重复戳脸会叉腰赌气，重复点脚会眼泪打转。拖动时从提起接到摆腿，松手落地。中键可单独点播各段。
 - 宏连续运行 300 毫秒后接令。任务、对话和语音动画跟随操作阶段，提醒来自警告、倒计时和新活动。进行中的业务每 20 秒同步一次。60 秒未收到更新时退出动画，不影响业务。只有正在前台的动作正常完成时才播对应收尾。
-- 日常动作共用最近 8 个入口的记录，每次连播预算为 45 秒。缺必要片段时排除整组，旧包只有可独播的前作时仍可播放。打断后放弃日常连播，仍在进行的业务恢复最新阶段的中段，持续点播按原进度恢复。
+- 日常动作共用最近 8 个入口的记录，每次连播上限为 75 秒。缺必要片段时排除整组，旧包只有可独播的前作时仍可播放。打断后放弃日常连播，仍在进行的业务恢复最新阶段的中段，持续点播按原进度恢复。
 
 ## 本地播放
 
 双击 [index.html](index.html) 即可在浏览器中预览，无需联网或启动 RMT。请保留网页和各动作目录的相对位置。
 
-预览页共 342 项。六个扩展合计 337 个动作，其中足球射门分为带球奔跑和射门两项预览。另有待机呼吸、坐姿休息、向左走动、向右走动 4 项内置动作。
+预览页共 371 项。七个扩展合计 366 个动作，其中足球射门分为带球奔跑和射门两项预览。另有待机呼吸、坐姿休息、向左走动、向右走动 4 项内置动作。外设动画附加在原有列表末尾，原编号保持不变。
 
 - 「动画筛选」默认只显示未选项目。左右走动分方向查看，带球和射门也可分开查看。Q 版待机可切换外设尺寸，两个尺寸共用一个标记。
-- 在风格下拉框中选「新增 Q 版」，可筛选主题 26～33 的 140 个动作。直接打开[新增 Q 版](index.html#new-chibi)时，优先显示未选项。整批标记完后再打开链接，优先显示待调整项，没有待调整项时显示整批动作。
+- 在风格下拉框中选「新增 Q 版」，可筛选主题 26～33 的 149 个动作。直接打开[新增 Q 版](index.html#new-chibi)时，优先显示未选项。整批标记完后再打开链接，优先显示待调整项，没有待调整项时显示整批动作。
 - 选「重绘动作」可复审[耳机摇摆](index.html#BeatSway/all)和[芭蕾展翅](index.html#Arabesque/all)。
 - 可按风格、扩展包、主题或名称缩小范围。按 ↑ 或 ↓ 切换，按 1、2、3 分别标记 OK、PASS、待调整。标记后自动移出未选列表。可按 Ctrl + Z 撤销，或进入对应分类修改、取消标记。
 - 标记保存在当前浏览器本机，换浏览器或移动网页前可导出 JSON。重绘动作按版本保存标记，旧版标记保留在本机，导入旧 JSON 不会覆盖重绘版评分。标记只用于筛选，不会删图或改变安装包、随机播放范围。

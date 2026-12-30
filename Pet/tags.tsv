@@ -13,6 +13,17 @@ Alert1	Alert1
 Alert2	Alert2
 Alert3	Alert3
 
+# 天气、体感与负载提示，按帧表轮数播放。
+Rain	Rain
+Snow	Snow
+Sunny	Sunny
+Cold	Cold
+Hot	Hot
+Sick	Sick
+Hungry	Hungry
+CpuBusy	CpuBusy
+GpuBusy	GpuBusy
+
 # 持续互动只循环最后一个片段的中段。取消、失败时不播正常收尾。
 Drag	Drag	Drag1,Drag2	Drag3
 Cmd	Cmd	Cmd1,Cmd2	Cmd3

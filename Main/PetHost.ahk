@@ -24,6 +24,8 @@ class PetHostBase {
             PetChatPopup.Close()
         }
         this._SendVisibility(this.Hidden, 3)
+        if this.Bar
+            try PetWeather.Sync()
     }
 
     static _SendVisibility(hidden, retries) {
@@ -292,6 +294,14 @@ class PetHost extends PetHostBase {
 
     static ScalePct() => Max(40, Min(150, Integer(MainSoftData.PetScale)))
 
+    ; 全屏避让由宿主控制，后台查询前还要确认窗口实际可见。
+    static IsVisible() {
+        if !this.Enabled || this.Hidden
+            return false
+        hwnd := DllCall("FindWindowW", "Str", "RMT_PetHost", "Ptr", 0, "Ptr")
+        return hwnd && DllCall("IsWindowVisible", "Ptr", hwnd)
+    }
+
     ; 只记录持续阶段。短提醒、气泡文字和已完成的收尾都不能在重连时补播。
     static ActivePhases := Map()
     static Signal(phase, bubble := 0) {
@@ -358,6 +368,7 @@ class PetHost extends PetHostBase {
 
     static Stop() {
         SetTimer(PetHostSyncPhases, 0)
+        try PetWeather.Stop()
         super.Stop()
         for source, retry in this.Retries
             SetTimer(retry, 0)
@@ -410,7 +421,8 @@ class PetHost extends PetHostBase {
         try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
         this.Bar.ApplyPalette("#FF" color, MainSoftData.ThemeColors)
         sent := this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", this.DisplayMode ",0,0," color
-            , "active", MainSoftData.PetHideFullscreen ? 1 : 0))
+            , "active", MainSoftData.PetHideFullscreen ? 1 : 0, "frequency", MainSoftData.PetAnimationFrequency))
+        try PetWeather.Sync()
         ; 快速切换时管道可能仍在处理前一条消息，重试只发送最新选择。
         if !sent && retries
             SetTimer(ObjBindMethod(this, "Configure", retries - 1), -70)

@@ -433,7 +433,7 @@ function Receive-PetBundle([string]$Prefix, [int]$Count) {
 
 try {
     if ($ResourceTag -and $Url -match '^https://(?:gitcode\.com/ruomengtu|github\.com/zclucas)/RMTAssets/releases/download/') {
-        if ($Url -cmatch '/(Pet(?:Chibi(?:Touch|Life|Sport|Quest|[12])|Anime[12]))_1of([2-9])\.zip$') {
+        if ($Url -cmatch '/(Pet(?:Chibi(?:Touch|Life|Sport|Quest|[12])|Anime[12]|Mini))_1of([2-9])\.zip$') {
             Receive-PetBundle $Matches[1] ([int]$Matches[2])
         } else {
             Receive-CatalogResource

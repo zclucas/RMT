@@ -1,0 +1,27 @@
+# 外设动作 ID	触发标签（同一设备下的多个标签用逗号分隔）
+
+# 外设键盘
+KeyHop	KeyHop
+KeyRush	KeyRush
+KeyTired	KeyTired
+KeyHold	KeyHold
+KeyChord	KeyChord
+KeySpace	KeySpace
+KeyEnter	KeyEnter
+KeyErase	KeyErase
+
+# 外设鼠标
+MouseChase	MouseChase
+MouseTap	MouseTap
+MouseMenu	MouseMenu
+MouseWheel	MouseWheel
+MouseDrag	MouseDrag
+MouseDouble	MouseDouble
+
+# 外设手柄
+PadLeft	PadLeft
+PadRight	PadRight
+PadDpad	PadDpad
+PadFace	PadFace
+PadShoulder	PadShoulder
+PadTrigger	PadTrigger
