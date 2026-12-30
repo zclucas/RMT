@@ -108,7 +108,7 @@
 
     _TLRangeCopy(j,s,whole) {
         ; 简单状态按交集生成独立点击，原树不拆分。复杂正文按原顺序原样带走。
-        ; 变量间隔整段保留，选区切到它时扩到完整间隔。
+        ; 随机和变量间隔整段保留，选区切到它时扩到完整间隔。
         this._TLCoverAtomGaps(j,s)
         x := this._TLSlice(j,s)
         if !x.cross.Length && !x.span.Length
@@ -271,7 +271,7 @@
         p.lanes := Map(), k := 0, picks := Map(), ends := Map()
         for pos in p.picks
             picks[pos] := true
-        result := this._TLInspect(p.job,p.out,p.writes)
+        result := this._TLInspect(p.job,p.out,p.writes,false)
         if p.HasOwnProp("copiedRuns")
             this._TLPasteRuns(p,result)
         p.pastedModel := result
@@ -333,7 +333,7 @@
         }
 
         ; 先粘贴，按节点映射在新时序中定位旧块，复用与删除相同的保护范围规则。
-        next := p.HasOwnProp("pastedModel") ? p.pastedModel : this._TLInspect(j,p.out,p.writes)
+        next := p.HasOwnProp("pastedModel") ? p.pastedModel : this._TLInspect(j,p.out,p.writes,false)
         this._TLApplyLinks(next,this._TLCollectLinks(p))
         chosen := Map()
         for id in StrSplit(cut.ids,"+") {
@@ -356,7 +356,7 @@
         return p
     }
 
-    ; 外层按键在粘贴段中途松开。优先放到已有事件边界，禁止切开变量等待。
+    ; 外层按键在粘贴段中途松开。优先放到已有事件边界，禁止切开随机或变量等待。
     _TLPasteRelease(p,temp,raw,at,release) {
         for i,cmd in temp.raw {
             item := temp.source[i]
@@ -368,16 +368,10 @@
             }
             if item.kind!="gap" || at<=t || at>=item.finish
                 continue
-            if item.mark=="random" {
-                ; 同一份剪贴板也可能多次使用相同序号。只拆当前片段，其他等待沿用导入值。
-                serial := this._TLSerial(cmd)
-                plan := serial && temp.refs.Get(serial,0)>1 ? {job:temp,writes:p.writes} : p
-                split := this._TLSplitRange(plan,item,at)
-                left := split[1], right := split[2]
-            } else if item.mark=="" && this._TLPlain(cmd)
+            if item.mark=="" && this._TLPlain(cmd)
                 left := this._TLWaitText(at-t), right := this._TLWaitText(item.finish-at)
             else
-                this._TLFail("不能放入不确定间隔")
+                this._TLFail("不能在随机或变量间隔内插入指令")
             raw[i] := left
             raw.InsertAt(i+1,release,right)
             p.extraRows := [i+2,i+1]
@@ -439,7 +433,7 @@
             this._TLFail()
         for g in j.blocks
             if this._TLAtomGap(g) && a>g.start && a<g.finish
-                this._TLFail("不能放入不确定间隔")
+                this._TLFail("不能在随机或变量间隔内插入指令")
         first := temp.blocks[1]
         ; 单独按下、松开是完整的零时长指令，无需剪贴板同时包含配对端。
         atom := clip.raw.Length==1 && (this._TLStandaloneKey(temp,first)

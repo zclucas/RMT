@@ -95,8 +95,8 @@
                 }
                 sums[i] := waits
             } else {
-                if this._TLAtomGap(b) || b.mark=="random"
-                    this._TLFail("不能放入不确定间隔")
+                if this._TLAtomGap(b)
+                    this._TLFail("不能在随机或变量间隔内插入指令")
                 sums[i] := this._TLDuration(p,b,remain,true)
             }
         }
@@ -162,7 +162,7 @@
                 continue
             l := b.start, r := b.finish
             if b.kind=="gap" {
-                if b.mark=="random" || this._TLAtomGap(b)
+                if this._TLAtomGap(b)
                     breaks.Push({at:l,joint:false})
                 continue
             }

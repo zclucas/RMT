@@ -1,5 +1,5 @@
     ; 临时候选只在自己的作用域解析，不能污染当前拖放路径或分支选择。
-    _TLInspect(j,raw,writes:=0) {
+    _TLInspect(j,raw,writes:=0,groupClicks:=true) {
         scopes := this._tlScopes, stack := this._tlStack, visits := this._tlVisits, views := this._tlViews
         try {
             this._tlScopes := Map(), this._tlStack := Map(), this._tlVisits := 0, this._tlViews := Map()
@@ -12,7 +12,7 @@
             temp := this._TLScope("r",nodes,cfg,"")
             for node in nodes
                 this._TLReadNode(temp,node)
-            this._TLFinish(temp)
+            this._TLFinish(temp,groupClicks)
             return temp
         } finally {
             this._tlScopes := scopes, this._tlStack := stack, this._tlVisits := visits, this._tlViews := views

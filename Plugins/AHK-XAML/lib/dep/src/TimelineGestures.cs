@@ -71,7 +71,7 @@ internal sealed partial class TimelineSurface
         for(int i=host.FirstRulerGap(left-radius);i<host.Gaps.Count;i++){
             var gap=host.Gaps[i];
             if(gap.X>left+width+radius)break;
-            if(gap.Segment!=s || (gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random"))continue;
+            if(gap.Segment!=s || !gap.IsBlockedGap)continue;
             double start=host.At(gap.BlockedStart,s),end=host.Project(gap.BlockedEnd,false);
             if(span){
                 best.Consider(left,0,end,gap.BlockedEnd,radius);
@@ -111,7 +111,7 @@ internal sealed partial class TimelineSurface
                         // 原子之间只吸附中心，整列衔接由 AdjacentAtom 和 AtomCell 处理。
                         if(diamond && drag!=null && drag.Block.Diamond && b.Diamond){
                             double center=(b.X+b.Right)/2;
-                            if(point==1 && center>=offset)best.Consider(x,point,center,b.Start,radius,b,1);
+                            if(point==1 && center>=offset)best.Consider(x,point,center,b.Start,AtomAlignRadius,b,1);
                             continue;
                         }
                         if(b.X>=offset)best.Consider(x,point,b.X,b.Start,radius,b,0,SharedKeyEdge(list,k-1));

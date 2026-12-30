@@ -87,7 +87,10 @@
             if (op=="copy" || op=="cut" || pasteMode || op=="range") {
                 if !pasteMode
                     return this._TLRangeAction(job,parts[4],a,z,Integer(parts[7]),input,locked)
-                p := this._TLPastePending(job,A_Clipboard,a)
+                try clipText := A_Clipboard
+                catch
+                    this._TLFail("读取剪贴板失败，请重试")
+                p := this._TLPastePending(job,clipText,a)
                 destination := p, op := "range"
             }
             if (op=="addKey") {
@@ -143,6 +146,8 @@
                 || (op=="drop" && p.HasOwnProp("op") && p.op=="atomMove")
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,locked)
+            else if (pasteMode && p.op!="cut") || op=="add" || (op=="drop" && !p.HasOwnProp("subPlans"))
+                this._TLCompactRandomWaits(p,locked)
             message := p.HasOwnProp("note") ? p.note : ""
             if hook {
                 if message!="" && !RmtDialog.Confirm(message,GetLang("生命周期"))
@@ -257,7 +262,9 @@
     }
 
     _TLWriteClip(text) {
-        A_Clipboard := text
+        try A_Clipboard := text
+        catch
+            this._TLFail("复制到剪贴板失败，请重试")
         if this.HasOwnProp("_tlPendingCut") && IsObject(this._tlPendingCut)
             this._TLClearCut()
     }
@@ -794,6 +801,75 @@
         return {size:IsSet(body) ? body.Length : raw.Length,text:this._TLJoin(IsSet(body) ? body : raw),pairs:pairs,runs:runs}
     }
 
+    ; 从当前正文识别同键、同按住时长且节奏一致的连点。只生成显示组，
+    ; 不改写成员指令。中间的原子和替代一次停顿的不定间隔仍独立显示。
+    _TLGroupClicks(j) {
+        runs := Map(), prev := 0, atom := false, wait := 0
+        for b in j.blocks {
+            if b.kind=="gap" {
+                if b.mark!=""
+                    wait := b
+                continue
+            }
+            if !b.identity || b.mark!="" || (b.start==b.finish && IsObject(prev) && (prev.hold>0 || b.identity!=prev.identity)) {
+                if this._TLIsDiamond(b)
+                    atom := true
+                else
+                    prev := 0
+                continue
+            }
+            if b.HasOwnProp("members") || b.HasOwnProp("dead") {
+                prev := 0
+                continue
+            }
+            dynamic := IsObject(wait) && IsObject(prev) && this._TLAtomGap(wait)
+                && wait.start==prev.finish && wait.finish==b.start
+            same := IsObject(prev) && prev.identity==b.identity && prev.hold==b.hold && prev.segment==b.segment
+                && prev.finish<=b.start && (!IsObject(wait) || dynamic)
+            if same {
+                gap := dynamic ? (b.count>1 ? b.pause : pause) : b.start-prev.finish
+                ; 两个单击的间隔尚不能确定节奏，允许第二击接上后面的连点。
+                if total==2 && first!=prev.pos && !runs.Has(first) && pause!=gap
+                    first := prev.pos, total := 1, pause := -1
+                same := (pause<0 || gap==pause) && (b.count==1 || b.pause==gap) && gap<=2147483647
+                    && (sig:=this._TLClickSignature(j,b.pos))!="" && sig==this._TLClickSignature(j,prev.pos)
+                    && (!prev.pair || this._TLRunPress(j,prev,&atom)) && (!b.pair || this._TLRunPress(j,b,&atom))
+            }
+            if same {
+                total += b.count, pause := gap
+                if total>=3 || atom || dynamic
+                    runs[first] := {identity:b.identity,hold:b.hold,count:total,pause:Max(0,pause)}
+            } else
+                first := b.pos, total := b.count, pause := b.count>1 ? b.pause : -1
+            prev := b, atom := false, wait := 0
+        }
+        if !runs.Count
+            return
+        ; 大宏的紧凑行号索引是只读的。出现合成块才切回逐行投影。
+        if j.HasOwnProp("wire") {
+            j.DeleteProp("wire")
+            if !this._TLIndex(j,j.nodes)
+                return
+        }
+        this._TLApplyLinks(j,{pairs:Map(),runs:runs})
+    }
+
+    ; 按住中途插入原子后，本次点击会变成按下、若干固定等待和松开。
+    _TLRunPress(j,b,&atom) {
+        i := b.pos, stop := j.order[b.pair]
+        while ++i<stop {
+            part := j.source.Get(i,0)
+            if !IsObject(part)
+                return false
+            if part.kind=="gap" && part.mark==""
+                continue
+            if !this._TLIsDiamond(part)
+                return false
+            atom := true
+        }
+        return true
+    }
+
     _TLApplyLinks(j,links) {
         ends := Map(), starts := Map()
         for i,k in links.pairs {
@@ -815,7 +891,7 @@
         }
         if !links.runs.Count
             return
-        hidden := Map()
+        hidden := j.HasOwnProp("clickHeads") ? j.clickHeads : Map()
         for i,r in links.runs {
             first := j.source.Get(i,0)
             if !IsObject(first) || first.count>=r.count
@@ -848,11 +924,17 @@
                 group.DeleteProp("expand")
             }
             j.index[first.id] := group
-            for id in members
+            for id in members {
                 if id!=first.id
-                    hidden[id] := true
+                    hidden[id] := first.id
+                part := j.source[j.order[id]]
+                if part.pair
+                    hidden[part.pair] := first.id
+            }
         }
         if hidden.Count {
+            ; 树中仍可选中各成员和松开端，投影时只高亮它们所属的连点块。
+            j.clickHeads := hidden
             blocks := []
             for b in j.blocks
                 if !hidden.Has(b.id)

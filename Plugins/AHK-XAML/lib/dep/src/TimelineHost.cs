@@ -598,7 +598,8 @@ internal sealed partial class TimelineHost : Grid
             previous=s.Z;
             x=s.R;
         }
-        RestoreLeft(viewport);
+        // 临时等比刻度不改变间隔两端的位置。按新的映射还原左端时刻会把标尺从指针下移走。
+        if(surface.DraggedOverGap==null)RestoreLeft(viewport);
     }
     // 分页只读视图仍依赖公共刻度反查下一页的时间范围。
     bool ExpandOnScale(TimelineItem b){
@@ -675,7 +676,7 @@ internal sealed partial class TimelineHost : Grid
             if(run.Count>0 && (b.Start!=run[0].Start || b.Segment!=run[0].Segment || (!b.Diamond && b.Start==b.End)))
                 IndexAtoms(run,columns,points);
             if(b.Diamond){run.Add(b);continue;}
-            if(slots && b.Kind=="gap" && (b.Mark=="variable" || b.Mark=="randvar" || b.Mark=="random")){
+            if(slots && b.IsBlockedGap){
                 seams.Add(b.BlockedStart);
                 if(!points.ContainsKey(b.BlockedStart))points.Add(b.BlockedStart,new SlotOffset());
             }
@@ -780,8 +781,7 @@ internal sealed partial class TimelineHost : Grid
         int l=0,r=spans.Count;
         while(l<r){int i=(l+r)/2;if(spans[i].X<=x)l=i+1;else r=i;}
         span=l==0?default(SpanMap):spans[l-1];
-        return span.Gap!=null && x<span.R && (!span.Proportional ||
-            (moving && (span.Gap.Mark=="" || span.Origin<span.Gap.BlockedStart)));
+        return span.Gap!=null && x<span.R && (moving ? !span.Gap.IsBlockedGap : !span.Proportional);
     }
     internal bool InFoldMarker(double x,SpanMap span){
         return Math.Abs(x-(span.X+span.R)/2)<CompressionMiddleMs*scale/2;
@@ -1046,10 +1046,8 @@ internal sealed partial class TimelineHost : Grid
                 if(g.Start>=start && g.End<=end){
                     variable=true;upper-=g.End-g.Start;
                 }
-            }else if(g.Mark=="random"){
-                long inside=Math.Min(g.End,end)-Math.Max(g.Start,start);
-                if(inside==g.High || inside>g.Low)
-                    spread+=Math.Min(inside,g.High-g.Low);
+            }else if(g.Mark=="random" && g.Start>=start && g.End<=end){
+                spread+=g.High-g.Low;
             }
         }
         var suffix=variable?"+ms":" ms";
@@ -1060,8 +1058,8 @@ internal sealed partial class TimelineHost : Grid
         for(int i=0;i<Gaps.Count;i++){
             var gap=Gaps[i];
             if(gap.Segment!=segment)continue;
-            if(gap.Mark!="variable" && gap.Mark!="randvar")continue;
-            if(time>gap.BlockedStart && time<gap.BlockedEnd)return true;
+            if(gap.BlockedStart>=time)break;
+            if(gap.IsBlockedGap && time<gap.BlockedEnd)return true;
         }
         return false;
     }
@@ -1104,6 +1102,10 @@ internal sealed partial class TimelineItem
     internal long RatioHold {get{return BaseHold<0?Hold:BaseHold;}}
     internal long RatioPause {get{return BasePause<0?Pause:BasePause;}}
     internal long RatioSpan {get{return RatioHold*Count+RatioPause*(Count-1);}}
+    internal long RepeatValue(long span,long value){
+        double ratio=(double)span/Math.Max(1,RatioSpan);
+        return (long)Math.Round(value*ratio,MidpointRounding.AwayFromZero);
+    }
     internal string Key,Target;
     internal TimelineRow AutoRow;
     internal bool Pinned,InsideHold;
@@ -1113,8 +1115,10 @@ internal sealed partial class TimelineItem
     internal bool Editable {get{return (Flags&1)!=0;}}
     internal bool LowVar {get{return (Flags&128)!=0;}}
     internal bool HighVar {get{return (Flags&256)!=0;}}
+    // 随机上下限只描述耗时，起点至上限之间的整段等待都不可拆分。
+    internal bool IsBlockedGap {get{return Kind=="gap" && (Mark=="random" || Mark=="variable" || Mark=="randvar");}}
+    internal long BlockedStart {get{return Start;}}
     internal long BlockedEnd {get{return Mark=="random" || Mark=="randvar"?Math.Max(End,Start+High):End;}}
-    internal long BlockedStart {get{return Mark=="random" || (Mark=="randvar" && !LowVar && HighVar)?Start+Low:Start;}}
     internal int Segment,Last,Order,ReleaseOrder,Track=-1,PasteLane=-1;
     internal double X,Right;
     internal bool Compact {get{return Right-X<=TimelineHost.MinBlockWidth+.00001;}}

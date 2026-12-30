@@ -45,7 +45,7 @@ internal sealed partial class TimelineHost
                 foreach(var item in items){
                     if(item.Order<=stop)continue;
                     if(item.Kind!="gap" || item.End>resized.End)break;
-                    if(item.Mark=="variable" || item.Mark=="randvar"){
+                    if(item.IsBlockedGap){
                         crossed=item.Order;shift=resized.End-item.End;
                     }
                 }
@@ -182,7 +182,7 @@ internal sealed partial class TimelineSurface
             case "display": case "retry": case "timeout": return g.Z+" ms";
             case "times": return host.EditWord(15)+"  ×"+g.Z;
             case "left": case "right":
-                if(b.Count>1)return RepeatSpan(g)+" ms   ×"+b.Count+"\n"+
+                if(b.Count>1)return host.KeyDuration(g.A,g.RepeatEnd>=0?g.RepeatEnd:g.Z,b.Segment)+"   ×"+b.Count+"\n"+
                     host.EditWord(6)+"  "+RepeatValue(g,b.RatioHold)+" ms\n"+
                     host.EditWord(11)+"  "+RepeatValue(g,b.RatioPause)+" ms";
                 return host.KeyDuration(g.A,g.Z,b.Segment);

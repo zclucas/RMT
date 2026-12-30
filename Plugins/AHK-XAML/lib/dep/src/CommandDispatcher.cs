@@ -5,6 +5,9 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using RowProviders = System.Collections.Generic.List<System.Windows.Automation.Provider.IRawElementProviderSimple>;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
@@ -189,6 +192,66 @@ public partial class AhkWpfEngine
         }
     }
 
+    // 列表重建后，旧行的 UI Automation 代理可能通过父级继续引用整个编辑器。
+    // 只取将要移除的行。保留列表本身和未变化的行，供辅助功能继续使用。
+    private sealed class MacroRowProviders : ListBoxAutomationPeer
+    {
+        [DllImport("UIAutomationCore.dll")]
+        private static extern int UiaDisconnectProvider([MarshalAs(UnmanagedType.Interface)] IRawElementProviderSimple provider);
+
+        private static bool unsupported;
+        private MacroRowProviders(ListBox list) : base(list) { }
+
+        public static RowProviders Capture(ItemsControl control, object item = null)
+        {
+            var list = control as ListBox;
+            if (unsupported || list == null || (list.Name != "MacroTree" && list.Name != "MinimapList")) return null;
+            try
+            {
+                var parent = UIElementAutomationPeer.FromElement(list);
+                if (parent == null) return null;
+                var reader = new MacroRowProviders(list);
+                var providers = new RowProviders();
+                if (item == null)
+                {
+                    var children = parent.GetChildren();
+                    if (children == null) return null;
+                    foreach (var row in children)
+                        if (row is ListBoxItemAutomationPeer) providers.Add(reader.ProviderFromPeer(row));
+                }
+                else
+                {
+                    var row = list.ItemContainerGenerator.ContainerFromItem(item) as UIElement;
+                    var peer = row == null ? null : UIElementAutomationPeer.FromElement(row);
+                    if (peer == null || !(peer.EventsSource is ListBoxItemAutomationPeer)) return null;
+                    providers.Add(reader.ProviderFromPeer(peer.EventsSource));
+                }
+                return providers;
+            }
+            catch (InvalidOperationException) { return null; }
+        }
+
+        // 只在移除成功后投递。同步窗口消息返回前不能发起出站 COM 调用。
+        public static void Retire(ItemsControl list, RowProviders providers)
+        {
+            if (providers != null && providers.Count != 0)
+                list.Dispatcher.BeginInvoke(new Action(() => Disconnect(providers)));
+        }
+
+        private static void Disconnect(RowProviders providers)
+        {
+            if (unsupported) return;
+            try
+            {
+                foreach (var provider in providers)
+                    if (provider != null) UiaDisconnectProvider(provider);
+            }
+            catch (EntryPointNotFoundException) { unsupported = true; } // Windows 7
+            catch (DllNotFoundException) { unsupported = true; }
+            catch (COMException) { }
+        }
+    }
+
     private int _previewVersion;
 
     // 缩略图分批绘制，输入事件优先。刷新或关闭后不再追加上一版的行。
@@ -198,7 +261,9 @@ public partial class AhkWpfEngine
         int selected;
         if (!int.TryParse(rows[0], out selected)) return;
         int version = ++_previewVersion;
+        var retired = MacroRowProviders.Capture(list);
         list.Items.Clear();
+        MacroRowProviders.Retire(list, retired);
         int next = 1;
         Action append = null;
         append = () =>
@@ -2780,12 +2845,18 @@ public partial class AhkWpfEngine
                     }
                     if (toRemove != null)
                     {
+                        var retired = MacroRowProviders.Capture(itemsControl, toRemove);
                         if (toRemove is DeferredCard) ForgetCard((DeferredCard)toRemove);
                         else if (toRemove is DependencyObject)
                         {
                             try { UnregisterNamesRecursive((DependencyObject)toRemove); } catch { }
                         }
-                        try { MutableItems(itemsControl).Remove(toRemove); } catch { }
+                        try
+                        {
+                            MutableItems(itemsControl).Remove(toRemove);
+                            MacroRowProviders.Retire(itemsControl, retired);
+                        }
+                        catch { }
                     }
                 }
                 else if (parts[1] == "ClearItems")
@@ -2794,6 +2865,7 @@ public partial class AhkWpfEngine
                     if (ctrl is ItemsControl)
                     {
                         var ic = (ItemsControl)ctrl;
+                        var retired = MacroRowProviders.Capture(ic);
                         var itemsList = new System.Collections.Generic.List<object>();
                         try
                         {
@@ -2818,6 +2890,7 @@ public partial class AhkWpfEngine
                         }
                         if (ic.ItemsSource is MacroRows) ic.ItemsSource = null;
                         else try { ic.Items.Clear(); } catch { }
+                        if (ic.Items.Count == 0) MacroRowProviders.Retire(ic, retired);
                     }
                     else if (ctrl is System.Windows.Controls.Panel)
                     {

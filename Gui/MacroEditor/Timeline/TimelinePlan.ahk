@@ -90,20 +90,6 @@
         this._TLFail()
     }
 
-    ; 固定下限可被前面的事件消耗，变量上限保留原表达式。
-    ; 优先从固定下限扣除，只有两侧均不够时才拆成两次抽样。
-    _TLSplitRange(p,g,at,preferTail:=false) {
-        left := at-g.start, right := g.finish-at
-        if left<=0 || right<=0 || InStr(g.raw,"|EH:")
-            this._TLFail()
-        fixed := GetLang("间隔") "_"
-        if left<=g.low && (!preferTail || right>g.low)
-            return [fixed left,this._TLRangeRaw(p,g,g.low-left,right,false,true),2]
-        if right<=g.low
-            return [this._TLRangeRaw(p,g,g.low-right,left,false,true),fixed right,1]
-        return [this._TLRangeRaw(p,g,0,left,false,true),fixed g.low "~" right,1]
-    }
-
     _TLAtomMove(job,id,targetMs,afterId:="",preview:=0,locked:="") {
         if (!IsInteger(targetMs) || targetMs<0 || targetMs>0x1FFFFFFFFFFFFFFF || !job.index.Has(id))
             this._TLFail()
@@ -196,7 +182,7 @@
             return ""
         d := data.Clone()
         fields := d.HasOwnProp("KeyType") && !KeyUsesTargetWindow(d)
-            ? ["KeyType","Count","IntervalTime"] : ["Type","ActionType","OperateType","ClickCount","ClickInterval"]
+            ? ["KeyType","Count","IntervalTime","HoldTime"] : ["Type","ActionType","OperateType","ClickCount","ClickInterval","ClickTime"]
         fields.Push("SerialStr")
         for name in fields
             if d.HasOwnProp(name)
@@ -327,14 +313,6 @@
                         this._TLEmit(p,atomRaw,srcPos,true)
                         placed := true
                     } else if (s < targetMs && targetMs < e) {
-                        if b.kind=="gap" && b.mark=="random" {
-                            split := this._TLSplitRange(p,b,targetMs)
-                            this._TLEmit(p,split[1],split[3]==1 ? i : 0)
-                            this._TLEmit(p,atomRaw,srcPos,true)
-                            this._TLEmit(p,split[2],split[3]==2 ? i : 0)
-                            placed := true, segEnd := Max(segEnd,e)
-                            continue
-                        }
                         if (b.kind=="gap" && b.mark=="" && !InStr(raw,"|EH:")) {
                             this._TLEmit(p,this._TLDuration(p,b,targetMs-s,true),i)
                             this._TLEmit(p,atomRaw,srcPos,true)
@@ -343,7 +321,7 @@
                             continue
                         }
                         if b.kind=="gap"
-                            this._TLFail("不能放入不确定间隔")
+                            this._TLFail("不能在随机或变量间隔内插入指令")
                         if InStr(raw,"|EH:") || b.HasOwnProp("dead") || InStr(raw,"🚫")
                             this._TLFail("拆分会改变指令的执行条件")
                         if (b.kind=="key" || b.kind=="joy" || b.kind=="mouse") && !b.pair && b.mark=="" {
@@ -491,11 +469,10 @@
             focus := job.index[StrSplit(ids, "+")[1]]
         }
         p := {job:job, op:op, focus:focus, selected:selected, parts:[], writes:Map(), events:[], gaps:[],
-            gapPos:1, out:[], auto:Map(), affected:0, impacts:"", mapped:Map(), picks:[], keep:keep, inserted:adding,
+            gapPos:1, out:[], auto:Map(), affected:0, impacts:"", mapped:Map(), picks:[], keep:keep,
             before:0, limit:job.time, bounded:false, tail:false, start:1, stop:job.raw.Length, change:0}
         ; 单独按下和松开保留为原始事件，只有调间隔时才跟随后续指令平移。
         passKeys := keep && (stamping || op=="right" || op=="left" || op=="move" || op=="gap" || op=="resize")
-        p.anchorRandom := passKeys && op!="gap"
         if (op=="move" || op=="right") && SubStr(input,1,5)=="rows~" {
             fields := StrSplit(input,"~",,3), input := fields[3]
             p.edgeRows := Map()
@@ -514,6 +491,8 @@
             if !job.source.Has(i)
                 this._TLFail()
             b := job.source[i]
+            if adding && b.segment==focus.segment && this._TLAtomGap(b) && b.start<a && a<b.finish
+                this._TLFail("不能在随机或变量间隔内插入指令")
             if (b.segment == focus.segment && this._TLCan(job,b))
                 continue
             if passKeys && b.segment==focus.segment && this._TLTimedPoint(job,b)
@@ -600,8 +579,9 @@
                 if g.segment!=focus.segment || !this._TLAtomGap(g)
                     continue
                 at := op=="right" ? z-p.change : z
-                if (a>g.start && a<g.finish) || (at>g.start && at<g.finish)
-                    this._TLFail("按键端点不能放在变量间隔内，请拖到任一侧边界")
+                ; 连点替换整次停顿后才有最终时长，内部各端点由 _TLRepeatPauses 校验。
+                if (a>g.start && a<g.finish) || (focus.count==1 && at>g.start && at<g.finish)
+                    this._TLFail("按键端点不能放在随机或变量间隔内，请拖到任一侧边界")
             }
         }
         if op=="right" && !focus.HasOwnProp("members") && p.change==z-focus.finish && !p.HasOwnProp("dock") && !focus.pair && focus.identity && a==focus.start && z>=a {
@@ -787,7 +767,7 @@
             if (gap.HasOwnProp("used") || this._TLPlain(gap.raw))
                 continue
             ; 随机和变量等待必须显式保留在按下与松开之间。
-            if gap.start>=a && z<=gap.finish && (gap.mark=="" || (gap.mark=="random" && z-gap.start<=gap.low))
+            if gap.start>=a && z<=gap.finish && gap.mark==""
                 continue
             if (gap.start<z && gap.finish>a)
                 return true
@@ -795,7 +775,7 @@
         return false
     }
 
-    ; 变量间隔只能替代整次停顿，按松开时刻定位，后续点击从变量右界开始。
+    ; 随机或变量间隔只能替代整次停顿，下一击从间隔右界开始。
     _TLRepeatPauses(p,b) {
         period := b.hold+b.pause, origin := b.start
         b.finish := origin+b.count*period-b.pause
@@ -804,7 +784,7 @@
                 continue
             elapsed := g.start-origin-b.hold
             if period<=0 || elapsed<0 || Mod(elapsed,period) || elapsed//period>=b.count-1
-                this._TLFail("不能放入不确定间隔")
+                this._TLFail("不能在随机或变量间隔内插入指令")
             if !b.HasOwnProp("pauses")
                 b.pauses := Map()
             delta := g.finish-g.start-b.pause
@@ -1037,18 +1017,53 @@
         return ms<=2147483647
     }
 
-    _TLCompactWaits(p,locked:="") {
-        ; 只合并固定等待。删除或移走指令释放的时间不能改写相邻随机区间。
-        if p.HasOwnProp("shiftAfter") || p.HasOwnProp("localSpan") || p.out.Length<2 || MainSoftData.IntervalFloat!=0
+    ; 只合并无备注、无特殊标记的同类间隔。编号间隔读取本次候选配置，
+    ; 合并结果使用独立的行内间隔，不修改其他位置的同号引用。
+    _TLWaitBounds(p,raw,allowFixed,&low,&high) {
+        if InStr(raw,"_") {
+            if !InStr(raw,"~") {
+                low := 0
+                return allowFixed && this._TLPlainWaitMs(raw,&high) ? "fixed" : ""
+            }
+            if !RegExMatch(raw,"^([^_0-9▶⭐🚫|]+)_([0-9]{1,10})~([0-9]{1,10})$",&m) || GetCommandKey(m[1])!="间隔"
+                return ""
+            a := Integer(m[2]), b := Integer(m[3])
+        } else {
+            if !RegExMatch(raw,"^([^_0-9▶⭐🚫|]+)([0-9]+)$",&m) || GetCommandKey(m[1])!="间隔"
+                return ""
+            key := "间隔" m[2], d := p.writes.Get(key,p.job.configs.Get(key,0))
+            if !IsObject(d) || !d.HasProp("Type") || !d.HasProp("Time1") || !d.HasProp("Time2")
+                || CmdEnumZh(d.Type,CmdEnumIntervalNames())!="随机"
+                || !IsInteger(d.Time1) || !IsInteger(d.Time2) || d.Time1<0 || d.Time2<0
+                return ""
+            a := Integer(d.Time1), b := Integer(d.Time2)
+        }
+        low := Min(a,b), high := Max(a,b)
+        return high<=2147483647 ? "random" : ""
+    }
+
+    _TLCompactRandomWaits(p,locked:="") => this._TLCompactWaits(p,locked,false)
+
+    _TLCompactWaits(p,locked:="",allowFixed:=true) {
+        if p.HasOwnProp("shiftAfter") || p.HasOwnProp("localSpan") || p.out.Length<2
             return
+        allowFixed := allowFixed && MainSoftData.IntervalFloat==0
         prev := p.job.raw, next := p.out, head := 0, tail := 0
         limit := Min(prev.Length,next.Length)
         while head<limit && prev[head+1]==next[head+1]
             head++
-        if head==prev.Length && head==next.Length
-            return
-        while tail<limit-head && prev[prev.Length-tail]==next[next.Length-tail]
-            tail++
+        if head==prev.Length && head==next.Length {
+            ; 只编辑编号间隔的参数时，正文中的编号本身不变。
+            if !p.writes.Count || !p.picks.Length || !RegExMatch(p.op,"^(waitCommand|lower|upper)$")
+                return
+            pos := p.picks[1], key := this._TLSerial(next[pos])
+            if !p.writes.Has(key) || !p.job.configs.Has(key) || JSON.stringify(p.writes[key],0)==JSON.stringify(p.job.configs[key],0)
+                return
+            head := pos-1, tail := next.Length-pos
+        } else {
+            while tail<limit-head && prev[prev.Length-tail]==next[next.Length-tail]
+                tail++
+        }
         ; 只整理此次编辑碰到的相邻间隔，保留无关区域的原始写法。
         lo := Max(1,head), hi := Min(next.Length,next.Length-tail+1)
         protected := Map()
@@ -1071,27 +1086,24 @@
                 if pos<=p.job.nodes.Length && p.job.nodes[pos].HasOwnProp("debugBp") && p.job.nodes[pos].debugBp
                     protected[index] := true
             }
-        ; 向前找到与编辑边界相接的间隔串。
-        while lo>1 && !protected.Has(lo) && !protected.Has(lo-1)
-            && this._TLPlainWaitMs(next[lo],&high)
-            && this._TLPlainWaitMs(next[lo-1],&high)
-            lo--
+        ; 编辑边界与已有的连续间隔相接时，一次合并整串。
+        if !protected.Has(lo) && (kind := this._TLWaitBounds(p,next[lo],allowFixed,&low,&high))!=""
+            while lo>1 && !protected.Has(lo-1) && this._TLWaitBounds(p,next[lo-1],allowFixed,&low,&high)==kind
+                lo--
         removed := Map(), sums := Map(), i := lo
         while i<=hi {
-            if protected.Has(i) || !this._TLPlainWaitMs(next[i],&high) {
+            if protected.Has(i) || (kind := this._TLWaitBounds(p,next[i],allowFixed,&low,&high))=="" {
                 i++
                 continue
             }
             first := i++
             while i<=next.Length && !protected.Has(i) {
-                if !this._TLPlainWaitMs(next[i],&addHigh)
+                if this._TLWaitBounds(p,next[i],allowFixed,&addLow,&addHigh)!=kind || addHigh>2147483647-high
                     break
-                if addHigh>2147483647-high
-                    break
-                high += addHigh, removed[i++] := first
+                low += addLow, high += addHigh, removed[i++] := first
             }
             if i>first+1
-                sums[first] := this._TLWaitText(high)
+                sums[first] := this._TLWaitText(kind=="random" ? low "~" high : high)
         }
         if removed.Count
             this._TLCompactRows(p,removed,sums)
@@ -1184,64 +1196,14 @@
     _TLWait(p,untilMs,eventSeq:=0) {
         if (untilMs<p.now)
             this._TLFail()
-        anchorRandom := p.HasOwnProp("anchorRandom") && p.anchorRandom
         while p.gapPos<=p.gaps.Length {
             g := p.gaps[p.gapPos]
             ; 同一时刻的零间隔按指令顺序穿插，不能提前移到所有按键前。
             if (g.start>untilMs || (g.start==untilMs && (g.finish>g.start || (eventSeq && g.seq>eventSeq))))
                 break
             p.gapPos++
-            if (g.mark=="variable" || g.mark=="randvar") {
-                this._TLVariableWait(p,g,untilMs)
-                continue
-            }
-            if (g.mark=="random") {
-                if anchorRandom && untilMs<g.finish {
-                    this._TLDelay(p,g.start-p.now)
-                    preferTail := untilMs==p.focus.start && p.focus.finish>=g.finish
-                    split := this._TLSplitRange(p,g,untilMs,preferTail)
-                    this._TLEmit(p,split[1],split[3]==1 ? g.seq : 0)
-                    g.low := split[3]==2 ? g.low-(untilMs-g.start) : Min(g.low,g.finish-untilMs)
-                    g.start := p.now := untilMs, g.high := g.hold := g.finish-untilMs
-                    g.raw := split[2]
-                    if split[3]==1
-                        g.seq := 0
-                    if g.low==g.high
-                        g.mark := ""
-                    p.gapPos--
-                    continue
-                }
-                ; 仅移动上下界，不改变同一随机量的宽度或抽样次数。
-                if (untilMs<g.finish && untilMs<=g.start+g.low && p.inserted) {
-                    p.gapPos--
-                    g.extract := true
-                    break
-                }
-                if (g.start<p.now && p.now<=g.start+g.low)
-                    g.extract := true
-                if (g.start<p.now && !g.HasOwnProp("extract"))
-                    this._TLFail()
-                if g.HasOwnProp("extract") {
-                    if untilMs<g.finish
-                        this._TLFail()
-                    used := p.now-g.start
-                    if (used<0 || used>g.low)
-                        this._TLFail()
-                    this._TLEmit(p,this._TLRangeRaw(p,g,g.low-used,g.high-used,false,used!=0),g.seq)
-                    p.now := g.finish, g.used := true
-                    continue
-                }
-                this._TLDelay(p,g.start-p.now)
-                diff := untilMs-g.finish
-                if (diff>0 && (anchorRandom || (p.op=="gap" && p.keep)))
-                    diff := 0
-                if (p.gapPos<=p.gaps.Length && p.gaps[p.gapPos].start==g.finish)
-                    diff := Min(0,diff)
-                if (diff && g.low+diff<0)
-                    this._TLFail("可用间隔不足")
-                raw := (diff || g.HasOwnProp("swapped")) ? this._TLRangeRaw(p,g,g.low+diff,g.high+diff,false,!g.chosen) : g.raw
-                this._TLEmit(p,raw,g.seq)
-                p.now += g.hold+diff, g.used := true
+            if this._TLAtomGap(g) {
+                this._TLAtomicWait(p,g,untilMs)
                 continue
             }
             if (g.start<p.now) {
@@ -1252,20 +1214,8 @@
             }
             if (g.start>p.now && (g.chosen || !this._TLPlain(g.raw)))
                 this._TLDelay(p,g.start-p.now)
-            stop := untilMs
-            if (p.gapPos<=p.gaps.Length) {
-                nextGap := p.gaps[p.gapPos]
-                if ((nextGap.mark=="random" || nextGap.mark=="randvar" || nextGap.mark=="variable") && nextGap.start==g.finish && untilMs>g.finish && !g.chosen && this._TLPlain(g.raw)
-                    && !anchorRandom && !p.inserted && (p.gapPos==p.gaps.Length || p.gaps[p.gapPos+1].start>untilMs)) {
-                    shift := untilMs-nextGap.finish
-                    if (nextGap.mark=="randvar" || nextGap.mark=="variable")
-                        shift := untilMs>=g.start+nextGap.hold ? Min(0,shift) : 0
-                    shift := Max(-g.hold,shift)
-                    nextGap.start += shift,nextGap.finish += shift
-                }
-                stop := Min(stop,nextGap.start)
-            }
-            preserve := g.finish==stop || !this._TLPlain(g.raw) || g.chosen || g.hold==0 || g.mark=="variable" || g.mark=="randvar"
+            stop := p.gapPos<=p.gaps.Length ? Min(untilMs,p.gaps[p.gapPos].start) : untilMs
+            preserve := g.finish==stop || !this._TLPlain(g.raw) || g.chosen || g.hold==0
             if (preserve && g.finish<=stop && g.start==p.now && g.hold==g.finish-g.start) {
                 this._TLEmit(p,g.raw,g.seq,g.chosen)
                 g.used := true, p.now := g.finish
@@ -1282,15 +1232,15 @@
         this._TLDelay(p,untilMs-p.now)
     }
 
-    ; 变量间隔保持原指令。拉长预览时只在旁边补固定等待，缩短则不能切开这段原子间隔。
-    _TLVariableWait(p,g,untilMs) {
+    ; 随机或变量等待保留原指令，不允许按下限扣时或拆分为多次抽样。
+    _TLAtomicWait(p,g,untilMs) {
         chosen := g.chosen && p.op=="gap"
         if (g.start<p.now)
             this._TLFail()
         this._TLDelay(p,g.start-p.now)
         want := chosen ? g.finish-g.start : g.hold
         if (want<g.hold || (!chosen && untilMs<g.start+g.hold))
-            this._TLFail("不能放入不确定间隔")
+            this._TLFail("不能在随机或变量间隔内插入指令")
         this._TLEmit(p,g.raw,g.seq,g.chosen)
         g.used := true, p.now := g.start+g.hold
         if (want>g.hold)
@@ -1307,7 +1257,7 @@
     }
 
     _TLAtomGap(b) {
-        return IsObject(b) && b.kind=="gap" && (b.mark=="variable" || b.mark=="randvar")
+        return IsObject(b) && b.kind=="gap" && (b.mark=="random" || b.mark=="variable" || b.mark=="randvar")
     }
 
     _TLCoverAtomGaps(j,s) {
@@ -1410,7 +1360,7 @@
     ; 编辑已有指令只暂存同一序号的配置，预览不改缓存。拆出的独立片段才需要新号。
     _TLConfigChange(p,b,fields,fragment:=false) {
         serial := this._TLSerial(b.raw)
-        ; 同一次拆分中，余下的随机片段可能还要再次扣除时间。沿用本计划预留的序号。
+        ; 已由本次编辑生成的独立片段沿用预留的序号。
         fresh := !p.job.configs.Has(serial)
         original := fresh ? p.writes[serial] : p.job.configs[serial]
         if fresh

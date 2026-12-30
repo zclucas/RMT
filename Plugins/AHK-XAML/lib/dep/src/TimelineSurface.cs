@@ -25,6 +25,11 @@ internal sealed partial class TimelineSurface : FrameworkElement
         internal Rect Item1;
         internal TimelineItem Item2;
         internal HitRegion(Rect bounds,TimelineItem item){Item1=bounds;Item2=item;}
+        // 共用边界归右侧或下一行，悬停提示和按下选择必须命中同一条指令。
+        internal bool Contains(Point p,double header){
+            return p.X>=Item1.Left && p.X<Item1.Right && p.Y>=Item1.Top && p.Y<Item1.Bottom &&
+                (p.Y>=header || Item2.Track<0);
+        }
     }
     readonly List<HitRegion> hits = new List<HitRegion>();
     readonly Typeface face = new Typeface("Segoe UI, Microsoft YaHei UI");
@@ -138,7 +143,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
             double y=TimelineHost.TickHeight;
             if(host.Notes.Count>0){DrawRow(dc,host.Notes,y,20,host.Word(9)); y+=20;}
             dc.PushClip(new RectangleGeometry(new Rect(0,host.Header,w,h-host.Header)));
-            DrawVariableGapBands(dc,w,h);
+            DrawBlockedGapBands(dc,w,h);
             for(int i=(int)(host.TopOffset/Row);i<host.Lanes.Count;i++){
                 y=host.Header+i*Row-host.TopOffset;
                 if(y>=h)break;
@@ -151,8 +156,8 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
         CursorLayer();
     }
-    static readonly Brush variableGapHatch=CreateVariableGapHatch();
-    static Brush CreateVariableGapHatch(){
+    static readonly Brush blockedGapHatch=CreateBlockedGapHatch();
+    static Brush CreateBlockedGapHatch(){
         var tile=new Rect(0,0,10,10);
         var drawing=new DrawingGroup();
         using(var dc=drawing.Open()){
@@ -170,16 +175,16 @@ internal sealed partial class TimelineSurface : FrameworkElement
         brush.Freeze();
         return brush;
     }
-    void DrawVariableGapBands(DrawingContext dc,double w,double h){
+    void DrawBlockedGapBands(DrawingContext dc,double w,double h){
         double top=host.Header,bottom=Math.Min(h,top+host.Lanes.Count*Row-host.TopOffset);
         if(bottom<=top)return;
         foreach(var hit in rulerGapHits){
             var gap=hit.Block;
-            if(gap.Mark!="variable" && gap.Mark!="randvar" && gap.Mark!="random")continue;
+            if(!gap.IsBlockedGap)continue;
             // Use the actual interval, excluding the ruler's minimum hit width.
             double left=Math.Max(Label,host.At(gap.BlockedStart,gap.Segment)+Offset);
             double right=Math.Min(w,host.Project(gap.BlockedEnd,false)+Offset);
-            if(right>left)dc.DrawRectangle(variableGapHatch,null,new Rect(left,top,right-left,bottom-top));
+            if(right>left)dc.DrawRectangle(blockedGapHatch,null,new Rect(left,top,right-left,bottom-top));
         }
     }
     void DrawCompressedBands(DrawingContext dc,double w,double h){
@@ -367,8 +372,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         }
         if(DraggedOverGap!=null){
             foreach(var span in cuts){
-                if(span.Gap!=DraggedOverGap || !span.Proportional || span.Gap==host.Selected ||
-                    (span.Gap.Mark!="" && span.Origin>=span.Gap.BlockedStart))continue;
+                if(span.Gap!=DraggedOverGap || !span.Proportional || span.Gap==host.Selected)continue;
                 DrawGapScale(dc,span.Full,span.X+Offset,span.R+Offset,span.Origin);
             }
         }
@@ -805,7 +809,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         CursorLayer();
     }
     IEnumerable<TimelineItem> AtPoint(Point p){
-        return hits.Where(h=>h.Item1.Contains(p) && p.X<h.Item1.Right && (p.Y>=host.Header||h.Item2.Track<0))
+        return hits.Where(h=>h.Contains(p,host.Header))
             .Select(h=>h.Item2).OrderByDescending(b=>b==host.Selected).ThenBy(b=>b.Kind=="gap").ThenBy(b=>b.Order);
     }
     void ClearHover(){
@@ -823,7 +827,7 @@ internal sealed partial class TimelineSurface : FrameworkElement
         HitRegion hit=default(HitRegion);
         if(p.X>=Label && p.Y>=TimelineHost.TickHeight){
             foreach(var h in hits){
-                if(!h.Item1.Contains(p) || (p.Y<host.Header && h.Item2.Track>=0))continue;
+                if(!h.Contains(p,host.Header))continue;
                 if(hit.Item2==null || h.Item2==host.Selected || (hit.Item2.Kind=="gap" && h.Item2.Kind!="gap") || ((h.Item2.Kind=="gap")== (hit.Item2.Kind=="gap") && h.Item2.Order<hit.Item2.Order))hit=h;
                 if(hit.Item2==host.Selected)break;
             }
@@ -846,6 +850,14 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 if(hoverBlock!=null)ClearHover();
                 Cursor=Cursors.SizeWE;
                 ToolTip="0 ms";
+                return;
+            }
+            // 分支预览整行可进入，经过其他轨道的压缩间隔时仍提示当前路径。
+            var row=RowAt(p);
+            if(row!=null && row.Path!=null && !host.Waiting){
+                if(hoverBlock!=null)ClearHover();
+                Cursor=Cursors.Hand;
+                ToolTip="↳ "+row.Path.Caption+" · "+row.Path.Duration+" ms"+(row.Path.Unknown>0?" + ?":"");
                 return;
             }
             CutHit cut;
@@ -877,12 +889,6 @@ internal sealed partial class TimelineSurface : FrameworkElement
                 return;
             }
             if(hoverBlock!=null)ClearHover();
-            var row=RowAt(p);
-            if(row!=null && row.Path!=null && !host.Waiting){
-                Cursor=Cursors.Hand;
-                ToolTip="↳ "+row.Path.Caption+" · "+row.Path.Duration+" ms"+(row.Path.Unknown>0?" + ?":"");
-                return;
-            }
             ToolTip=row!=null && p.X<Label?(row.Locked?host.T(44)+" · ":"")+row.Key+" "+row.Target:
                 p.Y<TimelineHost.TickHeight && !host.Partial?"Ctrl + "+host.S(49)+"  ·  "+host.S(34):null;
             Cursor=Cursors.Arrow;

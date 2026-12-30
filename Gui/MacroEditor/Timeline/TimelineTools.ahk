@@ -73,7 +73,7 @@
             }
         ; 粘贴可能直接拼接而没有事件列表。剪切还会删除原位置，以两步完成后的实际时刻为准。
         if paste {
-            result := this._TLInspect(p.job,p.out,p.writes)
+            result := this._TLInspect(p.job,p.out,p.writes,false)
             this._TLApplyLinks(result,this._TLCollectLinks(p))
         }
         ; 即使未直接选中，修改等待、拆点击和删除也可能波及锁定轨。

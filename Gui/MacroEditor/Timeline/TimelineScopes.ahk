@@ -22,13 +22,10 @@
         if !random
             return this._TimelineAdd(job,node,"gap",ms " ms",low)
         high := Integer(hi)
-        swapped := low>high
-        if swapped
+        if low>high
             tmp := low, low := high, high := tmp
         b := this._TimelineAdd(job,node,"gap",low "~" high " ms",high,"random")
         b.low := low, b.high := high, b.lowVar := false, b.highVar := false
-        if swapped
-            b.swapped := true
         return b
     }
 
@@ -213,7 +210,7 @@
         return false
     }
 
-    _TLFinish(j) {
+    _TLFinish(j,groupClicks:=true) {
         if j.held.Count {
             this._TLMarkHeld(j)
             j.unsafe := true
@@ -249,6 +246,9 @@
             if IsObject(links) && j.raw.Length==links.size && this._TLJoin(j.raw)==links.text
                 this._TLApplyLinks(j,links)
         }
+        ; 剪切尚未删除源指令时，候选中可能同时存在两个副本，只按明确的成员关系处理。
+        if groupClicks && j.keys.Count && j.blocks.Length>1
+            this._TLGroupClicks(j)
 
         if (j.control!="") {
             j.localExit := true

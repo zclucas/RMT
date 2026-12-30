@@ -23,7 +23,7 @@ using Microsoft.Web.WebView2.Core;
 #endif
 public partial class AhkWpfEngine
 {
-    string winId; IntPtr ahkHwnd; string[] tracked; Window win;
+    string winId; HostSender senderQueue; string[] tracked; Window win;
     RmtFirstFrame firstFrame;
     bool waitForInitialUpdates;
     // XAML 里写的 WindowChrome.CaptionHeight（设计尺寸）。窗口标题栏热区是窗口 DIP，不随界面
@@ -578,7 +578,7 @@ public partial class AhkWpfEngine
         string xamlContent = ApplyInitialBrushes(parts[0], out initialRadius);
         string eventsContent = parts.Length > 1 ? parts[1] : "";
 
-        winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
+        winId = id; senderQueue = new HostSender((IntPtr)long.Parse(hwndStr));
         lock (_activeEngines)
         {
             _activeEngines[winId] = this;
@@ -586,7 +586,8 @@ public partial class AhkWpfEngine
         // 把日志投递接到宿主通道：引擎只发消息，不写文件（落盘由 AHK 日志中心负责）。
         if (LogSink == null)
         {
-            LogSink = text => SendToAhkAsync(text);
+            // 日志通道跨窗口存活，只保留发送队列，避免持有首个窗口和控件树。
+            LogSink = senderQueue.Post;
             // 兜底刷子：不足一批的日志每秒投递一次，避免尾部记录压在队列里
             var logTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             logTimer.Tick += (sender, args) => { try { AhkWpfEngine.FlushLogQueue(); } catch { } };
@@ -807,7 +808,7 @@ public partial class AhkWpfEngine
             }
         }
 
-        winId = id; ahkHwnd = (IntPtr)long.Parse(hwndStr);
+        winId = id; senderQueue = new HostSender((IntPtr)long.Parse(hwndStr));
         lock (_activeEngines)
         {
             _activeEngines[winId] = this;

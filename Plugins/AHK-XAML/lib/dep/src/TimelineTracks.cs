@@ -269,6 +269,7 @@ internal sealed partial class TimelineHost
         if(done!=null && !string.IsNullOrWhiteSpace(key))done(key);
     }
     internal void PickKey(TimelineRow row,long time,int segment){
+        if(InBlockedGap(time,segment)){Message(T(2),2);return;}
         pendingKey=key=>{
             dropRow=row;
             Request("addKey","",time,segment,0,key);

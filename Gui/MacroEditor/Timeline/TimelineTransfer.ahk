@@ -9,11 +9,11 @@
         return p
     }
 
-    _TLRangeRaw(p,b,low,high,fixed:=false,fragment:=false) {
+    _TLRangeRaw(p,b,low,high,fixed:=false) {
         if (low<0 || high<low)
             this._TLFail()
         if this._TLSerial(b.raw)
-            return this._TLConfigChange(p,b,{Time1:low,Time2:high,Type:fixed ? "固定" : "随机"},fragment)
+            return this._TLConfigChange(p,b,{Time1:low,Time2:high,Type:fixed ? "固定" : "随机"})
         return this._TLDuration(p,b,fixed ? low : low "~" high)
     }
 
@@ -50,10 +50,7 @@
             this._TLFail()
         cmd := RMTParseErrHandle(job.index[id].raw).cmd
         serial := this._TLSerial(cmd)
-        if !serial && this.MacroTreeViewCon.nodes.Has(id)
-            return this._ApplyTimelinePick([revision,id,"",2])
-
-        ; 编号间隔也走时间轴回调，使用当前草稿回显，避免编辑器的内联返回值解除引用。
+        ; 标尺上编辑间隔统一走时间轴回调，合并新相邻的随机间隔，并保留编号引用。
         if serial {
             d := job.configs[serial], parts := StrSplit(cmd,"_",,2)
             value := d.Time1
@@ -250,6 +247,8 @@
                     note .= " · " GetLang("其他分支") " +" delta " ms"
             }
         }
+        this._TLCompactRandomWaits(src)
+        this._TLCompactRandomWaits(dest)
         p := this._TLFold(plans)
         p.note := note, p.focus := dest.focus
         return p
@@ -414,6 +413,9 @@
             src.mapped[b.pos] := newIndex
         dest.picks.Push(newIndex)
         src.auto := Map(),dest.auto := Map()
+        this._TLCompactRandomWaits(src)
+        if src!=dest
+            this._TLCompactRandomWaits(dest)
         p := this._TLFold(Map(from.path,src,to.path,dest))
         p.note := from.caption " → " to.caption "  +" a " ms  " b.label "  " (keep ? GetLang("保持时间") : "⚠ " GetLang("流程控制"))
         return p

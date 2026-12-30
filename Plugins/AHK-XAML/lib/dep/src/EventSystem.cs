@@ -24,13 +24,6 @@ using Microsoft.Web.WebView2.Core;
 #endif
 public partial class AhkWpfEngine
 {
-    // WM_COPYDATA callbacks must stay asynchronous to avoid re-entrant WPF/AHK deadlocks,
-    // but a separate ThreadPool work item per event can reorder Down/Move/Up.  A single
-    // FIFO worker preserves UI event order while retaining the asynchronous boundary.
-    private readonly object _asyncSendLock = new object();
-    private readonly System.Collections.Generic.Queue<string> _asyncSendQueue =
-        new System.Collections.Generic.Queue<string>();
-    private bool _asyncSendWorkerRunning;
     private FrameworkElement _ballDragControl;
     private IntPtr _ballDragWindowHwnd;
     private int _ballDragStartMouseX;
@@ -1235,77 +1228,94 @@ public partial class AhkWpfEngine
         SendToAhkAsync(sb.ToString());
     }
 
-    private void SendToAhkAsync(string text)
-    {
-        lock (_asyncSendLock)
-        {
-            _asyncSendQueue.Enqueue(text);
-            if (_asyncSendWorkerRunning)
-                return;
-            _asyncSendWorkerRunning = true;
-        }
+    private void SendToAhkAsync(string text) { senderQueue.Post(text); }
+    private bool SendToAhk(string text) { return senderQueue.Send(text); }
 
-        System.Threading.ThreadPool.QueueUserWorkItem(_ => DrainAsyncSendQueue());
-    }
-
-    private void DrainAsyncSendQueue()
+    // 发送方仅持有 AHK 接收句柄，日志和窗口事件仍经过同一个有序队列。
+    private sealed class HostSender
     {
-        int consecutiveFail = 0;
-        while (true)
+        private readonly IntPtr ahkHwnd;
+        public HostSender(IntPtr target) { ahkHwnd = target; }
+
+        // WM_COPYDATA callbacks must stay asynchronous to avoid re-entrant WPF/AHK deadlocks,
+        // but a separate ThreadPool work item per event can reorder Down/Move/Up.  A single
+        // FIFO worker preserves UI event order while retaining the asynchronous boundary.
+        private readonly object _asyncSendLock = new object();
+        private readonly System.Collections.Generic.Queue<string> _asyncSendQueue =
+            new System.Collections.Generic.Queue<string>();
+        private bool _asyncSendWorkerRunning;
+
+        public void Post(string text)
         {
-            string text;
             lock (_asyncSendLock)
             {
-                if (_asyncSendQueue.Count == 0)
-                {
-                    _asyncSendWorkerRunning = false;
+                _asyncSendQueue.Enqueue(text);
+                if (_asyncSendWorkerRunning)
                     return;
-                }
-                text = _asyncSendQueue.Dequeue();
+                _asyncSendWorkerRunning = true;
             }
-            bool ok = false;
-            try { ok = SendToAhk(text); }
-            catch { }
-            if (ok)
+
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => DrainAsyncSendQueue());
+        }
+
+        private void DrainAsyncSendQueue()
+        {
+            int consecutiveFail = 0;
+            while (true)
             {
-                consecutiveFail = 0;
-                continue;
-            }
-            // AHK 连续不取消息：队列里再堆着的也是过期事件，丢掉比让它越积越晚更好。
-            // 下次 Enqueue 会重新拉起 worker。
-            if (++consecutiveFail >= 3)
-            {
+                string text;
                 lock (_asyncSendLock)
                 {
-                    _asyncSendQueue.Clear();
-                    _asyncSendWorkerRunning = false;
+                    if (_asyncSendQueue.Count == 0)
+                    {
+                        _asyncSendWorkerRunning = false;
+                        return;
+                    }
+                    text = _asyncSendQueue.Dequeue();
                 }
-                return;
+                bool ok = false;
+                try { ok = Send(text); }
+                catch { }
+                if (ok)
+                {
+                    consecutiveFail = 0;
+                    continue;
+                }
+                // AHK 连续不取消息：队列里再堆着的也是过期事件，丢掉比让它越积越晚更好。
+                // 下次 Enqueue 会重新拉起 worker。
+                if (++consecutiveFail >= 3)
+                {
+                    lock (_asyncSendLock)
+                    {
+                        _asyncSendQueue.Clear();
+                        _asyncSendWorkerRunning = false;
+                    }
+                    return;
+                }
             }
         }
-    }
 
-    private bool SendToAhk(string text)
-    {
-        byte[] bytes = Encoding.UTF8.GetBytes(text);
-        int size = bytes.Length + 1;
-        IntPtr buf = Marshal.AllocHGlobal(size);
-        Marshal.Copy(bytes, 0, buf, bytes.Length);
-        Marshal.WriteByte(buf, bytes.Length, 0);
-        var cds = new COPYDATASTRUCT { cbData = size, lpData = buf };
-        IntPtr result;
-        // 500ms 超时：原来是无超时 SendMessage，AHK 主线程在处理长任务时会把手
-        // 唯一的发送 worker 永久挂住，之后所有 UI 事件都堵在队列里、界面看着像卡死。
-        // 这里超时就放弃这一条，worker 继续处理后面的。
-        IntPtr ok = SendMessageTimeout(ahkHwnd, 0x004A, IntPtr.Zero, ref cds, 0x0000, 500, out result);
-        if (ok != IntPtr.Zero)
+        public bool Send(string text)
         {
-            Marshal.FreeHGlobal(buf);
-            return true;
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            int size = bytes.Length + 1;
+            IntPtr buf = Marshal.AllocHGlobal(size);
+            Marshal.Copy(bytes, 0, buf, bytes.Length);
+            Marshal.WriteByte(buf, bytes.Length, 0);
+            var cds = new COPYDATASTRUCT { cbData = size, lpData = buf };
+            IntPtr result;
+            // 500ms 超时：原来是无超时 SendMessage，AHK 主线程在处理长任务时会把手
+            // 唯一的发送 worker 永久挂住，之后所有 UI 事件都堵在队列里、界面看着像卡死。
+            // 这里超时就放弃这一条，worker 继续处理后面的。
+            IntPtr ok = SendMessageTimeout(ahkHwnd, 0x004A, IntPtr.Zero, ref cds, 0x0000, 500, out result);
+            if (ok != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(buf);
+                return true;
+            }
+            // 超时不能释放：消息可能仍排在 AHK 队列里等处理，回收会变成读已释放内存。
+            // 只在对方长时间不响应时发生，单条几十字节，随进程退出回收。
+            return false;
         }
-        // 超时不能释放：消息可能仍排在 AHK 队列里等处理，回收会变成读已释放内存。
-        // 只在对方长时间不响应时发生，单条几十字节，随进程退出回收。
-        return false;
     }
-
 }

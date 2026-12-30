@@ -96,7 +96,36 @@ internal sealed partial class TimelineHost
         }
         return long.MaxValue;
     }
+    // 与 _TLRepeatPauses 一致，随机或变量等待须从一次非末次松开开始，替代其后的固定停顿。
+    internal bool TryRepeatEnd(TimelineItem key,long start,long hold,long pause,out long end,bool resizing=false){
+        long period=hold+pause,origin=start;
+        end=start+key.Count*period-pause;
+        long cut=long.MaxValue;
+        if(resizing && end>key.End)cut=editMode==2?key.End:Math.Max(key.End,RoomEnd(key,key.End));
+        long shift=Math.Max(0,end-cut);
+        foreach(var gap in Gaps){
+            if(gap.Segment!=key.Segment || !gap.IsBlockedGap || gap.End<=start)continue;
+            long left=gap.Start+(gap.Start>=cut?shift:0);
+            if(left>=end)break;
+            long elapsed=left-origin-hold;
+            if(period<=0 || elapsed<0 || elapsed%period!=0 || elapsed/period>=key.Count-1)return false;
+            long delta=gap.End-gap.Start-pause;
+            origin+=delta;end+=delta;
+        }
+        return true;
+    }
     internal bool InvalidEnd(TimelineItem key,long end){
+        long actual;
+        return InvalidEnd(key,end,out actual);
+    }
+    internal bool InvalidEnd(TimelineItem key,long end,out long actual){
+        actual=end;
+        if(end==key.End)return false;
+        if(key.Count>1 && key.TimedKey){
+            long span=Math.Max(0,end-key.Start);
+            return !TryRepeatEnd(key,key.Start,key.RepeatValue(span,key.RatioHold),
+                key.RepeatValue(span,key.RatioPause),out actual,true);
+        }
         if(end>key.End && editMode==2)return false;
         // 填充超出空位时，后续间隔会整体顺延。检查扩容前的端点。
         return InBlockedGap(end,key.Segment) && (end<=key.End || end<=RoomEnd(key,key.End));
@@ -196,6 +225,7 @@ internal sealed partial class TimelineHost
     void Request(string op,string ids,long a,long z,long seq,string input,bool collapse=false){
         if(Waiting || (Partial && op!="left" && op!="right"))return;
         if(ReadOnly && op!="navigate" && op!="view" && op!="prefs")return;
+        if(op=="paste" && InBlockedGap(a,(int)z)){Message(T(2),2);return;}
         if(seq==0 && op!="prefs" && op!="copy" && op!="picker" && op!="cancelCut")Waiting=true;
         if(op!="prefs" && op!="picker" && op!="cancelCut"){
             if(op!="copy" && op!="undo" && op!="redo"){
@@ -429,7 +459,7 @@ internal sealed partial class TimelineSurface
         public string Op;
         public long Start,End,Origin,A,Z;
         public int RowShift;
-        public long RepeatLimit=-1;
+        public long RepeatLimit=-1,RepeatEnd=-1;
         public string LimitHint="";
         public long ExpandedKey=-1,ExpandedEnd;
         public int Level=1,SharedColumn;
@@ -568,7 +598,7 @@ internal sealed partial class TimelineSurface
         }
         return nearest;
     }
-    // 占位格内没有可插入的毫秒，仅在开启吸附时按邻近轨道选择共列。
+    // 跨轨仅在中心命中容差时共列，保留中心与左右相邻列之间的自由落点。
     bool AtomCell(Gesture g,double center){
         if(!host.Snapping || g.Target==null || g.Target.Locked)return false;
         const double half=TimelineHost.MinBlockWidth/2;
@@ -584,7 +614,7 @@ internal sealed partial class TimelineSurface
                 int i=First(row,center);
                 if(i>=row.Count)continue;
                 var b=row[i];
-                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || center<b.X || center>b.Right)continue;
+                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || Math.Abs(center-b.X-half)>AtomAlignRadius)continue;
                 g.A=g.Z=b.Start;
                 g.FoldPending=false;
                 g.Parallel=true;
@@ -628,7 +658,7 @@ internal sealed partial class TimelineSurface
             for(int i=First(blocks,edge-radius);i<blocks.Count;i++){
                 var b=blocks[i];
                 if(b.Right>center)break;
-                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment)continue;
+                if(b==g.Block || !b.Diamond || b.Segment!=g.Block.Segment || Math.Abs(b.Right-edge)>radius)continue;
                 if(best==null || Math.Abs(b.Right-edge)<Math.Abs(best.Right-edge) ||
                     (b.Right==best.Right && b.Order>best.Order))best=b;
             }
@@ -704,7 +734,9 @@ internal sealed partial class TimelineSurface
                         matchedKind=sameKind;distance=left;
                         g.Snap=b.X-TimelineHost.MinBlockWidth;
                         // 左邻列用当前刻度反算，不能通过在目标前插入全局列来挤动目标。
-                        g.A=g.ShortMove?b.Start-duration:Math.Max(0,(long)Math.Round(host.Inverse(g.Snap)));
+                        // 首轨按左尖定位，下方轨道的原子按中心定位，与自由移动一致。
+                        double reference=g.Snap+(pointPair && g.Target!=host.VisibleRows[0]?half:0);
+                        g.A=g.ShortMove?b.Start-duration:Math.Max(0,(long)Math.Round(host.Inverse(reference)));
                         g.SharedColumn=0;
                         g.Dock=g.ShortMove?Neighbour(b,-1):default(TimelineDock);
                     }
@@ -718,33 +750,34 @@ internal sealed partial class TimelineSurface
         }
         return false;
     }
-    // 与 _TLRepeatPauses 共用同一时序规则。移出变量区后恢复固定间隔。
     bool MovedEnd(TimelineItem item,long start,out long end){
         end=start+(item.End-item.Start);
-        if(item.Count<=1 || !item.TimedKey)return true;
-        long period=item.Hold+item.Pause,origin=start;
-        end=start+item.Count*period-item.Pause;
-        foreach(var gap in host.Gaps){
-            if(gap.Segment!=item.Segment || (gap.Mark!="variable" && gap.Mark!="randvar") ||
-                gap.End<=start || gap.Start>=end)continue;
-            long elapsed=gap.Start-origin-item.Hold;
-            if(period<=0 || elapsed<0 || elapsed%period!=0 || elapsed/period>=item.Count-1)return false;
-            long shift=gap.End-gap.Start-item.Pause;
-            origin+=shift;end+=shift;
+        return item.Count<=1 || !item.TimedKey || host.TryRepeatEnd(item,start,item.Hold,item.Pause,out end);
+    }
+    // 同刻原子已检查过中心和相邻列。不能再用同一条按键边界或刻度把原子吸回去。
+    bool CoincidesWithAtom(Gesture g,SnapMatch match){
+        foreach(var row in host.VisibleRows){
+            if(row==g.Target || row.Path!=null)continue;
+            var blocks=row.Blocks;
+            int i=First(blocks,match.Line);
+            if(i==blocks.Count)continue;
+            var b=blocks[i];
+            if(b!=g.Block && b.Diamond && b.Segment==g.Block.Segment && b.Start==match.Time &&
+                Math.Abs(b.X+TimelineHost.MinBlockWidth/2-match.Line)<.001)return true;
         }
-        return true;
+        return false;
     }
     bool SnapMovingBlock(Gesture g,double left,double width,int lane,out long start){
         start=0;
         if(g.Block.TimedKey){
-            // 连点的内部松开也可吸附变量左界。命中后下一次按下从右界开始。
+            // 连点的内部松开也可吸附随机或变量间隔的左界。命中后下一次按下从右界开始。
             var key=g.Block;
             long period=key.Hold+key.Pause;
             if(host.Snapping && key.Count>1 && period>0){
                 double best=host.Zoom<1?AtomAlignRadius:6;
                 double origin=host.Inverse(left);
                 foreach(var gap in host.Gaps){
-                    if(gap.Segment!=key.Segment || (gap.Mark!="variable" && gap.Mark!="randvar"))continue;
+                    if(gap.Segment!=key.Segment || !gap.IsBlockedGap)continue;
                     long n=(long)Math.Round((double)(gap.Start-origin-key.Hold)/period);
                     if(n<0 || n>=key.Count-1)continue;
                     long candidate=gap.Start-key.Hold-n*period;
@@ -771,6 +804,7 @@ internal sealed partial class TimelineSurface
         }
         var match=FindSnap(left,width,g.Block.Segment,lane,true,g.DiamondMove);
         if(double.IsNaN(match.Line))return false;
+        if(g.Op=="atomMove" && (match.Block==null || !match.Block.Diamond) && CoincidesWithAtom(g,match))return false;
         long duration=g.End-g.Start;
         if(match.Block!=null){
             if(g.Op=="atomMove" && match.Block.TimedKey && match.Target!=1)
@@ -818,7 +852,7 @@ internal sealed partial class TimelineSurface
         return true;
     }
     void PreviewDiamond(Gesture g){
-        g.Z=g.A+(g.End-g.Start);
+        bool valid=MovedEnd(g.Block,g.A,out g.Z);
         g.Occupied=false;
         if(g.Target!=null){
             var row=g.Target.Blocks;
@@ -830,7 +864,7 @@ internal sealed partial class TimelineSurface
         }
 
         if(g.Blocked)host.ClearMessage();
-        g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || (g.ShortMove && host.InBlockedGap(g.Z,g.Block.Segment));
+        g.Blocked=!valid || host.InBlockedGap(g.A,g.Block.Segment) || (g.ShortMove && host.InBlockedGap(g.Z,g.Block.Segment));
         if(g.Occupied || g.Blocked)g.Invalid=true;
         bool unchanged=g.LayoutOnly;
         g.Level=g.Invalid?2:unchanged?0:1;
@@ -855,7 +889,7 @@ internal sealed partial class TimelineSurface
         if(MovingBlock){
             // 只有指针进入标尺上的长间隔，才临时切换该间隔的刻度。
             var gap=p.X<ActualWidth?RulerGapAt(p):null;
-            if(gap!=null && gap.End-gap.Start<=TimelineHost.CompressionLimitMs)gap=null;
+            if(gap!=null && (gap.IsBlockedGap || gap.End-gap.Start<=TimelineHost.CompressionLimitMs))gap=null;
             if(g.RulerGap!=gap){
                 g.RulerGap=gap;
                 host.BuildScale();
@@ -1059,7 +1093,7 @@ internal sealed partial class TimelineSurface
         }
         if(g.Block.TimedKey && ResizingKey){
             if(g.Blocked)host.ClearMessage();
-            g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || host.InvalidEnd(g.Block,g.Z);
+            g.Blocked=host.InBlockedGap(g.A,g.Block.Segment) || host.InvalidEnd(g.Block,g.Z,out g.RepeatEnd);
             if(g.Blocked){
                 g.Invalid=true;
                 host.CancelPreview();
@@ -1085,7 +1119,9 @@ internal sealed partial class TimelineSurface
                 if(row.Blocks.Any(other=>other!=item && !host.Chosen(other) && other.Segment==item.Segment &&
                     a<other.End && other.Start<z))g.Occupied=true;
             }
-            if(g.Occupied || g.Blocked){g.Invalid=true;host.CancelPreview();}
+            if(g.Occupied || g.Blocked)g.Invalid=true;
+            // 落到锁定轨道时也要取消上一个合法落点的预览，避免迟到的响应清空提示。
+            if(g.Invalid)host.CancelPreview();
         }
         if(!g.Invalid && g.Op=="gap")ProjectResize(g);
         g.Level=g.Invalid?2:1;
@@ -1099,15 +1135,14 @@ internal sealed partial class TimelineSurface
     }
     // 与 _TLPlan 相同，分别按毫秒取整，末次点击不计间隔。提交原始跨度以免二次取整。
     static long RepeatValue(Gesture g,long value){
-        double ratio=(double)(g.Z-g.A)/Math.Max(1,g.Block.RatioSpan);
-        return (long)Math.Round(value*ratio,MidpointRounding.AwayFromZero);
+        return g.Block.RepeatValue(g.Z-g.A,value);
     }
     static long RepeatSpan(Gesture g){
         var b=g.Block;
         return RepeatValue(g,b.RatioHold)*b.Count+RepeatValue(g,b.RatioPause)*(b.Count-1);
     }
     void DrawKeyResize(DrawingContext dc,Gesture g){
-        DrawDuration(dc,g.Block,g.Block.Count>1?g.Block.Start+RepeatSpan(g):g.Z);
+        DrawDuration(dc,g.Block,g.Block.Count>1 && g.RepeatEnd>=0?g.RepeatEnd:g.Z);
     }
     void DrawDuration(DrawingContext dc,TimelineItem b,long end){
         if(b.Compact)return;
@@ -1268,7 +1303,7 @@ internal sealed partial class TimelineSurface
         if(g.Op=="display"?g.Z!=g.Block.Display:g.A!=g.Start || g.Z!=g.End || g.Boundary!="")
             host.Edit(g.Block,g.Op,g.A,g.Z,false,g.Boundary,collapse);
     }
-    // 只绘制可见的固定间隔。每段变量等待替代一次停顿，右界是下一次按下的起点。
+    // 只绘制可见的固定间隔。每段随机或变量等待替代一次停顿，右界是下一次按下的起点。
     void DrawRepeatPauses(DrawingContext dc,TimelineItem b,Rect rect,long start,long end){
         long period=b.Hold+b.Pause;
         if(b.Count<=1 || period<=0)return;
@@ -1280,7 +1315,7 @@ internal sealed partial class TimelineSurface
             var gap=i<host.Gaps.Count?host.Gaps[i]:null;
             long limit=b.Count-1;
             if(gap!=null && gap.Start<end){
-                if(gap.Segment!=b.Segment || gap.End<=start || (gap.Mark!="variable" && gap.Mark!="randvar"))continue;
+                if(gap.Segment!=b.Segment || gap.End<=start || !gap.IsBlockedGap)continue;
                 long elapsed=gap.Start-origin-b.Hold;
                 if(elapsed<0 || elapsed%period!=0 || elapsed/period>=limit)continue;
                 limit=elapsed/period;
