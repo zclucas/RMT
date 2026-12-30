@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
+- 以管理员身份运行本软件，否则该指令无效。=- Run as Admin, otherwise invalid.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Must run as Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. Provided "as is", no liability.
 1. 逗号分割数据=1. Comma-separated values
@@ -4831,3 +4831,4 @@ OCR 引擎切换失败=Failed to switch OCR engine
 逻辑与=Logical AND
 逻辑或=Logical OR
 解绑=Unbind
+输入值与原类型不匹配=Input value does not match the original type

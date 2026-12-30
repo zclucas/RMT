@@ -618,7 +618,7 @@ class VarListenGui {
             return String(value)
         if (value == 0)
             return "0"
-        return Format("{:.12g}", value)
+        return Format("{:.15g}", value)
     }
 
     _ValueTypeText(value) {
@@ -697,13 +697,33 @@ class VarListenGui {
                 DeleteGlobalArray(Name)
             else
                 SetGlobalArray(Name, ParseArrayText(Value))
+            return true
         }
-        else {
-            if (Value == "")
-                DelGlobalVariable([Name])
-            else
-                SetGlobalVariable([Name], [Value], false)
+        if (Value == "") {
+            DelGlobalVariable([Name])
+            return true
         }
+        newValue := Value
+        if (MySoftData.VariableMap.Has(Name)) {
+            origValue := MySoftData.VariableMap[Name]
+            if (origValue is Integer) {
+                trimmed := Trim(Value)
+                if (!RegExMatch(trimmed, "^[+-]?\d+$")) {
+                    Toast.Error(GetLang("输入值与原类型不匹配") " (" GetLang("整数") ")")
+                    return false
+                }
+                newValue := Integer(trimmed)
+            } else if (origValue is Float) {
+                trimmed := Trim(Value)
+                if (!IsNumber(trimmed)) {
+                    Toast.Error(GetLang("输入值与原类型不匹配") " (" GetLang("浮点数") ")")
+                    return false
+                }
+                newValue := Float(trimmed)
+            }
+        }
+        SetGlobalVariable([Name], [newValue], false)
+        return true
     }
 
     _XmlEsc(s) => "{}" EscapeXamlXml(RegExReplace(String(s), "[\x00-\x08\x0B\x0C\x0E-\x1F]", ""))

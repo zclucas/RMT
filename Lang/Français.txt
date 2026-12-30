@@ -1,4 +1,4 @@
-﻿- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
+- 以管理员身份运行本软件，否则该指令无效。=- Courez en tant qu'administrateur, sinon invalide.
 - 必须 以管理员身份运行本软件，否则该指令无效。=- Il doit courir comme Admin.
 1. 本软件按"原样"提供，开发者不承担因使用、修改或分发导致的任何法律责任。=1. À condition que « tel soit le cas », aucune responsabilité.
 1. 逗号分割数据=1. Valeurs séparées par des virgules
@@ -4832,3 +4832,4 @@ OCR 引擎切换失败=Échec du changement de moteur OCR
 逻辑与=ET logique
 逻辑或=OU logique
 解绑=Dissocier
+输入值与原类型不匹配=La valeur saisie ne correspond pas au type d'origine
