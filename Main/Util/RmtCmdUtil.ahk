@@ -750,9 +750,7 @@ RmtCmdSetVar(args) {
         return RmtCmdOk()
     }
     if (StrLen(trimmed) >= 2) {
-        open := SubStr(trimmed, 1, 1)
-        close := SubStr(trimmed, -1)
-        if (((open = "[" && close = "]") || (open = "【" && close = "】")) && FindMatchingArrayBracket(trimmed, 0) == StrLen(trimmed)) {
+        if (SubStr(trimmed, 1, 1) = "[" && SubStr(trimmed, -1) = "]" && FindMatchingArrayBracket(trimmed, 0) == StrLen(trimmed)) {
             try arr := RmtCmdParseArray(trimmed)
             catch
                 return RmtCmdFail("数组格式错误，应为 [1,2,3]")
@@ -848,10 +846,7 @@ RmtCmdListVars() {
 RmtCmdParseArray(text) {
     text := Trim(text)
     if (StrLen(text) >= 2) {
-        open := SubStr(text, 1, 1)
-        close := SubStr(text, -1)
-        wrapped := (open = "[" && close = "]") || (open = "【" && close = "】")
-        if (wrapped && FindMatchingArrayBracket(text, 0) == StrLen(text))
+        if (SubStr(text, 1, 1) = "[" && SubStr(text, -1) = "]" && FindMatchingArrayBracket(text, 0) == StrLen(text))
             text := SubStr(text, 2, StrLen(text) - 2)
     }
     arr := ParseArrayText(text)
@@ -864,10 +859,17 @@ RmtCmdTrimArray(arr) {
         return
     loop arr.Length {
         value := arr[A_Index]
-        if (value is Array)
+        if (value is Array) {
             RmtCmdTrimArray(value)
-        else
-            arr[A_Index] := Trim(String(value))
+        } else {
+            s := Trim(String(value))
+            if (RegExMatch(s, "^[+-]?\d+$"))
+                arr[A_Index] := Integer(s)
+            else if (RegExMatch(s, "^[+-]?(\d+\.\d*|\.\d+)([eE][+-]?\d+)?$") || RegExMatch(s, "^[+-]?\d+[eE][+-]?\d+$"))
+                arr[A_Index] := Float(s)
+            else
+                arr[A_Index] := s
+        }
     }
 }
 

@@ -1,5 +1,19 @@
 #Requires AutoHotkey v2.0
 
+IsVariableAssignmentArray(data, row) {
+    if (!IsObject(data) || !data.HasOwnProp("OperaTypeArr") || !data.OperaTypeArr.Has(row))
+        return false
+    if (CmdEnumOpera(data.OperaTypeArr[row]) != "赋值")
+        return false
+    vt := (data.HasOwnProp("ValueTypeArr") && data.ValueTypeArr.Has(row)) ? data.ValueTypeArr[row] : ""
+    if (vt == "arr")
+        return true
+    if (vt != "" || !data.HasOwnProp("CopyVariableArr") || !data.CopyVariableArr.Has(row))
+        return false
+    src := Trim(String(data.CopyVariableArr[row]))
+    return StrLen(src) >= 2 && SubStr(src, 1, 1) = "[" && SubStr(src, -1) = "]" && FindMatchingArrayBracket(src, 0) == StrLen(src)
+}
+
 SetGlobalData(macroStr, visitMap) {
     if (macroStr == "")
         return
@@ -49,7 +63,11 @@ SetGlobalData(macroStr, visitMap) {
                 if (baseCmd == "变量")
                     RegisterHandleVariableRows(Data)
                 loop Data.ToggleArr.Length {
-                    if (Data.ToggleArr[A_Index])
+                    if (!Data.ToggleArr[A_Index])
+                        continue
+                    if (baseCmd == "变量" && IsVariableAssignmentArray(Data, A_Index))
+                        MySoftData.GlobalArrMap[Data.VariableArr[A_Index]] := true
+                    else
                         VariableMap[Data.VariableArr[A_Index]] := true
                 }
             case "文本处理":
@@ -227,7 +245,7 @@ GetGuiVarArr(categories*) {
     }
     for source in sources {
         for name in source {
-            if (CustomVariableNameError(name) == "" && !reserved.Has(name) && !seen.Has(name)) {
+            if (CustomVariableNameError(name) == "" && !reserved.Has(name) && !seen.Has(name) && !MySoftData.GlobalArrMap.Has(name)) {
                 seen[name] := true
                 if (!categories.Length || GuiVariableMatches(GetCustomVariableKind(name), categories))
                     items.Push(name)
@@ -431,8 +449,11 @@ RegisterVariableIconTypes(cmd, data) {
                     type := CmdEnumOpera(data.OperaTypeArr[i])
                     if (type == "随机数值" || type == "数值")
                         kind := "number"
-                    else if (type == "赋值")
+                    else if (type == "赋值") {
+                        if (IsVariableAssignmentArray(data, i))
+                            continue
                         kind := VariableValueKind(data.CopyVariableArr[i])
+                    }
                     else if (type == "字符")
                         kind := "text"
                     else if (type == "系统" || type == "时间")

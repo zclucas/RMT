@@ -52,52 +52,8 @@ TranslateOperationExpression(expression, toDisplay) {
 class OperationExpressionSyntaxError extends ValueError {
 }
 
-; 结果处理只作用于整个表达式，-1 用来显式取消旧坐标表达式默认的两位小数。
-OperationResultParts(&expression) {
-    if (!RegExMatch(expression, "i)^[\s　]*(?:fixed|distance)[\s　]*[(（]"))
-        return -1
-    text := Trim(NormalizeOperationSymbols(expression), " `t`r`n　")
-    if (RegExMatch(text, "is)^fixed[\s　]*\((.*),[\s　]*(-1|[0-9]{1,2})[\s　]*\)$", &m)) {
-        if (IsOperationExpressionBlank(m[1]))
-            throw OperationExpressionSyntaxError("表达式缺少操作数")
-        if (Integer(m[2]) > 17)
-            throw ValueError("小数位数应为 0 至 17 的整数")
-        expression := Trim(m[1], " `t`r`n　")
-        return Integer(m[2])
-    }
-    ; 只给独立的 distance 调用设置默认精度。跳过变量名中的括号，允许参数嵌套。
-    if (!RegExMatch(text, "i)^distance[\s　]*\("))
-        return -1
-    text := RegExReplace(text, "\{[^{}]*\}", "x")
-    depth := 0
-    loop parse text {
-        if (A_LoopField == "(")
-            depth++
-        else if (A_LoopField == ")" && --depth == 0)
-            return A_Index == StrLen(text) ? 2 : -1
-    }
-    return -1
-}
-
-OperationFixedResult(value, places) {
-    rounded := RoundOperationNumber(value, places)
-    if (rounded == 0)
-        return places ? "0." SubStr("00000000000000000", 1, places) : 0
-    OperationDecimalParts(rounded, &digits, &point)
-    sign := rounded < 0 ? "-" : ""
-    if (point <= 0) {
-        digits := SubStr("00000000000000000", 1, -point) digits
-        point := 0
-    }
-    while (StrLen(digits) < point + places)
-        digits .= "0"
-    whole := point ? SubStr(digits, 1, point) : "0"
-    return places ? sign whole "." SubStr(digits, point + 1, places) : ReadOperationNumber(sign whole)
-}
-
 ; 保存时用未知值校验变量引用，仍计算其中可以确定的常量部分。
 EvaluateExpression(expression, resolveValue := "", validateOnly := false, &variableCount := 0) {
-    places := OperationResultParts(&expression)
     tokens := Tokenize(expression, resolveValue, validateOnly, &variableCount)
     if (tokens.Length == 0)
         return 0
@@ -106,9 +62,7 @@ EvaluateExpression(expression, resolveValue := "", validateOnly := false, &varia
     result := ParseLogicalOr(tokens, &pos)
     if (pos <= tokens.Length)
         throw OperationExpressionSyntaxError("表达式包含多余内容")
-    if (result != "" && places >= 0)
-        return OperationFixedResult(result, places)
-    return result is Float ? OperationFloatText(result) : result
+    return result
 }
 
 ; 输出可被下一条运算无损读回的数字，常用数值不补多余尾数。

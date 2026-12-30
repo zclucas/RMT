@@ -562,9 +562,9 @@ class VarListenGui {
         ; 可见期间轮询快照，仅在名称/顺序变化时重建列表。
         rows := []
         for key, value in MySoftData.VariableMap
-            rows.Push([key, IsTimeVar(key) ? GetLang("时间") : this._ValueTypeText(value), String(value), false])
+            rows.Push([key, IsTimeVar(key) ? GetLang("时间") : this._ValueTypeText(value), this._ValueDisplayText(value), false])
         for key, value in MySoftData.ArrayMap
-            rows.Push([key, GetLang("数组"), FormatArrayText(value), true])
+            rows.Push([key, GetLang("数组"), "[" FormatArrayText(value) "]", true])
 
         rebuild := rows.Length != this._rows.Length
         if (!rebuild) {
@@ -613,15 +613,19 @@ class VarListenGui {
         this._rows := rows
     }
 
+    _ValueDisplayText(value) {
+        if (!(value is Float))
+            return String(value)
+        if (value == 0)
+            return "0"
+        return Format("{:.12g}", value)
+    }
+
     _ValueTypeText(value) {
-        if (IsInteger(value))
+        if (value is Integer)
             return GetLang("整数")
-        if (IsFloat(value))
+        if (value is Float)
             return GetLang("浮点数")
-        if (IsNumber(value)) {
-            s := String(value)
-            return InStr(s, ".") || InStr(s, "e") || InStr(s, "E") ? GetLang("浮点数") : GetLang("整数")
-        }
         return GetLang("字符串")
     }
 
@@ -679,7 +683,7 @@ class VarListenGui {
         if (isArray && MySoftData.ArrayMap.Has(varName))
             curValue := FormatArrayText(MySoftData.ArrayMap[varName])
         else if (MySoftData.VariableMap.Has(varName))
-            curValue := String(MySoftData.VariableMap[varName])
+            curValue := this._ValueDisplayText(MySoftData.VariableMap[varName])
 
         SureAction := this.OnModifySureAction.Bind(this, isArray)
         this.ModifyGui.ParentHwnd := this.Gui.Hwnd

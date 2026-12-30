@@ -1668,8 +1668,14 @@ PrepareVariableRows(Data, tableItem, index) {
 
         Value := 0
         if (opera == "赋值") {
-            if (!TryGetAssignmentValue(&Value, tableItem, index, Data.CopyVariableArr[A_Index]))
+            valueType := (Data.HasOwnProp("ValueTypeArr") && Data.ValueTypeArr.Has(A_Index)) ? Data.ValueTypeArr[A_Index] : ""
+            if (!TryGetAssignmentValue(&Value, tableItem, index, Data.CopyVariableArr[A_Index], valueType))
                 return
+            if (Value is Array) {
+                if (!Data.IsIgnoreExist || !MySoftData.ArrayMap.Has(VariableName))
+                    SetGlobalArray(VariableName, Value)
+                continue
+            }
         }
         if (opera == "数值") {
             hasValue := TryGetTabVarValue(&Value, tableItem, index, Data.CopyVariableArr[A_Index])

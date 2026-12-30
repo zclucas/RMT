@@ -329,14 +329,12 @@
         RmtFormLabel._AddGlyph(frontIconGrid, RmtFormLabel.GlyphFor("目标窗口"), 24)
         frontIcon := frontIconGrid.ToString()
         if (vlMode) {
-            return frontIcon
+            return '<Button Tag="FoldFrontBtn" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("目标窗口") '" Margin="0,0,4,0" Padding="0">' frontIcon '</Button>'
                 . '<TextBox Tag="FoldFront" Text="{Binding FoldFront}" Width="' fw '"' box '/>'
-                . '<Button Tag="FoldFrontBtn" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
                 . '<Border Tag="FoldFrontHelp" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000" ToolTip="' this._XmlEsc(FoldFrontHelpTip()) '" Margin="4,0,0,0" Width="' this._CtrlH() '" Height="' this._CtrlH() '" Background="Transparent" VerticalAlignment="Center"><TextBlock Text="?" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}" IsHitTestVisible="False"/></Border>'
         }
-        return frontIcon
+        return '<Button Name="FoldFrontBtn_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" ToolTip="' GetLang("目标窗口") '" Margin="0,0,4,0" Padding="0">' frontIcon '</Button>'
             . '<TextBox Name="FoldFront_' t '_' f '" Text="' this._XmlEsc(frontInfo) '" Width="' fw '"' box '/>'
-            . '<Button Name="FoldFrontBtn_' t '_' f '" Style="{StaticResource RmtFoldToolBtn}" Content="&#xE70F;" ToolTip="' GetLang("编辑") '"' iconFont ' Margin="4,0,0,0"/>'
             . '<Border Name="FoldFrontHelp_' t '_' f '" Cursor="Help" Focusable="False" ToolTipService.InitialShowDelay="0" ToolTipService.ShowDuration="600000" ToolTip="' this._XmlEsc(FoldFrontHelpTip()) '" Margin="4,0,0,0" Width="' this._CtrlH() '" Height="' this._CtrlH() '" Background="Transparent"><TextBlock Text="?" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}" IsHitTestVisible="False"/></Border>'
     }
 
