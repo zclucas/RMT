@@ -234,6 +234,7 @@ class DownloadManagerGui {
         signature := this._statusDownloadTab
         for entry in entries
             signature .= "|" entry.id "|" entry.detail "|" entry.busy "|" entry.installed "|" (entry.HasOwnProp("selected") && entry.selected)
+                . "|" (entry.HasOwnProp("petLocal") && entry.petLocal)
         if (this._statusDownloadTab == "downloaded")
             for job in RmtDownloadManager.Snapshot()
                 signature .= "|" job.id "|" job.status
@@ -274,7 +275,7 @@ class DownloadManagerGui {
             if (!this._StatusEntryVisible(entry))
                 continue
             this._Bind("StatusExtension_" index, "Click", this._StatusExtensionClick(entry.id))
-            if (entry.installed)
+            if (entry.installed || (entry.HasOwnProp("petLocal") && entry.petLocal))
                 this._Bind("StatusExtensionDelete_" index, "Click", this._StatusExtensionDeleteClick(entry.id))
             if (!entry.installed && entry.urls.Length > 1)
                 this._Bind("StatusExtensionBackup_" index, "Click", this._StatusExtensionClick(entry.id, true))
@@ -285,8 +286,11 @@ class DownloadManagerGui {
     }
 
     _StatusEntryVisible(entry) {
+        ; 只隐藏列表入口，保留扩展登记供旧包识别和导入导出。
+        if (!PetHost.AnimeVisible && InStr(entry.id, "pet-anime") == 1)
+            return false
         if (this._statusDownloadTab == "downloaded")
-            return entry.installed
+            return entry.installed || (entry.HasOwnProp("petLocal") && entry.petLocal)
         if (entry.kind == "viiper" || entry.kind == "driver-installer")
             return false
         category := this._StatusEntryCategory(entry)
@@ -529,6 +533,8 @@ class DownloadManagerGui {
             : this._StatusExtensionDownloadButtonXaml("StatusExtension_" index, entry.urls[1], true, entry.busy)
         if (!entry.installed && entry.urls.Length > 1)
             button .= this._StatusExtensionDownloadButtonXaml("StatusExtensionBackup_" index, entry.urls[2], false, entry.busy)
+        if (!entry.installed && entry.HasOwnProp("petLocal") && entry.petLocal)
+            button .= this._StatusIconButtonXaml("StatusExtensionDelete_" index, 0xE74D, "删除", !entry.busy, true)
         return this._StatusEntryRowXaml(index, entry, category == "" ? this._StatusEntryCategory(entry) : category,
             this._StatusEntryLabel(entry), this._StatusEntryDescription(entry), entry.detail, button)
     }

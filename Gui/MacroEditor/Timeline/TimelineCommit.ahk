@@ -11,7 +11,10 @@
         }
         this._tlBusy := true
         rev := parts[2], token := parts[8], op := parts[3]
+        branch := parts.HasOwnProp("localPath") ? parts.localPath : ""
         try {
+            if branch!="" && (!this._TLActiveBranch(branch) || this._tlScopes[branch].readOnly)
+                return
             if op=="cancelCut"
                 return this._TLClearCut()
             if (op=="prefs") {
@@ -25,13 +28,15 @@
             if (this.DebugItemID || this.CurrentItemID || this.RecordMacroCon.Value || this._undoBatch)
                 this._TLFail()
             if (op=="picker")
-                return this._TLChooseKey(rev)
-            job := this._tlModel
+                return this._TLChooseKey(rev,branch)
+            job := branch=="" ? this._tlModel : this._tlScopes[branch]
             ids := parts[4]=="" ? [""] : StrSplit(parts[4],":",,2)
             parts[4] := ids[1], locked := ids.Length==2 ? ids[2] : ""
             if InStr(parts[4],"+") && RegExMatch(op,"^(left|right|resize|disable)$")
                 this._TLFail()
             hook := job.HasOwnProp("hooks")
+            if branch!="" && (op=="navigate" || op=="view" || op=="life")
+                this._TLFail()
             if hook && (op=="undo" || op=="redo") {
                 src := op=="undo" ? this._tlHookUndo : this._tlHookRedo
                 dst := op=="undo" ? this._tlHookRedo : this._tlHookUndo
@@ -50,7 +55,7 @@
                 return
             }
             if hook && op!="life" {
-                if !RegExMatch(op,"^(copy|cut|delete|editWait|waitCommand|blockCommand|swapBlocks|atomMove|move|left|right|gap|lead|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
+                if !RegExMatch(op,"^(copy|cut|delete|editWait|waitCommand|blockCommand|swapBlocks|atomMove|move|left|right|gap|lead|downEdge|upEdge|lower|upper|fixed|retry|waitSize|waitLow|waitHigh)$")
                     this._TLFail()
                 part := ""
                 for id in StrSplit(parts[4],"+") {
@@ -98,16 +103,12 @@
                     this._TLFail()
                 input := GetLang("按键") "_" input "_" GetLang("点击") "_100", op := "add"
             }
-            if (op=="comment")
-                input := GetLang("注释") "_" input, op := "add"
             if (op=="wait")
                 input := GetLang("间隔") "_" Integer(input), op := "add"
             if (op=="add" && (input=="" || StrLen(input)>2048 || RegExMatch(input,"[，,\r\n⫶]")))
                 this._TLFail()
             if hook && op=="move" && job.index.Has(parts[4]) && !this._TLCan(job,job.index[parts[4]])
                 p := this._TLHookShift(job,parts[4],a,Integer(parts[7]))
-            else if op=="display"
-                p := this._TLDisplayDuration(job,parts[4],z)
             else if (op=="drop")
                 p := this._TLDrop(job,parts[4],a,z,Integer(parts[7]),input,token)
             else if op=="editWait"
@@ -128,21 +129,23 @@
             else if op!="range"
                 p := this._TLInteractivePlan(job,op,parts[4],a,z,Integer(parts[7]),input)
             if (op!="range" && locked!="") {
-                if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || op=="times" || p.HasOwnProp("note"))
+                if (op=="drop" || op=="lower" || op=="upper" || op=="fixed" || p.HasOwnProp("note"))
                     this._TLFail("轨道已锁定")
                 this._TLLockCheck(p,locked)
             }
+            if token && !hook && p.job.path=="r"
+                this._TLGuardInline(p)
             if (p.HasOwnProp("note") && token)
-                return this._TLFeedback(rev,token,1,"")
+                return this._TLFeedback(rev,token,1,"","",branch)
             if token {
                 level := (p.affected || p.writes.Count || !p.keep) ? 1 : 0
                 preview := ""
                 if !hook && RegExMatch(op,"^(gap|lower|upper)$")
                     try preview := this._TLDragProjection(p,locked)
-                this._TLFeedback(rev,token,level,"",preview)
+                this._TLFeedback(rev,token,level,"",preview,branch)
                 return
             }
-            if RegExMatch(op,"^(delete|waitCommand|left|right|move|atomMove|gap|lead|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry|timeout|times|display)$")
+            if RegExMatch(op,"^(delete|waitCommand|left|right|move|atomMove|gap|lead|resize|swapBlocks|downEdge|upEdge|lower|upper|fixed|retry)$")
                 || (op=="drop" && p.HasOwnProp("op") && p.op=="atomMove")
                 || (op=="blockCommand" && input=="delete")
                 this._TLCompactWaits(p,locked)
@@ -182,11 +185,11 @@
         } catch as err {
             if !(err is ValueError)
                 try RMTLogUi("时间轴",err.Message " " err.Line,RMT_LV_WARN)
-            this._TLFeedback(rev,token,2,err is ValueError ? err.Message : GetLang("无法安全转换"))
+            this._TLFeedback(rev,token,2,err is ValueError ? err.Message : GetLang("无法安全转换"),"",branch)
         } finally {
             this._tlBusy := false
             if (!token && this._TLCurrent(rev))
-                try this.ui.Update("MacroTimeline","TL_DONE",rev)
+                try this._TLReply(branch,"TL_DONE",rev)
         }
     }
 
@@ -296,8 +299,8 @@
             for to,from in p.rowSources
                 src[to] := from
         check := {blocks:[],held:Map(),configs:p.job.configs.Clone(),time:0,segment:0,templates:Map()}
-        if p.job.HasOwnProp("vars")
-            check.path := p.job.path, check.vars := p.job.vars
+        if p.job.HasOwnProp("inline")
+            check.inline := true
         for serial,data in p.writes
             check.configs[serial] := data
         for i,raw in p.out {
@@ -316,9 +319,9 @@
         return data
     }
 
-    _TLFeedback(rev,token,level,message,preview:="") {
+    _TLFeedback(rev,token,level,message,preview:="",branch:="") {
         if this._TLCurrent(rev)
-            this.ui.Update("MacroTimeline","TL_RESULT",rev "|" token "|" level "|" this._TimelineField(message) (preview!="" ? "|" preview : ""))
+            this._TLReply(branch,"TL_RESULT",rev "|" token "|" level "|" this._TimelineField(message) (preview!="" ? "|" preview : ""))
     }
 
     _TLHistory(snap,cursor:=0) {
@@ -435,7 +438,7 @@
 
     ; 分页独立点击调右端只改一行；左端调整相邻固定等待，维持结束位置。
     _TLInteractivePlan(job,op,id,a,z,keep,input:="") {
-        if (keep || op=="right") && (op=="right" || op=="left") && job.path=="r" && !job.unsafe
+        if (keep || op=="right") && (op=="right" || op=="left") && job.path=="r" && !job.unsafe && !job.HasOwnProp("wrap")
             && !job.segment && !job.configs.Count && !job.axisExit.Count
             && job.index.Has(id) && a>=0 && z>a && z<=0x1FFFFFFFFFFFFFFF {
             b := job.index[id], right := op=="right"
@@ -586,6 +589,7 @@
         }
         spanPacket := job.rev "|" next.rev "|" b.id "|" (p.k ? g.id : "") "|" b.start "|" b.finish
             . (p.k ? "|" g.start "|" g.finish : "|0|0") "|" cursor
+            . "|" this._TLTreeField(b) "|" (p.k ? this._TLTreeField(g) : "")
         partial := job.HasOwnProp("partial")
         if partial
             this._tlEarly := next
@@ -654,6 +658,9 @@
         if !head && !tail
             return false
         remove := prev.Length-head-tail, insert := next.Length-head-tail
+        ; 只修改引用宏正文时，主树连同末条节点均未变动。
+        if !remove && !insert
+            return true
         this.ResetDebugState()
         this.ClearMultiSelection()
         start := head<prev.Length ? tree._FlatIndexOf(tree.roots[head+1].id) : -1
@@ -706,7 +713,7 @@
     }
 
     _TLUpdateRatioTable(tables,p,merged) {
-        path := p.job.path
+        path := p.job.HasOwnProp("targetItem") ? p.job.linkKey : p.job.path
         if !tables.Has(path) && !p.HasOwnProp("ratio")
             return
         next := Map()
@@ -761,7 +768,7 @@
 
     ; 子层按容器序号和分支保存本次编辑的配对。多处引用同一正文时展示同一组连点。
     _TLCommitLinks(p,links,merged,roots) {
-        result := this._TLMapLinks(links,merged,roots)
+        result := p.job.HasOwnProp("wrap") ? this._TLMapLinks(links,"",[],p.out) : this._TLMapLinks(links,merged,roots)
         previous := this._tlLinks
         children := IsObject(previous) && previous.HasOwnProp("children") ? previous.children.Clone() : Map()
         if p.HasOwnProp("subPlans") {
@@ -899,7 +906,7 @@
             members := [], total := 0, at := first.start, stop := i
             loop j.raw.Length-i+1 {
                 k := i+A_Index-1, b := j.source.Get(k,0)
-                if !IsObject(b) || b.start>at
+                if !IsObject(b) || b.start>at || this._TLWholeBlock(b)
                     break
                 if this._TLAtomGap(b) && total && b.start==at-r.pause {
                     at := b.finish
@@ -943,9 +950,63 @@
         }
     }
 
+    ; 锁定展开项的具体出现位置，允许修改其正文及同号引用。删前项、调时和粘贴也可能推动它。
+    _TLGuardInline(p) {
+        if !this.HasOwnProp("_tlOpenInline") || this._tlOpenInline=="" || !p.job.index.Has(this._tlOpenInline)
+            return
+        b := p.job.index[this._tlOpenInline]
+        if !this._TLInlineOwner(b)
+            return
+        pos := p.mapped.Get(b.pos,0)
+        if !pos || p.out[pos]!=b.raw
+            this._TLFail("轨道已锁定")
+        if p.op=="scope" && p.writes.Count==1 && p.writes.Has(this._TLSerial(b.raw))
+            && this._TLJoin(p.out)==this._TLJoin(p.job.raw)
+            return
+        check := this._TLInspect(p.job,p.out,p.writes,false)
+        after := check.source.Get(pos,0)
+        if !IsObject(after) || after.mark!=b.mark || after.start!=b.start || after.segment!=b.segment
+            this._TLFail("轨道已锁定")
+    }
+
+    ; 宏操作的所有引用指向同一条目，撤销时也只能改回本次实际写入的版本。
+    _TLReverseTargets(changes) {
+        reverse := Map()
+        for item,change in changes
+            reverse[item] := {table:change.table,before:change.after,after:change.before}
+        return reverse
+    }
+
+    _TLCheckTargets(changes) {
+        for item,change in changes {
+            table := change.table
+            if !IsObject(table) || GetItemTableGlobal(item.ID)!=table || !(i := GetItemIndexInTable(table,item.ID))
+                || table.Items[i]!=item
+                this._TLFail("宏不存在")
+            if ItemMacroEditors.windows.Has(table.ID "|" item.ID)
+                this._TLFail("请先关闭目标宏的编辑器。")
+            draft := ItemMacroEditors.drafts.Get(item,"")
+            if !(ItemMacroEditors.Text(item)==change.before)
+                || (IsObject(draft) && draft.HasOwnProp("inlineBase") && !(item.Macro==draft.inlineBase))
+                this._TLFail()
+        }
+    }
+
+    _TLWriteTargets(changes) {
+        for item,change in changes {
+            if !(change.before==change.after) {
+                ItemMacroEditors.StageTarget(change.table,item,change.after)
+                this._tlTargetEdits[item] := change.table
+            }
+            try ItemMacroEditors.RefreshReferences(item,this)
+        }
+    }
+
     _TLCommit(p,cursor) {
         if !this._TLCurrent(p.job.rev)
             return
+        this._TLGuardInline(p)
+        flat := p, p := this._TLWrapPlan(p)
         tree := this.MacroTreeViewCon
         ; 无分支、无断点时一次遍历核对节点并保存选择，避免重复递归读取十万条树节点。
         if p.HasOwnProp("localSpan") && tree.roots.Length==p.job.raw.Length {
@@ -997,7 +1058,10 @@
             else
                 original.data[key] := p.job.stamps[key]
         }
-        if (root==original.root && !original.data.Count)
+        if p.HasOwnProp("targets") {
+            this._TLCheckTargets(p.targets)
+            original.targets := this._TLReverseTargets(p.targets)
+        } else if (root==original.root && !original.data.Count)
             return
         ; 分支视图按出现位置迁移，断点按旧签名传播到保留的节点。
         view := Map(), bp := original.bp
@@ -1030,6 +1094,8 @@
         saved := [], oldCritical := A_IsCritical
         Critical("On")
         try {
+            if p.HasOwnProp("targets")
+                this._TLCheckTargets(p.targets)
             this._TLStoreConfigs(p,saved,original.data)
             this._bpStr := bp
             this._tlRemap := Map()
@@ -1057,6 +1123,8 @@
             }
             for entry in saved
                 RegisterCommandSerial(entry.key)
+            if p.HasOwnProp("targets")
+                this._TLWriteTargets(p.targets)
         } catch as err {
             try this._TLUndoConfigs(saved)
             catch as rollbackError
@@ -1077,12 +1145,12 @@
         try {
             this._SetDirty(true)
             this._SyncUndoBtns()
-            links := this._TLCollectLinks(p)
-            for i,k in links.pairs
+            links := this._TLCollectLinks(flat)
+            for i,k in flat==p ? links.pairs : Map()
                 if k!=i+2 && i+2<=tree.roots.Length && this._TLPressTriple(tree.roots,i,&info,&click)
                     tree.roots[i].tlExplicit := true
             merged := this._TLMergePressTriples()
-            this._tlLinks := this._TLCommitLinks(p,links,merged,tree.roots)
+            this._tlLinks := this._TLCommitLinks(flat,links,flat==p ? merged : "",tree.roots)
             if IsObject(merged) {
                 picks := [], seen := Map()
                 for index in p.picks {
@@ -1108,13 +1176,27 @@
                 }
                 this._tlRemap := remap
             }
-            this._TLRemapRatios(p,merged)
+            this._TLRemapRatios(flat,flat==p ? merged : "")
             this._TLRestore({picks:p.picks,auto:p.auto,cursor:cursor})
+            ; 区块里的真实子节点在重建逻辑树后才有新 ID。按平铺行恢复轨道和选择。
+            if flat!=p && !IsObject(merged) {
+                rows := Map()
+                for old,next in flat.mapped
+                    rows[next] := flat.job.nodes[old].id
+                if flat.HasOwnProp("rowSources")
+                    for next,old in flat.rowSources
+                        rows[next] := flat.job.nodes[old].id
+                this._tlWrappedRows := {rows:rows,picks:flat.picks,lanes:flat.HasOwnProp("lanes") ? flat.lanes : Map(),text:this._TLJoin(flat.out)}
+            }
             if p.HasOwnProp("destination") {
                 dest := p.destination
                 pos := IsObject(merged) ? merged.Get(dest.root,0) : dest.root
                 if pos {
-                    this._tlPath := "r." pos dest.suffix
+                    path := "r." pos dest.suffix
+                    if this._tlPath=="r" && this.HasOwnProp("_tlOpenInline") && this._tlOpenInline!=""
+                        dest.inlinePath := path
+                    else
+                        this._tlPath := path
                     this._tlLocalSelection := dest
                 }
             }

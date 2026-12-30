@@ -207,8 +207,8 @@ try {
             $script:exact[$path] = $true
             $dir = [IO.Path]::GetDirectoryName($path)
             $script:licenseDirs[$dir] = $true
-            # 用户模型与内置模型可以在同一目录，按文件排除。
-            if ($job.rules.trees -contains $dir) {
+            # 模型和桌宠可能与旧资源同目录，按文件排除。
+            if ($job.rules.trees -contains $dir -or $dir -like 'Images\Soft\Pet\Extensions\*') {
                 $script:legacyFiles[$path] = $true
             } else {
                 $script:legacyDirs[$dir] = $true

@@ -59,11 +59,16 @@
     ; 只扣减已判定可移除的时间。嵌入或调整手柄后使用候选序列的坐标，
     ; 不重新按时间排序，避免原子与相邻按键的同刻顺序改变。
     _TLTrimPlan(p,j,chosen,ranges) {
-        removed := Map(), sums := Map(), cursor := 1, total := 0, expected := 0
+        removed := Map(), sums := Map(), cursor := 1, total := 0, expected := 0, removedBlock := false
         for region in ranges
             expected += region.r-region.l
         for i,raw in j.raw {
             b := j.source[i], picked := chosen.Has(b.id)
+            ; 特殊原子整条移除。即使是固定等待，普通删除也不能补成间隔。
+            if picked && this._TLWholeBlock(b) {
+                removedBlock := true, removed[i] := 0
+                continue
+            }
             if picked && (b.pair || b.kind=="gap" || b.finish==b.start) {
                 removed[i] := 0
                 continue
@@ -108,6 +113,8 @@
                 p.now -= total
         }
         this._TLCompactRows(p,removed,sums)
+        if removedBlock && p.HasOwnProp("now")
+            p.now := this._TLInspect(p.job,p.out,p.writes,false).time
         return p
     }
 
@@ -119,6 +126,12 @@
         s := this._TLBounds(j,ids,a,z)
         if ids==""
             this._TLCoverAtomGaps(j,s)
+        ; 只划到特殊原子的一部分也会选中整条。扩选后再检查，不能先把展开项放入剪贴板。
+        if op=="cut" && j.path=="r" && this.HasOwnProp("_tlOpenInline") && this._tlOpenInline!="" {
+            owner := j.index.Get(this._tlOpenInline,0)
+            if IsObject(owner) && (s.chosen.Has(owner.id) || (ids=="" && s.l<=owner.start && owner.finish<=s.r))
+                this._TLFail("轨道已锁定")
+        }
         lanes := Map()
         if args.Length>1
             for token in StrSplit(args[2],";") {
@@ -145,7 +158,10 @@
         this._TLWriteClip(text)
         if op=="cut" {
             this._tlPendingCut := {source:j,ids:ids,keep:keep,text:text,locked:locked,seq:DllCall("GetClipboardSequenceNumber","UInt")}
-            this.ui.Update("MacroTimeline","TL_CUT",ids)
+            ; 主轴会把占位标记同步到各分支，最后再标出实际剪切项。
+            this.ui.Update("MacroTimeline","TL_CUT",j.HasOwnProp("inline") ? "otherScope" : ids)
+            if j.HasOwnProp("inline")
+                this._TLReply(j.path,"TL_CUT",ids)
         }
     }
 
@@ -166,7 +182,8 @@
                     breaks.Push({at:l,joint:false})
                 continue
             }
-            picked := !fresh && selected.Has(b.id)
+            ; 特殊原子由删除步骤直接移除，不能在收拢范围中再扣一次。
+            picked := !fresh && selected.Has(b.id) && !this._TLWholeBlock(b)
             if !picked && r>l {
                 if occupied.Length && occupied[-1].r>=l
                     occupied[-1].r := Max(occupied[-1].r,r)

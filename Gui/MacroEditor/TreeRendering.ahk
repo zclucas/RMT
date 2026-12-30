@@ -202,17 +202,13 @@
 
 
         if (hasTrueFalse) {
-            ; 保留分栏配对。无限搜索不展开假分支，原指令留在配置中。
+            ; 无限搜索也建立假分支的真实节点，便于在时间轴上预先编辑。
             TrueRoot := this.MacroTreeViewCon.Add(
                 GetLang("真"), root, this.GetCmdIconStr(GetLang("真")))
             this.TreeAddSubTree(TrueRoot, GetLangMacro(Data.TrueMacro, 1))
             this.TreeAddControl(TrueRoot, IsIf ? Data.TrueControlType : "无")
             FalseRoot := this.MacroTreeViewCon.Add(
                 GetLang("假"), root, this.GetCmdIconStr(GetLang("假")))
-            if (!IsIf && Data.SearchCount == -1) {
-                this.MacroTreeViewCon.nodes[FalseRoot].readOnlyHint := GetLang("无限搜索时不会执行假分支。将搜索次数改为数字即可编辑。")
-                return
-            }
             this.TreeAddSubTree(FalseRoot, GetLangMacro(Data.FalseMacro, 1))
             this.TreeAddControl(FalseRoot, IsIf ? Data.FalseControlType : "无")
         }

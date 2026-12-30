@@ -245,7 +245,10 @@ LoadMainSetting() {
     ; §23 网络触发：监听端口（默认 16888，NetworkNormalizePort 钳制 1-65535）
     MainSoftData.NetworkPort := NetworkNormalizePort(CfgRead(SettingFile, SettingSection, "NetworkPort", 16888))
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
-    for key, fallback in Map("ShowPet", false, "PetShowButtons", true
+    ; 沿用 ShowPet 原有 0/1 编号，保留旧配置显式关闭的选择。
+    raw := CfgRead(SettingFile, SettingSection, "ShowPet", 1)
+    MainSoftData.ShowPet := IsInteger(raw) && raw >= 0 && raw <= 2 ? Integer(raw) : 1
+    for key, fallback in Map("PetShowButtons", true
         , "PetHideFullscreen", false, "PetSayKind", true, "PeripheralShowPet", true)
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
     MainSoftData.PetHotkey := CfgRead(SettingFile, SettingSection, "PetHotkey", "")

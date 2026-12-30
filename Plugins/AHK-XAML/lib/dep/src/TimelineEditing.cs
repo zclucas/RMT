@@ -20,7 +20,7 @@ internal sealed partial class TimelineHost
     long ticket, pending, lastPreview;
 
     internal string EditWord(int i){ return editWords[i]; }
-    internal bool Snapping {get{return snapEnabled;}}
+    internal bool Snapping {get{return IsBranch?branchParent.Snapping:snapEnabled;}}
     internal bool Grouped(TimelineItem b){return groupSelection.Count>1 && groupSelection.Contains(b.Id);}
     internal bool Chosen(TimelineItem b){return Selected==b || groupSelection.Contains(b.Id);}
     internal IEnumerable<TimelineItem> Group(TimelineItem b){
@@ -71,8 +71,9 @@ internal sealed partial class TimelineHost
     }
     // 0 填充，2 扩容（保留原配置值）。只考虑目标轨道上的实际跨度。
     int editMode;
+    int EffectiveEditMode {get{return IsBranch?branchParent.editMode:editMode;}}
     internal long RoomEnd(TimelineItem key,long start){
-        if(editMode==2)return long.MaxValue;
+        if(EffectiveEditMode==2)return long.MaxValue;
         if(key!=null){
             if(key.AutoRow!=null)foreach(var b in key.AutoRow.Blocks)
                 if(b!=key && b.Start>=start && b.End>b.Start)return b.Start;
@@ -101,7 +102,7 @@ internal sealed partial class TimelineHost
         long period=hold+pause,origin=start;
         end=start+key.Count*period-pause;
         long cut=long.MaxValue;
-        if(resizing && end>key.End)cut=editMode==2?key.End:Math.Max(key.End,RoomEnd(key,key.End));
+        if(resizing && end>key.End)cut=EffectiveEditMode==2?key.End:Math.Max(key.End,RoomEnd(key,key.End));
         long shift=Math.Max(0,end-cut);
         foreach(var gap in Gaps){
             if(gap.Segment!=key.Segment || !gap.IsBlockedGap || gap.End<=start)continue;
@@ -126,25 +127,19 @@ internal sealed partial class TimelineHost
             return !TryRepeatEnd(key,key.Start,key.RepeatValue(span,key.RatioHold),
                 key.RepeatValue(span,key.RatioPause),out actual,true);
         }
-        if(end>key.End && editMode==2)return false;
+        if(end>key.End && EffectiveEditMode==2)return false;
         // 填充超出空位时，后续间隔会整体顺延。检查扩容前的端点。
         return InBlockedGap(end,key.Segment) && (end<=key.End || end<=RoomEnd(key,key.End));
     }
     internal bool CanWheelDuration(TimelineItem b){
         if(b==null || b!=Selected || groupSelection.Count>1 || surface.HasRange ||
            ReadOnly || (Partial && (b.Flags&64)==0) || Waiting || b.Track<0 || b.Kind=="gap" || Locked(b) || (b.Flags&16)!=0)return false;
-        if(b.Mark=="display")return b.Display>0;
         return b.Editable && b.Mark=="" && b.Key!="" && (b.Kind=="key" || b.Kind=="mouse" || b.Kind=="joy");
     }
     internal void ChangeDuration(TimelineItem b,long steps,bool collapse){
         if(!CanWheelDuration(b) || steps==0)return;
-        if(b.Mark=="display"){
-            long duration=Math.Max(1,b.Display+steps);
-            if(duration!=b.Display)Edit(b,"display",b.Start,duration,false);
-            return;
-        }
         long target=WheelEnd(b,steps);
-        if(InvalidEnd(b,target)){Message(EditWord(4),2);return;}
+        if(InvalidEnd(b,target)){Message(InBarrier(target,b.Segment)?T(3):EditWord(4),2);return;}
         if(target!=b.End)Edit(b,"right",b.Start,target,false,"",collapse && target<b.End);
     }
     internal long WheelEnd(TimelineItem b,long steps){
@@ -171,8 +166,8 @@ internal sealed partial class TimelineHost
         return limit;
     }
     internal void ToggleGroup(TimelineItem b){
-        if(!b.Editable || b.Kind=="gap")return;
-        if(Selected!=null && Selected.Editable && Selected.Kind!="gap")groupSelection.Add(Selected.Id);
+        if((!b.Editable && !b.IsBarrier) || b.Kind=="gap")return;
+        if(Selected!=null && (Selected.Editable || Selected.IsBarrier) && Selected.Kind!="gap")groupSelection.Add(Selected.Id);
         if(!groupSelection.Add(b.Id))groupSelection.Remove(b.Id);
         Selected=groupSelection.Count==0?null:byId[groupSelection.First()];
         PublishSelection();
@@ -182,6 +177,7 @@ internal sealed partial class TimelineHost
     string hoverWarning="";
     Brush hoverColor;
     internal void SetHoverWarning(string text,Brush color=null){
+        if(IsBranch){branchParent.SetHoverWarning(text,color);return;}
         if(hoverWarning==text && hoverColor==color)return;
         hoverWarning=text;
         hoverColor=color;
@@ -198,6 +194,7 @@ internal sealed partial class TimelineHost
         feedbackTimer.Stop();feedbackTimer.Start();
     }
     internal void Message(string text,int level){
+        if(IsBranch){branchParent.Message(text,level);return;}
         if(level!=2){ClearMessage();return;}
         ShowFeedback(text,Brushes.IndianRed);
         feedbackTimer.Stop();feedbackTimer.Start();
@@ -207,6 +204,7 @@ internal sealed partial class TimelineHost
         surface.ClearCandidate();
     }
     internal void ClearMessage(){
+        if(IsBranch){branchParent.ClearMessage();return;}
         feedbackTimer.Stop();
         ShowFeedback(hoverWarning,hoverColor);
     }
@@ -225,7 +223,7 @@ internal sealed partial class TimelineHost
     void Request(string op,string ids,long a,long z,long seq,string input,bool collapse=false){
         if(Waiting || (Partial && op!="left" && op!="right"))return;
         if(ReadOnly && op!="navigate" && op!="view" && op!="prefs")return;
-        if(op=="paste" && InBlockedGap(a,(int)z)){Message(T(2),2);return;}
+        if(op=="paste" && InBlockedGap(a,(int)z)){Message(T(InBarrier(a,(int)z)?3:2),2);return;}
         if(seq==0 && op!="prefs" && op!="copy" && op!="picker" && op!="cancelCut")Waiting=true;
         if(op!="prefs" && op!="picker" && op!="cancelCut"){
             if(op!="copy" && op!="undo" && op!="redo"){
@@ -234,8 +232,12 @@ internal sealed partial class TimelineHost
             }
         }
         if(op=="copy" || op=="cut" || (op=="range" && (input=="clip" || input=="cut"))){
+            // 展开的分支会插入临时行。剪贴板只记录普通轨道的相对位置。
+            var lanes=new Dictionary<TimelineRow,int>();
+            for(int i=0;i<autoRows.Count;i++)lanes[autoRows[i]]=i;
             input=(op=="copy"?"clip":op=="cut"?"cut":input)+"~"+
-                string.Join(";",items.Where(x=>x.Track>=0 && (x.Key!="" || x.Diamond)).Select(x=>x.Id+"="+x.Track));
+                string.Join(";",items.Where(x=>x.Track>=0 && (x.Key!="" || x.Diamond || x.IsBarrier) &&
+                    x.AutoRow!=null && lanes.ContainsKey(x.AutoRow)).Select(x=>x.Id+"="+lanes[x.AutoRow]));
         }
         if(op=="paste")input="room~"+RoomEnd(null,a)+"~";
         pending=seq;
@@ -304,7 +306,7 @@ internal sealed partial class TimelineHost
             (gap.Mark=="" || gap.Mark=="random" || (gap.Mark=="randvar" && (!gap.LowVar || !gap.HighVar)));
     }
     internal bool NeedsLead(TimelineItem key){
-        if(key==null || Grouped(key) || Selected!=key || key.Kind=="gap" || key.Track<0 || !key.Editable || ReadOnly || Waiting || Partial || Life)
+        if(key==null || Grouped(key) || Selected!=key || key.Kind=="gap" || key.Track<0 || key.IsBarrier || !key.Editable || ReadOnly || Waiting || Partial || Life)
             return false;
         // 仅在没有前置间隔时提供新增手柄，避免覆盖已有变量间隔的右端。
         bool variableAfter=false;
@@ -361,7 +363,7 @@ internal sealed partial class TimelineHost
         else Edit(Selected,"cut",0,0,false,"",collapse);
     }
     internal void Shortcut(string key){
-        if(!surface.IsKeyboardFocused || surface.IsMouseCaptured || Waiting)return;
+        if(ReadOnly || !surface.IsKeyboardFocused || surface.IsMouseCaptured || Waiting)return;
         if(Partial){LoadingHint();return;}
         if(key=="Delete" || key=="+Delete")DeleteSelection(key=="+Delete");
         else if(key=="^x" || key=="^+x")CutSelection(key=="^+x");
@@ -401,6 +403,8 @@ internal sealed partial class TimelineHost
         }else if(b!=null){
             if(IsLifecycleMain(b) || b.Kind=="disabled" || (b.Flags&16)!=0)return;
             bool canChange=!Locked(b);
+            if(!Life && !IsBranch && b.IsMacroCall && CanExpand(b))
+                Entry(popup,P(18),()=>Request("target",b.Id,0,0,0,""));
             Option(popup,16,delegate{Request("blockCommand",b.Id,0,0,0,"copy");});
             Option(popup,17,delegate{Request("blockCommand",b.Id,0,0,0,"cut");},canChange);
             Option(popup,21,delegate{Request("blockCommand",b.Id,0,0,0,"cut",true);},canChange);
@@ -410,7 +414,7 @@ internal sealed partial class TimelineHost
         }else{
             if(Life)return;
             Option(popup,26,delegate{Request("paste","",surface.CursorTime,surface.CursorSegment,0,"");});
-            if(row!=null && row.Path==null){
+            if(!IsBranch && row!=null && row.Path==null){
                 popup.Items.Add(new Separator());
                 Entry(popup,T(1),AddTrack);
                 Entry(popup,EditWord(19),delegate{
@@ -485,29 +489,36 @@ internal sealed partial class TimelineSurface
     internal void Feedback(int level){
         if(drag!=null){
             if(drag.Invalid)return;
+            if(branchTarget!=null){
+                branchTarget.branchInvalid=level==2;
+                branchTarget.CursorLayer();
+            }
             drag.Level=level;CursorLayer();
         }
     }
     string Handle(TimelineItem b,double x){
+        if(b.IsInlineOwner || (host.Grouped(b) && host.Group(b).Any(item=>item.IsBarrier)))return "";
         if(b.Kind=="gap" && !host.CanDragRulerGap(b))return "";
         if(host.ReadOnly || host.Locked(b) || (b.Flags&16)!=0 || host.Waiting)return "";
+        if(b.IsWait){
+            if(!host.CanAdjustWait(b))return "";
+            if(b.Mark=="randomWait" && Math.Abs(x-host.WaitLowX(b))<=5)return "waitLow";
+            return Math.Abs(x-b.Right)<=8?(b.Mark=="randomWait"?"waitHigh":"waitSize"):"";
+        }
         if(host.Grouped(b))return "move";
         if(b.Diamond){
             if(host.Partial)return "";
             return b.Pair=="" || b.Editable?"atomMove":"";
         }
         if(b.Compact && (b.Kind!="gap" || host.GapRight(b)-b.X<=TimelineHost.MinBlockWidth)){
-            if(host.Partial || b.Kind=="gap" || b.Kind=="comment")return "";
-            if(b.Editable && b.Mark!="uncertain" && (b.TimedKey || b.Paths.Count>0 || b.Mark=="display"))return "move";
+            if(host.Partial || b.Kind=="gap")return "";
+            if(b.Editable && b.Mark!="uncertain" && (b.TimedKey || b.Paths.Count>0))return "move";
             return b.Track>=0?"row":"";
         }
-        if(host.Life && !b.Editable && b.Kind!="gap" && b.Kind!="comment" && b.Mark!="uncertain" &&
-           b.Pair=="" && (b.Right-x>7 || (b.Mark!="display" && b.Mark!="call" && b.Retry<0 && b.Timeout<0)))return "move";
+        if(host.Life && !b.Editable && b.Kind!="gap" && b.Mark!="uncertain" &&
+           b.Pair=="" && (b.Right-x>7 || b.Retry<0))return "move";
         if(b.Paths.Count>0 && !host.Life && x<Math.Max(b.Right,b.X+58)-9)return "move";
-        if(b.Paths.Count>0 && b.Mark=="call")return "times";
-        if(b.Mark=="display" && x>=b.Right-7)return "display";
         if(b.Retry>=0)return "retry";
-        if(b.Timeout>=0)return "timeout";
         if(b.Mark=="uncertain" && !host.ReadOnly)
             return Math.Abs(x-b.X)<7?"downEdge":Math.Abs(x-b.Right)<7?"upEdge":"";
         if(!b.Editable)return !host.Partial && b.Track>=0 && b.Kind!="gap"?"row":"";
@@ -530,6 +541,7 @@ internal sealed partial class TimelineSurface
     void BeginBlock(TimelineItem b,Point p,int clicks){
         string op=Handle(b,p.X-Offset);
         bool toggle=clicks==1 && Keyboard.Modifiers==ModifierKeys.Control;
+        if(toggle && b.IsBarrier){host.ToggleGroup(b);return;}
         if(!toggle)host.Pick(b,clicks,clicks==1 && op=="move" && host.Chosen(b));
         if(clicks!=1 || op=="")return;
         int seg;
@@ -865,6 +877,16 @@ internal sealed partial class TimelineSurface
 
         if(g.Blocked)host.ClearMessage();
         g.Blocked=!valid || host.InBlockedGap(g.A,g.Block.Segment) || (g.ShortMove && host.InBlockedGap(g.Z,g.Block.Segment));
+        if(!g.ShortMove && !g.Blocked){
+            double center=g.GhostX-Offset,half=TimelineHost.MinBlockWidth/2;
+            foreach(var barrier in host.Barriers){
+                if(barrier.Segment!=g.Block.Segment || center+half<=barrier.X+.001 || center-half>=barrier.Right-.001)continue;
+                // 既有原子列允许向外增宽；其余落点不能伸入特殊原子，包括关闭吸附时。
+                if((g.A==barrier.Start && (center<barrier.X || barrier.X==0)) ||
+                    (g.A==barrier.End && center>barrier.Right))continue;
+                g.Occupied=true;break;
+            }
+        }
         if(g.Occupied || g.Blocked)g.Invalid=true;
         bool unchanged=g.LayoutOnly;
         g.Level=g.Invalid?2:unchanged?0:1;
@@ -1191,8 +1213,8 @@ internal sealed partial class TimelineSurface
             }
             return;
         }
-        // 参数预览使用自身单位，不能把次数、超时上限或重试间隔画成确定的结束时间。
-        if(g.Op=="times" || g.Op=="timeout" || g.Op=="retry"){
+        // 参数预览使用自身单位，不能把超时上限或重试间隔画成确定的结束时间。
+        if(g.Op=="retry" || g.Block.IsWait){
             var item=g.Block;
             double x0=Math.Max(Label,Math.Min(ActualWidth-1,last.X));
             double y0=host.Header+item.Track*Row-host.TopOffset;
@@ -1203,7 +1225,6 @@ internal sealed partial class TimelineSurface
             long a=g.Op=="move"?b.Start+g.A-g.Start:g.A;
             long z=g.Z;
             if(g.Op=="move")MovedEnd(b,a,out z);
-            if(g.Op=="display")z=b.Start+g.Z;
             bool isRand=b.Mark=="random" || b.Mark=="randvar";
             long lo=b.Low,hi=b.High;
             if(isRand){
@@ -1259,11 +1280,12 @@ internal sealed partial class TimelineSurface
         }
     }
     string InvalidReason(Gesture g){
+        if(g.Blocked && (host.InBarrier(g.A,g.Block.Segment) || host.InBarrier(g.Z,g.Block.Segment)))return host.T(3);
         if(g.Blocked)return g.Block.TimedKey?host.EditWord(4):host.T(2);
         if(g.FoldPending)return host.T(6);
         if(g.Target!=null && g.Target.Locked)return host.T(44);
         if(g.Occupied)return host.T(3);
-        if(g.DiamondMove)return host.T(2);
+        if(g.DiamondMove && g.Drop==null)return host.T(2);
         return host.EditWord(3);
     }
     static bool ShiftPressed { get {return (Keyboard.Modifiers&ModifierKeys.Shift)!=0;} }
@@ -1298,9 +1320,13 @@ internal sealed partial class TimelineSurface
             host.Transfer(g.Block.Id,g.A,g.Block.Segment,"path~",false,collapse);
             return;
         }
+        if(g.Block.IsWait){
+            if(g.Z!=g.Block.WaitValue(g.Op))host.Edit(g.Block,g.Op,g.A,g.Z,false);
+            return;
+        }
         if(g.Block.Mark=="random" || g.Block.Mark=="randvar" || g.Block.Mark=="uncertain" || g.Block.Paths.Count>0){host.Edit(g.Block,g.Op,g.A,g.Z,false,"",collapse);return;}
         if(g.Target!=null)host.DropOn(g.Target,g.Block.Id);
-        if(g.Op=="display"?g.Z!=g.Block.Display:g.A!=g.Start || g.Z!=g.End || g.Boundary!="")
+        if(g.A!=g.Start || g.Z!=g.End || g.Boundary!="")
             host.Edit(g.Block,g.Op,g.A,g.Z,false,g.Boundary,collapse);
     }
     // 只绘制可见的固定间隔。每段随机或变量等待替代一次停顿，右界是下一次按下的起点。
@@ -1340,7 +1366,7 @@ internal sealed partial class TimelineSurface
     }
     void DrawSegments(DrawingContext dc,TimelineItem b,Rect rect,bool selected){
         if(!selected)DrawRepeatPauses(dc,b,rect,b.Start,b.End);
-        if(selected && !host.Grouped(b) && b.Editable && !b.Compact){
+        if(selected && !host.Grouped(b) && b.Editable && !b.IsBarrier && !b.Compact){
             dc.DrawRectangle(Brushes.White,null,new Rect(b.Right+Offset-4,rect.Y+4,3,rect.Height-8));
         }
     }

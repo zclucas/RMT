@@ -7,9 +7,13 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Input;
 
+internal sealed partial class TimelineItem {
+    internal string InlineTip;
+}
+
 internal sealed class TimelinePath {
     internal TimelineItem Owner;
-    internal string Path,Caption;
+    internal string Path,Caption,OwnerSerial;
     internal bool ReadOnly;
     internal int Unknown;
     internal long Duration;
@@ -31,20 +35,171 @@ internal sealed class TimelinePath {
     }
 }
 internal sealed partial class TimelineHost {
+
+    // 临时分支复用完整的局部投影、编辑手势和吸附。父时间轴只负责摆放和转发。
+    readonly Dictionary<string,TimelineHost> branchViews=new Dictionary<string,TimelineHost>();
+    Dictionary<string,string> branchPackets;
+    TimelineHost branchParent;
+    TimelinePath branchPath;
+    Canvas branchLayer;
+    // 主宏的搜索、循环和宏操作共用一个展开位置，临时轨道不参与普通预览的展开状态。
+    string inlineId;
+    internal bool IsBranch {get{return branchParent!=null;}}
+    internal TimelineHost BranchHost(string path){
+        TimelineHost child;
+        return path!=null && branchViews.TryGetValue(path,out child)?child:null;
+    }
+    internal bool InlineOpen(TimelineItem b){return b!=null && b.IsInlineOwner && b.Id==inlineId;}
+    internal bool Expanded(TimelineItem b){
+        return b.IsInlineOwner?InlineOpen(b):b.Paths.Count>0 && OpenPaths.Contains(b.Paths[0].Path);
+    }
+    static Dictionary<string,string> ExtractBranches(ref string value){
+        int at=value.IndexOf("\n^",StringComparison.Ordinal);
+        if(at<0)return null;
+        var result=new Dictionary<string,string>();
+        string root=value.Substring(0,at);
+        while(at>=0){
+            int start=value.IndexOf('\n',at+2);
+            if(start<0)return null;
+            string key=value.Substring(at+2,start-at-2);
+            if(!key.StartsWith("r.",StringComparison.Ordinal) || key.IndexOf(',')>=0)return null;
+            at=value.IndexOf("\n^",start,StringComparison.Ordinal);
+            result[key]=value.Substring(start+1,(at<0?value.Length:at)-start-1);
+        }
+        value=root;return result;
+    }
+    void BranchCommand(string value){
+        var f=value.Split(new[]{','},3);
+        if(f.Length!=3)return;
+        var child=BranchHost(f[0]);
+        if(child==null || child.Revision!=Revision || !f[1].StartsWith("TL_",StringComparison.Ordinal))return;
+        if(f[1]=="TL_CUT")ShareBranchCut(child,f[2]);
+        Dispatch(child.slot,f[1],f[2],requestIcon,child.send);
+    }
+    void ShareBranchCut(TimelineHost from,string ids){
+        string marker=ids==""?"":"otherScope";
+        if(from!=this)MarkCut(marker);
+        foreach(var child in branchViews.Values)
+            if(child!=from)child.MarkCut(marker);
+    }
+    internal TimelineHost RootView {get{return branchParent??this;}}
+    internal string LocalScope {get{return scope;}}
+    internal bool HasBranches {get{return branchViews.Count!=0;}}
+    void CloseBranches(){
+        if(branchLayer==null)return;
+        foreach(var c in branchViews.Values){
+            c.Relieve();c.DetachOwner();c.surface.ClearWheel();c.feedbackTimer.Stop();
+            c.TreeAt=null;c.pendingKey=null;c.branchParent=null;c.branchPath=null;
+            c.slot.Child=null;
+        }
+        branchViews.Clear();branchLayer.Children.Clear();
+        Children.Remove(branchLayer);branchLayer=null;
+    }
+    // 只还原重建前正在使用的时间轴焦点。模态窗口、树或文本框已接管时不干预。
+    void RestoreBranchFocus(TimelineHost previous,int index){
+        if(previous==null || index<0 || inlineId==null)return;
+        var paths=byId[inlineId].Paths;
+        if(index>=paths.Count)return;
+        var next=BranchHost(paths[index].Path);
+        if(next==null)return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(delegate{
+            if(next.branchParent!=this || owner==null || !owner.IsActive || !next.IsVisible || !next.IsEnabled)return;
+            var focused=Keyboard.FocusedElement;
+            if(focused==null || focused==previous.surface || focused==surface || focused==owner)
+                next.surface.Focus();
+        }));
+    }
+    void RestoreInline(string id){
+        if(IsBranch)return;
+        TimelineItem current=null;
+        if(id!=null)byId.TryGetValue(id,out current);
+        inlineId=current!=null && current.IsInlineOwner && CanExpand(current)?id:null;
+        SetFoldState(calls,inlineId!=null && current.IsMacroCall);
+    }
+    void OpenInline(TimelineItem b){
+        string next=b==null?null:b.Id;
+        if(next==inlineId)return;
+        CloseBranches();
+        RestoreInline(next);
+        send("O,"+Revision+","+(inlineId??""));
+    }
+    void BeginBranch(TimelinePath path){
+        if(BranchHost(path.Path)!=null)return;
+        string packet;
+        if(branchPackets==null || !branchPackets.TryGetValue(path.Path,out packet))return;
+        int cut=packet.IndexOf('\n');
+        var h=(cut<0?packet:packet.Substring(0,cut)).Split('|');
+        if(h.Length!=259 || h[0]!=Revision || h[122].Split(';')[0]!=path.Path)return;
+        if(branchLayer==null){
+            branchLayer=new Canvas{ClipToBounds=true};
+            Add(branchLayer,2,0,1);
+        }
+        var panel=new Border();
+        TimelineHost child=null;
+        child=new TimelineHost(panel,h,requestIcon,msg=>{
+            if(child!=null && child.branchParent!=null && !msg.StartsWith("L,",StringComparison.Ordinal))
+                child.branchParent.send("B,"+path.Path+","+msg);
+        });
+        child.branchParent=this;child.branchPath=path;
+        child.scale=scale;child.snapEnabled=snapEnabled;child.editMode=editMode;
+        child.TreeAt=point=>TreeAt==null?"":TreeAt(child.surface.TranslatePoint(point,surface));
+        foreach(int index in new[]{0,1,3})child.RowDefinitions[index].Height=new GridLength(0);
+        foreach(UIElement element in child.Children)if(element!=child.surface)element.Visibility=Visibility.Collapsed;
+        child.Height=child.Header+Lane;
+        panel.Child=child;branchViews.Add(path.Path,child);
+        branchLayer.Children.Add(panel);
+        Dispatch(panel,"TL_RESET",packet,requestIcon,child.send);
+        if(cutItems.Count>0)child.MarkCut("otherScope");
+    }
+    internal void PositionBranches(){
+        if(branchLayer==null)return;
+        foreach(var child in branchViews.Values){
+            var owner=child.branchPath.Owner;
+            int lane=VisibleRows.FindIndex(r=>r.Path==child.branchPath);
+            double top=Header+lane*Lane-TopOffset;
+            double left=Math.Max(0,owner.X-Left);
+            double hidden=Math.Max(0,Header-top);
+            var panel=child.slot;
+            panel.Width=Math.Max(Labels+1,surface.ActualWidth-left);
+            panel.Height=child.Header+Lane;
+            System.Windows.Controls.Canvas.SetLeft(panel,left);
+            System.Windows.Controls.Canvas.SetTop(panel,top-child.Header);
+            panel.Clip=new RectangleGeometry(new Rect(Labels,child.Header+hidden,panel.Width-Labels,
+                lane<0?0:Math.Max(0,Lane-hidden)));
+            double local=Math.Max(0,Left-owner.X);
+            if(child.Left!=local){
+                child.RestoreLeft(default(LeftAnchor));
+                child.surface.Refresh();
+            }
+        }
+    }
+    void FlattenBranch(List<TimelineItem> ordered){
+        var row=new TimelineRow();
+        autoRows.Clear();autoRows.Add(row);VisibleRows.Clear();VisibleRows.Add(row);
+        Lanes.Clear();Lanes.Add(row.Blocks);
+        foreach(var b in ordered){
+            if(b.Kind=="gap" || Filter(b))continue;
+            b.AutoRow=row;b.Track=0;
+            row.Blocks.Add(b);
+        }
+    }
     string scope="r",caption;
     internal readonly List<Tuple<string,long,string>> Ancestors=new List<Tuple<string,long,string>>();
     internal bool ReadOnly;
     internal bool Life;
-    bool showCalls;
     Button calls;
     bool IsLifecycleMain(TimelineItem b){return Life && b.Mark=="main";}
-    bool IsCall(TimelineItem b){return b.Mark=="call" || b.Mark=="trigger";}
-    internal bool CanExpand(TimelineItem b){return b.Paths.Count>0 && (!IsCall(b)||showCalls);}
+    internal bool CanExpand(TimelineItem b){
+        if(IsBranch || b.Paths.Count==0)return false;
+        if(!b.IsInlineOwner)return true;
+        return scope=="r" && !Life && !Partial && branchPackets!=null &&
+            (!b.IsMacroCall || b.Paths.Count==1) && b.Paths.All(p=>branchPackets.ContainsKey(p.Path));
+    }
     string[] pathWords;
     Button home;
     readonly TextBlock scopeTitle=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis};
     readonly HashSet<string> filtered=new HashSet<string>();
-    internal readonly HashSet<string> OpenPaths=new HashSet<string>();
+    readonly HashSet<string> OpenPaths=new HashSet<string>();
     readonly Dictionary<string,List<TimelineRow>> states=new Dictionary<string,List<TimelineRow>>();
     internal string P(int n){return pathWords[n];}
     internal string ParentPath {get{int i=scope.LastIndexOf('.');return i<0?"":scope.Substring(0,i);}}
@@ -65,7 +220,7 @@ internal sealed partial class TimelineHost {
             ScrollVertical(0);
         }
         caption=Decode(h[123]);
-        ReadOnly=h[128]=="1";
+        ReadOnly=h[128]=="1" || (IsBranch && branchPath.ReadOnly);
         scopeTitle.Text=Life?Word(21):(ParentPath==""?"":"↰ ")+caption.Split('›').Last().Trim();
         home.ToolTip=Life?Word(21):caption;
         System.Windows.Automation.AutomationProperties.SetName(home,Life?Word(21):caption);
@@ -76,15 +231,17 @@ internal sealed partial class TimelineHost {
         b.Pauses=new List<Tuple<long,long>>();b.Paths=new List<TimelinePath>();
         var info=f[18].Split(';');
         b.Choice=int.Parse(info[0]);b.Cycles=long.Parse(info[1]);b.Extra=long.Parse(info[2]);
-        b.Retry=long.Parse(info[3]);b.Timeout=long.Parse(info[4]);
+        b.Retry=long.Parse(info[3]);
         foreach(string raw in info[5].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){
             var span=raw.Split(':');
             b.Pauses.Add(Tuple.Create(long.Parse(span[0]),long.Parse(span[1])));
         }
-        if(info[6]!="")b.Lengths=info[6].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToArray();
+        // 记录引用的配置序号。相同次数的循环可能共享标签，重放时还需核对所属指令。
+        string serial=b.IsInlineOwner?Decode(info[4]):null;
+        if(b.IsInlineOwner)b.InlineTip=Decode(info[6]);
         foreach(var raw in info.Skip(7)){
             var fields=raw.Split(',');
-            var path=new TimelinePath{Owner=b,Path=fields[0],Caption=Decode(fields[1]),Duration=long.Parse(fields[2]),ReadOnly=fields[3]=="1",Unknown=int.Parse(fields[4])};
+            var path=new TimelinePath{Owner=b,OwnerSerial=serial,Path=fields[0],Caption=Decode(fields[1]),Duration=long.Parse(fields[2]),ReadOnly=fields[3]=="1",Unknown=int.Parse(fields[4])};
             foreach(var text in fields.Skip(5)){
                 var a=text.Split(':');
                 path.Blocks.Add(Tuple.Create(long.Parse(a[0]),long.Parse(a[1]),Decode(a[2]),a.Length>3?a[3]:""));
@@ -135,7 +292,9 @@ internal sealed partial class TimelineHost {
     }
     void SetExpansion(bool open){
         filtered.Clear();OpenPaths.Clear();
-        if(open)foreach(var b in items)if(CanExpand(b))OpenPaths.Add(b.Paths[0].Path);
+        if(open)foreach(var b in items)if(!b.IsInlineOwner && CanExpand(b))OpenPaths.Add(b.Paths[0].Path);
+        if(!open)OpenInline(null);
+        else if(inlineId==null)OpenInline(items.FirstOrDefault(b=>b.IsInlineOwner && CanExpand(b)));
         Rebuild(false);
     }
     Button FoldTool(string glyph,string tip,Action run){
@@ -154,27 +313,30 @@ internal sealed partial class TimelineHost {
         strip.Children.Add(FoldTool("\uE740",P(10),delegate{SetExpansion(true);}));
         strip.Children.Add(FoldTool("\uE73F",P(24),delegate{SetExpansion(false);}));
         calls=FoldTool("\uEF90",Word(20),delegate{
-            showCalls=!showCalls;
-            SetFoldState(calls,showCalls);
-            foreach(var b in items)if(IsCall(b)&&b.Paths.Count>0){
-                if(showCalls)OpenPaths.Add(b.Paths[0].Path);
-                else OpenPaths.Remove(b.Paths[0].Path);
+            if(Waiting || Partial)return;
+            // 优先切到选中的宏操作，否则先收起已展开的宏操作。
+            TimelineItem target=Selected;
+            if(target==null || !target.IsMacroCall || !CanExpand(target)){
+                if(inlineId==null || !byId.TryGetValue(inlineId,out target) || !target.IsMacroCall)
+                    target=items.FirstOrDefault(b=>b.IsMacroCall && CanExpand(b));
             }
-            Rebuild(false);
+            if(target!=null)Expand(target);
         });
         strip.Children.Add(calls);
     }
     internal void Expand(TimelineItem b,bool toggle=true){
         if(!CanExpand(b))return;
         var key=b.Paths[0].Path;
-        if(!OpenPaths.Add(key)&&toggle)OpenPaths.Remove(key);
+        if(b.IsInlineOwner)OpenInline(toggle && InlineOpen(b)?null:b);
+        else if(!OpenPaths.Add(key)&&toggle)OpenPaths.Remove(key);
         Rebuild(false);
     }
     void InsertPaths(TimelineRow row){
         foreach(var b in row.Blocks){
-            if(!CanExpand(b) || !OpenPaths.Contains(b.Paths[0].Path))continue;
+            if(!CanExpand(b) || !Expanded(b))continue;
             var visible=filtered.Contains(b.Paths[0].Path)?b.Paths.Skip(b.Choice-1).Take(1):b.Paths;
-            foreach(var path in visible.SelectMany(p=>p.Tracks())){
+            foreach(var path in b.IsInlineOwner?b.Paths.AsEnumerable():visible.SelectMany(p=>p.Tracks())){
+                if(b.IsInlineOwner)BeginBranch(path);
                 var sub=new TimelineRow{Path=path,Locked=true,Kind="path",Key=path.Caption};
                 VisibleRows.Add(sub);Lanes.Add(sub.Blocks);
             }
@@ -185,25 +347,11 @@ internal sealed partial class TimelineSurface {
     void DrawPath(DrawingContext dc,TimelinePath path,double y){
         var owner=path.Owner;
         bool alternative=owner.Paths.Count>1 && owner.Paths[owner.Choice-1].Path!=path.Path;
-        var brush=owner.Mark=="trigger"?Brushes.MediumPurple:alternative?Brushes.SlateGray:accent;
+        var brush=alternative?Brushes.SlateGray:accent;
         Text(dc,(path.ReadOnly?"↗ ":"↳ ")+path.Caption,5,y+Row/2,Label-8,ink);
+        if(owner.IsInlineOwner)return;
         dc.PushClip(new RectangleGeometry(new Rect(Label,y,ActualWidth-Label,Row)));
         long originMs=owner.Start+owner.Extra;
-        double originX=host.At(originMs,owner.Segment)+Offset;
-        if(owner.Lengths!=null){
-            double pos=originX;
-            int round=0;
-            foreach(long length in owner.Lengths){
-                originMs+=length;
-                double width=host.Project(originMs,false)+Offset-pos;
-                dc.PushOpacity(round==0?1:.60);
-                dc.DrawRectangle(brush,null,new Rect(pos,y+3,Math.Max(1,width-1),Row-6));
-                dc.Pop();
-                Text(dc,"×"+(++round)+"  "+length+" ms",pos+4,y+Row/2,width-6,Brushes.White);
-                pos+=width;
-            }
-            dc.Pop();return;
-        }
         long first=path.Duration>0?Math.Max(0,((long)host.Inverse(host.Left)-originMs)/path.Duration):0;
         long count=path.Duration<=0?Math.Min(owner.Cycles,1):owner.Cycles;
         long stride=1;
@@ -238,14 +386,17 @@ internal sealed partial class TimelineSurface {
         dc.Pop();
     }
     void DrawRange(DrawingContext dc,TimelineItem b,Rect rect){
-        double lo=host.At(b.Start+b.Low,b.Segment)+Offset,hi=host.Project(b.Start+b.High,false)+Offset;
+        double lo=(b.IsWait?host.WaitBoundary(b):host.At(b.Start+b.Low,b.Segment))+Offset;
+        double hi=(b.IsWait?b.Right:host.Project(b.Start+b.High,false))+Offset;
         var random=Rect.Intersect(rect,new Rect(lo,rect.Top,Math.Max(0,hi-lo),rect.Height));
         if(random.IsEmpty || random.Width<=0)return;
         dc.PushClip(new RectangleGeometry(random));
-        dc.PushOpacity(.28);
-        dc.DrawRectangle(Brushes.DarkGoldenrod,null,random);
-        dc.Pop();
-        dc.PushOpacity(.42);
+        if(!b.IsWait){
+            dc.PushOpacity(.28);
+            dc.DrawRectangle(Brushes.DarkGoldenrod,null,random);
+            dc.Pop();
+        }
+        dc.PushOpacity(b.IsWait?.24:.42);
         var pen=new Pen(Brushes.White,1);
         // Start before the boundary so the top-left corner is hatched as well.
         double first=lo+Math.Floor((random.Left-rect.Height-lo)/6)*6;
@@ -260,8 +411,8 @@ internal sealed partial class TimelineSurface {
         if(row!=null && row.Path!=null && button!=MouseButton.Middle){
             if(button==MouseButton.Left){
                 var path=row.Path;
-                long round=path.Duration==0?1:Math.Max(1,Math.Min(path.Owner.Cycles,1+(long)((host.Inverse(p.X-Offset)-path.Owner.Start-path.Owner.Extra)/path.Duration)));
-                if(!host.Life){
+                if(!host.Life && !path.Owner.IsInlineOwner){
+                    long round=path.Duration==0?1:Math.Max(1,Math.Min(path.Owner.Cycles,1+(long)((host.Inverse(p.X-Offset)-path.Owner.Start-path.Owner.Extra)/path.Duration)));
                     navigatedOnPress=true;
                     host.Navigate(path.Path,round);
                 }
@@ -278,7 +429,8 @@ internal sealed partial class TimelineSurface {
             Focus();last=p;
             bool arrow=host.CanExpand(b) && p.X-Offset-b.X<19;
             if(clicks==2){
-                if(!host.Life && !arrow)host.Navigate(b.Paths[b.Choice-1].Path);
+                if(!arrow && (host.IsBranch || b.IsInlineOwner))host.Pick(b,2);
+                else if(!host.Life && !arrow)host.Navigate(b.Paths[b.Choice-1].Path);
                 return true;
             }
             if(arrow || host.ReadOnly || host.Locked(b)){
@@ -294,7 +446,22 @@ internal sealed partial class TimelineSurface {
         var b=g.Block;
         long delta=(long)Math.Round((dx+host.Left-g.DownScroll)/host.Zoom);
         if(g.Op=="move")return false;
-        if(b.Mark=="random" || b.Mark=="randvar"){
+        if(b.IsWait){
+            long current=b.WaitValue(g.Op);
+            long target=Math.Max(0,b.Start+current+delta);
+            long snapped=SnapGapTime(target,b.Segment,out g.Snap);
+            long value=Math.Max(0,snapped-b.Start);
+            if(b.WaitInSeconds){
+                // 时长模式以整秒保存，跨过拖动阈值后至少调整一秒。
+                long change=(long)Math.Round(delta/1000.0,MidpointRounding.AwayFromZero);
+                if(change==0 && Math.Abs(dx)>=4)change=Math.Sign(delta);
+                value=Math.Max(1000,current+change*1000);
+            }else if(g.Op=="waitLow")value=Math.Min(value,b.High-1);
+            else value=Math.Min(uint.MaxValue,Math.Max(value,g.Op=="waitHigh"?b.Low+1:0));
+            if(value!=snapped-b.Start)g.Snap=double.NaN;
+            g.Z=value;
+            if(value==current){host.CancelPreview();CursorLayer();return true;}
+        }else if(b.Mark=="random" || b.Mark=="randvar"){
             if((g.Op=="lower" && b.LowVar) || (g.Op=="upper" && b.HighVar) || (g.Op!="lower" && g.Op!="upper"))return false;
             double line;
             long edge=b.Start+(g.Op=="lower"?b.Low:b.High);
@@ -306,9 +473,6 @@ internal sealed partial class TimelineSurface {
         }else if(g.Op=="downEdge")g.A=Math.Max(0,g.Start+delta);
         else if(g.Op=="upEdge")g.Z=Math.Max(0,g.End+delta);
         else if(g.Op=="retry")g.Z=Math.Max(0,b.Retry+delta);
-        else if(g.Op=="display")g.Z=Math.Max(1,b.Display+delta);
-        else if(g.Op=="timeout")g.Z=Math.Max(0,b.Timeout+delta);
-        else if(g.Op=="times")g.Z=Math.Max(0,b.Cycles+(long)Math.Round(delta/(double)Math.Max(1,b.Paths[0].Duration)));
         else return false;
         if(g.Op!="downEdge")g.A=b.Start;
         ProjectResize(g);
@@ -331,7 +495,10 @@ internal sealed partial class TimelineHost {
     internal void FromTree(string id,Point p,bool commit){
         if(ReadOnly || Waiting)return;
         var row=surface.PathAt(p);
-        if(p.X<Labels || row!=null && row.ReadOnly){Message(EditWord(3),2);return;}
+        var child=row==null?null:BranchHost(row.Path);
+        if(p.X<Labels || row!=null && row.ReadOnly || child!=null && surface.TranslatePoint(p,child.Canvas).X<Labels){
+            surface.MarkDrop(null,0,0);Message(EditWord(3),2);return;
+        }
         int segment;
         long time=surface.DropTime(p,row,out segment);
         string input="tree~"+(row==null?"":row.Path);
@@ -342,6 +509,17 @@ internal sealed partial class TimelineHost {
 }
 
 internal sealed partial class TimelineSurface {
+    // 分支只占一行，间隔保留为空白距离，原子命中优先于背后的等待。
+    TimelineItem BranchGapAt(Point p){
+        if(!host.IsBranch || p.X<Label || p.Y<host.Header || AtPoint(p).Any())return null;
+        double x=p.X-Offset;
+        for(int i=host.FirstRulerGap(x-3);i<host.Gaps.Count;i++){
+            var gap=host.Gaps[i];
+            if(gap.X>x+3)break;
+            if(gap.Start==gap.End?Math.Abs(x-gap.X)<=3:x>=gap.X && x<host.GapRight(gap))return gap;
+        }
+        return null;
+    }
     internal TimelinePath PathAt(Point point){
         var r=RowAt(point);
         return r==null?null:r.Path;
@@ -349,25 +527,82 @@ internal sealed partial class TimelineSurface {
     internal long DropTime(Point point,TimelinePath path,out int seg){
         long ms=host.Time(point.X-Offset,out seg);
         if(path==null)return ms;
+        var child=host.BranchHost(path.Path);
+        if(child!=null){
+            var translated=TranslatePoint(point,child.Canvas);
+            return child.Time(translated.X-child.Canvas.Offset,out seg);
+        }
         seg=0;
         var b=path.Owner;
         long local=Math.Max(0,ms-b.Start-b.Extra);
-        if(b.Lengths!=null){
-            foreach(long length in b.Lengths){
-                if(local<length)return local;
-                local-=length;
-            }
-        }
         return path.Duration>0 && b.Cycles>1 && local<path.Duration*b.Cycles?local%path.Duration:local;
     }
     TimelinePath proposed;
     long dropMs,dropDuration;
+    TimelineSurface branchTarget;
+    Rect branchIndicator=Rect.Empty;
+    bool branchInvalid;
+    void IndicateBranch(TimelineHost dest,int lane,long at,long span,int seg,bool invalid){
+        var view=dest.Canvas;
+        double x=dest.At(at,seg);
+        branchTarget=view;
+        view.branchInvalid=invalid;
+        view.branchIndicator=new Rect(x+view.Offset,dest.Header+lane*Row-dest.TopOffset+3,
+            Math.Max(TimelineHost.MinBlockWidth,dest.Project(at+span,false)-x),Row-6);
+        view.CursorLayer();
+    }
+    void ClearTransfer(){
+        if(branchTarget==null)return;
+        branchTarget.branchIndicator=Rect.Empty;
+        branchTarget.CursorLayer();
+        branchTarget=null;
+    }
+    // 跨区域拖放用目标控件自己的坐标转换，父层折叠、原子列不会污染子层时间。
+    bool TransferBranch(Gesture g,Point p){
+        var root=host.RootView;
+        if(!root.HasBranches || (g.Op!="move" && g.Op!="atomMove"))return false;
+        var main=root.Canvas;
+        var pos=TranslatePoint(p,main);
+        var row=main.RowAt(pos);
+        var dest=row!=null && row.Path!=null?root.BranchHost(row.Path.Path):root;
+        if(dest==host || (dest==null && !host.IsBranch))return false;
+        if(dest==null)dest=root;
+        var surface=dest.Canvas;
+        var point=TranslatePoint(p,surface);
+        g.FoldPending=false;g.Snap=double.NaN;g.Target=null;g.Blocked=g.Occupied=false;
+        g.At=dest.Time(point.X-surface.Offset,out g.Seg);
+        g.Ids=string.Join("+",host.Group(g.Block).Select(x=>x.Id));
+        g.Drop="path~"+dest.LocalScope;
+        long span=g.End-g.Start;
+        g.Blocked=dest.InBlockedGap(g.At,g.Seg) || dest.InBlockedGap(g.At+span,g.Seg);
+        g.Target=surface.RowAt(point);
+        g.Invalid=row==null || g.Target==null || g.Target.Locked || dest.ReadOnly || dest.Waiting ||
+            point.X<Label || point.X>=surface.ActualWidth || g.Blocked;
+        g.Level=g.Invalid?2:1;
+        if(g.Target!=null)IndicateBranch(dest,dest.VisibleRows.IndexOf(g.Target),g.At,span,g.Seg,g.Invalid);
+        if(g.Invalid){
+            host.CancelPreview();
+            host.Message(g.Blocked || (g.Target!=null && g.Target.Locked)?InvalidReason(g):host.EditWord(3),2);
+        }else host.Transfer(g.Ids,g.At,g.Seg,g.Drop,true);
+        CursorLayer();
+        return true;
+    }
     internal void MarkDrop(TimelinePath path,long ms,long duration){
+        ClearTransfer();
+        var dest=path==null?null:host.BranchHost(path.Path);
+        if(dest!=null){
+            proposed=null;
+            int seg=dest.SegmentAt(ms);
+            IndicateBranch(dest,0,ms,duration,seg,dest.InBlockedGap(ms,seg));
+            CursorLayer();
+            return;
+        }
         if(path==null && proposed==null)return;
         proposed=path;dropMs=ms;dropDuration=duration;
         CursorLayer();
     }
     void DrawDrop(DrawingContext dc){
+        if(!branchIndicator.IsEmpty)Shade(dc,branchIndicator,branchInvalid?Brushes.Firebrick:Brushes.DarkOrange);
         if(proposed==null)return;
         var b=proposed.Owner;
         int index=host.VisibleRows.FindIndex(r=>r.Path==proposed);
@@ -403,6 +638,7 @@ internal sealed partial class TimelineSurface {
     string hoverId;
     long hoverSince;
     internal void HoverPath(Point point){
+        if(host.IsBranch)return;
         if(drag!=null && host.Ancestors.Count>0 && point.Y<0 && point.Y>=-30 && point.X<180){
             if(breadcrumbSince<0)breadcrumbSince=clock.ElapsedMilliseconds;
             if(!parentOpen && clock.ElapsedMilliseconds-breadcrumbSince>=500){parentOpen=true;CursorLayer();}
@@ -413,11 +649,13 @@ internal sealed partial class TimelineSurface {
         var b=AtPoint(point).FirstOrDefault(x=>x.Paths.Count>0);
         if(b==null){hoverId=null;return;}
         if(hoverId!=b.Id){hoverId=b.Id;hoverSince=clock.ElapsedMilliseconds;}
-        else if(clock.ElapsedMilliseconds-hoverSince>=500 && !host.OpenPaths.Contains(b.Paths[0].Path))host.Expand(b,false);
+        else if(clock.ElapsedMilliseconds-hoverSince>=500 && !host.Expanded(b))host.Expand(b,false);
     }
     bool TransferMove(Gesture g,Point p){
         g.Drop=null;
         proposed=null;
+        ClearTransfer();
+        if(TransferBranch(g,p))return true;
         if(g.Op!="move")return false;
         var path=PathAt(p);
         if(parentOpen && p.Y>=0 && p.Y<host.Ancestors.Count*Row){

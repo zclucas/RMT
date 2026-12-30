@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <memory>
 #include <memory_resource>
+#include <random>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@
 #include <webp/decode.h>
 #include <emmintrin.h>
 #include "Orbit.h"
+#include "LegacyActions.h"
 #pragma comment(lib,"Xinput9_1_0.lib")
 using namespace Gdiplus;
 
@@ -32,6 +34,7 @@ float scale,top;
 constexpr int keyboardOnly=5;
 int mode=1;
 bool peripheral=false;
+bool anime=false;
 bool working;
 ULONGLONG idleStart;
 ARGB *output;
@@ -114,6 +117,13 @@ Frames idleFrames,idleBlinkFrames;
 Frames actionFrames,followupFrames;
 constexpr ULONGLONG dozeDurationMs=30000;
 std::filesystem::path petRoot;
+const char *packName(bool longForm,int number){
+    if(longForm)return number==1?"Anime1":"Anime2";
+    return number==1?"Chibi1":"Chibi2";
+}
+std::filesystem::path chibiExtras(){
+    return petRoot/L"Extensions"/L"Chibi1";
+}
 enum class DeskAction { Idle, Read, Iaido, Soccer, Doze, Sleep, Sequence };
 DeskAction deskAction=DeskAction::Idle;
 ULONGLONG actionStart=0;
@@ -405,7 +415,7 @@ struct Dizzy {
         }
         direction=orbit.update(now,dx/scale,dy/scale);
         if(!direction)return false;
-        if(!loadFrames(petRoot/L"Idle"/L"RMT_Dizzy.webp",columns,rows,poses)){
+        if(!loadFrames(chibiExtras()/L"RMT_Dizzy.webp",columns,rows,poses)){
             readyAt=now+5000;
             return false;
         }
@@ -440,7 +450,7 @@ struct Attention {
         bool busy=occupied || working;
         // 视线从双眼中心出发。进入、离开使用不同半径，避免在边缘来回触发。
         float dx=p.x-width*.5f,dy=p.y-offsetY-width+136*scale*1.05f;
-        if(dizzy.update(now,dx,dy,busy)){
+        if(!anime && dizzy.update(now,dx,dy,busy)){
             nearbySince=0;
             x=y=0;
             return;
@@ -526,7 +536,6 @@ Bitmap *Frames::frame(int index) const {
 }
 
 // 外设左右散步共用左走 V15，第三轮仅替换第 8～10 帧。
-std::filesystem::path miniRoot;
 struct Walk {
     Frames loop,blink;
     static constexpr unsigned cycleMs=2000;
@@ -534,7 +543,7 @@ struct Walk {
     bool load(){
         if(!peripheral)return false;
         if(!loop.empty())return true;
-        const auto root=miniRoot/L"WalkLeft";
+        const auto root=petRoot/L"Mini"/L"WalkLeft";
         // 外设只缓存缩小的步态和眨眼帧。最后加载本体，非空即表示依赖就绪。
         return loadFrames(root/L"RMT_WalkLeft_Blink_8-10_Pink_V15.webp",3,1,blink,miniCell)
             && loadFrames(root/L"RMT_WalkLeft_24_Loop_Pink_V15.webp",6,4,loop,miniCell);
@@ -587,17 +596,20 @@ struct Reading {
 
 // 每行对应一张图集，按起始、循环、收尾顺序排帧，末行透明补位不参与播放。
 struct Sequence {
-    std::string pack;
-    int line=0;
     int fps=0,enter=0,loop=0,repeat=0,leave=0;
-    bool directional=false;
+    bool directional=false,continuous=false;
     int duration() const {return enter+loop*repeat+leave;}
     int frameIndex(int index) const {
         if(index<enter)return index;
         if(index<enter+loop*repeat)return enter+(index-enter)%loop;
         return index-loop*(repeat-1);
     }
-    bool load(const std::filesystem::path &folder,const std::string &row){
+    // 持续播放只接续可循环的中段，单次表演在最后一帧截止。
+    int sample(ULONGLONG tick) const {
+        if(continuous && tick>=enter)return enter+int((tick-enter)%loop);
+        return frameIndex(tick<duration()?int(tick):duration()-1);
+    }
+    bool load(const std::filesystem::path &folder,const std::string &row,Frames &frames){
         std::istringstream fields(row);
         std::string stem;
         int columns,mirror;
@@ -611,40 +623,64 @@ struct Sequence {
         const int rows=(count+columns-1)/columns;
         if(count>256)return false;
         directional=mirror!=0;
-        return loadFrames(folder/("RMT_"+stem+".webp"),columns,rows,actionFrames);
+        return loadFrames(folder/("RMT_"+stem+".webp"),columns,rows,frames);
     }
 } sequence;
 
-// 每次中键重新枚举已安装包，仅解码下一个可用动作，安装、卸载无需重启。
-bool nextSequence(const std::filesystem::path &extensions,const Sequence &last){
-    std::vector<std::string> packs;
-    std::error_code ec;
-    for(std::filesystem::directory_iterator it(extensions,ec),end;!ec && it!=end;it.increment(ec)){
-        const auto name=it->path().filename().wstring();
-        if(name.size()!=9 || !name.starts_with(L"Actions") || name==L"Actions00"
-            || name.find_first_not_of(L"0123456789",7)!=std::wstring::npos)continue;
-        std::string pack{char(name[7]),char(name[8])};
-        if(pack>=last.pack)packs.push_back(pack);
+// 中键和自动播放共用候选表。只记录路径和时序，选中后才解码对应的图集。
+struct ActionEntry {
+    DeskAction kind;
+    int pack;
+    std::filesystem::path folder;
+    std::string key,row;
+};
+using Actions=std::vector<ActionEntry>;
+void readActions(Actions &pool,int pack,const std::filesystem::path &folder){
+    std::ifstream manifest(folder/L"actions.tsv",std::ios::binary|std::ios::ate);
+    if(!manifest || manifest.tellg()>64*1024)return;
+    // 旧混合包和已安装的分包可能仍含下架项，只读当前风格保留的动作。
+    const auto allowed=anime?animeActionIds:chibiActionIds;
+    manifest.seekg(0);
+    std::string row;
+    while(std::getline(manifest,row)){
+        const auto tab=row.find('\t');
+        if(tab==0 || tab>64 || row[0]=='#')continue;
+        const auto key=row.substr(0,tab);
+        if(allowed.find("|"+key+"|")==std::string_view::npos)continue;
+        pool.push_back({DeskAction::Sequence,pack,folder,key,row});
     }
-    std::sort(packs.begin(),packs.end());
-    for(const auto &pack:packs){
-        const auto folder=extensions/("Actions"+pack);
-        std::ifstream manifest(folder/L"actions.tsv",std::ios::binary|std::ios::ate);
-        if(!manifest || manifest.tellg()>64*1024)continue;
-        manifest.seekg(0);
-        Sequence next;
-        next.pack=pack;
-        std::string row;
-        while(std::getline(manifest,row)){
-            ++next.line;
-            if(last.pack==pack && next.line<=last.line)continue;
-            if(next.load(folder,row)){
-                sequence=std::move(next);
-                return true;
-            }
+}
+Actions availableActions(){
+    const auto root=petRoot/L"Extensions";
+    Actions pool;
+    std::error_code ec;
+    if(!std::filesystem::is_directory(root,ec))return pool;
+    auto extra=[&](DeskAction kind,int pack,const char *legacy,const char *file){
+        auto folder=root/packName(anime,pack);
+        if(*legacy && !std::filesystem::is_regular_file(folder/"actions.tsv",ec))folder=root/legacy;
+        if(std::filesystem::is_regular_file(folder/file,ec))
+            pool.push_back({kind,pack,folder,file,{}});
+    };
+    if(anime){
+        extra(DeskAction::Iaido,2,"Iaido","RMT_Iaido_Loop.webp");
+        extra(DeskAction::Soccer,1,"Soccer","RMT_Run_Loop.webp");
+    }else{
+        extra(DeskAction::Read,1,"","RMT_Read_Loop.webp");
+        extra(DeskAction::Doze,2,"Sleep","RMT_Doze_Loop.webp");
+    }
+    for(int pack:{1,2}){
+        const auto folder=root/packName(anime,pack);
+        if(std::filesystem::is_regular_file(folder/"actions.tsv",ec)){
+            readActions(pool,pack,folder);
+            continue;
+        }
+        // 已安装的旧版主题包可继续使用。混合主题只取当前画风，避免升级后重复。
+        for(int n=pack*10-9;n<=pack*10;n++){
+            const auto name=std::string(n<10?"Actions0":"Actions")+std::to_string(n);
+            readActions(pool,pack,root/name);
         }
     }
-    return false;
+    return pool;
 }
 
 constexpr int soccerRunLoops=4;
@@ -666,13 +702,24 @@ ULONGLONG actionFrameNumber(ULONGLONG elapsed,unsigned fps){
     return (elapsed*fps+fps/2)/1000;
 }
 
+std::mt19937 actionRng(GetTickCount()^GetCurrentProcessId());
+void shuffleActions(Actions &pool,std::string_view previous){
+    std::shuffle(pool.begin(),pool.end(),actionRng);
+    // 最后才重试上次的图集，其他版本损坏时仍可播放。
+    std::partition(pool.begin(),pool.end(),[previous](const auto &a){return a.key!=previous;});
+}
+
 // 每轮开始时按主桌宠画布中心选屏。拖动跨屏时保持本轮动作方向。
 struct ActionFacing {
     ULONGLONG cycle=0;
     bool initialized=false,mirror=false;
     void update(HWND hwnd,ULONGLONG now){
         const auto elapsed=now>=actionStart?now-actionStart:0;
-        const auto roundIndex=actionFrameNumber(elapsed,actionFps())/actionCycleFrames();
+        const auto tick=actionFrameNumber(elapsed,actionFps());
+        // 续播动作不再重复起势和收尾，朝向也只能在中段接缝处更新。
+        const auto roundIndex=deskAction==DeskAction::Sequence && sequence.continuous
+            ? (tick<sequence.enter?0:(tick-sequence.enter)/sequence.loop)
+            : tick/actionCycleFrames();
         if(initialized && cycle==roundIndex)return;
         POINT center{width/2,offsetY+width/2};
         if(!ClientToScreen(hwnd,&center))return;
@@ -702,10 +749,11 @@ void character(ULONGLONG now){
             actionStart+=dozeDurationMs;
             elapsed-=dozeDurationMs;
         }
-        const int index=int(actionFrameNumber(elapsed,actionFps())%actionCycleFrames());
+        const auto tick=actionFrameNumber(elapsed,actionFps());
+        const int index=int(tick%actionCycleFrames());
         const int shotStart=soccerRunLoops*actionFrames.count;
         if(deskAction==DeskAction::Sequence)
-            currentFrame.render(actionFrames.frame(sequence.frameIndex(index)));
+            currentFrame.render(actionFrames.frame(sequence.sample(tick)));
         else if(deskAction==DeskAction::Soccer && index>=shotStart)
             currentFrame.render(followupFrames.frame(index-shotStart));
         else
@@ -843,7 +891,7 @@ struct Sit {
         if(!peripheral)return false;
         if(tried)return !loop.empty();
         tried=true;
-        const auto root=miniRoot/L"Sit";
+        const auto root=petRoot/L"Mini"/L"Sit";
         if(!loadFrames(root/L"RMT_IdleToSit_10_V4.webp",5,2,enter,miniCell)
             || !loadFrames(root/L"RMT_SitLoop_24_V4.webp",6,4,loop,miniCell))return false;
         loadFrames(root/L"RMT_SitBlink_12-14_V4.webp",3,1,blink,miniCell);
@@ -1456,7 +1504,14 @@ void controller(Graphics &g,DWORD now){
     drawController(g,visiblePad(pad.Gamepad));
 }
 }
+static std::string activeKey,lastRandom,finishedManual;
+static int activePack=0;
+static ULONGLONG nextRandom=0,randomEnd=0;
 static void resetAction(){
+    activeKey.clear();
+    finishedManual.clear();
+    activePack=0;
+    nextRandom=randomEnd=0;
     currentFrame.source=nullptr;
     reading=Reading{};
     playback.clip=nullptr;
@@ -1476,35 +1531,91 @@ static bool loadPair(const std::filesystem::path &folder,const wchar_t *first,in
     actionFrames=std::move(initial);
     return true;
 }
+static bool playAction(const ActionEntry &entry){
+    const auto &folder=entry.folder;
+    switch(entry.kind){
+    case DeskAction::Read:
+        if(!reading.load(folder/entry.key))return false;
+        break;
+    case DeskAction::Iaido:
+        if(!loadFrames(folder/entry.key,8,12,actionFrames))return false;
+        break;
+    case DeskAction::Soccer:
+        if(!loadPair(folder,L"RMT_Run_Loop.webp",4,4,L"RMT_Shoot.webp",8,6))return false;
+        break;
+    case DeskAction::Doze:
+        if(!loadPair(folder,L"RMT_Doze_Loop.webp",6,10,L"RMT_Sleep_Loop.webp",6,6))return false;
+        break;
+    case DeskAction::Sequence:{
+        Sequence next;
+        if(!next.load(folder,entry.row,actionFrames))return false;
+        sequence=next;
+        break;
+    }
+    default:return false;
+    }
+    activePack=entry.pack;
+    activeKey=entry.key;
+    deskAction=entry.kind;
+    actionStart=GetTickCount64();
+    return true;
+}
 extern "C" void desk_cycle_action(int returnIdle){
     if(peripheral)return;
-    const auto previous=deskAction;
-    const auto last=sequence;
+    const auto previous=activeKey.empty()?finishedManual:activeKey;
     resetAction();
     if(returnIdle)return;
-    const auto extensions=petRoot/L"Extensions";
-    // 按枚举顺序跳过未安装的动作。双片段扩展必须完整安装。
-    if(previous<DeskAction::Read && reading.load(petRoot/L"Read"/L"RMT_Read_Loop.webp"))
-        deskAction=DeskAction::Read;
-    else if(previous<DeskAction::Iaido && loadFrames(extensions/L"Iaido"/L"RMT_Iaido_Loop.webp",8,12,actionFrames))
-        deskAction=DeskAction::Iaido;
-    else if(previous<DeskAction::Soccer && loadPair(extensions/L"Soccer",
-            L"RMT_Run_Loop.webp",4,4,L"RMT_Shoot.webp",8,6))
-        deskAction=DeskAction::Soccer;
-    else if(previous<DeskAction::Doze && loadPair(extensions/L"Sleep",
-            L"RMT_Doze_Loop.webp",6,10,L"RMT_Sleep_Loop.webp",6,6))
-        deskAction=DeskAction::Doze;
-    else if(nextSequence(extensions,last))
-        deskAction=DeskAction::Sequence;
-    actionStart=GetTickCount64();
+    const auto pool=availableActions();
+    auto it=std::find_if(pool.begin(),pool.end(),[&](const ActionEntry &a){return a.key==previous;});
+    if(it==pool.end())it=pool.begin();
+    else ++it;
+    for(;it!=pool.end();++it)if(playAction(*it)){
+        if(deskAction==DeskAction::Sequence)sequence.continuous=sequence.repeat>1;
+        return;
+    }
+}
+static ULONGLONG actionEnd(){
+    // 与 actionFrameNumber 同样按最近毫秒取整，避免 50 帧等片段收尾时提前闪回首帧。
+    const auto fps=actionFps();
+    return actionStart+(actionCycleFrames()*1000+fps/2)/fps;
+}
+static void autoplay(ULONGLONG now,bool busy){
+    static ULONGLONG last=0;
+    bool resume=last && now-last>1000;
+    last=now;
+    // 非周期的中键点播自然结束，记住位置，下一次中键仍可选到后一个动作。
+    if(!randomEnd && deskAction==DeskAction::Sequence && !sequence.continuous && now>=actionEnd()){
+        auto previous=std::move(activeKey);
+        resetAction();
+        finishedManual=std::move(previous);
+    }
+    if(randomEnd && (now>=randomEnd || busy || resume))resetAction();
+    if(busy || resume || deskAction!=DeskAction::Idle || !attention.dizzy.poses.empty()){
+        nextRandom=0;
+        return;
+    }
+    if(!nextRandom)nextRandom=now+std::uniform_int_distribution<int>(30000,60000)(actionRng);
+    if(now<nextRandom)return;
+    nextRandom=0;
+    auto pool=availableActions();
+    shuffleActions(pool,lastRandom);
+    for(const auto &entry:pool){
+        if(!playAction(entry))continue;
+        attention=Attention{};
+        lastRandom=entry.key;
+        // 主题动作含进入、规定次数的循环、收尾。趴读三轮，瞌睡接两轮熟睡。
+        if(deskAction==DeskAction::Read)randomEnd=actionStart+9000;
+        else if(deskAction==DeskAction::Doze)randomEnd=actionStart+dozeDurationMs+6000;
+        else randomEnd=actionEnd();
+        break;
+    }
 }
 extern "C" void desk_stop_animation(const char *id){
+    if(peripheral)return;
     const std::string_view name(id);
-    if((name=="pet-iaido" && deskAction==DeskAction::Iaido)
-        || (name=="pet-soccer" && deskAction==DeskAction::Soccer)
-        || (deskAction==DeskAction::Sequence && name=="pet-actions"+sequence.pack)
-        || (name=="pet-sleep" && (deskAction==DeskAction::Doze || deskAction==DeskAction::Sleep)))
-        resetAction();
+    auto pack=anime?(name=="pet-anime1"?1:name=="pet-anime2"?2:0)
+                   :(name=="pet-chibi1"?1:name=="pet-chibi2"?2:0);
+    if(pack && (pack==activePack || (pack==1 && !attention.dizzy.poses.empty())))resetAction();
 }
 extern "C" void desk_close(){
     resetAction();
@@ -1536,6 +1647,9 @@ extern "C" void desk_peripheral(){
     peripheral=true;
     mode=0; // 收到首次配置后再绘制，避免短暂显示错误的外设。
 }
+extern "C" void desk_anime(){
+    anime=true;
+}
 extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     GdiplusStartupInput init;
     if(GdiplusStartup(&token,&init,nullptr)!=Ok)return 0;
@@ -1543,9 +1657,9 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     scale=size/320.f;top=(float)padTop;
     canvas=new Bitmap(size,size+padTop,size*4,PixelFormat32bppPARGB,pixels);
     if(canvas->GetLastStatus()!=Ok)return 0;
-    auto root=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet";
-    const auto idleRoot=(peripheral?root/L"Mini":root)/L"Idle";
+    petRoot=std::filesystem::path(dir).parent_path().parent_path()/L"Images"/L"Soft"/L"Pet";
     const int frameSize=peripheral?miniCell:cell;
+    const auto idleRoot=(peripheral?petRoot/L"Mini":petRoot)/L"Idle";
     if(loadFrames(idleRoot/L"RMT_idle_Pink.webp",6,3,idleFrames,frameSize))
         playback.bitmap=std::make_unique<Bitmap>(frameSize,frameSize,PixelFormat32bppPARGB);
     if(!playback.bitmap || playback.bitmap->GetLastStatus()!=Ok){
@@ -1555,8 +1669,6 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
         return 0;
     }
     loadFrames(idleRoot/L"RMT_Idle_V2_Blink_12-14.webp",3,1,idleBlinkFrames,frameSize);
-    if(peripheral)miniRoot=root/L"Mini";
-    else petRoot=root;
     idleStart=GetTickCount64();
     return 1;
 }
@@ -1568,6 +1680,14 @@ extern "C" int desk_configure(const char *name){
     int fields=sscanf_s(name,"%d,%*d,%*d,%x,%d,%x,%x,%x,%x,%x,%x,%x,%d,%d,%d",&m,&rgb,&layout,
         &extra[0],&extra[1],&extra[2],&extra[3],&extra[4],&extra[5],&extra[6],&visible,&source,&joySlot);
     if(fields<2)return 0;
+    if(!peripheral){
+        const bool wantAnime=m==2;
+        if(anime!=wantAnime){
+            resetAction();
+            anime=wantAnime;
+        }
+        return 1;
+    }
     for(auto &c:extra)c|=0xff000000;
     if(source<Both || source>Macro)source=Both;
     setVirtualSlot(joySlot);
@@ -1575,7 +1695,7 @@ extern "C" int desk_configure(const char *name){
     keySource=source;
     showMini=visible!=0;
     ps5=layout==1;
-    m=peripheral?std::clamp(m,2,keyboardOnly):1;
+    m=std::clamp(m,2,keyboardOnly);
     if(mode!=m){
         mouseMotion={};
         mouseX=mouseCenter;
@@ -1675,6 +1795,7 @@ extern "C" void desk_input(HRAWINPUT h){
 }
 // 主桌宠单独接收窗口内坐标，外设不参与视线跟随和气泡。
 extern "C" void desk_attention(HWND hwnd,int busy,float dt){
+    autoplay(GetTickCount64(),busy || working);
     const auto now=GetTickCount64();
     if(directionalAction()){
         attention.lastFrame=now; // 与 desk_draw 使用同一时刻，避免在循环边界错开一帧。

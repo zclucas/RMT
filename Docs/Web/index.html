@@ -5415,13 +5415,16 @@ node Docs/Web/JS/SingleHtml.js
 <h3>新增</h3>
 <ul>
 <li><strong>外设</strong>：可显示物理按键、宏按键或两者。</li>
-<li><strong>桌宠</strong>：鼠标靠近后眼球独立跟随。</li>
-<li><strong>桌宠</strong>：待机时用鼠标绕两圈，若梦兔会晕头转向。</li>
-<li><strong>桌宠</strong>：中键切换动作，可下载居合斩、足球射门和瞌睡。</li>
+<li><strong>桌宠</strong>：可选不显示、Q版或动漫，默认 Q 版。</li>
+<li><strong>桌宠</strong>：两种风格共用 Q 版待机，双眼跟随鼠标。</li>
+<li><strong>桌宠</strong>：两种风格各有两个扩展，空闲时随机播放同风格动作。</li>
+<li><strong>桌宠</strong>：Q 版新增 40 个战斗、竞速、竞技和闯关动作。</li>
+<li><strong>桌宠</strong>：中键切换动作，Shift + 中键回到待机。</li>
+<li><strong>桌宠</strong>：安装 Q 版扩展 1 后，鼠标绕两圈可触发眩晕。</li>
 <li><strong>外设</strong>：支持键盘、键鼠、键鼠游戏和手柄，默认不显示。</li>
 <li><strong>外设</strong>：迷你桌宠随键盘和手柄按键跳动，可单独关闭。</li>
-<li><strong>外设</strong>：空闲 12 秒后小兔坐下，按键时立即跳起。</li>
-<li><strong>外设</strong>：键盘空闲 30 秒后，小兔慢走两轮共 80 秒，无阴影。</li>
+<li><strong>外设</strong>：内置坐姿动画，空闲 12 秒后坐下，按键时跳起。</li>
+<li><strong>外设</strong>：内置行走动画，键盘空闲 30 秒后散步。</li>
 <li><strong>VIIPER</strong>：独立下载、提权安装并检测 USBIP 驱动。</li>
 <li><strong>MCP</strong>：支持多层流程控制、运行工作目录和搜索模式。</li>
 <li><strong>MCP</strong>：支持浏览器持久化，导出时清理未引用配置。</li>
@@ -5469,6 +5472,7 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>菜单主题</strong>：托盘右键与输入框右键菜单改为自定义主题样式。</li>
 <li><strong>图标设置</strong>：窗口高度自适应，移除取消按钮。</li>
 <li><strong>宏操作</strong>：「所有宏」改为「其他宏」，排除当前宏。</li>
+<li><strong>桌宠</strong>：重绘耳机摇摆和芭蕾展翅，补回误删的发丝并清除发间白底。</li>
 <li><strong>桌宠</strong>：呼吸每三轮眨眼一次。</li>
 <li><strong>桌宠</strong>：动画使用 WebP，复用相同图块以节省内存。</li>
 <li><strong>桌宠</strong>：看书时双腿放平，降低动画内存占用。</li>
@@ -5583,6 +5587,20 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>时间轴</strong>：固定时长等待沿用长间隔压缩，块上显示实际时长。</li>
 <li><strong>时间轴</strong>：精简右键菜单，多选支持复制、剪切、删除和整体移动。</li>
 <li><strong>时间轴</strong>：单选用右手柄调时，拖动时显示虚线预览。</li>
+<li><strong>时间轴</strong>：移动和增量移动逐条显示为原子，不计入时长。</li>
+<li><strong>时间轴</strong>：鼠标、按键检测和手柄检测统一显示为原子。</li>
+<li><strong>时间轴</strong>：搜索、搜索Combo 和 YOLO 可展开编辑真假分支。</li>
+<li><strong>时间轴</strong>：如果和如果 Pro 占 200 ms，可展开编辑分支。</li>
+<li><strong>时间轴</strong>：输入、输出和提示逐条显示为原子。</li>
+<li><strong>时间轴</strong>：等待逐条独立显示，支持调整固定时长和随机范围。</li>
+<li><strong>时间轴</strong>：循环可展开编辑一轮，按键跨越时显示加号。</li>
+<li><strong>时间轴</strong>：搜索、等待和循环跨轨也不能重叠。</li>
+<li><strong>时间轴</strong>：流程控制按普通原子显示。</li>
+<li><strong>时间轴</strong>：运行、截图、浏览器等九类指令按原子显示。</li>
+<li><strong>时间轴</strong>：隐藏注释和区块外框，直接编辑区块内指令。</li>
+<li><strong>时间轴</strong>：触发和调用可直接编辑目标宏，同步所有引用。</li>
+<li><strong>时间轴</strong>：进程、窗口信息、窗口操作、控件信息和控件操作按原子显示。</li>
+<li><strong>时间轴</strong>：指令悬停提示与逻辑树文字一致。</li>
 <li><strong>时间轴</strong>：插入原子后连点仍合并显示，重开宏也保留。</li>
 <li><strong>时间轴</strong>：单独修改一击后，前后节奏相同的点击各自成组。</li>
 <li><strong>时间轴</strong>：随机间隔内部禁止插入，相邻数值随机间隔自动合并。</li>
@@ -5693,6 +5711,7 @@ node Docs/Web/JS/SingleHtml.js
 <li><strong>界面宏</strong>：修复浮窗跟随游戏时 RMT 界面鼠标指针消失。</li>
 <li><strong>按键替换</strong>：键鼠和手柄按钮等宽显示，移除多余底框。</li>
 <li><strong>时间轴</strong>：修复有独立按键时删除点击失败。</li>
+<li><strong>时间轴</strong>：修复原子后方无法添加按键的问题。</li>
 <li><strong>时间轴</strong>：按键可吸附随机间隔边界，移动时保留其他事件时刻。</li>
 <li><strong>剪贴板</strong>：修复复制普通按键时误报缺少指令依赖。</li>
 <li><strong>时间轴</strong>：粘贴时原子中心、时长指令起点对齐光标。</li>

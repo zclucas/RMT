@@ -308,7 +308,7 @@
                 {key: "PeripheralKeyType", def: 1, ctrl: "CmbPeripheralKeyType", kind: "cmb"},
                 {key: "PeripheralShowPet", def: true, ctrl: "ChkPeripheralShowPet", kind: "chk"},
                 {key: "PeripheralScale", def: 100, ctrl: "PeripheralScaleCon", val: "PeripheralScaleVal", kind: "sld"}]},
-            {id: "pet", fields: [{key: "ShowPet", def: false, ctrl: "ChkPetShow", kind: "chk"},
+            {id: "pet", fields: [{key: "ShowPet", def: 1, ctrl: "CmbPetMode", kind: "cmb0"},
                 {key: "PetScale", def: 100, ctrl: "PetScaleCon", val: "EditPetScale", kind: "sld"},
                 {key: "PetHideFullscreen", def: false, ctrl: "ChkPetFullscreen", kind: "chk"},
                 {key: "PetShowButtons", def: true, ctrl: "ChkPetButtons", kind: "chk"},
@@ -362,6 +362,8 @@
     }
 
     _SettingFieldCur(f) {
+        if (f.key == "ShowPet")
+            return PetHost.DisplayMode
         if (f.kind == "chkMy")
             return !!MySoftData.CMDTip
         if (f.kind == "pwd")
@@ -462,10 +464,8 @@
             CfgWrite(1, SettingFile, SettingSection, "PeripheralDisplayType")
             CfgWrite(1, SettingFile, SettingSection, "PeripheralKeyType")
         }
-        if (modId == "pet") {
-            PetHost.ApplyEnabled(false)
-            CfgWrite(0, SettingFile, SettingSection, "ShowPet")
-        }
+        if (modId == "pet")
+            PetHost.ApplyDisplayType(MainSoftData.ShowPet)
         if (modId == "yolo")
             this._RefreshYoloSettings()
         if (modId == "translate")
@@ -578,7 +578,10 @@
             case "uiScale":
                 this._ApplySettingUiScale(def)
             case "sld":
-                MainSoftData.%f.key% := def
+                if (f.key == "PetScale")
+                    this._ApplySliderValue(f.key, def)
+                else
+                    MainSoftData.%f.key% := def
                 shown := this._ConvertSettingSliderValue(f.key, def)
                 try this.ui.Update(f.ctrl, "Value", String(shown))
                 if (f.HasOwnProp("val"))
@@ -660,6 +663,14 @@
 
     ; 旧 0 基配置下拉：按当前选项文本保存固定编号，显示顺序可以独立调整。
     OnComboIndex0(fieldName, state, ctrl, event) {
+        if fieldName == "ShowPet" {
+            idx := this.ui.Query(ctrl ">SelectedIndex")
+            if !IsInteger(idx) || idx < 0 || idx > PetHost.MaxDisplayMode || PetHost.DisplayMode == idx
+                return
+            PetHost.ApplyDisplayType(Integer(idx))
+            this._RefreshAllSettingModules()
+            return
+        }
         MainSoftData.%fieldName% := RuntimeChoice.Definitions.Has(fieldName)
             ? RuntimeChoice.Code(fieldName, this.ui.Query(ctrl)) : Integer(this.ui.Query(ctrl ">SelectedIndex"))
         this.MarkSettingDirty(ctrl)
@@ -1789,12 +1800,6 @@
         if (fieldName == "PeripheralShowPet") {
             PeripheralHost.Configure()
             this.MarkSettingDirty(ctrl)
-            return
-        }
-        if (fieldName == "ShowPet") {
-            PetHost.ApplyEnabled(MainSoftData.ShowPet)
-            CfgWrite(MainSoftData.ShowPet ? 1 : 0, SettingFile, SettingSection, "ShowPet")
-            this._RefreshAllSettingModules()
             return
         }
         if (fieldName == "PetShowButtons")

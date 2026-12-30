@@ -4,9 +4,10 @@
         this._tlLayouts := Map()
         if this.HasOwnProp("_tlRestoreRows")
             this.DeleteProp("_tlRestoreRows")
-        this._tlPath := "r", this._tlViews := Map()
+        this._tlPath := "r", this._tlViews := Map(), this._tlOpenInline := ""
         this._tlScopes := Map(), this._tlLife := false
         this._tlHooks := "", this._tlHookUndo := [], this._tlHookRedo := []
+        this._tlTargetEdits := Map(), this._tlWrappedRows := ""
     }
 
     _TLInterval(job,node,ms) {
@@ -36,8 +37,8 @@
 
     _TLScope(path,nodes,configs,caption,parent:="",owner:=0,field:="",slot:=0,readOnly:=false,register:=true) {
         j := {path:path,nodes:nodes,configs:configs,caption:caption,parent:parent,owner:owner,field:field,slot:slot,
-            readOnly:readOnly,blocks:[],time:0,segment:0,held:Map(),vars:Map(),pos:0,low:0,high:0,parallel:0,
-            control:"",incoming:Map(),forward:Map(),unsafe:false,keys:Map(),tasks:Map(),forks:[],rev:this._tlRevision,stack:[]}
+            readOnly:readOnly,blocks:[],time:0,segment:0,held:Map(),pos:0,low:0,high:0,parallel:0,
+            control:"",incoming:Map(),forward:Map(),unsafe:false,keys:Map(),rev:this._tlRevision,stack:[]}
         if nodes.Length>=512
             j.templates := Map()
         if register
@@ -48,7 +49,7 @@
     ; 根层按保留的节点 ID 查找已解析事件。只平移固定间隔与独立点击，
     ; 按下、松开、控制流及跨段事件仍按新上下文配对。
     _TLReuseEvent(j,node) {
-        if j.control!="" || j.segment || j.forward.Count || !j.previous.Has(node.id)
+        if j.HasOwnProp("wrap") || j.control!="" || j.segment || j.forward.Count || !j.previous.Has(node.id)
             return false
         b := j.previous[node.id]
         if (b.kind!="key" && b.kind!="gap") || b.pair || b.mark!="" || b.segment || b.HasOwnProp("dead") || !(b.raw==node.text)
@@ -134,7 +135,66 @@
         return true
     }
 
+    ; 注释与区块边界只参与写回。正文沿用外层时钟、按键配对和分支名额。
+    ; 到达第一条隐藏指令才建立位置表，普通大宏仍走原有的增量解析。
+    _TLHiddenNode(j,node) {
+        if !RegExMatch(node.text,"^(?:按键|间隔)_") {
+            head := StrSplit(CmdStripCurPos(node.text),["_","|"],,2)[1]
+            SplitSerialTextAndNumbers(GetCmdStr(head),&name,&num)
+            cmd := GetCommandKey(name)
+            if cmd=="注释" || cmd=="区块注释" {
+                if !j.HasOwnProp("wrap") {
+                    j.wrap := {roots:j.nodes,edges:[],stack:Map(),level:0,row:j.pos}
+                    j.nodes := []
+                    loop j.pos
+                        j.nodes.Push(j.wrap.roots[A_Index])
+                }
+                w := j.wrap
+                if !w.level
+                    w.row++
+                edge := {at:j.pos,raw:this._TLNodeCmd(node),row:w.level ? 0 : w.row,kind:"note"}
+                w.edges.Push(edge)
+                if cmd=="注释" || num=="" || InStr(head,"🚫")
+                    return true
+                serial := cmd num
+                if w.stack.Has(serial) || w.level>=64
+                    return true
+                try d := this._TimelineConfig(j,cmd,num,GetCmdStr(head))
+                catch
+                    return true
+                edge.kind := "open", edge.serial := serial, edge.original := d.BodyMacro
+                w.stack[serial] := true, w.level++
+                try {
+                    if d.BodyMacro!="" {
+                        for i,raw in SplitMacro(GetLangMacro(d.BodyMacro,1)) {
+                            if node.children.Has(i)
+                                child := node.children[i]
+                            else {
+                                if ++this._tlVisits>50000
+                                    this._TLFail()
+                                child := {id:node.id "b" i,text:raw,children:[]}
+                            }
+                            this._TLReadNode(j,child)
+                        }
+                    }
+                } finally {
+                    w.level--, w.stack.Delete(serial)
+                    w.edges.Push({at:j.pos,kind:"close"})
+                }
+                return true
+            }
+        }
+        if j.HasOwnProp("wrap") {
+            if !j.wrap.level
+                j.wrap.row++
+            j.nodes.Push(node)
+        }
+        return false
+    }
+
     _TLReadNode(j,node) {
+        if this._TLHiddenNode(j,node)
+            return
         j.pos++
         n := j.blocks.Length, t := j.time
         failKey := j.path "." j.pos "fail"
@@ -176,24 +236,17 @@
                     e.block.mark := "fork"
                 e.block.label .= " ↗"
             }
-        } else if (b.mark=="up")
+        } else if (b.mark=="up" && !j.HasOwnProp("inline"))
             j.incoming[b.identity] := b
         else if (b.identity && j.forward.Has(b.identity))
             b.mark := "repeat"
-        if (b.kind=="point" || b.HasOwnProp("paths") || b.kind=="unknown") {
-            assigned := RegExMatch(b.raw,"^[^_0-9]+_([^_]+)_(\d+)$",&m) && GetCommandKey(StrSplit(b.raw,"_")[1])=="变量"
-            if assigned
-                j.vars[Trim(m[1],"{}")] := m[2]
-            else
-                j.vars.Clear()
-        }
         if (b.mark=="random" || b.mark=="randvar" || b.HasOwnProp("low")) {
             j.low += b.low, j.high += b.high
         } else
             j.low += j.time-t, j.high += j.time-t
         if (b.HasOwnProp("stop") && b.stop)
             j.control := b.stop
-        if (b.mark=="repeat" || b.mark=="up" || b.kind=="unknown" || b.mark=="variable" || b.mark=="randvar" || b.HasOwnProp("unsafe"))
+        if (b.mark=="repeat" || (b.mark=="up" && !j.HasOwnProp("inline")) || b.kind=="unknown" || b.mark=="variable" || b.mark=="randvar" || b.HasOwnProp("unsafe"))
             j.unsafe := true
     }
 
@@ -214,19 +267,6 @@
         if j.held.Count {
             this._TLMarkHeld(j)
             j.unsafe := true
-        }
-        for fork in j.forks {
-            if (fork.pause<0) {
-                j.parallel := Max(j.parallel,fork.until)
-                fork.b.label .= " ↗ " fork.until " ms"
-            } else
-                fork.b.label .= " ↗ ?"
-
-            for k in fork.keys
-                if j.keys.Has(k) {
-                    fork.b.label .= " ⚠ " StrSplit(k,Chr(31))[-1]
-                    break
-                }
         }
         if j.HasOwnProp("templates")
             j.DeleteProp("templates")
@@ -263,7 +303,7 @@
         old := this._tlReuse[group.id]
         if !old.HasOwnProp("body") || old.readOnly || old.group!=group.id || old.field!=field || old.slot!=slot
             || !(old.caption==caption) || !(old.body==body) || old.nodes.Length!=group.children.Length
-            || old.unsafe || old.segment || old.refs.Count || old.control!="" || old.forks.Length
+            || old.unsafe || old.segment || old.refs.Count || old.control!=""
             || old.incoming.Count || old.held.Count || old.forward.Count || !old.nodes.Length
             return
         for i,n in old.nodes
@@ -278,14 +318,14 @@
         return c
     }
 
-    _TLChild(j,node,field,body,caption,slot:=0,branch:=0,readOnly:=false) {
+    _TLChild(j,node,field,body,caption,slot:=0,branch:=0,readOnly:=false,inline:=false,target:="") {
         path := j.path "." j.pos "b" branch
         if (StrLen(path)>180 || this._tlScopes.Count>=4096)
             this._TLFail()
         group := branch && node.children.Length>=branch ? node.children[branch] : node
-        if !readOnly && !j.readOnly && (group!=node || field=="BodyMacro") {
+        if !readOnly && !j.readOnly && group!=node {
             cached := this._TLReuseChild(j,path,group,body,j.caption " › " caption,field,slot)
-            if IsObject(cached)
+            if IsObject(cached) && cached.HasOwnProp("inline")==inline
                 return cached
         }
         nodes := []
@@ -293,7 +333,7 @@
             for i,raw in SplitMacro(GetLangMacro(body,1)) {
                 if (++this._tlVisits>50000)
                     this._TLFail()
-                if (!readOnly && (group!=node || field=="BodyMacro") && i<=group.children.Length)
+                if (!readOnly && group!=node && i<=group.children.Length)
                     nodes.Push(group.children[i])
                 else
                     nodes.Push({id:"v" path "n" i,text:raw,children:[]})
@@ -301,7 +341,13 @@
         }
         c := this._TLScope(path,nodes,j.configs,j.caption " › " caption,j.path,j.pos,field,slot,j.readOnly||readOnly)
         c.body := body
-        if !c.readOnly
+        if inline
+            c.inline := true
+        if IsObject(target) {
+            c.targetItem := target
+            c.targetTable := GetItemTableGlobal(target.ID)
+            c.linkKey := "Macro." target.ID
+        } else if !c.readOnly
             c.linkKey := this._TLSerial(this._TLNodeCmd(node)) "." field "." slot
         c.group := group==node && branch ? "" : group.id
         for child in nodes
@@ -311,8 +357,6 @@
     }
 
     _TLTarget(d) {
-        if (d.MacroType=="当前宏")
-            return this._tlOwner
         table := GetMacroTypeTargetTable(d.MacroType,d.Serial)
         if !table
             return ""
@@ -320,192 +364,110 @@
         return i ? table.Items[i] : ""
     }
 
+    ; 同一条目的触发和调用共用正文。目标从全局条目草稿读取，不能写进宏操作指令本身。
+    _TLMacroAction(j,node,d) {
+        trigger := d.CallType=="触发"
+        if !trigger && d.CallType!="插入到当前宏"
+            return this._TimelineAdd(j,node,"point",GetLang(d.CallType))
+        label := GetLang(trigger ? "触发" : "调用")
+        if !trigger
+            label .= " ×" (IsInteger(d.InsertCount) ? d.InsertCount : VariableInputText("{" Trim(d.InsertCount,"{}") "}",true))
+        b := this._TimelineAdd(j,node,"container",label,200,trigger ? "trigger" : "call")
+        ; 写回校验及子层只需占位。禁止沿引用链继续构造子宏，包含互相引用的宏。
+        if !j.HasOwnProp("nodes") || j.path!="r" || j.HasOwnProp("inline") || d.MacroType=="当前宏"
+            return b
+        target := this._TLTarget(d)
+        if !IsObject(target) || IsMacroFirstCmdGraphStart(text := ItemMacroEditors.Text(target)) {
+            b.label := "⚠ " label
+            return b
+        }
+        if this.HasOwnProp("_tlOwner") && target==this._tlOwner
+            return b
+        caption := target.HasProp("Remark") && target.Remark!="" ? target.Remark : GetLang(d.MacroType) " " d.Index
+        b.label .= " · " caption
+        ; 超出子层解析上限时仍保留占位，避免继续推算出错误的主宏时长。
+        try body := this._TLChild(j,node,"Macro",text,caption,0,1,false,true,target)
+        catch ValueError {
+            b.label := "⚠ " b.label
+            return b
+        }
+        b.paths := [body.path], b.choice := 1, b.cycles := trigger || d.InsertCount!=0
+        b.extra := 0, b.retry := -1, b.pauses := ""
+        return b
+    }
+
     _TLContainer(j,node,cmd,d) {
         serial := d.SerialStr
         if this._tlStack.Has(serial)
             return this._TimelineAdd(j,node,"unknown","↻ " serial,0,"recursive")
         this._tlStack[serial] := true
-        try return this._TLDescribe(j,node,cmd,d)
+        try return this._TLInlineBlock(j,node,cmd,d)
         finally this._tlStack.Delete(serial)
     }
 
-    _TLDescribe(j,node,cmd,d) {
-        name := GetLang(cmd), paths := [], cycles := 1, ctrl := "", unknown := false, unsafe := false
-        id := j.path "." j.pos, preview := this._tlViews, extra := 0, retry := -1, timeout := -1
-        parallel := false, kind := "container", mark := "scope", condition := false, forever := false
-        if (cmd=="循环") {
-            paths.Push(this._TLChild(j,node,"LoopBody",d.LoopBody,name,0,node.children.Length))
-            cycles := d.LoopCount, mark := "loop", condition := CmdEnumZh(d.CondiType,CmdEnumCondiNames())!="无"
-        } else if (cmd=="区块注释") {
-            SplitSerialTextAndNumbers(d.SerialStr,&blockName,&number)
-            name .= number
-            paths.Push(this._TLChild(j,node,"BodyMacro",d.BodyMacro,name))
-        } else if (cmd=="宏操作") {
-            action := d.CallType
-            if (action!="插入到当前宏" && action!="触发") {
-                current := d.MacroType=="当前宏"
-                b := this._TimelineAdd(j,node,current && action=="暂停" ? "unknown" : "point",GetLang(action),0,"control")
-                if (current && (action=="终止" || InStr(action,"跳出") || InStr(action,"下一轮") || InStr(action,"跳过")))
-                    b.stop := action
-                b.unsafe := true
-                if !current
-                    this._TLControlTask(j,d,b)
-                return b
-            }
-            parallel := action=="触发", mark := parallel ? "trigger" : "call"
-            name := GetLang(parallel ? "触发" : "调用") " " d.Serial
-            target := this._TLTarget(d)
-            if (!IsObject(target) || IsMacroFirstCmdGraphStart(target.Macro))
-                return this._TimelineAdd(j,node,parallel ? "point" : "unknown","⚠ " name,0,"missing")
-            if (target.HasProp("Remark") && target.Remark!="")
-                name .= " · " target.Remark
-            cycles := parallel ? target.LoopCount : d.InsertCount
-            body := target.Macro
-            if (target.HasProp("ID") && this.HasOwnProp("_tlOwner") && IsObject(this._tlOwner) && this._tlOwner.HasProp("ID") && target.ID==this._tlOwner.ID)
-                body := this.GetTreeMacroStr(0)
-            paths.Push(this._TLChild(j,node,"Macro",cycles==0 ? "" : body,name,0,1,true))
-            if parallel {
-                for field in ["PreMacro","PostMacro"] {
-                    if (target.HasProp(field) && target.%field%!="") {
-                        h := this._TLChild(j,node,field,target.%field%,GetLang(field=="PreMacro" ? "执行前" : "执行后"),0,field=="PreMacro" ? 2 : 3,true)
-                        extra += h.time
-                        if h.segment
-                            name .= " + ?"
-                    }
-                }
-            }
-        } else if (cmd=="如果Pro") {
-            mark := "if"
-            for i,body in d.MacroArr {
-                c := this._TLChild(j,node,"MacroArr",body,GetLang("条件") " " i,i,i)
-                paths.Push(c)
-                if (d.ControlTypeArr[i]!="无")
-                    c.control := d.ControlTypeArr[i], c.unsafe := true
-            }
-            c := this._TLChild(j,node,"DefaultMacro",d.DefaultMacro,GetLang("默认"),0,paths.Length+1)
-            paths.Push(c)
-            if (d.DefaultControlType!="无")
-                c.control := d.DefaultControlType,c.unsafe := true
-        } else {
-            search := cmd!="如果", mark := search ? "search" : "if"
-            if search {
-                attempts := d.SearchCount, retry := d.SearchInterval
-                if !IsInteger(retry) || retry<0
-                    retry := -1
-                tries := preview.Get(id "n",1)
-                if (IsInteger(attempts) && attempts>0)
-                    tries := Min(tries,attempts)
-                cost := preview.Get(id "v","")
-                unknown := !IsInteger(cost)
-                if !unknown
-                    extra := cost+Max(0,tries-1)*Max(0,retry)
-                name .= " ×" (attempts==-1 ? "∞" : attempts) " · 0–" (IsInteger(attempts) && attempts>0 && retry>=0 ? (attempts-1)*retry : "?") " ms + T"
-                if (attempts==1)
-                    retry := -1
-                for f in ["TimeoutMs","Timeout"]
-                    if (d.HasOwnProp(f) && IsInteger(d.%f%))
-                        timeout := d.%f%,name .= " ≤" (timeout ? timeout : "∞")
-            }
-            for i,field in ["TrueMacro","FalseMacro"] {
-                if (search && d.SearchCount==-1 && i==2)
-                    break
-                c := this._TLChild(j,node,field,d.%field%,GetLang(i==1 ? "真" : "假"),0,i)
-                paths.Push(c)
-                f := i==1 ? "TrueControlType" : "FalseControlType"
-                if (d.HasOwnProp(f) && d.%f%!="无")
-                    c.control := d.%f%,c.unsafe := true
-            }
-        }
-        choice := Min(paths.Length,Max(1,preview.Get(id "p",this._TLChoice(cmd,d,j.vars))))
-        selected := paths[choice], lo := selected.low, hi := selected.high
-        for c in paths {
-            lo := Min(lo,c.low), hi := Max(hi,c.high)
-            unsafe := unsafe || c.unsafe || c.segment
-            if !parallel {
-                for key in c.keys
-                    j.keys[key] := true
-            }
-        }
-        if !IsInteger(cycles) {
-            unknown := !preview.Has(id "n"), cycles := preview.Get(id "n",1),unsafe := true
-        }
-        if (cycles==-1) {
-            forever := true,cycles := Max(1,preview.Get(id "n",3)),unsafe := true
-            if (!condition && !selected.unsafe)
-                ctrl := "∞"
-        }
-        if condition {
-            limit := this._TLLimit(d,cycles)
-            unsafe := true
-            if (limit<0 || forever && limit==cycles) {
-                lo := 0
-                cycles := Min(cycles,preview.Get(id "n",cycles))
-                name .= " · " GetLang("条件") " ?"
+    ; 搜索、条件分支和循环仅在主宏提供临时轨道。子层独立配对，正文、次数和控制流不参与主轴计时。
+    _TLInlineBlock(j,node,cmd,d) {
+        inline := j.path=="r" && !j.HasOwnProp("inline")
+        paths := [], label := GetLang(cmd), active := 1
+        if cmd=="循环" {
+            body := this._TLChild(j,node,"LoopBody",d.LoopBody,GetLang("循环体"),0,node.children.Length,false,inline)
+            paths.Push(body.path)
+            times := d.LoopCount, condition := CmdEnumZh(d.CondiType,CmdEnumCondiNames())
+            if IsInteger(times) {
+                count := times==-1 ? "∞" : times
+                active := times!=0
             } else
-                cycles := limit, forever := false
-        }
-        if (cycles>0 && selected.control!="") {
-            if (mark=="loop" && selected.control=="循环-跳出")
-                cycles := 1
-            else if ((mark!="loop" || (!InStr(selected.control,"下一轮") && !InStr(selected.control,"跳过"))) && !(selected.control=="分支-跳出" && selected.HasOwnProp("localExit")))
-                ctrl := selected.control
-        }
-        if (cycles<0 || cycles>0x1FFFFFFFFFFFFFFF//Max(1,hi,selected.time))
-            this._TLFail()
-        if (mark=="loop" || mark=="call")
-            name .= " ×" (forever ? "∞" : cycles)
-        span := selected.time*cycles+extra
-        if (mark=="loop" && preview.Has(id "seq") && selected.blocks.Length==1 && selected.blocks[1].mark=="if") {
-            seq := preview[id "seq"], sub := selected.blocks[1]
-            if (seq.Length==cycles) {
-                span := 0, lengths := ""
-                for ix in seq {
-                    if Integer(ix)>sub.paths.Length
-                        this._TLFail()
-                    duration := this._tlScopes[sub.paths[Integer(ix)]].time
-                    span += duration
-                    lengths .= duration ","
-                }
+                count := VariableInputText("{" Trim(times,"{}") "}",true)
+            label .= " ×" count (condition!="无" ? " · " GetLang("条件") : "")
+            tip := this._TLLoopTip(body,d,condition) " · " StrSplit(node.text,"|EH:",,2)[1]
+        } else if cmd=="如果Pro" {
+            for i,body in d.MacroArr {
+                child := this._TLChild(j,node,"MacroArr",body,GetLang("条件") " " i,i,i,false,inline)
+                paths.Push(child.path)
             }
-        }
-        if (parallel) {
-            if (selected.segment || forever || unknown)
-                name .= " + ?"
-            name .= " ⋮"
+            child := this._TLChild(j,node,"DefaultMacro",d.DefaultMacro,GetLang("默认"),0,paths.Length+1,false,inline)
+            paths.Push(child.path)
+            tip := ""
         } else {
-            unknown := unknown || (selected.segment && cycles)
-            if selected.parallel
-                j.parallel := Max(j.parallel,j.time+Max(0,cycles-1)*selected.time+selected.parallel)
+            for i,field in ["TrueMacro","FalseMacro"] {
+                caption := cmd=="如果" ? (i==1 ? "真" : "假") : (i==1 ? "成功" : "失败")
+                child := this._TLChild(j,node,field,d.%field%,GetLang(caption),0,i,false,inline)
+                paths.Push(child.path)
+            }
+            tip := cmd=="如果" ? "" : GetLang("次数") " " (d.SearchCount==-1 ? "∞" : d.SearchCount)
+                . " · " GetLang("重试间隔") " " d.SearchInterval " ms"
         }
-        if (lo!=hi)
-            name .= " · " (lo*cycles) "–" (hi*cycles) " ms"
-        b := this._TimelineAdd(j,node,kind,name,parallel ? 0 : span,mark)
-        b.paths := [], b.choice := choice, b.cycles := cycles,b.extra := extra,b.retry := retry,b.timeout := timeout
-        b.low := parallel ? 0 : lo*cycles+extra, b.high := parallel ? 0 : hi*cycles+extra
-        b.stop := parallel ? "" : ctrl
-        if (unsafe || unknown || forever)
-            b.unsafe := true
-        for c in paths
-            b.paths.Push(c.path)
-        b.pauses := "", b.lengths := IsSet(lengths) ? lengths : ""
-        if parallel {
-            task := {b:b,keys:selected.keys,until:b.start+span,pause:-1,ended:false,segment:j.segment}
-            j.forks.Push(task)
-            j.tasks[d.Serial] := (j.tasks.Has(d.Serial) || unsafe || selected.low!=selected.high) ? "" : task
-        }
-        if (!parallel && cycles>0)
-            this._TLFlow(j,b,paths)
-        if (unknown && !parallel)
-            b.boundary := true,j.segment++
+        b := this._TimelineAdd(j,node,"container",label,200,cmd=="循环" ? "loop" : "search")
+        b.paths := paths, b.choice := 1, b.cycles := active, b.extra := 0
+        b.retry := -1, b.pauses := "", b.inlineTip := this._TLToken(tip)
         return b
+    }
+
+    ; 只在悬停提示里汇总可确定的配置时长，不把搜索、条件等待等视觉占位算进结果。
+    _TLLoopTip(body,d,condition) {
+        tip := GetLang("指令") " " body.nodes.Length
+        if condition!="无"
+            tip .= " · " GetLang(condition) " " LoopData.GetCondiStr(d)
+        for b in body.blocks {
+            if this._TLInlineOwner(b) || b.HasOwnProp("paths") || b.HasOwnProp("unsafe") || b.kind=="unknown" || b.kind=="branch"
+                || b.mark=="variable" || b.mark=="randvar" || (b.kind=="wait" && b.mark!="fixedWait" && b.mark!="randomWait")
+                return tip " · " GetLang("未知耗时")
+        }
+        lo := body.low, hi := body.high, n := d.LoopCount
+        tip .= " · " GetLang("循环体") " " (lo==hi ? hi : lo "~" hi) " ms"
+        if condition=="无" && IsInteger(n) && n>1 && n<=0x7FFFFFFFFFFFFFFF//Max(1,hi)
+            tip .= " ×" n " = " (lo==hi ? hi*n : (lo*n) "~" (hi*n)) " ms"
+        return tip
     }
 
     _TLView(j,op,id,n,input) {
         if (op=="target") {
-            b := j.index[id], d := j.configs[this._TLSerial(b.raw)]
+            b := j.index[id]
+            if j.path!="r" || !b.HasOwnProp("paths") || (b.mark!="trigger" && b.mark!="call")
+                this._TLFail()
+            d := j.configs[this._TLSerial(b.raw)]
             table := GetMacroTypeTargetTable(d.MacroType,d.Serial)
-            i := GetItemIndexInTable(table,d.Serial)
-            if (!table || !i)
+            if (!table || !(i := GetItemIndexInTable(table,d.Serial)))
                 this._TLFail()
             return OnItemEditMacro(table,i)
         }
@@ -529,12 +491,10 @@
             if (input=="fail")
                 this._tlViews[key "fail"] := !this._tlViews.Get(key "fail",false)
             else if (input=="clear") {
-                for suffix in ["p","v","n","seq"]
+                for suffix in ["p","v","n"]
                     if this._tlViews.Has(key suffix)
                         this._tlViews.Delete(key suffix)
-            } else if RegExMatch(input,"^seq:([1-9][0-9]*( [1-9][0-9]*){0,999})$",&m)
-                this._tlViews[key "seq"] := StrSplit(m[1]," ")
-            else if (input=="v" || input=="p" || input=="n")
+            } else if (input=="v" || input=="p" || input=="n")
                 this._tlViews[key input] := Max(0,Min(2147483647,n))
         }
         ; 导航仅重建投影，保留未提交的剪切。其他编辑仍会清除来源。
@@ -586,7 +546,7 @@
     ; 无时长或不确定时长的指令只通过相邻固定等待移动，不跨越其他指令。
     _TLHookShift(job,id,start,keep) {
         b := job.index[id], i := job.order[id], delta := start-b.start
-        if b.HasOwnProp("dead") || b.pair || InStr(b.raw,"|EH:") || i<1 || start<0
+        if this._TLWholeBlock(b) || b.HasOwnProp("dead") || b.pair || InStr(b.raw,"|EH:") || i<1 || start<0
             this._TLFail()
         p := this._TLBase(job,"shift")
         before := i>1 && job.source.Has(i-1) && job.source[i-1].kind=="gap" && this._TLPlain(job.raw[i-1]) ? job.source[i-1].hold : 0
@@ -613,7 +573,7 @@
         draft := this._tlHooks.Clone(), field := p.job.hookField
         draft.ratios := draft.HasOwnProp("ratios") ? draft.ratios.Clone() : Map()
         this._TLUpdateRatioTable(draft.ratios,p,"")
-        draft.%field% := GetLangMacro(this._TLJoin(p.out),2)
+        draft.%field% := GetLangMacro(this._TLJoin(this._TLWrapPlan(p).out),2)
         ; 前后钩子共享同一份草稿，第一次修改时记住保存前的值，避免覆盖主宏后续的编辑。
         draft.writes := draft.writes.Clone(), draft.originals := draft.originals.Clone()
         changed := draft.%field%!=this._tlHooks.%field%
@@ -794,8 +754,8 @@
             ancestry .= ";" parentJob.path "," parentJob.time "," this._TLToken(RegExReplace(parentJob.caption,"^.* › "))
         }
         packet := "|" ancestry "|" this._TimelineField(title) "|" j.low "|" j.high "|" j.parallel "|1|" (j.readOnly?1:0)
-            . "|" (j.HasOwnProp("replayLayout") ? "!" j.replayLayout : j.path=="r" && this.HasOwnProp("_tlRestoreRows") ? "!" this._tlRestoreRows : this._TLLayout(j.path)) "|" phases "|" this._TLToken(GetLang("中断宏"))
-        for word in ["最小值","平均","最大值","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","全部展开","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","调用次数","前置等待","后置等待","跳过","失败","循环次数","全部收起"]
+            . "|" (j.HasOwnProp("inline") ? "" : j.HasOwnProp("replayLayout") ? "!" j.replayLayout : j.path=="r" && this.HasOwnProp("_tlRestoreRows") ? "!" this._tlRestoreRows : this._TLLayout(j.path)) "|" phases "|" this._TLToken(GetLang("中断宏"))
+        for word in ["最小值","平均","最大值","转为固定","预览值","清除预览","重试间隔","超时","次数","展开","全部展开","其他分支","允许延长","对齐分支结束时间","转为本地","条件","默认","变量","编辑宏","前置等待","后置等待","跳过","失败","循环次数","全部收起"]
             packet .= "|" this._TimelineField(GetLang(word))
         return packet
     }
@@ -828,16 +788,14 @@
     }
 
     _TLFace(b,serial := unset) {
-        if b.mark=="waitStamp" || b.mark=="fixedWait"
+        if b.kind=="wait" || b.mark=="loop" || b.mark=="call" || b.mark=="trigger"
             return b.label
         if !IsSet(serial)
             serial := b.HasOwnProp("raw") ? this._TLSerial(b.raw) : ""
         if serial==""
             return b.label
-        if RegExMatch(serial,"^区块注释([0-9]+)$",&block)
-            return GetLang("区块注释") block[1]
         fields := StrSplit(StrSplit(b.raw,"|EH:",,2)[1],"_",,2)
-        detail := b.kind=="gap" || b.mark=="call" || b.mark=="trigger" || b.count>1 ? b.label : b.key
+        detail := b.kind=="gap" || b.count>1 ? b.label : b.key
         return (detail!="" ? detail " · " : "") GetCmdStr(fields[1]) (fields.Length>1 ? " · " fields[2] : "")
     }
 
@@ -845,13 +803,17 @@
         extra := "|" (b.HasOwnProp("low") ? b.low : 0) "|" (b.HasOwnProp("high") ? b.high : 0)
         if !b.HasOwnProp("paths")
             return extra "|"
-        extra .= "|" b.choice ";" b.cycles ";" b.extra ";" b.retry ";" b.timeout ";" b.pauses ";" b.lengths
+        ; 同次数的不同循环可能显示相同文字。撤销重建树后按原序号和路径找回展开项。
+        owner := this._TLInlineOwner(b) ? this._TLToken(this._TLSerial(b.raw)) : -1
+        extra .= "|" b.choice ";" b.cycles ";" b.extra ";" b.retry ";" owner ";" b.pauses ";" (b.HasOwnProp("inlineTip") ? b.inlineTip : "")
         for path in b.paths {
             c := this._tlScopes[path]
             title := RegExReplace(c.caption,"^.* › ")
             extra .= ";" path "," this._TLToken(title) "," c.time "," (c.readOnly?1:0) "," c.segment
+            if c.HasOwnProp("inline")
+                continue
             for child in c.blocks {
-                if (child.kind=="gap" || child.kind=="comment")
+                if child.kind=="gap"
                     continue
                 label := child.mark=="waitStamp" ? StrReplace(this._TimelineField(child.label),":","%3A") : this._TLToken(this._TLFace(child))
                 extra .= "," child.start ":" child.finish ":" label ":" this._TLIcon(child)
@@ -863,54 +825,6 @@
     _TLToken(value) {
         return RegExReplace(this._TimelineField(value),"[,;:]"," ")
     }
-    ; 只合并各出口的按键状态。分支候选是来源集合，不对所有路径做笛卡尔积。
-    _TLFlow(j,b,paths) {
-        releases := Map(), presses := Map()
-        for c in paths {
-            for identity,x in c.incoming {
-                if !releases.Has(identity)
-                    releases[identity] := []
-                releases[identity].Push({block:x,path:c.path})
-            }
-            for identity,x in c.held {
-                if !presses.Has(identity)
-                    presses[identity] := []
-                presses[identity].Push({block:x,path:c.path})
-            }
-            for identity,x in c.forward {
-                if !presses.Has(identity)
-                    presses[identity] := []
-                for candidate in x
-                    presses[identity].Push(candidate)
-            }
-        }
-        for identity,list in releases {
-            if j.held.Has(identity) {
-                down := j.held[identity]
-                down.mark := "fork",down.label .= " ↗ " list.Length "/" paths.Length
-                down.finish := b.start,down.last := b.segment
-                for e in list {
-                    e.block.mark := "fork",e.block.label .= " ↙"
-                    down.finish := Max(down.finish,b.start+b.extra+e.block.start)
-                }
-                if (list.Length==paths.Length)
-                    this._TLPopDown(j,identity)
-                else
-                    down.label .= " ⚠ " GetLang("未松开")
-            } else
-                j.incoming[identity] := list[1].block
-            j.unsafe := true
-        }
-        for identity,list in presses {
-            if (b.cycles>1 || j.held.Has(identity) || j.forward.Has(identity)) {
-                b.label .= " ⚠ " GetLang("重复按下")
-                for e in list
-                    e.block.mark := "repeat"
-            }
-            j.forward[identity] := list,j.unsafe := true
-        }
-    }
-
     _TLHeldEdge(j,b,p,op,a,z) {
         if (b.mark!="uncertain" || !b.pair)
             this._TLFail()
@@ -930,87 +844,4 @@
         }
         p.focus := {start:a,finish:z}
         return p
-    }
-
-    ; 仅投影本路径中唯一、已知时长的触发任务，不能据外部命令推测运行状态。
-    _TLControlTask(j,d,b) {
-        if !j.tasks.Has(d.Serial)
-            return
-        task := j.tasks[d.Serial]
-        if (!IsObject(task) || task.segment!=b.segment || task.ended)
-            return
-        if (task.pause<0 && b.start>=task.until)
-            return
-        if (d.CallType=="暂停" && task.pause<0)
-            task.pause := b.start
-        else if (d.CallType=="取消暂停" && task.pause>=0) {
-            task.until += b.start-task.pause
-            task.b.pauses .= (task.pause-task.b.start) ":" (b.start-task.b.start) ","
-            task.pause := -1
-        } else if (d.CallType=="终止")
-            task.until := b.start,task.ended := true,task.pause := -1
-    }
-
-    ; 只对字面量、已知局部值和循环轮次推演，不读取运行时变量或求值表达式。
-    _TLCondition(d,vars,round:=0,slot:=0) {
-        names := slot ? d.VariNameArr[slot] : d.NameArr
-        ops := slot ? d.CompareTypeArr[slot] : d.CompareTypeArr
-        values := slot ? d.VariableArr[slot] : d.VariableArr
-        logic := slot ? d.LogicTypeArr[slot] : round ? d.LogicType : d.LogicalType
-        all := CmdEnumLogic(logic)=="且"
-        for i,left in names {
-            if (!slot && !d.ToggleArr[i])
-                continue
-            pair := [left,values[i]]
-            for k,v in pair {
-                if RegExMatch(v,"^\{([^{}]+)\}$",&m) {
-                    if (round && m[1]=="循环次数")
-                        pair[k] := round
-                    else if vars.Has(m[1])
-                        pair[k] := vars[m[1]]
-                    else
-                        return -1
-                }
-            }
-            if (!IsNumber(pair[1]) || !IsNumber(pair[2]))
-                return -1
-            x := Number(pair[1]), y := Number(pair[2])
-            switch CmdEnumCompare(ops[i]) {
-                case "大于": match := x>y
-                case "大于等于": match := x>=y
-                case "等于": match := x==y
-                case "小于等于": match := x<=y
-                case "小于": match := x<y
-                case "不等于": match := x!=y
-                default: return -1
-            }
-            if (match!=all)
-                return match
-        }
-        return all
-    }
-
-    _TLChoice(cmd,d,vars) {
-        if (cmd=="如果")
-            return this._TLCondition(d,vars)==0 ? 2 : 1
-        if (cmd=="如果Pro") {
-            for i,row in d.MacroArr
-                if this._TLCondition(d,vars,0,i)!=0
-                    return i
-            return d.MacroArr.Length+1
-        }
-        return 1
-    }
-
-    _TLLimit(d,cycles) {
-        keep := CmdEnumZh(d.CondiType,CmdEnumCondiNames())=="继续条件"
-        vars := Map()
-        loop Min(cycles,1000) {
-            test := this._TLCondition(d,vars,A_Index)
-            if test==-1
-                return -1
-            if test!=keep
-                return A_Index-1
-        }
-        return cycles<=1000 ? cycles : -1
     }

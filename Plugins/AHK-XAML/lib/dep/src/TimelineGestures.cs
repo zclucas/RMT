@@ -10,7 +10,7 @@ using System.Diagnostics;
 
 internal sealed partial class TimelineHost
 {
-    internal IEnumerable<TimelineItem> Keys {get{return items.Where(x=>Visible(x)&&x.Editable&&x.Kind!="gap");}}
+    internal IEnumerable<TimelineItem> Keys {get{return items.Where(x=>Visible(x)&&(x.Editable || x.IsBarrier)&&x.Kind!="gap");}}
     internal void Choose(IEnumerable<TimelineItem> blocks){
         surface.ClearRange();
         groupSelection.Clear();
@@ -114,9 +114,16 @@ internal sealed partial class TimelineSurface
                             if(point==1 && center>=offset)best.Consider(x,point,center,b.Start,AtomAlignRadius,b,1);
                             continue;
                         }
+                        // 特殊原子的左端只接受菱形的右尖，右端只接受左尖。
+                        if(b.IsBarrier && diamond && drag!=null && !drag.ShortMove){
+                            if(point==2)best.Consider(x,point,b.X,b.Start,radius,b,0);
+                            if(point==0)best.Consider(x,point,b.Right,b.End,radius,b,2);
+                            continue;
+                        }
                         if(b.X>=offset)best.Consider(x,point,b.X,b.Start,radius,b,0,SharedKeyEdge(list,k-1));
                         if(b.Last!=s)continue;
                         if(b.Right>=offset)best.Consider(x,point,b.Right,b.End,radius,b,2,SharedKeyEdge(list,k));
+                        if(b.IsBarrier)continue;
                         double mid=(b.X+b.Right)/2;
                         if(mid>=offset && Math.Abs(mid-x)<=radius){
                             int unused;

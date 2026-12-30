@@ -298,10 +298,96 @@ class ItemMacroEditors {
         return this.drafts.Has(item) ? this.drafts[item].text : item.Macro
     }
 
+    ; 一张宏表只写一次。同一编辑器修改的目标正文随主宏落盘，失败时一起回退。
+    static SaveItem(tableItem,item,sureMacro) {
+        current := GetItemIndexInTable(tableItem,item.ID)
+        if !current || tableItem.Items[current] != item || !MySoftData.TableInfo.Has(tableItem.Index)
+            || MySoftData.TableInfo[tableItem.Index] != tableItem
+            throw Error(GetLang("宏不存在"))
+        editor := this.windows.Get(tableItem.ID "|" item.ID,"")
+        draft := this.drafts.Get(item,"")
+        if IsObject(draft) && draft.HasOwnProp("inlineBase") && !(item.Macro==draft.inlineBase)
+            throw Error(GetLang("无法安全转换"))
+        targets := IsObject(editor) && editor.HasOwnProp("_tlTargetEdits") ? editor._tlTargetEdits
+            : IsObject(draft) && draft.HasOwnProp("targets") ? draft.targets : Map()
+        pending := Map()
+        for target,table in targets {
+            entry := this.drafts.Get(target,"")
+            if !IsObject(entry) || !entry.HasOwnProp("inlineBase")
+                continue
+            if table!=tableItem || GetItemTableGlobal(target.ID)!=table || !(i := GetItemIndexInTable(table,target.ID))
+                || table.Items[i]!=target || !(target.Macro==entry.inlineBase)
+                throw Error(GetLang("无法安全转换"))
+            pending[target] := entry
+        }
+        previous := item.Macro, criticalState := A_IsCritical
+        Critical("On")
+        try {
+            item.Macro := sureMacro
+            for target,entry in pending
+                target.Macro := entry.text
+            if !IsStaticTable(tableItem) && !SaveTableItemInfo(tableItem)
+                throw Error(GetLang("宏保存失败，请检查配置文件后重试。"))
+        } catch as err {
+            item.Macro := previous
+            for target,entry in pending
+                target.Macro := entry.inlineBase
+            throw err
+        } finally Critical(criticalState)
+        if tableItem.HasOwnProp("_pendingMacroSave")
+            tableItem.DeleteProp("_pendingMacroSave")
+        targets.Clear()
+        this.Applied(item)
+        for target,entry in pending {
+            ; 目标原来已有独立编辑器草稿时，保留它的钩子和视图，由原保存流程处理。
+            if entry.HasOwnProp("inlineOnly")
+                this.Applied(target)
+            else
+                entry.DeleteProp("inlineBase")
+            try MyMainWin.RefreshItemRow(tableItem.Index,GetItemIndexInTable(tableItem,target.ID))
+        }
+        try this.RefreshReferences(item)
+        HotReloadPublish(tableItem.Index, 0, false)
+        MyMainWin.RefreshItemRow(tableItem.Index, current)
+    }
+
+    ; 目标正文由临时轨道、条目编辑器和列表共用。仅更新草稿，整表保存前不改运行数据。
+    static StageTarget(table,item,text) {
+        draft := this.drafts.Get(item,"")
+        if !IsObject(draft)
+            draft := {hooks:"",view:"",tableID:table.ID,action:ObjBindMethod(this,"SaveItem",table,item),inlineOnly:true}
+        else
+            draft := draft.Clone()
+        if !draft.HasOwnProp("inlineBase")
+            draft.inlineBase := item.Macro
+        draft.text := text
+        if draft.HasOwnProp("inlineOnly") && text==item.Macro {
+            this.Applied(item)
+        } else {
+            this.drafts[item] := draft
+            try MyMainWin.MarkSettingDirty("宏指令编辑器")
+        }
+        try MyMainWin.RefreshItemRow(table.Index,GetItemIndexInTable(table,item.ID))
+    }
+
+    static RefreshReferences(item,source:="") {
+        for key,editor in this.windows.Clone() {
+            if !(editor is MacroEditGui) || editor==source || !editor.HasOwnProp("_tlScopes")
+                continue
+            for path,child in editor._tlScopes {
+                if child.HasOwnProp("targetItem") && child.targetItem==item {
+                    editor._ScheduleTimeline()
+                    break
+                }
+            }
+        }
+    }
+
     static Stage(editor) {
         item := editor._tlOwner
         this.drafts[item] := {text:GetLangMacro(editor.GetMacroStr(), 2), hooks:editor._tlHooks,
-            tableID:editor.WindowBindingContext.TableID, action:editor.SureBtnAction, view:editor._TLCaptureView()}
+            tableID:editor.WindowBindingContext.TableID, action:editor.SureBtnAction, view:editor._TLCaptureView(),targets:editor._tlTargetEdits}
+        this.RefreshReferences(item,editor)
         MyMainWin.MarkSettingDirty("宏指令编辑器")
         t := GetTableIndexByID(editor.WindowBindingContext.TableID)
         if t && (i := GetItemIndexInTable(MySoftData.TableInfo[t], item.ID))
@@ -330,7 +416,18 @@ class ItemMacroEditors {
                 && !editor.ApplyMacro())
                 return false
         }
-        for item,draft in this.drafts.Clone() {
+        ; 先保存引用方，确保关闭窗口后点全局保存仍然能一起写回目标和主宏。
+        queue := [], remaining := []
+        for item,draft in this.drafts
+            (draft.HasOwnProp("targets") && draft.targets.Count ? queue : remaining).Push([item,draft])
+        return this.ApplyDrafts(queue) && this.ApplyDrafts(remaining)
+    }
+
+    static ApplyDrafts(queue) {
+        for pair in queue {
+            item := pair[1], draft := pair[2]
+            if this.drafts.Get(item,"")!=draft
+                continue
             ; 删除、替换条目后，不得把旧草稿写入同位置的新宏。
             t := GetTableIndexByID(draft.tableID)
             if !t || !(i := GetItemIndexInTable(MySoftData.TableInfo[t],item.ID))
@@ -425,26 +522,7 @@ OnItemEditMacro(tableItem, index, *) {
         return
     macro := ItemMacroEditors.Text(item)
 
-    SureAction(sureMacro) {
-        current := GetItemIndexInTable(tableItem,item.ID)
-        if !current || tableItem.Items[current] != item || !MySoftData.TableInfo.Has(tableItem.Index)
-            || MySoftData.TableInfo[tableItem.Index] != tableItem
-            throw Error(GetLang("宏不存在"))
-        previous := item.Macro
-        item.Macro := sureMacro
-        try {
-            if !IsStaticTable(tableItem) && !SaveTableItemInfo(tableItem)
-                throw Error(GetLang("宏保存失败，请检查配置文件后重试。"))
-        } catch as err {
-            item.Macro := previous
-            throw err
-        }
-        if tableItem.HasOwnProp("_pendingMacroSave")
-            tableItem.DeleteProp("_pendingMacroSave")
-        ItemMacroEditors.Applied(item)
-        HotReloadPublish(tableItem.Index, 0, false)
-        MyMainWin.RefreshItemRow(tableItem.Index, current)
-    }
+    SureAction := ObjBindMethod(ItemMacroEditors,"SaveItem",tableItem,item)
 
     useGraph := false
     if (IsEmptyMacroStr(macro))

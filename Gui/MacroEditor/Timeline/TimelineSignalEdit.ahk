@@ -47,8 +47,8 @@
                     break
                 }
             }
-            if (b.kind=="gap" && this._TLPlain(raw)) || removed.Has(b.id) || b.mark=="motion" && b.count==1 || b.mark=="axis"
-                || b.kind=="comment" || b.kind=="point" && b.mark!="lock" || b.pair && this._TLCan(j,b)
+            if (b.kind=="gap" && this._TLPlain(raw)) || removed.Has(b.id) || b.kind=="motion" && b.count==1 || b.mark=="axis"
+                || b.kind=="point" || b.pair && this._TLCan(j,b)
                 continue
             if b.finish<=low && b.start<low
                 first := i+1, from := b.finish
@@ -109,14 +109,43 @@
         return p
     }
 
-    _TLDisplayDuration(j,id,ms) {
-        b := j.index[id]
-        if b.mark!="display" || (b.field=="FlashDuration" ? ms<50 || ms>5000 : ms<1 || ms>600000)
+    ; 手柄只修改原编号等待的时间字段，不吸收邻接间隔，也不把等待改写为间隔。
+    _TLResizeWait(j,op,id,ms) {
+        if !j.index.Has(id) || !j.order.Has(id)
             this._TLFail()
-        p := this._TLBase(j,"display"), changes := {}
-        changes.%b.field% := ms
-        p.out[b.pos] := this._TLConfigChange(p,b,changes), p.picks.Push(b.pos)
-        p.note := b.label " → " ms " ms"
+        b := j.index[id], serial := this._TLSerial(b.raw)
+        if b.kind!="wait" || (b.mark!="fixedWait" && b.mark!="randomWait")
+            || b.HasOwnProp("dead") || InStr(b.raw,"|EH:") || !j.configs.Has(serial)
+            this._TLFail()
+        cfg := j.configs[serial].TimeConfig, field := "Param1", value := String(ms)
+        if op=="waitSize" && b.mark=="fixedWait" {
+            if b.wholeSeconds {
+                if ms<1000 || Mod(ms,1000)
+                    this._TLFail()
+                s := ms//1000
+                value := InStr(cfg.Param1,":") ? Format("{:02}:{:02}:{:02}",s//3600,Mod(s//60,60),Mod(s,60)) : String(s)
+            } else if ms>4294967295
+                this._TLFail()
+        } else if b.mark=="randomWait" && ms<=4294967295 {
+            if op=="waitHigh" && ms>b.low
+                field := "RandomMaxMs"
+            else if op!="waitLow" || ms>=b.high
+                this._TLFail()
+        } else
+            this._TLFail()
+        p := this._TLBase(j,op)
+        this._TLConfigChange(p,b,{})
+        p.writes[serial].TimeConfig.%field% := value
+        p.picks.Push(j.order[id])
+        p.focus := b.Clone()
+        if op!="waitLow"
+            p.focus.finish := b.start+ms, p.focus.hold := ms
+        if b.mark=="randomWait" {
+            if op=="waitLow"
+                p.focus.low := ms
+            else
+                p.focus.high := ms
+        }
         return p
     }
 
@@ -125,10 +154,6 @@
         if j.parent!="" && this._tlScopes.Has(j.parent) {
             parent := this._tlScopes[j.parent], owner := parent.source[j.owner]
             values := this._TLAxisAt(parent,owner.start,false)
-            if owner.mark=="loop" && owner.cycles>1
-                for a,v in j.axisExit
-                    if values.Get(a,"?")!=v
-                        values[a] := values.Get(a,"?") "/" v
         }
         for b in j.blocks {
             if b.start>t || (!inclusive && b.start==t)

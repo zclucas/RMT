@@ -1,7 +1,13 @@
     ; 复用宏剪贴板指令列表。所有依赖先在内存中改号，直到提交才会写入。
     _TLDependency(p,key,configs,collect,same,seen,depth:=1) {
-        if key=="" || seen.Has(key)
+        if key==""
             return
+        if seen.Has(key) {
+            ; 同号引用共享副本，但不能在处理循环体或分支时再次引用上级。
+            if seen[key]==""
+                this._TLFail("缺少指令依赖")
+            return
+        }
         if depth>10 || seen.Count>=10000
             this._TLFail("缺少指令依赖")
         SplitSerialTextAndNumbers(key,&cmd,&num)
@@ -14,7 +20,7 @@
             if !IsObject(d)
                 this._TLFail("缺少指令依赖")
             configs[key] := Map("类型",cmd,"配置",SerializeCommandData(d,cmd))
-            seen[key] := key
+            target := key
         } else {
             if !configs.Has(key)
                 this._TLFail("缺少指令依赖")
@@ -24,16 +30,24 @@
             if (NormalizeClipboardCommandName(d.SerialStr)!=key || (!same && cmd=="宏操作" && d.MacroType!="当前宏"))
                 this._TLFail("缺少指令依赖")
             NormalizeCommandData(cmd,d)
-            seen[key] := this._TLStage(p,cmd,d)
+            target := this._TLStage(p,cmd,d)
         }
-        for child in FindDependentSerials(d)
+        seen[key] := ""
+        for child in FindDependentSerials(d) {
+            if InStr(child,"_") || InStr(child,"|")
+                child := this._TLClipboardSerial(child)
             this._TLDependency(p,child,configs,collect,same,seen,depth+1)
+        }
+        seen[key] := target
     }
 
     ; 带备注的编号指令可能仅在本次编辑或剪贴板内存在，不能依赖磁盘反查。
     _TLClipboardSerial(raw) {
-        if RegExMatch(GetCmdStr(raw),"^((?:按键|后台按键|鼠标|后台鼠标|间隔)\d+)(?=_|$|\|)",&m)
-            return m[1]
+        if RegExMatch(GetCmdStr(raw),"^([^_\d|]+)(\d+)(?=_|$|\|)",&m) {
+            key := GetCommandKey(m[1])
+            if MySoftData.DataClassMap.Has(key)
+                return key m[2]
+        }
         return ExtractSerialFromCmd(raw)
     }
 
@@ -58,8 +72,15 @@
             text := ObjAccess(data,["指令列表","CommandList","commandList","MacroList","CmdList","cmdList","Macro"])
             same := ObjAccess(data,["来源会话"])==MacroClipboardSource()
             cfg := ObjAccess(data,["指令配置","ConfigMap","configMap"])
-            if IsObject(cfg)
-                configs := cfg
+            if cfg is Map {
+                ; 旧剪贴板中分支内指令和配置索引都可能使用旧名称，先统一再递归改号。
+                for key,entry in cfg {
+                    serial := NormalizeClipboardCommandName(key)
+                    if configs.Has(serial)
+                        this._TLFail("缺少指令依赖")
+                    configs[serial] := entry
+                }
+            }
             meta := ObjAccess(data,["时间轴"])
             if IsObject(meta) {
                 ms := ObjAccess(meta,["时长"])
@@ -76,18 +97,22 @@
         if Trim(text)==""
             this._TLFail()
         text := GetLangMacro(text,2)
-        ; 仅当前编辑器仍有效的剪切能沿用原号。普通复制和跨会话粘贴仍导入独立配置。
-        if cut {
-            if plain || !same
-                this._TLFail()
-            ; 即使路径不同，目标父层也可能就是被剪走的容器或其依赖，不能形成递归正文。
+        if cut && (plain || !same)
+            this._TLFail()
+        if plain
+            configs := JSON.parse(this._TLExport(p.job,text,0))["指令配置"]
+        ; 搜索和循环不能贴入自己的临时轨道，连带依赖或另一处同号引用也要检查。
+        if same && configs.Count {
             scope := p.job
             while scope.parent!="" {
                 parent := this._tlScopes[scope.parent]
-                if configs.Has(this._TLSerial(parent.raw[scope.owner]))
+                if (cut || this._TLInlineOwner(parent.source[scope.owner])) && configs.Has(this._TLSerial(parent.raw[scope.owner]))
                     this._TLFail()
                 scope := parent
             }
+        }
+        ; 仅当前编辑器仍有效的剪切能沿用原号。普通复制和跨会话粘贴仍导入独立配置。
+        if cut {
             for key,entry in configs {
                 SplitSerialTextAndNumbers(key,&cmd,&num)
                 current := this._TimelineConfig(p.job,cmd,num,key)
@@ -96,8 +121,6 @@
             }
             return {raw:SplitMacro(GetLangMacro(text,1)),duration:ms,tracks:tracks,axes:axes}
         }
-        if plain
-            configs := JSON.parse(this._TLExport(p.job,text,0))["指令配置"]
         seen := Map()
         for raw in SplitMacro(text)
             this._TLDependency(p,this._TLClipboardSerial(raw),configs,false,same,seen)
@@ -113,6 +136,35 @@
         x := this._TLSlice(j,s)
         if !x.cross.Length && !x.span.Length
             return this._TLBody(x)
+        ; 外层按键裁到选区边缘时，仍按原行序夹住特殊原子，不能把占位写成按键时长。
+        for row in x.body {
+            if !row.src || !this._TLWholeBlock(j.source[row.src])
+                continue
+            rows := Map(), body := []
+            for e in x.body
+                rows[e.src] := e.raw
+            if !whole {
+                for group in [x.span,x.cross] {
+                    for b in group {
+                        if b.pair {
+                            rows[j.order[b.id]] := b.raw
+                            rows[j.order[b.pair]] := b.release
+                        } else {
+                            if !this._TLCan(j,b) || b.count!=1 || !b.identity || InStr(b.key,"⎖") || this._TLSerial(b.raw)
+                                this._TLFail()
+                            part := b.Clone(), part.hold := Min(b.finish,s.r)-Max(b.start,s.l)
+                            rows[j.order[b.id]] := this._TLKey({job:j},part,"点击")
+                        }
+                    }
+                }
+            }
+            for i,cmd in j.raw
+                if rows.Has(i)
+                    body.Push(rows[i])
+            if rows.Has(0)
+                body.Push(rows[0])
+            return this._TLJoin(body)
+        }
         list := []
         for b in j.blocks {
             if (b.start>=s.r || b.finish<=s.l)
@@ -157,18 +209,22 @@
         selected := s.chosen.Clone(), segment := -1
         for id in s.chosen {
             b := j.index[id]
-            if (!this._TLCan(j,b) && !this._TLTimedPoint(j,b)) || (segment>=0 && b.segment!=segment)
+            if (!this._TLWholeBlock(b) && !this._TLCan(j,b) && !this._TLTimedPoint(j,b)) || (segment>=0 && b.segment!=segment)
                 this._TLFail()
             segment := b.segment
             if b.HasOwnProp("members")
                 for member in b.members
                     selected[member] := true
         }
-        body := [], now := s.l
+        body := [], now := s.l, skipped := 0
         for i,raw in j.raw {
             b := j.source[i]
-            if !selected.Has(b.id) && !waits.Has(i)
+            if !selected.Has(b.id) && !waits.Has(i) {
+                ; 未选中的特殊原子不随按键复制，显示宽度也不补成间隔。
+                if this._TLWholeBlock(b) && b.start>=s.l && b.finish<=s.r
+                    now += b.finish-b.start, skipped += b.finish-b.start
                 continue
+            }
             t := b.pair && j.order[b.pair]==i ? b.finish : b.start
             if t<now
                 this._TLFail()
@@ -183,16 +239,21 @@
         }
         if now!=s.r
             this._TLFail()
+        s.r -= skipped
         return this._TLJoin(body)
     }
+
+    _TLClipboardLane(b) => b.identity || this._TLWholeBlock(b) || this._TLIsDiamond(b)
 
     _TLCopy(j,s,whole:=false,lanes:=0) {
         ids := "", tracks := [], axes := Map(), runs := []
         if !IsObject(lanes)
             lanes := Map()
         if s.chosen.Count {
-            waits := Map(), stop := 0, numberedGroup := false
+            s := s.Clone(), waits := Map(), stop := 0, numberedGroup := false, wholeBlock := false
             for b in j.blocks {
+                if this._TLWholeBlock(b) && b.start>=s.l && b.finish<=s.r
+                    wholeBlock := true
                 if b.kind=="gap" && b.mark!="" && b.pos<stop
                     waits[b.pos] := true
                 if !s.chosen.Has(b.id)
@@ -204,11 +265,11 @@
                 } else if b.pair
                     stop := Max(stop,j.order[b.pair])
                 ids .= (ids=="" ? "" : "+") b.id
-                if b.identity || this._TLIsDiamond(b)
+                if this._TLClipboardLane(b)
                     tracks.Push(lanes.Get(b.id,-1))
             }
             b := j.index[StrSplit(ids,"+")[1]]
-            body := waits.Count || numberedGroup ? this._TLTimedCopy(j,s,waits,runs)
+            body := waits.Count || numberedGroup || wholeBlock ? this._TLTimedCopy(j,s,waits,runs)
                 : s.chosen.Count==1 && !b.pair ? b.raw : this._TLSelectedKeys(j,s)
             if body=="" {
                 simple := true
@@ -237,9 +298,13 @@
             for b in j.blocks
                 if b.mark=="axis" && b.start>=s.l && b.start<s.r
                     axes[b.axis] := b.value
-            for b in j.blocks
-                if b.start<s.r && b.finish>s.l && b.identity && (!whole || (b.start>=s.l && b.finish<=s.r))
+            ; 与选区正文使用相同的左闭右开边界。零时长原子也要记录轨道，避免后续循环等错位。
+            for b in j.blocks {
+                if b.start>=s.r || (b.start<s.l && b.finish<=s.l) || !this._TLClipboardLane(b)
+                    continue
+                if !whole || (b.start>=s.l && b.finish<=s.r)
                     tracks.Push(lanes.Get(b.id,-1))
+            }
         }
         return this._TLExport(j,body,s.r-s.l,tracks,axes,runs)
     }
@@ -277,7 +342,7 @@
         p.pastedModel := result
         p.picks := []
         for b in result.blocks {
-            if !picks.Has(b.pos) || (!b.identity && !this._TLIsDiamond(b))
+            if !picks.Has(b.pos) || !this._TLClipboardLane(b)
                 continue
             lane := tracks.Length ? tracks[Mod(k++,tracks.Length)+1] : -1
             lane := IsInteger(lane) && lane>=0 && lane<=4096 ? lane : 0
@@ -317,8 +382,7 @@
         }
         p := this._TLPaste(j,text,a,true)
         ; 两处共享引用的同一分支只有一份正文。按源位置找回目标视图中的同一节点。
-        if source!=j && source.parent!="" && j.parent!="" && source.field==j.field && source.slot==j.slot
-            && this._TLSerial(this._tlScopes[source.parent].raw[source.owner])==this._TLSerial(this._tlScopes[j.parent].raw[j.owner]) {
+        if source!=j && source.HasOwnProp("linkKey") && j.HasOwnProp("linkKey") && source.linkKey==j.linkKey {
             if !(this._TLJoin(source.raw)==this._TLJoin(j.raw))
                 this._TLFail()
             ids := ""
@@ -366,6 +430,8 @@
                 p.extraRows := [i]
                 return
             }
+            if this._TLWholeBlock(item) && at>t && at<item.finish
+                this._TLFail("目标位置已有指令")
             if item.kind!="gap" || at<=t || at>=item.finish
                 continue
             if item.mark=="" && this._TLPlain(cmd)
@@ -375,6 +441,11 @@
             raw[i] := left
             raw.InsertAt(i+1,release,right)
             p.extraRows := [i+2,i+1]
+            return
+        }
+        if at==temp.time {
+            raw.Push(release)
+            p.extraRows := [raw.Length]
             return
         }
         this._TLFail()
@@ -431,10 +502,15 @@
         temp := this._TLInspect(j,clip.raw,p.writes)
         if !IsInteger(a) || a<0 || a>0x1FFFFFFFFFFFFFFF || temp.parallel || temp.segment || !temp.blocks.Length
             this._TLFail()
-        for g in j.blocks
-            if this._TLAtomGap(g) && a>g.start && a<g.finish
-                this._TLFail("不能在随机或变量间隔内插入指令")
-        first := temp.blocks[1]
+        if clip.raw.Length>100000 || p.writes.Count>10000 || StrLen(text)>67108864
+            this._TLFail()
+        first := temp.blocks[1], hasWhole := temp.HasOwnProp("hasWholeBlocks")
+        for g in j.blocks {
+            if this._TLBlockedSpan(g) && a>g.start && a<g.finish
+                this._TLFail(this._TLWholeBlock(g) ? "目标位置已有指令" : "不能在随机或变量间隔内插入指令")
+            if hasWhole && this._TLWholeBlock(g) && a<g.finish && a+temp.time>g.start
+                this._TLFail("目标位置已有指令")
+        }
         ; 单独按下、松开是完整的零时长指令，无需剪贴板同时包含配对端。
         atom := clip.raw.Length==1 && (this._TLStandaloneKey(temp,first)
             || (this._TLIsAtom(temp,first) && first.mark=="" && !first.HasOwnProp("unsafe")))
@@ -443,15 +519,13 @@
         }
         if this._TLHardUnsafe(temp) || temp.held.Count {
             for b in temp.blocks {
-                if this._TLStandaloneKey(temp,b) || (b.kind=="gap" && this._TLCan(temp,b))
+                if this._TLTimedPoint(temp,b) || this._TLWholeBlock(b) || (b.kind=="gap" && this._TLCan(temp,b))
                     continue
                 if !b.identity || !this._TLCan(temp,b) || b.HasOwnProp("unsafe")
                     this._TLFail()
             }
         }
-        duration := temp.low==temp.high ? Max(temp.time,clip.duration) : temp.time
-        if clip.raw.Length>100000 || p.writes.Count>10000 || StrLen(text)>67108864
-            this._TLFail()
+        duration := !hasWhole && temp.low==temp.high ? Max(temp.time,clip.duration) : temp.time
         raw := clip.raw.Clone()
         if duration>temp.time
             raw.Push(this._TLWaitText(duration-temp.time))
@@ -492,6 +566,11 @@
             }
         }
         x := this._TLSlice(j,{l:a,r:a,chosen:Map()},true,true)
+        ; 粘贴单个特殊原子时只拆开命中的连点，保留原节奏和整条指令。
+        if this._TLWholeBlock(first) && raw.Length==1 && x.cross.Length==1 && x.cross[1].count>1 {
+            this._TLPlaceAtom(p,raw[1],a,x.cross[1].segment)
+            return this._TLPasteLanes(p,clip.tracks)
+        }
         expansion := this._TLExpansion(j,a,a+duration)
         if (x.cross.Length || (x.span.Length && expansion)) && this._TLNestPaste(p,x,temp,raw,duration-expansion) {
             this._TLSplice(p,x,raw,duration,true)
@@ -501,6 +580,9 @@
                     p.picks.RemoveAt(i)
             return this._TLPasteLanes(p,clip.tracks)
         }
+        ; 特殊原子只能整体粘贴。可用间隔不足时顺延后续，不能按普通按键重排或拆成间隔。
+        if hasWhole && !x.cross.Length && !x.span.Length
+            expansion := Max(expansion,duration-x.available)
         ; 普通间隔直接拼接。在已开始的按键内或跨越多个事件时按时间重排。
         if x.cross.Length || (x.span.Length && expansion) || (duration-expansion>x.available && x.post.Length) {
             source := this._TLInspect(j,raw,p.writes), ids := ""

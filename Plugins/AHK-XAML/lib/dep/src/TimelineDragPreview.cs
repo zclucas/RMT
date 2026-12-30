@@ -73,7 +73,8 @@ internal sealed partial class TimelineHost
                             if(b.End<=b.Start)continue;
                             b.Label=(b.End-b.Start)+" ms";
                         }
-                    }else if(source.Pair!="" && source.End>=focus.End)b.End+=shift;
+                    }else if(source.Pair!="" && source.End>=focus.End &&
+                        (!focus.IsWait || source.ReleaseOrder>focus.Order))b.End+=shift;
                 }else if(b.Kind=="gap" && b.Mark=="" && focus.TimedKey){
                     // 调边消耗相邻固定间隔，旧端点不能继续切分压缩区。
                     if(b.End==focus.Start && resized.Start!=focus.Start)b.End=resized.Start;
@@ -167,7 +168,13 @@ internal sealed partial class TimelineSurface
                 b.Label=GapDragText(g,source);
                 shift=b.End-source.End;
                 break;
-            case "display": b.Display=g.Z;b.End=b.Start+g.Z;break;
+            case "waitSize": case "waitLow": case "waitHigh":
+                if(g.Op=="waitLow")b.Low=g.Z;
+                if(g.Op=="waitHigh")b.High=g.Z;
+                b.End=b.Start+(g.Op=="waitSize"?g.Z:b.High);
+                b.Label=ResizeText(g);
+                shift=b.End-source.End;
+                break;
             case "downEdge": b.Start=Math.Min(g.A,b.End);break;
             case "upEdge": b.End=Math.Max(g.Z,b.Start);break;
             default:return;
@@ -179,8 +186,10 @@ internal sealed partial class TimelineSurface
         switch(g.Op){
             case "lower": case "upper":
                 return GapDragText(g,b)+(b.Mark=="random"?" ms":"");
-            case "display": case "retry": case "timeout": return g.Z+" ms";
-            case "times": return host.EditWord(15)+"  ×"+g.Z;
+            case "waitLow": return g.Z+"–"+b.High+" ms";
+            case "waitHigh": return b.Low+"–"+g.Z+" ms";
+            case "waitSize": return b.WaitInSeconds?(g.Z/1000)+"s":g.Z+" ms";
+            case "retry": return g.Z+" ms";
             case "left": case "right":
                 if(b.Count>1)return host.KeyDuration(g.A,g.RepeatEnd>=0?g.RepeatEnd:g.Z,b.Segment)+"   ×"+b.Count+"\n"+
                     host.EditWord(6)+"  "+RepeatValue(g,b.RatioHold)+" ms\n"+
@@ -204,7 +213,7 @@ internal sealed partial class TimelineSurface
         var b=candidate==null?g.Block:candidate.Selected;
         if(b==null)return;
         double edge=g.Op=="left" || g.Op=="downEdge"?b.X:
-            g.Op=="lower"?view.At(b.Start+b.Low,b.Segment):b.Right;
+            g.Op=="waitLow"?view.WaitLowX(b):g.Op=="lower"?view.At(b.Start+b.Low,b.Segment):b.Right;
         edge+=view.surface.Offset;
         double y=b.Kind=="gap" || g.Op=="lead"?TimelineHost.TickHeight/2.0:
             view.Header+(b.Track+.5)*Row-view.TopOffset;
@@ -252,7 +261,8 @@ internal sealed partial class TimelineSurface
                 dc.DrawGeometry(null,new Pen(brush,2),DiamondGeometry(x+half,y+height/2,half,Math.Min(half,(Row-2)/2)));
             }else dc.DrawRoundedRectangle(null,new Pen(brush,2),new Rect(x,y,width,height),3,3);
             if(!double.IsNaN(drag.Snap)){
-                double line=drag.Op=="right"||drag.Op=="upper"||drag.Op=="gap"?x+width:
+                double line=drag.Op=="waitLow"?candidate.WaitLowX(b)+view.Offset:
+                    drag.Op=="right"||drag.Op=="upper"||drag.Op=="gap"||b.IsWait?x+width:
                     drag.Op=="lower"?candidate.At(b.Start+b.Low,b.Segment)+view.Offset:x;
                 dc.DrawLine(new Pen(brush,1),new Point(line,0),new Point(line,ActualHeight));
             }

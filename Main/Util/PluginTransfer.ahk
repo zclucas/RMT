@@ -23,6 +23,19 @@ class RmtPluginTransfer {
         for entry in RmtExtensionCatalog.entries {
             for file in entry.files
                 exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true
+            ; 支持只装过旧版主题包的用户继续导出、导入已下载的图集。
+            if (entry.HasOwnProp("legacyFiles")) {
+                for path in entry.legacyFiles
+                    exact[RmtPaths.RelativeTo(path, RmtPaths.App())] := true
+                ; 允许读取旧导出包，跳过已下架的图集。
+                if (entry.HasOwnProp("retiredFiles")) {
+                    for path in entry.retiredFiles
+                        exact[RmtPaths.RelativeTo(path, RmtPaths.App())] := false
+                }
+                for dir, folder in entry.legacyDirs
+                    if (InStr(folder, "Actions") == 1)
+                        exact[RmtPaths.RelativeTo(RmtPaths.Join(dir, "actions.tsv"), RmtPaths.App())] := true
+            }
         }
         for file in AiLocalModels.RuntimeFiles()
             exact[RmtPaths.RelativeTo(file.fullPath, RmtPaths.App())] := true

@@ -354,7 +354,7 @@ class MainConfig {
         this.CMDFontSize := "12"        ; CMD 字体大小
         this.CMDFontColor := "5C3317"   ; CMD 字体颜色 (由主题同步)
         this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
-        this.ShowPet := false
+        this.ShowPet := 1              ; 0 不显示，1 Q版，2 动漫
         this.PetHotkey := ""
         this.PeripheralDisplayType := 1
         this.PeripheralKeyType := 1

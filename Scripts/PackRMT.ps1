@@ -201,15 +201,26 @@ function Copy-RmtReleaseImages([string]$ReleaseDir) {
                 Copy-Item -LiteralPath $_.FullName -Destination $target -Force -Recurse -ErrorAction Stop
                 return
             }
-            # 桌宠只分发动画目录，保留本地设定集、预览页和说明。
+            # 只带主桌宠待机和外设的待机、坐姿、走动。逐个复制，避免混入扩展图集。
             $soft = Join-Path $target 'Soft'
             $pet = Join-Path $soft 'Pet'
             [void][IO.Directory]::CreateDirectory($pet)
             Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction Stop |
                 Where-Object { $_.Name -ne 'Pet' } |
                 Copy-Item -Destination $soft -Recurse -Force -ErrorAction Stop
-            foreach ($action in 'Idle', 'Mini', 'Read') {
-                Copy-Item -LiteralPath (Join-Path $_.FullName "Pet/$action") -Destination $pet -Recurse -Force -ErrorAction Stop
+            $idle = @('RMT_idle_Pink.webp', 'RMT_Idle_V2_Blink_12-14.webp')
+            $builtIn = @{
+                'Idle' = $idle
+                'Mini/Idle' = $idle
+                'Mini/Sit' = @('RMT_IdleToSit_10_V4.webp', 'RMT_SitLoop_24_V4.webp', 'RMT_SitBlink_12-14_V4.webp')
+                'Mini/WalkLeft' = @('RMT_WalkLeft_24_Loop_Pink_V15.webp', 'RMT_WalkLeft_Blink_8-10_Pink_V15.webp')
+            }
+            foreach ($action in $builtIn.Keys) {
+                $dest = Join-Path $pet $action
+                [void][IO.Directory]::CreateDirectory($dest)
+                foreach ($file in $builtIn[$action]) {
+                    Copy-Item -LiteralPath (Join-Path $_.FullName "Pet/$action/$file") -Destination $dest -Force -ErrorAction Stop
+                }
             }
         }
 }
@@ -1494,17 +1505,6 @@ function New-RMTAssets {
             @{ Dest = "Update.exe"; Src = (Join-Path $PackageDir "Thread\Update.exe") }
             @(Get-RmtDocumentAssets -PackageDir $PackageDir)
         )
-        "PetIaido.zip" = @(
-            @{ Dest = "RMT_Iaido_Loop.webp"; Src = "Images\Soft\Pet\Iaido\RMT_Iaido_Loop.webp" }
-        )
-        "PetSoccer.zip" = @(
-            @{ Dest = "RMT_Run_Loop.webp"; Src = "Images\Soft\Pet\Soccer\RMT_Run_Loop.webp" },
-            @{ Dest = "RMT_Shoot.webp"; Src = "Images\Soft\Pet\Soccer\RMT_Shoot.webp" }
-        )
-        "PetSleep.zip" = @(
-            @{ Dest = "RMT_Doze_Loop.webp"; Src = "Images\Soft\Pet\Doze\RMT_Doze_Loop.webp" },
-            @{ Dest = "RMT_Sleep_Loop.webp"; Src = "Images\Soft\Pet\Sleep\RMT_Sleep_Loop.webp" }
-        )
         "Audio.zip" = @(
             @{ Dest = "Start.wav"; Src = "Audio\Start.wav" },
             @{ Dest = "End.wav"; Src = "Audio\End.wav" },
@@ -1577,9 +1577,9 @@ function New-RMTAssets {
         @{ Dest = $_; Src = "Images\Soft\$_" }
     })
 
-    # 桌宠主题包在两个架构中共用。先核对宿主播放清单和下载摘要，再生成 ZIP。
+    # 桌宠扩展包在两个架构中共用。先核对宿主播放清单和下载摘要，再生成 ZIP。
     & python -B -X utf8 (Join-Path $PSScriptRoot 'SyncPetActions.py') --check --output $assetsDir
-    if ($LASTEXITCODE -ne 0) { throw "桌宠主题包校验失败：$Arch" }
+    if ($LASTEXITCODE -ne 0) { throw "桌宠扩展包校验失败：$Arch" }
 
     # 为「文件校验」生成 YOLO 修复包。
     $yoloDir = Join-Path $ProjectRoot "Plugins\YOLO\$Arch"

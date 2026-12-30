@@ -60,8 +60,13 @@
         }
         form := IntervalGui()
         form.OwnerHwnd := MainSoftData.IsModalSubGui ? this.Hwnd() : ""
-        form.SureBtnAction := (raw) => SetTimer(ObjBindMethod(this,"_TLEdit",
-            ["E",revision,"waitCommand",id,0,0,1,0,cursor,raw]),-1)
+        saveWait(raw) {
+            vars := ["E",revision,"waitCommand",id,0,0,1,0,cursor,raw]
+            if job.HasOwnProp("inline")
+                vars.localPath := job.path
+            SetTimer(ObjBindMethod(this,"_TLEdit",vars),-1)
+        }
+        form.SureBtnAction := saveWait
         this._ShowDiagnosticSubGui(form,serial ? cmd : GetCmdStr(cmd))
     }
 
@@ -94,6 +99,118 @@
         return p
     }
 
+    ; 目标正文不属于主宏的树。复用原指令编辑器，但以打开时的目标和修订号确认写回。
+    _TLOpenTargetCommand(job,id) {
+        if !this._TLCurrent(job.rev) || this._tlBusy || this.CurrentItemID || this.RecordMacroCon.Value
+            return
+        if job.index.Has(id) && job.index[id].kind=="gap"
+            return this._TLOpenWaitEditor(job,id,job.rev,this._tlModel.source[job.owner].start)
+        pos := job.order[id], raw := job.raw[pos], cmd := GetCmdStr(RMTParseErrHandle(raw).cmd)
+        cmd := MySoftData.CmdJoyNToJoyFriendly(MySoftData.ParseCmdJoyDisplay(cmd))
+        name := GetCmdOnlyText(StrSplit(cmd,"_",,2)[1])
+        if name==GetLang("按键") && IsJoyLegacyKeyCmd(cmd)
+            name := GetLang("手柄")
+        if PromptUsesEditor(cmd)
+            name := GetLang("提示")
+        if !this.SubGuiMap.Has(name)
+            return
+        shared := this.SubGuiMap[name]
+        if shared is SearchProGui || shared is SearchComboGui
+            shared := this._SearchNeedsMultiEditor(cmd) ? this.SearchComboGui : this.SearchGui
+        token := job.rev ":" id, form := this.ResolveSubGuiInstance(shared,2,token)
+        if this.IsSubGuiVisible(form) {
+            try WinActivate("ahk_id " form.Hwnd())
+            return
+        }
+        state := {job:job,pos:pos,rev:job.rev,window:this.ui,serial:this._TLSerial(cmd),temp:""}
+        try {
+            this._TLCheckTargets(Map(job.targetItem,{table:job.targetTable,before:job.body}))
+            ; 部分编辑器在回调前自行保存，另一些直接修改缓存。先隔离副本，旧窗口即使
+            ; 在切换引用后才确定，也不能覆盖原编号。确认时统一纳入时间轴的撤销事务。
+            if state.serial!="" {
+                SplitSerialTextAndNumbers(state.serial,&key,&num)
+                original := this._TimelineConfig(job,key,num,state.serial)
+                stamp := JSON.stringify(original,0)
+                if !(job.stamps.Get(state.serial,stamp)==stamp)
+                    this._TLFail()
+                job.stamps[state.serial] := stamp
+                copy := JSON.parse(stamp,,false)
+                state.file := MySoftData.DataFileMap[key]
+                state.cache := MySoftData.DataCacheMap
+                state.temp := this._TLStage({job:job,writes:Map()},key,copy)
+                RegisterCommandSerial(state.temp)
+                state.cache[state.temp] := copy
+                cmd := GetLangCmd(state.temp,1) SubStr(cmd,StrLen(StrSplit(cmd,"_",,2)[1])+1)
+            }
+            context := {TableID:job.targetTable.ID,ItemID:job.targetItem.ID}
+            form._OpenEditType := 2, form._OpenItemId := token
+            form.OwnerHwnd := MainSoftData.IsModalSubGui ? this.Hwnd() : ""
+            if form.HasOwnProp("WindowBindingContext")
+                form.WindowBindingContext := context
+            form.SureBtnAction := action := ObjBindMethod(this,"_TLTargetCommand",state)
+            FeedbackDiagnostics.ShowEditor(form,cmd,context)
+            SetTimer(release,-500)
+        } catch as err {
+            this._TLReleaseTargetCommand(state)
+            this._TLFeedback(job.rev,0,2,err is ValueError ? err.Message : GetLang("无法安全转换"),"",job.path)
+        }
+        ; 取消窗口没有确定回调，编辑器实例也可能马上被其他节点复用。
+        release() {
+            if !state.HasOwnProp("job") || state.HasOwnProp("confirming")
+                return
+            if form.SureBtnAction==action && (form.HasOwnProp("_closed") ? !form._closed : IsObject(form.ui))
+                SetTimer(release,-500)
+            else
+                this._TLReleaseTargetCommand(state)
+        }
+    }
+
+    _TLReleaseTargetCommand(state) {
+        if !state.HasOwnProp("job")
+            return
+        state.DeleteProp("job"), state.DeleteProp("window")
+        if state.temp!="" {
+            cache := state.DeleteProp("cache")
+            if cache.Has(state.temp)
+                cache.Delete(state.temp)
+            CfgDelete(state.file,SettingSection,state.temp)
+        }
+    }
+
+    _TLTargetCommand(state,raw,data:="") {
+        if !state.HasOwnProp("job") || state.HasOwnProp("confirming")
+            return
+        state.confirming := true
+        job := state.job
+        try {
+            if !this._TLCurrent(state.rev) || this.ui!=state.window || !this._TLActiveBranch(job.path)
+                || this._tlScopes[job.path]!=job || this._tlBusy || this.DebugItemID || this.CurrentItemID
+                || this.RecordMacroCon.Value || this._undoBatch
+                return
+            this._TLCheckTargets(Map(job.targetItem,{table:job.targetTable,before:job.body}))
+            if SplitMacro(raw).Length!=1
+                this._TLFail()
+            p := this._TLBase(job,"edit"), pos := state.pos, source := job.raw[pos]
+            if state.temp!="" && this._TLSerial(raw)==state.temp {
+                d := IsObject(data) ? data : GetMacroCMDData(state.temp)
+                d.SerialStr := state.serial
+                if !(JSON.stringify(d,0)==job.stamps[state.serial])
+                    p.writes[state.serial] := d
+                raw := GetLangCmd(state.serial,1) SubStr(raw,StrLen(StrSplit(raw,"_",,2)[1])+1)
+            }
+            ; 提交会立即刷新编号配置文件，先移除同一文件中的临时副本。
+            this._TLReleaseTargetCommand(state)
+            p.out[pos] := GetCmdSymbol(StrSplit(source,"_",,2)[1]) raw SubStr(source,StrLen(RMTParseErrHandle(source).cmd)+1)
+            if p.out[pos]==source && !p.writes.Count
+                return
+            p.picks.Push(pos)
+            message := ""
+            this._TLCommit(this._TLLocal(p,&message),this._tlModel.source[job.owner].start)
+        } catch as err {
+            this._TLFeedback(state.rev,0,2,err is ValueError ? err.Message : GetLang("无法安全转换"),"",job.path)
+        } finally this._TLReleaseTargetCommand(state)
+    }
+
     _TLParameter(j,op,id,a,z) {
         if (!j.index.Has(id) || !j.order.Has(id))
             this._TLFail()
@@ -101,15 +218,11 @@
         p := this._TLBase(j,op)
         if (op=="downEdge" || op=="upEdge")
             return this._TLHeldEdge(j,b,p,op,a,z)
-        if (op=="retry" || op=="timeout" || op=="times") {
-            if (z>2147483647)
-                this._TLFail()
+        if op=="retry" {
             d := j.configs[this._TLSerial(b.raw)]
-            field := op=="retry" ? "SearchInterval" : op=="times" ? "InsertCount" : d.HasOwnProp("TimeoutMs") ? "TimeoutMs" : "Timeout"
-            if (!d.HasOwnProp(field) || !IsInteger(d.%field%) || (op=="retry" && b.retry<0) || (op=="times" && b.mark!="call"))
+            if (z>2147483647 || !d.HasOwnProp("SearchInterval") || !IsInteger(d.SearchInterval) || b.retry<0)
                 this._TLFail()
-            props := {}, props.%field% := z
-            p.out[i] := this._TLConfigChange(p,b,props)
+            p.out[i] := this._TLConfigChange(p,b,{SearchInterval:z})
             p.focus := b
         } else {
             if (z>2147483647 || (op!="lower" && op!="upper" && op!="fixed"))
@@ -133,6 +246,98 @@
         }
         p.picks.Push(p.mapped.Get(i,i))
         return p
+    }
+
+    ; 将隐藏边界从旧的平铺行映射到编辑后的行。交换只换内容，拆分产生的
+    ; 新行跟随原指令。没有来源的插入行优先归入被替换的间隔所在位置。
+    _TLWrapCuts(p,&sources) {
+        n := p.job.raw.Length, sources := Map(), counts := Map()
+        for old,next in p.mapped
+            sources[next] := old
+        if p.HasOwnProp("rowSources")
+            for next,old in p.rowSources
+                sources[next] := old
+        prev := 0, left := 0
+        loop p.out.Length+1 {
+            at := A_Index
+            if at<=p.out.Length && !sources.Has(at)
+                continue
+            right := sources.Get(at,n+1)
+            loop at-prev-1 {
+                slot := left+Floor(A_Index*(right-left)/(at-prev))
+                slot := Max(1,Min(n,slot))
+                counts[slot] := counts.Get(slot,0)+1
+            }
+            if at<=p.out.Length
+                counts[right] := counts.Get(right,0)+1
+            prev := at, left := right
+        }
+        cuts := Map(0,0)
+        loop n
+            cuts[A_Index] := cuts[A_Index-1]+counts.Get(A_Index,0)
+        return cuts
+    }
+
+    ; 展平只用于排布。按原边界由内向外还原，注释、区块编号和备注逐条保留。
+    ; 位置表随编辑计划存在，宏配置中不增加任何时间轴字段。
+    _TLWrapPlan(p) {
+        if !p.job.HasOwnProp("wrap")
+            return p
+        w := p.job.wrap, q := p.Clone(), q.job := p.job.Clone()
+        q.job.nodes := w.roots, q.job.raw := [], q.job.order := Map()
+        q.job.DeleteProp("wrap")
+        for i,node in w.roots {
+            q.job.raw.Push(this._TLNodeCmd(node))
+            q.job.order[node.id] := i
+        }
+        cuts := this._TLWrapCuts(p,&sources)
+        q.out := [], q.mapped := Map(), q.picks := [], q.events := []
+        for prop in ["rowSources","pasteRuns","lanes"]
+            if q.HasOwnProp(prop)
+                q.DeleteProp(prop)
+        stack := [], body := q.out, first := 1, roots := Map()
+        loop p.out.Length+1 {
+            pos := A_Index
+            while first<=w.edges.Length && cuts[w.edges[first].at]==pos-1 {
+                edge := w.edges[first++]
+                if edge.kind=="close" {
+                    parent := stack.Pop(), open := parent.edge
+                    next := GetLangMacro(this._TLJoin(body),2), body := parent.body
+                    if next==GetLangMacro(open.original,2)
+                        continue
+                    serial := open.serial
+                    if !q.writes.Has(serial)
+                        q.writes[serial] := JSON.parse(JSON.stringify(p.job.configs[serial],0),,false)
+                    d := q.writes[serial]
+                    if !(d.BodyMacro==open.original || d.BodyMacro==next)
+                        this._TLFail()
+                    d.BodyMacro := next
+                    continue
+                }
+                body.Push(edge.raw)
+                if edge.row
+                    q.mapped[edge.row] := body.Length
+                if edge.kind=="open" {
+                    stack.Push({edge:edge,body:body})
+                    body := []
+                }
+            }
+            if pos>p.out.Length
+                break
+            body.Push(p.out[pos])
+            roots[pos] := q.out.Length
+            if !stack.Length && sources.Has(pos) {
+                old := sources[pos], row := q.job.order.Get(p.job.nodes[old].id,0)
+                if row && p.mapped.Get(old,0)==pos
+                    q.mapped[row] := q.out.Length
+            }
+        }
+        if stack.Length || first<=w.edges.Length
+            this._TLFail()
+        for i in p.picks
+            if roots.Has(i)
+                q.picks.Push(roots[i])
+        return q
     }
 
     ; 从最深正文逐层写回，同一序号的不同分支合并到同一份配置。
@@ -167,10 +372,21 @@
                 this._TLFail()
             if !parent.HasOwnProp("cutDestination")
                 parent.picks.Push(pos)
-            field := c.field, body := GetLangMacro(this._TLJoin(part.out),2)
-            oldBody := GetLangMacro(this._TLJoin(c.raw),2)
-            if body==oldBody
+            wrapped := this._TLWrapPlan(part)
+            field := c.field, body := GetLangMacro(this._TLJoin(wrapped.out),2)
+            oldBody := GetLangMacro(this._TLJoin(wrapped.job.raw),2)
+            if body==oldBody && !(c.HasOwnProp("targetItem") && part.writes.Count)
                 continue
+            if c.HasOwnProp("targetItem") {
+                ; 两个操作编号可以指向同一宏。按条目合并，保留调用方式和次数。
+                item := c.targetItem
+                if !parent.HasOwnProp("targets")
+                    parent.targets := Map()
+                if parent.targets.Has(item) && !(parent.targets[item].after==body)
+                    this._TLFail()
+                parent.targets[item] := {table:c.targetTable,before:c.body,after:body}
+                continue
+            }
             serial := this._TLSerial(b.raw), key := serial "." field "." c.slot
             if staged.Has(key) {
                 if !(staged[key]==body)
@@ -216,28 +432,36 @@
         return false
     }
 
+    _TLInlineBranch(j) {
+        return j.HasOwnProp("inline") || (j.parent!="" && this._TLInlineOwner(this._tlScopes[j.parent].source[j.owner]))
+    }
+
     _TLTransfer(from,ids,to,a,keep,seg:=0,collapse:=false) {
         if (from.readOnly || to.readOnly || from.path==to.path || a<0 || !ids)
             this._TLFail()
-        clip := this._TLClip(from,ids), latest := 0
-        for part in clip.parts {
-            latest := Max(latest,part.finish)
+        ; 原子保留原始文本和同号引用。独立按下、松开需在目标层重新配对。
+        atom := from.index.Get(ids,""), latest := 0
+        if IsObject(atom) && this._TLTimedPoint(from,atom) {
+            if seg<0 || seg>to.segment || a>0x1FFFFFFFFFFFFFFF
+                this._TLFail()
+            dest := this._TLPlaceAtom(this._TLBase(to,"atomMove"),atom.raw,a,seg)
+        } else {
+            clip := this._TLClip(from,ids,true,true)
+            for part in clip.parts
+                latest := Max(latest,part.finish)
+            dest := this._TLPlan(to,"stamp","",a,seg,true,clip)
         }
         ; 是否补偿目标分支的增长与源位置的 Shift 收拢分别处理。
-        dest := this._TLPlan(to,"stamp","",a,seg,true,clip)
         src := this._TLRemove(from,ids,!collapse)
         plans := Map(from.path,src,to.path,dest)
         delta := Max(0,a+latest-to.time)
         note := from.caption " → " to.caption "  +" a " ms" Chr(10) GetLang("影响指令") "  " to.time " → " (to.time+delta) " ms"
-        if (to.parent!="") {
+        independent := this._TLInlineBranch(to) || (to.parent=="" && this._TLInlineBranch(from))
+        if (to.parent!="" && !independent) {
             parent := this._tlScopes[to.parent], owner := parent.source[to.owner]
             note .= "  ×" owner.cycles
             if (delta && !keep)
                 note .= "  ⚠ " GetLang("允许延长") " +" delta*owner.cycles " ms"
-            if (owner.mark=="search")
-                note .= "  ⚠ " GetLang("变量") " / " GetLang("搜索")
-            if (delta && owner.mark=="loop")
-                note .= Chr(10) "Δ₂ +" delta " ms   Δ" owner.cycles " +" (delta*Max(0,owner.cycles-1)) " ms"
             if (delta && keep) {
                 if (!plans.Has(parent.path))
                     plans[parent.path] := this._TLBase(parent,"scope")
@@ -250,7 +474,9 @@
         this._TLCompactRandomWaits(src)
         this._TLCompactRandomWaits(dest)
         p := this._TLFold(plans)
-        p.note := note, p.focus := dest.focus
+        if !independent
+            p.note := note
+        p.focus := dest.focus
         return p
     }
 
@@ -307,6 +533,14 @@
         }
         if (way!="node" && fields[2]!="")
             to := this._tlScopes[fields[2]]
+        if from.index.Has(ids) && this._TLWholeBlock(from.index[ids])
+            this._TLFail()
+        ; 同号循环或搜索的同一临时轨道共用一份正文，两处视图间拖放就是在本层内移动。
+        if to!=from && from.HasOwnProp("linkKey") && to.HasOwnProp("linkKey") && from.linkKey==to.linkKey {
+            if from.readOnly || to.readOnly || !(this._TLJoin(from.raw)==this._TLJoin(to.raw))
+                this._TLFail()
+            to := from
+        }
         if (from.index.Has(ids) && from.index[ids].HasOwnProp("paths"))
             return this._TLMoveScope(from,from.index[ids],to,a,z,keep)
         if (to.path==from.path) {
@@ -316,7 +550,7 @@
             return this._TLPlan(from,"move",ids,a,z,keep)
         }
         collapse := !keep
-        if (preview || to.parent=="")
+        if (preview || to.parent=="" || this._TLInlineBranch(to))
             return this._TLTransfer(from,ids,to,a,true,z,collapse)
         try return this._TLTransfer(from,ids,to,a,true,z,collapse)
         catch ValueError as e {
@@ -343,7 +577,7 @@
     }
 
     _TLMoveScope(from,b,to,a,seg,keep) {
-        if (to.readOnly || from.readOnly || from.path==to.path && a==b.start || InStr(to.path ".",from.path "." b.pos "b")==1)
+        if (this._TLWholeBlock(b) || to.readOnly || from.readOnly || from.path==to.path && a==b.start || InStr(to.path ".",from.path "." b.pos "b")==1)
             this._TLFail()
         ancestor := to
         while ancestor.parent!="" {
@@ -353,7 +587,7 @@
             ancestor := j
         }
         dur := b.finish-b.start
-        if (keep && (b.HasOwnProp("unsafe") || b.low!=b.high || b.mark=="trigger" || b.mark=="call"))
+        if (keep && (b.HasOwnProp("unsafe") || b.low!=b.high))
             this._TLFail()
         if (from==to && seg!=b.segment)
             this._TLFail()
@@ -426,7 +660,11 @@
         if IsObject(source)
             plans[source.job.path] := source
         parent := this._tlScopes[c.parent], owner := parent.source[c.owner]
-        extended := p.HasOwnProp("now") && !p.bounded && p.now>c.time
+        ; 临时轨道的局部时长独立于主轴，不补偿父层或其他结果分支。
+        independent := this._TLInlineBranch(c)
+        extended := !independent && p.HasOwnProp("now") && !p.bounded && p.now>c.time
+        if independent
+            message := ""
         if message!="" || extended
             message .= (message=="" ? "" : Chr(10)) c.caption "  ×" owner.cycles
         if extended {

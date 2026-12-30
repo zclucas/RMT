@@ -47,7 +47,7 @@ internal sealed partial class TimelineHost
         groupDrops.Clear();dropRow=null;dropId=null;dropColumn=0;dropDock=default(TimelineDock);
     }
     internal bool Locked(TimelineItem b){
-        return IsLifecycleMain(b) || (b.AutoRow!=null && b.AutoRow.Locked);
+        return IsLifecycleMain(b) || InlineOpen(b) || (b.AutoRow!=null && b.AutoRow.Locked);
     }
     internal bool Visible(TimelineItem b){return b.Track>=0&&!Filter(b);}
     internal string LockedIds(){
@@ -67,7 +67,7 @@ internal sealed partial class TimelineHost
             if((f.Length!=3 && f.Length!=4 && f.Length!=6 && f.Length!=7) || !int.TryParse(f[0],out pos) || pos<0 || pos>=items.Count ||
                !int.TryParse(f[1],out lane) || lane<0 || lane>4096 || !uint.TryParse(f[2],out tag))continue;
             var b=items[pos];
-            if(LayoutTag(b)!=tag || b.Kind=="gap" || b.Kind=="comment")continue;
+            if(LayoutTag(b)!=tag || b.Kind=="gap")continue;
             while(autoRows.Count<=lane)autoRows.Add(new TimelineRow());
             b.AutoRow=autoRows[lane];b.Track=lane;b.Pinned=true;
             int column;
@@ -122,7 +122,7 @@ internal sealed partial class TimelineHost
         long parallelTime=-1;
         int parallelSegment=-1,parallelLane=0;
         foreach(var b in ordered){
-            if(b.Kind=="gap" || b.Kind=="comment")continue;
+            if(b.Kind=="gap")continue;
             if(b.PasteLane>=0){
                 if(pasted==null)pasted=new List<TimelineItem>();
                 pasted.Add(b);
@@ -185,7 +185,7 @@ internal sealed partial class TimelineHost
             foreach(var b in r.Blocks)b.Track=Lanes.Count;
             VisibleRows.Add(r);Lanes.Add(r.Blocks);InsertPaths(r);
         }
-        if(Selected!=null && Selected.Kind!="gap" && Selected.Kind!="comment" && !Visible(Selected))Selected=null;
+        if(Selected!=null && Selected.Kind!="gap" && !Visible(Selected))Selected=null;
         groupSelection.RemoveWhere(id=>!byId.ContainsKey(id)||!Visible(byId[id]));
         ClearDropTarget();
     }
@@ -205,7 +205,9 @@ internal sealed partial class TimelineHost
         int lo=0,hi=list.Count;
         while(lo<hi){
             int mid=(lo+hi)/2;
-            if(list[mid].Start<b.Start)lo=mid+1;else hi=mid;
+            // 预检避开原有的同刻指令。写入整组时保留同刻原子的顺序，使左端原子始终排在特殊块前面。
+            if(list[mid].Start<b.Start || (!probe && list[mid].Start==b.Start))lo=mid+1;
+            else hi=mid;
         }
         if(probe && lo>0){
             var prev=list[lo-1];
@@ -228,7 +230,7 @@ internal sealed partial class TimelineHost
         var extra=new TimelineRow();autoRows.Add(extra);return extra;
     }
     internal void Relocate(TimelineItem b,TimelineRow target,int column=0,TimelineDock dock=default(TimelineDock)){
-        if(ReadOnly||Partial||Locked(b)||!Visible(b)||target.Locked||target.Hidden||!autoRows.Contains(target))return;
+        if(b.IsBarrier||ReadOnly||Partial||Locked(b)||!Visible(b)||target.Locked||target.Hidden||!autoRows.Contains(target))return;
         if(target.Blocks.Any(other=>OverlapsInRow(b,other))){
             Message(T(3),2);
             return;
@@ -256,7 +258,14 @@ internal sealed partial class TimelineHost
     }
     internal void SortRow(TimelineRow r,TimelineRow target){
         if(r==target || !Rows.Contains(r) || !Rows.Contains(target))return;
-        int i=Rows.IndexOf(target);Rows.Remove(r);Rows.Insert(i,r);RowsChanged();
+        int i=Rows.IndexOf(target),old=Rows.IndexOf(r);
+        var open=Barriers.FirstOrDefault(InlineOpen);
+        if(open!=null){
+            int locked=Rows.IndexOf(open.AutoRow);
+            if(locked>=Math.Min(i,old) && locked<=Math.Max(i,old)){Message(T(44),2);return;}
+        }
+        Rows.RemoveAt(old);Rows.Insert(i,r);
+        RowsChanged();
     }
     internal string Title(int i){
         var r=VisibleRows[i];
@@ -269,7 +278,7 @@ internal sealed partial class TimelineHost
         if(done!=null && !string.IsNullOrWhiteSpace(key))done(key);
     }
     internal void PickKey(TimelineRow row,long time,int segment){
-        if(InBlockedGap(time,segment)){Message(T(2),2);return;}
+        if(InBlockedGap(time,segment)){Message(T(InBarrier(time,segment)?3:2),2);return;}
         pendingKey=key=>{
             dropRow=row;
             Request("addKey","",time,segment,0,key);

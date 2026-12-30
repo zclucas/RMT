@@ -50,6 +50,7 @@ if ($ExtractList) {
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
 $buffer = New-Object byte[] (1MB)
+$petBatch = $null
 
 function Open-Response([string]$Address, [int]$Limit = 30, $ExtraHeaders = $null) {
     $remaining = ($deadline - [DateTime]::UtcNow).TotalMilliseconds
@@ -81,6 +82,10 @@ function Receive-File([string]$Address, [long]$Expected = -1, $ExtraHeaders = $n
     [string]$Destination = $Path, [long]$Offset = 0, [long]$Overall = 0) {
     Receive-RmtHttpFile $Address $Destination $deadline $Expected $ExtraHeaders {
         param($done, $total)
+        if ($petBatch) {
+            [IO.File]::WriteAllText($petBatch.Progress, [string]($petBatch.Done + $Offset + $done))
+            return
+        }
         if ($Overall -gt 0) { $total = $Overall } else { Write-Length $total }
         [IO.File]::WriteAllText($Path + '.progress', [string]($Offset + $done))
     }
@@ -368,9 +373,71 @@ function Receive-CatalogResource {
     throw 'Pinned resource is missing from both providers.'
 }
 
+# A logical pet extension can span several independent release ZIPs. Verify each
+# through the normal version catalog and expose one download, cache and install.
+function Receive-PetBundle([string]$Prefix, [int]$Count) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $catalog = Get-ResourceCatalog
+    $names = @(1..$Count | ForEach-Object { "{0}_{1}of{2}.zip" -f $Prefix, $_, $Count })
+    $total = 0L
+    foreach ($name in $names) {
+        $asset = $catalog.assets.$name
+        if (!$asset -or $asset.size -le 0 -or $asset.size -gt 200000000) { throw 'Invalid pet bundle part.' }
+        $total += [long]$asset.size
+    }
+    Write-Length $total
+    $petBatch = @{ Progress = $Path + '.progress'; Done = 0L }
+    $base = $Url.Substring(0, $Url.LastIndexOf('/') + 1)
+    $destination = $Path
+    # The local scope redirects Receive-CatalogResource to the existing volume
+    # scratch path. Cancellation and extension cleanup already remove this file.
+    $Path = $destination + '.volume'
+    $seen = @{}
+    $complete = $false
+    $stream = [IO.File]::Create($destination)
+    try {
+        $combined = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($name in $names) {
+                $script:Url = $base + $name
+                Receive-CatalogResource
+                $source = [IO.Compression.ZipFile]::OpenRead($Path)
+                try {
+                    $size = 0L
+                    foreach ($item in $source.Entries) {
+                        $key = $item.FullName
+                        $size += $item.Length
+                        if ($key -cnotmatch '^(?:RMT_[a-zA-Z0-9_-]{1,64}\.webp|actions\.tsv)$' -or
+                            $seen.ContainsKey($key) -or $item.Length -le 0 -or $item.Length -gt 16MB -or
+                            $size -gt 200000000) { throw 'Invalid pet bundle entry.' }
+                        $seen[$key] = $true
+                        $entry = $combined.CreateEntry($key, [IO.Compression.CompressionLevel]::NoCompression)
+                        $reader = $item.Open()
+                        try {
+                            $writer = $entry.Open()
+                            try { $reader.CopyTo($writer) } finally { $writer.Dispose() }
+                        } finally { $reader.Dispose() }
+                    }
+                } finally { $source.Dispose() }
+                $petBatch.Done += [long]$catalog.assets.$name.size
+            }
+            if (!$seen.ContainsKey('actions.tsv')) { throw 'Missing pet animation manifest.' }
+        } finally { $combined.Dispose() }
+        $complete = $true
+    } finally {
+        $stream.Dispose()
+        if (!$complete) { [IO.File]::Delete($destination) }
+        if ([IO.File]::Exists($Path)) { [IO.File]::Delete($Path) }
+    }
+}
+
 try {
     if ($ResourceTag -and $Url -match '^https://(?:gitcode\.com/ruomengtu|github\.com/zclucas)/RMTAssets/releases/download/') {
-        Receive-CatalogResource
+        if ($Url -cmatch '/(Pet(?:Chibi|Anime)[12])_1of([2-9])\.zip$') {
+            Receive-PetBundle $Matches[1] ([int]$Matches[2])
+        } else {
+            Receive-CatalogResource
+        }
     } else {
         Receive-Asset
     }

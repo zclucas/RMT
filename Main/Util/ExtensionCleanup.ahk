@@ -59,10 +59,36 @@ class RmtExtensionCleanup {
         return false
     }
 
+    ; 同一旧主题可能混有两种画风。只删除本扩展的旧图集，剩余动作还要使用原帧表。
+    static AddLegacyPet(plan, entry) {
+        for path in entry.legacyFiles {
+            if (FileExist(path))
+                this.Add(plan, path)
+        }
+        for dir, folder in entry.legacyDirs {
+            keep := false
+            if (DirExist(dir)) {
+                this.CheckPath(dir)
+                Loop Files RmtPaths.Join(dir, "*.webp"), "F" {
+                    if (!plan.files.Has(StrLower(this.Full(A_LoopFileFullPath)))) {
+                        keep := true
+                        break
+                    }
+                }
+                if (!keep && InStr(folder, "Actions") == 1)
+                    this.Add(plan, RmtPaths.Join(dir, "actions.tsv"))
+            }
+            if (!keep)
+                plan.names[StrLower("Pet" folder ".zip")] := true
+        }
+    }
+
     static Plan(entry) {
         plan := {files:Map(), directories:[], names:Map(), entry:entry}
         for file in entry.files
             this.Add(plan, file.fullPath)
+        if (entry.HasOwnProp("legacyFiles"))
+            this.AddLegacyPet(plan, entry)
         if (entry.kind == "viiper")
             this.Add(plan, RmtUsbipSetup.Spec().path)
         ; 独立语言包包含自己的许可证，卸载引擎时保留这份语言数据。

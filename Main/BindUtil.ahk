@@ -380,14 +380,10 @@ BindPetHotkey() {
 }
 
 OnPetHotkey(*) {
-    if (!MainSoftData.HasProp("ShowPet"))
-        MainSoftData.ShowPet := false
-    MainSoftData.ShowPet := !MainSoftData.ShowPet
-    PetHost.ApplyEnabled(MainSoftData.ShowPet)
-    CfgWrite(MainSoftData.ShowPet ? 1 : 0, SettingFile, SettingSection, "ShowPet")
+    PetHost.ApplyDisplayType(PetHost.Enabled ? 0 : PetHost.LastStyle)
     try {
         if (IsSet(MyMainWin) && IsObject(MyMainWin)) {
-            MyMainWin.ui.Update("ChkPetShow", "IsChecked", MainSoftData.ShowPet ? "True" : "False")
+            MyMainWin.ui.Update(PetHost.ShowCtrl, "SelectedIndex", PetHost.DisplayMode)
             MyMainWin._RefreshAllSettingModules()
         }
     }

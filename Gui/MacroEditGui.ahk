@@ -432,8 +432,11 @@ class MacroEditGui {
             this.InitTreeView(MacroStr)
         }
         draft := this.HasOwnProp("_itemKey") && IsObject(this._tlOwner) ? ItemMacroEditors.drafts.Get(this._tlOwner,"") : ""
-        if IsObject(draft)
+        if IsObject(draft) {
             this._tlHooks := draft.hooks
+            if draft.HasOwnProp("targets")
+                this._tlTargetEdits := draft.targets
+        }
         this._TLRestoreSplits(IsObject(draft) ? draft.view : "")
         ; 首次打开默认显示逻辑树。进入文本模式时再按当前树生成正文，避免首包重复发送整份宏。
         if this.EditModeCon.Value==2

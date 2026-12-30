@@ -10,6 +10,8 @@
             for i,s in raw
                 nodes.Push({id:"t" i,text:s,children:[]})
             temp := this._TLScope("r",nodes,cfg,"")
+            if j.HasOwnProp("inline")
+                temp.inline := true
             for node in nodes
                 this._TLReadNode(temp,node)
             this._TLFinish(temp,groupClicks)

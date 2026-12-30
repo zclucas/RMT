@@ -74,6 +74,8 @@
 
     _TLInverse(snap,cursor:=-1) {
         current := this._CaptureUndoSnapshot(snap.captureData,snap.HasOwnProp("bp"))
+        if snap.HasOwnProp("targets")
+            current.targets := this._TLReverseTargets(snap.targets)
         ; 时间轴按修改过的序号取反向快照，包含被折叠分支中的共享引用。
         if !snap.captureData {
             for serial in snap.data
@@ -105,6 +107,13 @@
         this._restoringHistory := true
         try {
             snap := source[-1]
+            if snap.HasOwnProp("targets") {
+                try this._TLCheckTargets(snap.targets)
+                catch ValueError as err {
+                    RmtDialog.Info(err.Message,GetLang("时间轴"),this.Hwnd())
+                    return false
+                }
+            }
             inverse := this._TLSpanInverse(snap,cursor)
             localSpan := IsObject(inverse)
             if !localSpan
@@ -182,6 +191,8 @@
             } else
                 this.InitMacroText(snap.root)
         }
+        if snap.HasOwnProp("targets")
+            this._TLWriteTargets(snap.targets)
         this._NotifyMacroChanged()
     }
 

@@ -111,48 +111,55 @@ class RmtExtensionCatalog {
     ; 内置动作只供列表展示，不进入下载、卸载或扩展导出清单。
     static BuiltInPetAnimations() {
         return [
-            {id:"PetIdle", icon:0xE7B3, name:GetLang("待机呼吸"), description:GetLang("桌宠和外设待机时呼吸、眨眼。")},
-            {id:"PetDizzy", icon:0xE7AD, name:GetLang("晕头转向"), description:GetLang("待机时，用鼠标绕桌宠连画两圈。")},
-            {id:"PetRead", icon:0xE82D, name:GetLang("趴着看书"), description:GetLang("待机时用鼠标中键点击桌宠。")},
-            {id:"PetSit", icon:0xE7FC, name:GetLang("坐姿休息"), description:GetLang("键盘或手柄空闲时坐下休息。")},
-            {id:"PetWalk", icon:0xE726, name:GetLang("左右走动"), description:GetLang("键盘空闲时沿上边缘来回走动。")}
+            {id:"PetIdle", icon:0xE7B3, name:GetLang("待机动画"), description:GetLang("桌宠和外设待机时呼吸、眨眼。")},
+            {id:"PetSit", icon:0xE7FC, name:GetLang("外设") " · " GetLang("坐姿休息"), description:GetLang("键盘或手柄空闲时坐下休息。")},
+            {id:"PetWalk", icon:0xE726, name:GetLang("外设") " · " GetLang("左右走动"), description:GetLang("键盘空闲时沿上边缘来回走动。")}
         ]
     }
 
     static AddPetAnimations() {
-        pet := this.Bundle("pet-iaido", GetLang("居合斩"), "pet", "PetIaido.zip", 968031,
-            RmtPaths.Script("Images\Soft\Pet\Extensions\Iaido"), ["RMT_Iaido_Loop.webp"], GetLang("小恶魔扑来时，拔刀一闪将它击退。"))
-        pet.icon := 0xE945
-        pet.files[1].sha256 := "8a8c4e1a41c92f951376f02c265a06fb367f65a54dbb2eccd53d5916ede6ff31"
-        pet := this.Bundle("pet-soccer", GetLang("足球射门"), "pet", "PetSoccer.zip", 1764110,
-            RmtPaths.Script("Images\Soft\Pet\Extensions\Soccer"), ["RMT_Run_Loop.webp", "RMT_Shoot.webp"],
-            GetLang("带球跑四轮后起脚射门，循环播放。"))
-        pet.icon := 0xE768
-        pet.files[1].sha256 := "974c900c6c1a484cbac891cee2563f512416e24d8d0a40e0e542440db811e03a"
-        pet.files[2].sha256 := "5697eae5477f4e2522b86bf04524ba82e618e25a2ea2aae6f6bd39340c24a1d0"
-        pet := this.Bundle("pet-sleep", GetLang("瞌睡"), "pet", "PetSleep.zip", 1664858,
-            RmtPaths.Script("Images\Soft\Pet\Extensions\Sleep"), ["RMT_Doze_Loop.webp", "RMT_Sleep_Loop.webp"],
-            GetLang("中键切换到打瞌睡，30 秒后进入熟睡。"))
-        pet.icon := 0xE708
-        pet.files[1].sha256 := "9a18029b468fc44b229dbd217e2c99e898e1b374e8b64894a0ca06dcf72e3407"
-        pet.files[2].sha256 := "8ed32d3842d83e91676589348731b530fac5d37924e40ab7000de047f4ecb3a7"
-
-        ; 主题包只登记本版有成品的动作。帧表最后安装，避免中键切换时读到未装完的图集。
+        root := RmtPaths.Script("Images\Soft\Pet\Extensions")
+        descriptions := Map("Chibi1", GetLang("含绕圈眩晕和趴着看书，共 {} 个动作。"),
+            "Chibi2", GetLang("含打瞌睡和熟睡，共 {} 个动作。"),
+            "Anime1", GetLang("含足球射门，共 {} 个动作。"),
+            "Anime2", GetLang("含居合斩，共 {} 个动作。"))
         for pack in RmtPetActionPacks() {
+            style := SubStr(pack.folder, 1, 5) == "Chibi" ? GetLang("Q版") : GetLang("动漫")
+            title := style " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
+            description := Format(descriptions[pack.folder], pack.count)
             files := []
             for name in pack.files {
                 if (name != "actions.tsv")
                     files.Push(name)
             }
-            description := Format(GetLang("共 {} 个动作，用鼠标中键切换。"), files.Length)
+            ; 所有图集校验后再写帧表，切换时不会读到安装了一半的扩展。
             files.Push("actions.tsv")
-            pet := this.Bundle("pet-" StrLower(pack.folder), pack.title, "pet", "Pet" pack.folder ".zip", pack.bytes,
-                RmtPaths.Script("Images\Soft\Pet\Extensions\" pack.folder), files, description, RmtAssetsReleaseTag())
+            pet := this.Bundle("pet-" StrLower(pack.folder), title, "pet", pack.archive, pack.bytes,
+                RmtPaths.Join(root, pack.folder), files, description, RmtAssetsReleaseTag())
             pet.icon := 0xE768
+            ; 下载地址指向首个附件，本地缓存是自动合并后的完整 ZIP。
+            pet.archive := "Pet" pack.folder ".zip"
+            pet.legacyFiles := [], pet.legacyDirs := Map()
             pins := ""
             for file in pet.files {
-                file.sha256 := pack.files[file.entry]
+                spec := pack.files[file.entry]
+                file.sha256 := spec[1]
                 pins .= file.sha256
+                if (spec[2] != "") {
+                    dir := RmtPaths.Join(root, spec[2])
+                    pet.legacyDirs[dir] := spec[2]
+                    pet.legacyFiles.Push(RmtPaths.Join(dir, file.entry))
+                }
+            }
+            ; 已移除的动作不计入下载和完整性检查，卸载时一并清理旧图集。
+            if (pack.HasOwnProp("retired")) {
+                pet.retiredFiles := []
+                for name, folder in pack.retired {
+                    dir := RmtPaths.Join(root, folder)
+                    pet.legacyDirs[dir] := folder
+                    pet.retiredFiles.Push(RmtPaths.Join(dir, name), RmtPaths.Join(pet.dir, name))
+                }
+                pet.legacyFiles.Push(pet.retiredFiles*)
             }
             ; 同一预览版也可能重发。按本版文件摘要区分缓存，安装时仍逐项校验 SHA-256。
             pet.cacheRevision := Format("{:08X}", DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Str", pins, "UInt", StrLen(pins) * 2, "UInt"))
@@ -282,8 +289,19 @@ class RmtExtensionCatalog {
                     try localBytes += FileGetSize(file.fullPath)
             }
             entry.installed := installed && entry.files.Length > 0
-            if (entry.HasOwnProp("category") && entry.category == "pet")
+            if (entry.HasOwnProp("category") && entry.category == "pet") {
                 entry.installed := entry.installed && this.AnimationReady(entry)
+                ; 旧版主题包可能只含当前扩展的一小部分，仍提供删除入口和完整包下载。
+                entry.petLocal := localBytes > 0
+                if (!entry.petLocal) {
+                    for path in entry.legacyFiles {
+                        if (FileExist(path)) {
+                            entry.petLocal := true
+                            break
+                        }
+                    }
+                }
+            }
             if (entry.kind == "subtitle")
                 entry.installed := this.SubtitleReady()
             if (entry.kind == "ai") {
@@ -391,11 +409,12 @@ class RmtExtensionCatalog {
             } else if (entry.kind == "asset" || entry.kind == "bundle") {
                 ; Tesseract 保留完整组件缓存名，避免复用此前缺许可证的旧 ZIP。
                 archive := entry.kind == "bundle" ? entry.archive : "TesseractOcr_20261203_" (A_PtrSize == 8 ? "x64" : "x86") ".zip"
-                ; 主题包按发行版清单解析逻辑包名，版本附件优先，缺失时由下载器转到清单指定的共享包。
+                ; 扩展包按发行版清单解析逻辑包名，版本附件优先，缺失时由下载器转到清单指定的共享包。
                 tag := entry.kind == "bundle" ? entry.resourceTag : "Common"
                 cache := entry.HasOwnProp("cacheRevision") ? tag "\" entry.cacheRevision : tag
                 target := RmtPaths.Cache("Downloads\" cache "\" archive)
-                RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, 120,
+                timeout := entry.HasOwnProp("category") && entry.category == "pet" ? 1800 : 120
+                RmtDownloadManager.Enqueue(entry.name, urls, target, 1024, timeout,
                     ObjBindMethod(this, "InstallAsset", entry), tag)
             } else if (entry.kind == "stt")
                 SttGui._BeginModelDownload(entry.language, urls[1])

@@ -26,6 +26,7 @@ static const wchar_t *PET_CLASS = L"RMT_PetHost";
 static const wchar_t *PET_POS = L"PetHost.pos";
 static const wchar_t *PIPE_NAME = L"\\\\.\\pipe\\RMT_PetHost";
 void desk_peripheral(void);
+void desk_anime(void);
 void desk_macro_input(WPARAM code, LPARAM value);
 void desk_attention(HWND hwnd, int busy, float dt);
 int desk_init(const wchar_t *dir, BYTE *pixels, int size, int pad);
@@ -1022,6 +1023,10 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             say_arm();
         return 0;
     }
+    if (msg == WM_CAPTURECHANGED) {
+        g_say_press = g_model_press = g_drag = 0;
+        return 0;
+    }
     if (msg == WM_LBUTTONUP) {
         int dragged = g_drag;
         if (!g_drag) {
@@ -1084,6 +1089,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
         PET_POS = L"PeripheralHost.pos";
         PIPE_NAME = L"\\\\.\\pipe\\RMT_PeripheralHost";
         desk_peripheral();
+    } else if (cmd && wcsstr(cmd, L"/anime")) {
+        desk_anime();
     }
     if (handoff_existing(g_parent_pid))
         return 0;

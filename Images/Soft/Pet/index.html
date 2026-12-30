@@ -25,7 +25,7 @@ button:hover,a:hover,select:hover{background:#34343e;color:white}
 button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid var(--pink);outline-offset:2px}
 button[aria-pressed=true]{color:var(--pink);background:#492e3c;border-color:#795064}
-main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;padding-bottom:24px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 378px;gap:18px;padding-bottom:24px}
 .viewer,aside{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel);min-width:0}
 .viewer{display:flex;flex-direction:column}
 .stage{position:relative;display:grid;place-items:center;flex:1;min-height:clamp(370px,50vh,730px);overflow:hidden;isolation:isolate;background:#262630}
@@ -72,11 +72,52 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px;padding-bot
 .thumb.start{margin-left:6px}
 .metadata{margin-top:7px;color:var(--muted);font-size:12px;flex-wrap:wrap;overflow-wrap:anywhere}
 #file{font:12px Consolas,monospace}
-aside{display:flex;flex-direction:column;gap:16px}
+aside,#editor,#review{display:flex;flex-direction:column;gap:16px}
+.panelNav .tabs{flex:1}
+.panelNav .tabs button{font-weight:600;padding:0 4px}
+.panelNav .active{color:var(--pink)}
+#editor{flex:1}
+#review{gap:12px;flex:1;min-height:0}
+#review select,#query{min-width:0;font-size:13px}
+#query{height:34px;flex:1;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--well)}
+#query::placeholder{color:var(--muted)}
+#filters{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+#filters button{flex-direction:column;gap:0;padding:0;height:50px;font-size:12px;border:1px solid transparent;color:var(--muted)}
+#filters strong{font-size:15px;color:var(--ink)}
+#filters [aria-pressed=true],#filters [aria-pressed=true] strong{color:var(--pink);border-color:#975c72}
+.progress{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+#progress{height:100%;background:linear-gradient(90deg,var(--pink),#ffccaa);transition:width .18s}
+#queue{overflow-y:auto;scrollbar-color:#53525c transparent;scrollbar-width:thin;min-height:110px;flex:1;position:relative}
+#queue button{background:transparent;width:100%;border:1px solid transparent;height:52px;justify-content:start;padding:0 9px;text-align:left;gap:10px}
+#queue button:hover{background:#302f39}
+#queue [aria-current=true]{background:#432d3a;border-color:#7c4b60;color:var(--pink)}
+#queue button>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue button>span:first-child{flex:none;font:12px Consolas,monospace;width:22px;text-align:center;color:var(--muted)}
+#queue [aria-current=true]>span:first-child{color:var(--pink);font-weight:bold}
+#queue small{display:block;color:var(--muted)}
+#queue .tag{margin-left:auto;flex:none;font-size:12px;color:var(--tone)}
+#empty{padding:22px 6px;text-align:center;line-height:2;color:var(--muted);flex:1}
+#empty button{margin:12px auto 0}
+.records{border-top:1px solid var(--line);padding-top:12px}
+.records button{height:29px;font-size:12px;background:transparent;padding:0 8px}
+.records button:hover{background:#34343e}
+#notice{font-size:12px;color:var(--pink);overflow-wrap:anywhere}
+.reviewBar{padding:13px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.reviewBar .group{gap:6px}
+.reviewBar button{font-size:13px;padding:0 12px;gap:9px}
+.reviewBar button[data-mark]{color:var(--tone);background:color-mix(in srgb,var(--tone) 9%,var(--well));border-color:color-mix(in srgb,var(--tone) 24%,var(--well))}
+.reviewBar button[data-mark]:hover,.reviewBar button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 23%,var(--well));border-color:var(--tone)}
+[data-mark=OK]{--tone:var(--mint)}
+[data-mark=PASS]{--tone:#c2c0d3}
+[data-mark=待调整]{--tone:#ffbf84}
+kbd{font:11px/17px Consolas,monospace;width:18px;border:1px solid currentColor;border-radius:4px;opacity:.75}
+#clearMark{color:var(--muted);font-size:12px;border:0;background:transparent;padding:0}
+.reviewBar h2{font-weight:600;font-size:14px}
+#idleSize{height:27px;padding:0 4px;font-size:12px}
 .link{font-size:12px;background:transparent;height:auto;padding:3px 0;border:0;color:var(--muted);gap:4px}
 .tabs{display:flex;background:var(--well);border-radius:9px;padding:4px}
 .tabs button{flex:1;font-size:13px;border:0;background:none;color:var(--muted)}
-.tabs .active{background:#393843;color:var(--ink);box-shadow:0 1px 4px #0003}
+.tabs button.active{background:#393843;color:var(--ink);box-shadow:0 1px 4px #0003}
 .block{display:grid;gap:12px}
 .title{display:flex;align-items:center;gap:9px}
 .title select{flex:1;min-width:0;font-weight:600;height:38px}
@@ -99,7 +140,6 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
 #allFrames{height:30px;font-size:13px;gap:5px;color:var(--pink)}
 #allFrames svg{width:15px}
 .show-source aside{height:clamp(590px,calc(100dvh - 100px),1050px)}
-.show-source :is(.fields,.part,.summary,.settings,.note,.tabs,#join){display:none}
 #sources{display:flex;flex-direction:column;min-height:0;gap:10px;flex:1}
 #sheets{overflow-y:auto;scrollbar-color:#52515d transparent;scrollbar-width:thin;padding-right:5px}
 #sheets h3{position:sticky;top:0;margin:0 0 6px;padding:6px 0;background:var(--panel);color:var(--tone);font-size:14px}
@@ -115,6 +155,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
 [hidden]{display:none!important}
 @media(min-width:801px){
  main{align-items:start}
+ main.browsing aside{height:clamp(590px,calc(100dvh - 100px),1050px)}
  main.show-source{grid-template-columns:minmax(0,1fr) clamp(330px,41%,575px)}
  #badges{max-width:calc(100% - 278px)}
  .viewer{position:sticky;top:10px;height:clamp(590px,calc(100dvh - 100px),1050px)}
@@ -123,6 +164,27 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
 }
 @media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 310px;gap:10px}.controls,aside{padding:14px}.transport,.group{gap:3px}.tools{right:8px}#badges{left:8px}}
 @media(max-width:800px){main{grid-template-columns:1fr}header{height:62px}.brand span{display:none}.stage{min-height:390px}#badges{top:55px;max-width:calc(100% - 24px)}.stageinfo{font-size:11px}.transport{gap:6px}.controls{padding:12px}.tools{top:9px}.thumb{flex-basis:54px}.thumb canvas{width:50px;height:50px}}
+@media(max-width:1150px){
+ .reviewBar{padding:10px 13px;gap:6px}
+ .reviewBar button{padding:0 8px;gap:5px}
+ .reviewBar kbd{display:none}
+}
+@media(max-width:800px){
+ .stage{min-height:clamp(270px,43dvh,390px)}
+ #queue{flex:auto;height:300px}
+ .show-source aside{height:600px}
+ .reviewBar .group{flex:1;justify-content:end}
+ #decisions{min-width:min(100%,235px)}
+ .reviewBar .group button[data-mark]{flex:1}
+}
+@media(max-width:480px){
+ .reviewBar .group{flex-basis:100%;justify-content:space-between}
+ .transport{gap:5px}
+ #time{order:1;width:100%;text-align:center}
+ .track{margin:6px 0}
+ .tools{gap:3px}
+ .tools select{padding:0 2px}
+}
 </style>
 </head>
 <body>
@@ -151,6 +213,18 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <div class="stageinfo"><span id="frameInfo"></span><span id="fpsInfo"></span><span id="blinkInfo"></span></div>
   <div id="problem" role="alert" hidden></div>
  </div>
+ <div class="row reviewBar" id="reviewBar">
+  <div class="group">
+   <h2 id="selection"></h2>
+   <select id="idleSize" aria-label="待机尺寸" hidden><option value="idle">主桌宠</option><option value="miniIdle">外设</option></select>
+   <button id="clearMark" title="取消标记并放回未选列表" hidden>取消标记</button>
+  </div>
+  <div class="group" id="decisions" aria-label="标记当前动作">
+   <button data-mark="OK" title="通过（1）">OK <kbd>1</kbd></button>
+   <button data-mark="PASS" title="跳过（2）">PASS <kbd>2</kbd></button>
+   <button data-mark="待调整" title="待调整（3）">待调整 <kbd>3</kbd></button>
+  </div>
+ </div>
  <div class="controls">
   <div class="transport">
    <div class="group">
@@ -169,10 +243,42 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
  </div>
 </section>
 <aside>
- <div class="row"><h2 id="panelTitle">播放编排</h2><div class="group">
+ <div class="row panelNav">
+  <div class="tabs"><button id="browse" class="active" aria-pressed="true">动画筛选</button><button id="edit" aria-pressed="false">播放编排</button></div>
   <button id="allFrames" aria-expanded="false" aria-controls="sources" hidden><svg viewBox="0 0 24 24"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg><span id="panelToggle">全帧</span></button>
-  <button class="link" id="reset"><svg><use href="#restartIcon"/></svg>恢复默认</button>
- </div></div>
+ </div>
+ <section id="review" aria-label="动画筛选">
+  <div class="row">
+   <h2 id="reviewCount" aria-live="polite"></h2>
+   <button class="link" id="undo" title="撤销最近一次标记或导入（Ctrl + Z）" disabled><svg><use href="#restartIcon"/></svg>撤销</button>
+  </div>
+  <div class="progress"><div id="progress"></div></div>
+  <div class="row">
+   <select id="styleFilter" aria-label="动画风格、筛选批次或扩展包">
+    <option value="">全部风格</option><option value="chibi">Q版</option><option value="anime">动漫</option>
+    <optgroup label="本轮筛选">
+     <option value="new-chibi">新增 Q 版</option>
+     <option value="revised">重绘动作</option>
+    </optgroup>
+    <optgroup id="packFilter" label="按扩展包"></optgroup>
+   </select>
+   <input id="query" type="search" placeholder="搜索动作、主题或编号" aria-label="搜索动作、主题或编号">
+  </div>
+  <div id="filters" aria-label="按标记筛选"></div>
+  <div id="queue" aria-label="动画列表" title="↑ ↓ 切换动画，数字键 1 / 2 / 3 标记"></div>
+  <div id="empty" hidden><p id="emptyText"></p><button id="showAll">查看全部动画</button></div>
+  <div class="row records">
+   <span class="sub" id="saved">自动保存在本机</span>
+   <div class="group">
+    <button id="import" title="导入 JSON 并合并标记">导入</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="export" title="导出已标记的动画">导出</button>
+   </div>
+  </div>
+  <p id="notice" role="status" hidden></p>
+ </section>
+ <section id="editor" hidden>
+ <div class="row"><h2>播放编排</h2><button class="link" id="reset"><svg><use href="#restartIcon"/></svg>恢复默认</button></div>
  <div class="tabs"><button id="single" class="active" aria-pressed="true">单动作</button><button id="pair" aria-pressed="false">双动作衔接</button></div>
  <div class="block" id="block0"></div>
  <div id="join" hidden>
@@ -181,10 +287,6 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <button id="boundary">逐帧检查</button>
  </div>
  <div class="block" id="block1" hidden></div>
- <div id="sources" hidden>
-  <div id="sheets" aria-label="原始图集帧序"></div>
-  <p class="sub">保留停顿帧，循环段只列一遍。点击帧号暂停定位，未编入的片段会恢复完整动作。</p>
- </div>
  <div class="settings">
   <div class="row"><h2>片段设置</h2><span id="duration" class="sub"></span></div>
   <label><input type="checkbox" id="transitions" checked>包含进入和退出过渡</label>
@@ -192,6 +294,11 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
   <label id="moveRow" hidden><input type="checkbox" id="move">模拟走动位移</label>
  </div>
  <p class="note">进入和退出各一次，中间按本体次数循环。<br>关闭整段循环可在退出后停止。<br>空格播放或暂停，方向键逐帧查看。<br>调整仅用于本页预览，不修改桌宠设置。</p>
+ </section>
+ <div id="sources" hidden>
+  <div id="sheets" aria-label="原始图集帧序"></div>
+  <p class="sub">保留停顿帧，循环段只列一遍。点击帧号暂停定位，未编入的片段会恢复完整动作。</p>
+ </div>
 </aside>
 </main>
 <script src="actions.js"></script>
@@ -229,25 +336,49 @@ const clips = {
  dizzy: ['Idle/RMT_Dizzy.webp',4,72,1000/24,'晕头转向'],
  idle: ['Idle/RMT_idle_Pink.webp',6,18,1000/12,'呼吸'],
  idleBlink: ['Idle/RMT_Idle_V2_Blink_12-14.webp',3,3,1000/12,'呼吸眨眼'],
+ miniIdle: ['Mini/Idle/RMT_idle_Pink.webp',6,18,1000/12,'外设待机呼吸'],
+ miniIdleBlink: ['Mini/Idle/RMT_Idle_V2_Blink_12-14.webp',3,3,1000/12,'外设呼吸眨眼'],
  left: ['Mini/WalkLeft/RMT_WalkLeft_24_Loop_Pink_V15.webp',6,24,1000/12,'向左走动'],
  leftBlink: ['Mini/WalkLeft/RMT_WalkLeft_Blink_8-10_Pink_V15.webp',3,3,1000/12,'左走眨眼']
 };
 // 外设向右走时镜像左走帧。
 const actions = {
- idle:['待机呼吸'], dizzy:['晕头转向'], read:['趴着看书'], iaido:['居合斩'], run:['带球奔跑'], shoot:['射门'], doze:['抱膝打瞌睡'], sleep:['呼呼睡觉'], sit:['坐姿休息','sitEnter','sitLeave'], left:['向左走动'], walk:['向右走动']
+ idle:['Q版待机呼吸'], dizzy:['晕头转向'], read:['趴着看书'], iaido:['居合斩'], run:['带球奔跑'], shoot:['射门'], doze:['抱膝打瞌睡'], sleep:['呼呼睡觉'], sit:['坐姿休息','sitEnter','sitLeave'], left:['向左走动'], walk:['向右走动']
 };
-const groups=new Map([['常用动作',Object.keys(actions)],['外设片段',['sitEnter','sit','sitBlink','sitLeave','left','leftBlink','walk','blink'].map(key=>'clip-'+key)]]);
-const partNames=['坐下','坐姿 · 本体','坐姿 · 眨眼替换帧','起身（倒放）','左走 · 本体','左走 · 眨眼替换帧','右走 · 本体','右走 · 眨眼替换帧'];
+const groups=new Map([['常用动作',Object.keys(actions)],['外设片段',['miniIdle','miniIdleBlink','sitEnter','sit','sitBlink','sitLeave','left','leftBlink','walk','blink'].map(key=>'clip-'+key)]]);
+const partNames=['待机 · 本体','待机 · 眨眼替换帧','坐下','坐姿 · 本体','坐姿 · 眨眼替换帧','起身（倒放）','左走 · 本体','左走 · 眨眼替换帧','右走 · 本体','右走 · 眨眼替换帧'];
+const catalogue=new Map();
+const packNames={Chibi1:'Q版扩展 1',Chibi2:'Q版扩展 2',Anime1:'动漫扩展 1',Anime2:'动漫扩展 2'};
+// 重绘保留原 ID 和分享链接。旧版标记归档，本版可重新评审。
+const revised=new Set(['pet-Arabesque','pet-BeatSway']);
+const batchNames={'new-chibi':'新增 Q 版',revised:'重绘'};
+function register(key,group,style,pack,batch=''){
+ if(revised.has(key))batch='revised';
+ const name=actions[key][0],number=String(catalogue.size+1).padStart(3,'0');
+ const label=packNames[pack]||'内置';
+ const detail=[label,group,batchNames[batch]].filter(Boolean).join(' · ');
+ catalogue.set(key,{key,number,name,style,pack,batch,detail,
+   revision:revised.has(key)?2:1,search:[key,name,number,detail,pack].join(' ').toLowerCase()});
+}
+register('idle','Q版','chibi','');
+register('dizzy','鼠标绕两圈','chibi','Chibi1');
+register('read','趴读','chibi','Chibi1');
+for(const key of ['iaido','run','shoot'])register(key,'战斗与运动','anime',key==='iaido'?'Anime2':'Anime1');
+register('doze','瞌睡','chibi','Chibi2');
+register('sleep','瞌睡 30 秒后','chibi','Chibi2');
+for(const key of ['sit','left','walk'])register(key,'外设空闲','chibi','');
 // 同一张图集内按进入、本体、收尾顺序排帧。末行透明格不参与播放。
-for(const [group,id,name,path,cols,fps,enter,loop,exit] of window.petActions||[]){
+for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of window.petActions||[]){
  const key='pet-'+id, count=enter+loop+exit, ms=1000/fps;
  const intro=enter?key+'-in':null, outro=exit?key+'-out':null;
- actions[key]=[name,intro,outro];
- clips[key]=[path,cols,loop,ms,intro||outro?'循环':name,enter,count];
+ actions[key]=[name,intro,outro,rounds];
+ clips[key]=[path,cols,loop,ms,intro||outro?(rounds>1?'循环':'本体'):name,enter,count];
  if(intro)clips[intro]=[path,cols,enter,ms,'进入',0,count];
  if(outro)clips[outro]=[path,cols,exit,ms,'收尾',enter+loop,count];
  if(!groups.has(group))groups.set(group,[]);
  groups.get(group).push(key);
+ const batch=path.startsWith('Q版/主题/')?'new-chibi':'';
+ register(key,group,style,pack,batch);
 }
 const tones=['#ffabc3','#87dacc'];
 const rightClips={walk:'left',blink:'leftBlink'};
@@ -255,18 +386,18 @@ const clipKey=key=>rightClips[key]||(key==='sitLeave'?'sitEnter':key);
 function defaults(key,part=''){
  const ms=clips[clipKey(part||key.replace('clip-',''))][3];
  const single=part||key==='shoot'||key==='dizzy'||key.startsWith('clip-');
- // 网页完整预览固定三轮，独立于宿主分组清单的播放次数。
- const loops=single?1:key==='run'?4:3;
+ // 完整主题动作按帧表初始化轮数，手动编排仍可调整到 1～10 轮。
+ const loops=single?1:key==='run'?4:Math.min(10,actions[key]?.[3]??3);
  return {key,part,loops,ms,transition:key==='sit'?1000/12:ms};
 }
 function linkedAction(){
- const key='pet-'+location.hash.slice(1).split('/')[0];
- return actions[key]?key:'idle';
+ const id=location.hash.slice(1).split('/')[0];
+ return catalogue.has(id)?id:catalogue.has('pet-'+id)?'pet-'+id:null;
 }
 const images=new Map();
-let galleryOpen=location.hash.endsWith('/all'),sourceButtons=[[],[]],currentSource=null;
+let galleryOpen=false,sourceButtons=[[],[]],currentSource=null;
 let wasFullPreview=false;
-let slots=[defaults(linkedAction()),defaults('walk')],paired=false,playing=true,repeat=true;
+let slots=[defaults('idle'),defaults('walk')],paired=false,playing=true,repeat=true;
 let frames=[],segments=[],duration=0,joinFrame=0,position=0,current=-1,minTravel=0,maxTravel=0,ready=false;
 const fmt=n=>String(+n.toFixed(2));
 const seconds=ms=>(ms/1000).toFixed(2);
@@ -274,6 +405,199 @@ const actor=$('actor'), stage=$('stage'), strip=$('strip');
 const context=actor.getContext('2d');
 const frameSize=300;
 const sourceSize=key=>clips[clipKey(key)][0].startsWith('Mini/')?80:frameSize;
+// 只为完整动作保存标记。外设待机共用 Q 版的选择，拆分片段和衔接编排不会重复计数。
+const storageKey='rmt.pet.review.v1', marks=['OK','PASS','待调整'];
+const decisions=new Map(),historyStack=[],rows=new Map(),filters=new Map();
+let browsing=true,filter='',visibleKeys=[];
+function notice(message){
+ $('notice').textContent=message;
+ $('notice').hidden=!message;
+}
+const decisionKey=(key,revision)=>revision>1?key+'@'+revision:key;
+function storedMarks(){
+ const data=JSON.parse(localStorage.getItem(storageKey)||'{}');
+ return data&&typeof data==='object'&&!Array.isArray(data)?data:{};
+}
+function readDecisions(){
+ try{
+  const data=storedMarks();
+  decisions.clear();
+  for(const [key,{revision}] of catalogue){
+   const mark=data[decisionKey(key,revision)];
+   if(marks.includes(mark))decisions.set(key,mark);
+  }
+ }catch{$('saved').textContent='本机存储不可用，请导出'}
+}
+function writeDecisions(){
+ try{
+  const data=storedMarks();
+  for(const [key,{revision}] of catalogue){
+   const id=decisionKey(key,revision);
+   if(decisions.has(key))data[id]=decisions.get(key);else delete data[id];
+  }
+  localStorage.setItem(storageKey,JSON.stringify(data));
+ }
+ catch{$('saved').textContent='本机存储不可用，请导出'}
+ $('undo').disabled=!historyStack.length;
+ refreshQueue();
+}
+function applyDecisions(entries){
+ const changes=[];
+ for(const [key,value] of entries){
+  if(value===decisions.get(key))continue;
+  changes.push([key,decisions.get(key)]);
+  if(value)decisions.set(key,value);else decisions.delete(key);
+ }
+ if(changes.length){
+  historyStack.push(changes);
+  writeDecisions();
+ }
+ return changes.length;
+}
+function previewAction(key){
+ slots[0]=defaults(key);
+ setupBlock(0);
+ play(true);startSelection();build();
+}
+function showSelection(){
+ const key=slots[0].key,item=catalogue.get(key),mark=decisions.get(key);
+ $('reviewBar').hidden=paired||!item||!!slots[0].part;
+ $('idleSize').hidden=key!=='idle';
+ $('selection').textContent=item?.name||'';
+ $('clearMark').hidden=!mark;
+ for(const button of $('decisions').children){
+  button.setAttribute('aria-pressed',mark===button.dataset.mark);
+  button.disabled=!ready&&($('problem').hidden||button.dataset.mark!=='待调整');
+ }
+ if(!browsing||galleryOpen)return;
+ const queue=$('queue'),row=rows.get(key);
+ queue.querySelector('[aria-current]')?.removeAttribute('aria-current');
+ if(!row||row.hidden)return;
+ row.setAttribute('aria-current','true');
+ if(row.offsetTop<queue.scrollTop)queue.scrollTop=row.offsetTop;
+ else if(row.offsetTop+row.offsetHeight>queue.scrollTop+queue.clientHeight)
+  queue.scrollTop=row.offsetTop+row.offsetHeight-queue.clientHeight;
+}
+function refreshQueue(){
+ const style=$('styleFilter').value,query=$('query').value.trim().toLowerCase();
+ const counts=new Map([...filters.keys()].map(id=>[id,0]));
+ visibleKeys=[];
+ for(const [key,item] of catalogue){
+  const match=(!style||style===item.style||style===item.pack||style===item.batch)&&item.search.includes(query);
+  const decision=decisions.get(key)||'',row=rows.get(key);
+  if(match){
+   counts.set('*',counts.get('*')+1);
+   counts.set(decision,counts.get(decision)+1);
+  }
+  row.hidden=!match||(filter!=='*'&&filter!==decision);
+  if(row.hidden)continue;
+  visibleKeys.push(key);
+  const tag=row.lastElementChild;
+  tag.dataset.mark=tag.textContent=decision;
+ }
+ for(const [id,button] of filters){
+  button.firstElementChild.textContent=counts.get(id);
+  button.setAttribute('aria-pressed',filter===id);
+ }
+ $('reviewCount').textContent='已选 '+decisions.size+' / '+catalogue.size;
+ $('progress').style.width=100*decisions.size/catalogue.size+'%';
+ $('empty').hidden=!!visibleKeys.length;
+ $('queue').hidden=!visibleKeys.length;
+ $('emptyText').textContent=!filter&&counts.get('*')?'已完成当前筛选范围内的所有动画。':'没有符合条件的动画。';
+ $('export').disabled=!decisions.size;
+ showSelection();
+}
+function selectFilter(value){
+ filter=value;
+ notice('');
+ refreshQueue();
+ if(visibleKeys.length&&!visibleKeys.includes(slots[0].key))previewAction(visibleKeys[0]);
+}
+function resetFilters(value){
+ $('styleFilter').value=$('query').value='';
+ selectFilter(value);
+}
+function changeMark(value){
+ if($('reviewBar').hidden||value&&$('decisions').children[marks.indexOf(value)].disabled)return;
+ const key=slots[0].key,index=visibleKeys.indexOf(key);
+ const next=visibleKeys[index+1];
+ notice('');
+ if(!applyDecisions([[key,value]])||!browsing||!visibleKeys.length)return;
+ // 默认列表即时移除已选项，优先继续相邻动作。改判或取消标记也遵循当前筛选。
+ if(next)previewAction(next);
+ else if(!visibleKeys.includes(key))previewAction(visibleKeys[0]);
+}
+function undo(){
+ const changes=historyStack.pop();
+ if(!changes)return;
+ for(const [key,value] of changes){
+  if(value)decisions.set(key,value);else decisions.delete(key);
+ }
+ writeDecisions();
+ if(changes.length===1){
+  const [key,value]=changes[0];
+  if(!visibleKeys.includes(key))resetFilters(value||'');
+  previewAction(key);
+ }else if(visibleKeys.length&&!visibleKeys.includes(slots[0].key))previewAction(visibleKeys[0]);
+ notice('');
+}
+function setupReview(){
+ readDecisions();
+ for(const [id,name] of Object.entries(packNames))$('packFilter').append(new Option(name,id));
+ for(const [id,name] of [['','未选'],...marks.map(mark=>[mark,mark]),['*','全部']]){
+  const button=document.createElement('button');
+  button.append(document.createElement('strong'),name);
+  button.onclick=()=>selectFilter(id);
+  $('filters').append(button);filters.set(id,button);
+ }
+ for(const {key,number,name,detail} of catalogue.values()){
+  const row=document.createElement('button'),label=document.createElement('span');
+  const index=document.createElement('span'),meta=document.createElement('small'),tag=document.createElement('span');
+  index.textContent=number;meta.textContent=detail;tag.className='tag';
+  label.append(name,meta);row.append(index,label,tag);
+  row.onclick=()=>previewAction(key);
+  $('queue').append(row);rows.set(key,row);
+ }
+ for(const button of $('decisions').children)button.onclick=()=>changeMark(button.dataset.mark);
+ $('clearMark').onclick=()=>changeMark(undefined);
+ $('undo').onclick=undo;
+ $('styleFilter').onchange=$('query').oninput=()=>selectFilter(filter);
+ $('showAll').onclick=()=>resetFilters('*');
+ $('idleSize').onchange=()=>build(true);
+ $('export').onclick=()=>{
+  const entries=Array.from(decisions,([key,decision])=>{
+   const {name,style,pack,revision}=catalogue.get(key);
+   return {key,name,style,pack,decision,revision};
+  });
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,entries},null,2)],{type:'application/json'}));
+  link.download='若梦兔-动画筛选.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ };
+ $('import').onclick=()=>$('importFile').click();
+ $('importFile').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  try{
+   if(file.size>1024*1024)throw Error();
+   const data=JSON.parse(await file.text()),entries=new Map();
+   if(data.version!==1||!Array.isArray(data.entries))throw Error();
+   for(const {key,decision,revision=1} of data.entries){
+    if(catalogue.get(key)?.revision===revision&&marks.includes(decision))entries.set(key,decision);
+   }
+   if(!entries.size)return notice('没有与当前动画版本匹配的标记。');
+   const changed=applyDecisions(entries);
+   selectFilter(filter);
+   notice('已合并 '+changed+' 条标记。');
+  }catch{notice('无法导入，请选择本页导出的动画筛选 JSON 文件。')}
+ };
+ window.addEventListener('storage',event=>{
+  if(event.key!==storageKey&&event.key!==null)return;
+  readDecisions();historyStack.length=0;$('undo').disabled=true;
+  if(browsing)selectFilter(filter);else refreshQueue();
+ });
+}
 function setupBlock(i){
  const slot=slots[i], box=$('block'+i);
  const letter=i?'B':'A', single=slot.part||slot.key.startsWith('clip-');
@@ -330,7 +654,7 @@ function build(keepFrame=false){
  $('join').hidden=$('block1').hidden=!paired;
  for(const [i,s] of active.entries()){
   const [,enter,exit]=actions[s.key]||[], start=duration;
-  const mainKey=s.part||s.key.replace('clip-','');
+  const mainKey=s.key==='idle'&&!paired?$('idleSize').value:s.part||s.key.replace('clip-','');
   const withTransitions=!s.part&&(enter||exit)&&$('transitions').checked;
   // 主题动作在同一槽位跨片段累计未取整的时间，避免每轮舍入误差叠加。
   const themed=s.key.startsWith('pet-');
@@ -345,7 +669,7 @@ function build(keepFrame=false){
    const begin=duration,index=frames.length,origin=travel;
    for(let j=0;j<count;j++){
     const frame=reverse?count-1-j:j;
-    const first=source==='idle'||source==='sit'?11:source==='left'?7:-1;
+    const first=['idle','miniIdle','sit'].includes(source)?11:source==='left'?7:-1;
     const replace=blink&&first>=0&&j>=first&&j<first+3;
     let imageKey=replace?source+'Blink':source, imageFrame=replace?j-first:frame;
     if(source==='dizzy'){
@@ -418,7 +742,7 @@ async function loadAtlases(){
    for(const [path,img] of loaded)images.set(path,img);
   }catch(e){
    if(version!==loadVersion)return;
-   $('problem').hidden=false;$('problem').textContent=e.message;$('clipName').textContent='加载失败';
+   $('problem').hidden=false;$('problem').textContent=e.message;$('clipName').textContent='加载失败';showSelection();
    return;
   }
  }
@@ -519,8 +843,14 @@ function makeGallery(){
  $('allFrames').setAttribute('aria-expanded',galleryOpen);
  $('preview').classList.toggle('show-source',galleryOpen);
  $('sources').hidden=!galleryOpen;
- $('panelTitle').textContent=galleryOpen?'全帧':'播放编排';
- $('panelToggle').textContent=galleryOpen?'返回编排':'全帧';
+ $('preview').classList.toggle('browsing',browsing);
+ $('review').hidden=galleryOpen||!browsing;$('editor').hidden=galleryOpen||browsing;
+ for(const id of ['browse','edit']){
+  const active=!galleryOpen&&(browsing===(id==='browse'));
+  $(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',active);
+ }
+ $('panelToggle').textContent=galleryOpen?'返回':'全帧';
+ showSelection();
  sheets.replaceChildren();sourceButtons=[[],[]];currentSource=null;
  if(!galleryOpen||!ready)return;
  const queue=[];
@@ -534,7 +864,7 @@ function makeGallery(){
   for(const el of [heading,grid])el.style.setProperty('--tone',tones[i]);
   for(const key of [enter,slot.key,exit]){
    if(!key)continue;
-   const label=key===slot.key?'循环':clips[key][4];
+   const label=key===slot.key?(slot.loops>1?'循环':'本体'):clips[key][4];
    for(let j=0;j<clips[key][2];j++){
     const n=clips[key][5]+j;
     const b=document.createElement('button'),c=document.createElement('canvas'),t=document.createElement('span');
@@ -636,6 +966,16 @@ function setPair(on){
  startSelection();build();
 }
 $('allFrames').onclick=()=>{galleryOpen=!galleryOpen;makeGallery()};
+$('browse').onclick=()=>{
+ browsing=true;galleryOpen=false;
+ const currentKey=slots[0].key;
+ if(!visibleKeys.includes(currentKey)&&!visibleKeys.length)resetFilters('');
+ const key=visibleKeys.includes(currentKey)?currentKey:visibleKeys[0]||'idle';
+ if(paired||key!==currentKey||slots[0].part){
+  slots[0]=defaults(key);setupBlock(0);setPair(false);
+ }else makeGallery();
+};
+$('edit').onclick=()=>{browsing=false;galleryOpen=false;makeGallery()};
 $('single').onclick=()=>setPair(false);
 $('pair').onclick=()=>setPair(true);
 $('swap').onclick=()=>{slots.reverse();setupBlock(0);setupBlock(1);build()};
@@ -658,13 +998,22 @@ $('transitions').onchange=$('blink').onchange=()=>build();
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen();
 $('reset').onclick=()=>{
  slots=[defaults('idle'),defaults('walk')];setupBlock(0);setupBlock(1);
- $('rate').value='1';$('blink').value='third';$('transitions').checked=true;$('move').checked=false;
+ $('rate').value='1';$('blink').value='third';$('transitions').checked=true;$('move').checked=false;$('idleSize').value='idle';
  $('zoom').value='auto';stage.dataset.bg=$('bg').value='plain';
  $('repeat').setAttribute('aria-pressed',repeat=true);
  setPair(false);play(true);
 };
 document.addEventListener('keydown',e=>{
+ if(!e.target.matches('input,select')&&!e.altKey&&!e.shiftKey&&browsing&&(e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){
+  e.preventDefault();if(!e.repeat)undo();return;
+ }
  if(e.target.matches('input,select')&&!document.fullscreenElement||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(!e.repeat&&/^[123]$/.test(e.key))changeMark(marks[+e.key-1]);
+ if(browsing&&visibleKeys.length&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+  e.preventDefault();
+  const index=visibleKeys.indexOf(slots[0].key)+(e.key==='ArrowUp'?-1:1);
+  if(!e.repeat&&visibleKeys[index])previewAction(visibleKeys[index]);
+ }
  if(e.code==='Space'){e.preventDefault();if(!e.repeat)play(!playing)}
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seekFrame(current+(e.key==='ArrowLeft'?-1:1))}
 });
@@ -683,12 +1032,26 @@ function tick(now){
  last=now;requestAnimationFrame(tick);
 }
 document.addEventListener('visibilitychange',()=>last=undefined);
-window.addEventListener('hashchange',()=>{
- galleryOpen=location.hash.endsWith('/all');
- slots[0]=defaults(linkedAction());setupBlock(0);
+function openLinkedAction(){
+ const linked=linkedAction();
+ browsing=true;
+ galleryOpen=!!linked&&location.hash.endsWith('/all');
+ const id=location.hash.slice(1);
+ const batch=Object.hasOwn(batchNames,id)?id:'';
+ $('styleFilter').value=batch;
+ $('query').value='';
+ filter=linked&&decisions.has(linked)?'*':'';
+ refreshQueue();
+ // 整批已筛完时，直达链接优先展示待调整项，避免误评列表外的待机。
+ if(batch&&!visibleKeys.length){
+  filter=Array.from(decisions).some(([key,mark])=>mark==='待调整'&&catalogue.get(key).batch===batch)?'待调整':'*';
+  refreshQueue();
+ }
+ slots[0]=defaults(linked||visibleKeys[0]||'idle');setupBlock(0);
  $('transitions').checked=true;setPair(false);play(true);
-});
-setupBlock(0);setupBlock(1);startSelection();build();
+}
+window.addEventListener('hashchange',openLinkedAction);
+setupReview();setupBlock(1);openLinkedAction();
 requestAnimationFrame(tick);
 </script>
 </body>

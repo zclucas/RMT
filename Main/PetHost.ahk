@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 ; Independent pet host. GPU crash must not kill macros.
 ; AHK sends data/logic only; the host plays clips and draws the balloon.
-; Commands: ping / say / tips / quit / macro / pet / visibility
+; Commands: ping / say / tips / quit / macro / pet / visibility / stopAnimation
 class PetHostBase {
     static StartLines := ["开始干活啦", "出发咯", "看好了哦", "交给我吧"]
     static EndLines := ["搞定啦", "休息一下", "辛苦啦", "收工了"]
@@ -50,18 +50,6 @@ class PetHostBase {
             PetHost.Start()
         if PeripheralHost.Enabled
             PeripheralHost.Start()
-        this._SyncWakeWords()
-    }
-
-    static ApplyEnabled(enabled) {
-        this.Hidden := false
-        SyncMonitorButtons()
-        if (enabled) {
-            this.Start()
-            ; 桌宠是启用之后才开的，启动链早跑完了，语音模型在这里补一次预热
-            try PetVoiceWarmup()
-        } else
-            this.Stop()
         this._SyncWakeWords()
     }
 
@@ -257,10 +245,10 @@ class PetHostBase {
         global MainSoftData
         this._ReleaseProcess(0)
         field := this.ShowKey
-        MainSoftData.%field% := this.Bar ? false : 1
+        MainSoftData.%field% := this.Bar ? 0 : 1
         try {
             if (IsSet(MyMainWin) && IsObject(MyMainWin))
-                MyMainWin.ui.Update(this.ShowCtrl, this.Bar ? "IsChecked" : "SelectedIndex", this.Bar ? "False" : "0")
+                MyMainWin.ui.Update(this.ShowCtrl, "SelectedIndex", "0")
         }
         SyncMonitorButtons()
         Toast.Warning(this.Bar ? GetLang("桌宠资源未找到") : GetLang("外设显示启动失败"), 2500)
@@ -281,15 +269,45 @@ class PetHost extends PetHostBase {
     static PipeName := "\\.\pipe\RMT_PetHost"
     static ExeName := "PetHost.exe"
     static ShowKey := "ShowPet"
-    static ShowCtrl := "ChkPetShow"
+    static ShowCtrl := "CmbPetMode"
     static Bar => PetButtons.Instance
     static PollTimer => PetHostPollReady
-    static Enabled => MainSoftData.ShowPet
+    ; 暂时隐藏动漫选项及对应下载。保留旧配置的风格编号，界面和宿主使用当前可用的风格。
+    static AnimeVisible => false
+    static MaxDisplayMode => this.AnimeVisible ? 2 : 1
+    static DisplayMode => Min(MainSoftData.ShowPet, this.MaxDisplayMode)
+    static Enabled => this.DisplayMode > 0
     static Pid := 0
     static ProcessHandle := 0
     static WaitTries := 0
 
     static ScalePct() => Max(40, Min(150, Integer(MainSoftData.PetScale)))
+
+    ; 热键重新打开时沿用本次运行最后选择的风格。
+    static LastStyle := 1
+    static ApplyDisplayType(mode) {
+        if !mode && this.Enabled
+            this.LastStyle := MainSoftData.ShowPet
+        MainSoftData.ShowPet := mode
+        this.Hidden := false
+        SyncMonitorButtons()
+        if !this.Enabled
+            this.Stop()
+        else if this.IsRunning() {
+            this.Configure()
+            try this.Bar.Start()
+        } else {
+            this.Start()
+            try PetVoiceWarmup()
+        }
+        CfgWrite(MainSoftData.ShowPet, SettingFile, SettingSection, "ShowPet")
+        this._SyncWakeWords()
+    }
+
+    static _LaunchCommand() {
+        cmd := super._LaunchCommand()
+        return cmd != "" && this.DisplayMode == 2 ? cmd " /anime" : cmd
+    }
 
     ; 随宿主握手登记右键消息接收窗口，复用已有进程时也会刷新。
     static Ping(quiet := true) {
@@ -301,14 +319,17 @@ class PetHost extends PetHostBase {
         this.Configure()
     }
 
-    static Configure() {
+    static Configure(retries := 2) {
         if !this.Enabled
             return
         color := "9873CE"
         try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
         this.Bar.ApplyPalette("#FF" color, MainSoftData.ThemeColors)
-        this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", "1,0,0," color
+        sent := this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", this.DisplayMode ",0,0," color
             , "active", MainSoftData.PetHideFullscreen ? 1 : 0))
+        ; 快速切换时管道可能仍在处理前一条消息，重试只发送最新选择。
+        if !sent && retries
+            SetTimer(ObjBindMethod(this, "Configure", retries - 1), -70)
     }
 }
 

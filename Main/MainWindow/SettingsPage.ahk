@@ -671,8 +671,11 @@
                 . '<TextBlock Text="ms" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             return row(label, box, tip)
         }
+        petModes := GetLangArr(["不显示", "Q版"])
+        if PetHost.AnimeVisible
+            petModes.Push(GetLang("动漫"))
         petCore := card(GetLang("桌宠"), "桌宠"
-            , tog(GetLang("显示桌宠"), "ChkPetShow", MainSoftData.ShowPet)
+            , cmb(GetLang("显示桌宠"), "CmbPetMode", petModes, PetHost.DisplayMode, true)
             . sld(GetLang("桌宠大小"), "PetScaleCon", "EditPetScale", MainSoftData.PetScale, 40, 150, 1, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
             . tog(GetLang("全屏隐藏"), "ChkPetFullscreen", MainSoftData.PetHideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
             . tog(GetLang("显示按钮条"), "ChkPetButtons", MainSoftData.PetShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
@@ -1239,7 +1242,7 @@
         this._Bind("CountDownPadCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownPadZero"))
         this._Bind("CountDownShowNameCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowName"))
         this._Bind("CountDownShowBackgroundCon", "Click", ObjBindMethod(this, "OnCheckEdit", "CountDownShowBackground"))
-        this._Bind("ChkPetShow", "Click", ObjBindMethod(this, "OnCheckEdit", "ShowPet"))
+        this._Bind("CmbPetMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex0", "ShowPet"))
         this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
         this._Bind("CmbPeripheralKeyType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralKeyType"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))

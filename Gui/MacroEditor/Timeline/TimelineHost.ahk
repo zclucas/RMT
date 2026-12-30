@@ -41,6 +41,7 @@
         } else {
             this._TLSplitPressTriples()
             this._StopTimeline()
+            this._tlOpenInline := ""
             this.ui.Update("MacroTimeline", "TL_DISPOSE", "1")
             ; 下次显示将创建新控件，重新校验首屏和紧凑序列，避免长宏退回逐行传输。
             this._tlFirst := true
@@ -455,9 +456,29 @@
         job := this._tlScopes.Get(this._tlPath,root)
         if !job.HasOwnProp("index")
             job := root
+        if this.HasOwnProp("_tlWrappedRows") && IsObject(this._tlWrappedRows) {
+            dest := this.DeleteProp("_tlWrappedRows")
+            if job==root && job.HasOwnProp("wrap") && this._TLJoin(job.raw)==dest.text {
+                job.localRows := dest.rows, this._tlPicks := ""
+                for pos in dest.picks
+                    if job.nodes.Has(pos)
+                        this._tlPicks .= "|" job.nodes[pos].id
+                for pos,lane in dest.lanes
+                    if job.nodes.Has(pos)
+                        this._tlLanes[job.nodes[pos].id] := lane
+                this._tlAutoRoot := dest.text
+            }
+        }
         if this.HasOwnProp("_tlLocalSelection") && IsObject(this._tlLocalSelection) {
             dest := this.DeleteProp("_tlLocalSelection")
-            if job.path==this._tlPath && job.path!="r" {
+            if dest.HasOwnProp("inlinePath") && this._tlScopes.Has(dest.inlinePath) {
+                child := this._tlScopes[dest.inlinePath]
+                child.localRows := dest.remap
+                child.selection := ""
+                for pos in dest.picks
+                    if child.nodes.Length>=pos
+                        child.selection .= "|" child.nodes[pos].id
+            } else if job.path==this._tlPath && job.path!="r" {
                 this._tlPicks := "", this._tlLanes := Map()
                 job.localRows := dest.HasOwnProp("remap") ? dest.remap : Map()
                 if dest.HasOwnProp("layout")
@@ -479,9 +500,9 @@
     }
 
     _TLIsDiamond(b) {
-        return b.start==b.finish && !b.HasOwnProp("display") && b.mark!="axis" && b.mark!="main"
+        return b.start==b.finish && b.mark!="axis" && b.mark!="main"
             && !b.HasOwnProp("paths") && !b.HasOwnProp("boundary")
-            && (b.kind=="point" || b.kind=="motion" || b.kind=="wheel" || b.kind=="key" || b.kind=="mouse" || b.kind=="joy" || b.kind=="wait")
+            && (b.kind=="point" || b.kind=="motion" || b.kind=="wheel" || b.kind=="key" || b.kind=="mouse" || b.kind=="joy")
     }
 
     _TLRatioPacket(job) {
@@ -495,13 +516,9 @@
         return result
     }
 
-    _TLSendProjection(job,root,partial := false) {
-        currentPage := partial && job.HasOwnProp("offset") ? this._tlEarly : ""
-        header := this._TLPreviewHeader(job)
-        if (job.rev != this._tlRevision)
-            return
+    _TLPacketHeader(job,root,partial,header) {
         ; 维持首包字段位置，只发送当前界面使用的文案。
-        labels := Map(0,GetLang("主宏"),1,GetLang("轨道"),9,GetLang("注释"),
+        labels := Map(0,GetLang("主宏"),1,GetLang("轨道"),
             12,GetLang("同一个键尚未松开，又被按下。"),13,GetLang("这次松开没有对应的按下指令。"),
             15,GetLang("未松开"),16,GetLang("重复按下"),17,GetLang("独立松开"),18,GetLang("未知耗时"),
             20,GetLang("显示调用"),21,GetLang("生命周期"),22,GetLang("执行前宏"),23,GetLang("结束后宏"),24,GetLang("时间轴"))
@@ -558,11 +575,26 @@
         loop 42
             packet .= "|"
         ; 保留现有时间轴消息的字段位置。
-        signalWords := Map(34,"缩放",43,"显示时长",49,"滚轮")
+        signalWords := Map(34,"缩放",49,"滚轮",50,"未知等待")
         loop 58 {
             label := signalWords.Get(A_Index-1,"")
             packet .= "|" this._TimelineField(label!="" ? GetLang(label) : "")
         }
+        return packet
+    }
+
+    _TLSendProjection(job,root,partial := false,branchHeader := "") {
+        currentPage := partial && job.HasOwnProp("offset") ? this._tlEarly : ""
+        header := this._TLPreviewHeader(job)
+        if (job.rev != this._tlRevision)
+            return
+        if branchHeader!="" {
+            ; 复用根包的文案、编辑模式和样式；游标、作用域和命令数据属于分支自身。
+            packet := job.rev "|" job.time "|" job.segment "|" branchHeader.labels "|" job.blocks.Length
+                . branchHeader.controls "|-1|" branchHeader.edits header "|||" branchHeader.signals
+            job.stamps := root.stamps
+        } else
+            packet := this._TLPacketHeader(job,root,partial,header)
         ; 固定间隔和普通按键的不可变字段只编码一次。配对、时间、分段与轨道始终逐事件写入。
         fields := Map()
         packed := job.HasOwnProp("fixed") && this.ui is XAMLHost
@@ -578,7 +610,7 @@
                     op := spec.op=="按下" ? "D" : spec.op=="松开" ? "U" : spec.op=="点击" ? "C" : "G"
                     templates[Ord(spec.code)-255] := op "|" spec.key "|" spec.ms "|" this._TLCan(job,b)
                         . "|" this._TimelineField(b.label) "|" this._TimelineField(b.key) "|" this._TimelineField(b.target)
-                        . "|" b.count "|" b.pause "|" b.hold
+                        . "|" b.count "|" b.pause "|" b.hold "|" this._TLTreeField(b)
                 }
                 packet .= "`n~" (wire.idBase ? wire.idBase ":" : "") wire.codes
                 for row in templates
@@ -587,6 +619,7 @@
             }
         }
         simple := !job.HasOwnProp("hooks") && !partial && job.blocks.Length>=512 && !job.readOnly && !job.segment && !job.unsafe
+        childHeader := "", branches := ""
         rows := job.HasOwnProp("localRows") ? job.localRows : job.path=="r" && this.HasOwnProp("_tlRemap") ? this._tlRemap : Map()
         for b in job.blocks {
             if !Mod(A_Index,512)
@@ -611,20 +644,38 @@
             }
             localJob := job.HasOwnProp("hooks") ? job.hooks.Get(b.id,"") : job
             editable := IsObject(localJob) && !job.readOnly && !b.HasOwnProp("dead")
-                && (this._TLCan(localJob,b) || (!partial && this._TLStandaloneKey(localJob,b)))
+                && (this._TLCan(localJob,b) || (!partial && this._TLStandaloneKey(localJob,b))
+                    || (!partial && b.kind=="wait" && (b.mark=="fixedWait" || b.mark=="randomWait") && !InStr(b.raw,"|EH:")))
             serial := b.mark=="main" ? "" : this._TLSerial(b.raw)
             flags := (editable ? 1 : 0) + (serial!="" ? 2 : 0) + (InStr(b.key,"⎖") ? 4 : 0)
             flags += (b.HasOwnProp("boundary") ? 8 : 0) + (b.HasOwnProp("dead") ? 16 : 0)
             flags += (b.HasOwnProp("lowVar") && b.lowVar ? 128 : 0) + (b.HasOwnProp("highVar") && b.highVar ? 256 : 0)
+            if branchHeader!="" && (b.mark=="open" || b.mark=="up")
+                flags += 512
             if partial
                 flags := b.HasOwnProp("edges") && editable ? b.edges+1 : 0
             isDiamond := this._TLIsDiamond(b)
-            displayLabel := isDiamond ? StrSplit(b.raw,"|EH:",,2)[1] : (serial!="" ? this._TLFace(b,serial) : b.label)
+            if isDiamond && b.kind=="motion" && b.mark==""
+                displayLabel := b.label (serial!="" ? " · " StrSplit(b.raw,"|EH:",,2)[1] : "")
+            else
+                displayLabel := isDiamond ? StrSplit(b.raw,"|EH:",,2)[1] : (serial!="" ? this._TLFace(b,serial) : b.label)
             labelFields := this._TimelineField(displayLabel) "|" flags "|" b.count "|"
             keyFields := "|" b.pause "|" this._TimelineField(b.key) "|" this._TimelineField(b.target) "|"
-            extraFields := this._TLDetails(b) "|" this._TLSignalPacket(b) "|" this._TLIcon(b)
+            extraFields := this._TLDetails(b) "|" this._TLSignalPacket(b) "|" this._TLIcon(b) "|" this._TLTreeField(b)
             if cacheable && fields.Count<2048
                 fields[b.raw] := {label:labelFields,key:keyFields,extra:extraFields,line:A_Index}
+            if this._TLInlineOwner(b) && job.path=="r" && !partial && !job.HasOwnProp("hooks") && b.HasOwnProp("paths") {
+                if !IsObject(childHeader) {
+                    h := StrSplit(StrSplit(packet,Chr(10),,2)[1],"|")
+                    childHeader := {labels:this._TLHeaderFields(h,4,34),controls:"|" h[36] "|" h[37],
+                        edits:this._TLHeaderFields(h,39,122),signals:this._TLHeaderFields(h,160,h.Length)}
+                }
+                for path in b.paths {
+                    c := this._tlScopes[path]
+                    if c.HasOwnProp("inline")
+                        branches .= Chr(10) "^" path Chr(10) this._TLSendProjection(c,root,false,childHeader)
+                }
+            }
             packet .= prefix labelFields b.hold keyFields binding extraFields
         }
         if job.rev!=this._tlRevision || this._closed
@@ -636,7 +687,16 @@
             this.ui.Update("MacroTimeline",job.HasOwnProp("offset") ? "TL_PAGE" : "TL_PREFIX",packet)
             return
         }
-        this._TLPublish(job,packet)
+        if IsObject(branchHeader)
+            return packet
+        this._TLPublish(job,packet branches)
+    }
+
+    _TLHeaderFields(fields,first,last) {
+        s := fields[first]
+        loop last-first
+            s .= "|" fields[first+A_Index]
+        return s
     }
 
     _TLPublish(job,packet := unset) {
@@ -662,6 +722,8 @@
                 cut := this._tlPendingCut
                 ; 其他层不高亮源指令，但仍允许 Esc 取消。
                 this.ui.Update("MacroTimeline","TL_CUT",cut.source.path==job.path ? cut.ids : "otherScope")
+                if cut.source.HasOwnProp("inline")
+                    this._TLReply(cut.source.path,"TL_CUT",cut.ids)
             }
             if (this.HasOwnProp("_tlPicks") && this._tlPicks!="") {
                 if job.HasOwnProp("localRows") {
@@ -674,14 +736,32 @@
                 this._tlPicks := ""
             } else if (this.CurItemID)
                 this._TimelineSelect(this.CurItemID)
+            if job.path=="r" && !job.HasOwnProp("hooks") {
+                for path,child in this._tlScopes
+                    if child.HasOwnProp("selection") && child.selection!=""
+                        this._TLReply(path,"TL_SELECT",job.rev "|+" child.selection)
+            }
         }
     }
 
-    _TimelineField(text) {
-        if text=="" || StrLen(text)<=180 && !RegExMatch(text,"[[:cntrl:]%|&]")
+    ; 悬停只读逻辑树实际显示的文字。配对按键或合并连点取块对应的首个真实节点。
+    _TLTreeField(b) {
+        tree := this.MacroTreeViewCon
+        if IsObject(tree) && tree.nodes.Has(b.id) {
+            node := tree.nodes[b.id]
+            text := tree._DisplayText(node.text,node)
+        } else
+            text := IsObject(tree) ? tree._DisplayText(b.raw) : CmdStripDebug(b.raw)
+        return this._TimelineField(text,true)
+    }
+
+    _TimelineField(text,full:=false) {
+        if text=="" || (full || StrLen(text)<=180) && !RegExMatch(text,"[[:cntrl:]%|&]")
             return text
-        text := RegExReplace(SubStr(text, 1, 180), "[[:cntrl:]]", " ")
-        return StrReplace(StrReplace(StrReplace(text, "%", "%25"), "|", "%7C"), "&", "%26")
+        if !full
+            text := RegExReplace(SubStr(text, 1, 180), "[[:cntrl:]]", " ")
+        text := StrReplace(StrReplace(StrReplace(text, "%", "%25"), "|", "%7C"), "&", "%26")
+        return full ? StrReplace(StrReplace(text,Chr(13),"%0D"),Chr(10),"%0A") : text
     }
 
     _TLVisiblePicks(ids) {
@@ -724,7 +804,24 @@
         if !this._tlVisible || this._sideMode || this._closed || this.EditModeCon.Value != 1
             return
         if state.Has("TimelinePick") {
-            parts := StrSplit(state["TimelinePick"], ",", , 10)
+            message := state["TimelinePick"], localPath := ""
+            if SubStr(message,1,2)=="B," {
+                branch := StrSplit(message,",",,3)
+                if branch.Length!=3 || !this._TLActiveBranch(branch[2])
+                    return
+                localPath := branch[2], message := branch[3]
+            }
+            parts := StrSplit(message, ",", , 10)
+            if parts[1]=="O" {
+                if localPath=="" && parts.Length==3 && this._TLCurrent(parts[2]) {
+                    b := this._tlModel.index.Get(parts[3],0)
+                    this._tlOpenInline := IsObject(b) && this._TLInlineOwner(b) && b.HasOwnProp("paths") && this._tlModel.path=="r"
+                        && !this._tlModel.HasOwnProp("hooks") ? b.id : ""
+                }
+                return
+            }
+            if localPath!=""
+                parts.localPath := localPath
             if parts[1]=="L" {
                 if parts.Length==4 && parts[2]==this._tlRevision && parts[3]==this._tlPath
                     && RegExMatch(parts[4],"^[0-9:;]*$")
@@ -744,6 +841,21 @@
         }
     }
 
+    _TLActiveBranch(path) {
+        if !this.HasOwnProp("_tlOpenInline") || this._tlOpenInline=="" || !IsObject(this._tlModel)
+            || this._tlModel.HasOwnProp("hooks") || this._tlModel.path!="r" || !this._tlScopes.Has(path)
+            return false
+        c := this._tlScopes[path]
+        return c.HasOwnProp("inline") && c.parent=="r" && this._tlModel.source.Has(c.owner)
+            && this._tlModel.source[c.owner].id==this._tlOpenInline
+    }
+
+    _TLReply(path,op,data) {
+        if path!=""
+            return this.ui.Update("MacroTimeline","TL_BRANCH",path "," op "," data)
+        return this.ui.Update("MacroTimeline",op,data)
+    }
+
     _TLReadPageRequest() {
         if this.HasOwnProp("_tlPageRequest")
             this._TLPage(this.DeleteProp("_tlPageRequest"))
@@ -752,8 +864,16 @@
     _ApplyTimelinePick(parts) {
         if (this.DebugItemID || parts.Length != 4 || this._closed || parts[1] != this._tlRevision || !this._tlVisible)
             return
+        if parts.HasOwnProp("localPath") && (!this._TLActiveBranch(parts.localPath) || this._tlScopes[parts.localPath].readOnly)
+            return
         tree := this.MacroTreeViewCon
         id := parts[2]
+        ; 目标宏正文只有临时节点，不能把它的选择或编辑交给主宏逻辑树。
+        if parts.HasOwnProp("localPath") && (child := this._tlScopes[parts.localPath]).HasOwnProp("targetItem") {
+            if parts[4]=="2" && child.order.Has(id)
+                this._TLOpenTargetCommand(child,id)
+            return
+        }
         if (id == "")
             return this._ClearTreeSelection()
         if (!tree.nodes.Has(id))
@@ -775,10 +895,11 @@
         if (parts[3] != "" && tree.nodes.Has(parts[3]))
             this.SetMultiSelected(parts[3], true)
         if (SubStr(parts[4],1,2)=="1+") {
+            model := parts.HasOwnProp("localPath") ? this._tlScopes[parts.localPath] : this._tlModel
             for blockId in StrSplit(SubStr(parts[4],3),"+") {
-                if (blockId==id || !this._tlModel.index.Has(blockId))
+                if (blockId==id || !model.index.Has(blockId))
                     continue
-                block := this._tlModel.index[blockId]
+                block := model.index[blockId]
                 this.SetMultiSelected(block.id,true)
                 if block.pair
                     this.SetMultiSelected(block.pair,true)
