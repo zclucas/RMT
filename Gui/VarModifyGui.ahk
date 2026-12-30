@@ -187,7 +187,8 @@ class VarModifyGui {
 
         if (this.SureAction != "") {
             action := this.SureAction
-            action(this._name, newValue)
+            if (action(this._name, newValue) == false)
+                return
         }
         this._origValue := newValue
         this._editValue := newValue
