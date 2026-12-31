@@ -3096,7 +3096,7 @@ class UIMacroGui {
         this.PanelMap.Clear()
     }
 
-    ; §15.5 RMT指令「打开浮窗界面」：为全部可用的浮窗宏模块创建并显示面板；
+    ; §15.5 RMT指令「打开浮窗」：为全部可用的浮窗宏模块创建并显示面板；
     ; 没有可用的界面窗口时无操作（调用方据此判断「指令无效」）
     ShowAllPanels() {
         tableItem := this.GetTable()
