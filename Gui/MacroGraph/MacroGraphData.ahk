@@ -924,7 +924,7 @@ class MacroGraphDataMixin {
     ; 判断 RMT CMD 分段是否为「类别」名（用于区分新格式 RMT指令_类别_指令 与旧格式 RMT指令_指令_序号）
     _IsRmtCategoryName(name) {
         name := RmtCommandCategoryKey(name)
-        for cat in ["全部", "图文", "输入控制", "界面显示", "宏控制", "调试", "软件自身"] {
+        for cat in ["全部", "输入控制", "界面显示", "宏控制", "调试", "软件自身"] {
             if (name == cat)
                 return true
         }
@@ -1166,7 +1166,7 @@ class MacroGraphDataMixin {
                 d.rmtMenuIdx := "1"
             } else {
                 d.rmtCategory := GetLang("全部")
-                d.rmtOp := GetLang("截图")
+                d.rmtOp := GetLang("启用鼠标")
                 d.rmtMenuIdx := "1"
             }
             d.rmtCategory := RmtCommandCategoryKey(d.rmtCategory)
@@ -1230,7 +1230,7 @@ class MacroGraphDataMixin {
                             remark := data.DeltaX " " data.DeltaY
                         } else if (d.type == GetLang("RMT指令")) {
                             data.Category := d.HasOwnProp("rmtCategory") ? RmtCommandCategoryKey(d.rmtCategory) : "全部"
-                            data.CmdStr := d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图"
+                            data.CmdStr := d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "启用鼠标"
                             data.MenuIndex := d.HasOwnProp("rmtMenuIdx") ? d.rmtMenuIdx : 1
                             remark := data.CmdStr
                         }
@@ -1279,7 +1279,7 @@ class MacroGraphDataMixin {
         if (d.type == GetLang("RMT指令")) {
             ; CMD格式: RMT指令_类别_指令_序号
             category := d.HasOwnProp("rmtCategory") ? RmtCommandCategoryKey(d.rmtCategory) : "全部"
-            op := d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图"
+            op := d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "启用鼠标"
             cmd := "RMT指令_" category "_" op
             if (op == "显示轮盘" && d.HasOwnProp("rmtMenuIdx") && d.rmtMenuIdx != "")
                 cmd .= "_" d.rmtMenuIdx

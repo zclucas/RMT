@@ -235,7 +235,7 @@ class Compat13_InlineCommands {
             }
             return m[1] "移动" tail
         }
-        if (key == "RMT指令" && RegExMatch(tail, "^_(图文|输入控制|宏控制|调试|软件自身)_([^_| \t]+)", &action)) {
+        if (key == "RMT指令" && RegExMatch(tail, "^_(输入控制|宏控制|调试|软件自身)_([^_| \t]+)", &action)) {
             data := RMTCMDData()
             data.Category := action[1]
             data.CmdStr := action[2] == "显示菜单" ? "显示轮盘" : (action[2] == "关闭菜单" ? "关闭轮盘" : action[2])

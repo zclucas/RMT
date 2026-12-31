@@ -543,7 +543,7 @@ class MacroGraphFormalHandlersMixin {
         if (cat == "" || (d.HasOwnProp("rmtCategory") && RmtCommandCategoryKey(d.rmtCategory) == cat))
             return
         ops := this._RmtCategoryOps(cat)
-        op := ops.Length > 0 ? RmtCommandActionKey(ops[1]) : "截图"
+        op := ops.Length > 0 ? RmtCommandActionKey(ops[1]) : "启用鼠标"
         if (this.ui != "" && HasMethod(this.ui, "Update")) {
             this.ui.Update("RmtOpCmb_" id, "ClearItems", "")
             for it in ops
@@ -1802,7 +1802,7 @@ class MacroGraphFormalHandlersMixin {
         if (this.ui == "")
             return
         d := this._FormalDFromId(id)
-        op := d.HasOwnProp("rmtOp") ? d.rmtOp : GetLang("截图")
+        op := d.HasOwnProp("rmtOp") ? d.rmtOp : GetLang("启用鼠标")
         menuItems := this._FormalMenuIndexItems()
         showMenu := RmtCommandActionKey(op) == "显示轮盘" && menuItems.Length > 0
         this._FormalSetVis(id, "RmtMenuRow_" id, showMenu)
@@ -2308,7 +2308,7 @@ class MacroGraphFormalHandlersMixin {
     _RefreshRmtInline(id, d) {
         categories := this._RmtCategories()
         currentCategory := d.HasOwnProp("rmtCategory") ? d.rmtCategory : GetLang("全部")
-        currentOp := d.HasOwnProp("rmtOp") ? d.rmtOp : GetLang("截图")
+        currentOp := d.HasOwnProp("rmtOp") ? d.rmtOp : GetLang("启用鼠标")
         ops := this._RmtCategoryOps(currentCategory, currentOp)
         if (!this._ArrayContains(ops, GetLang(currentOp)) && !this._ArrayContains(ops, currentOp)) {
             currentCategory := GetLang("全部")
@@ -2561,7 +2561,7 @@ class MacroGraphFormalHandlersMixin {
             case "数组":
                 return GetLang(this._Prop(d, "arrayType", "创建")) " / " this._Prop(d, "arrayName", "Arr")
             case "RMT指令":
-                return GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图")
+                return GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "启用鼠标")
             case "后台鼠标":
                 mt := CmdEnumZh(this._Prop(d, "bgMouseType", "左键"), CmdEnumBGMouseNames())
                 return mt == "滚轮" ? GetLang("滚轮") : GetLang(CmdEnumZh(this._Prop(d, "bgOperateType", "点击"), CmdEnumBgOperNames()))

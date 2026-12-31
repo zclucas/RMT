@@ -1460,10 +1460,6 @@ ExecuteRmtCommand(Cmd, sourceTableID := "", sourceItemID := "") {
     if (paramArr.Length < 3 || ApplyRmtInputControl(paramArr[3]))
         return
     switch RmtCommandActionKey(paramArr[3]) {
-        case "截图":
-            OnToolScreenShot()
-        case "截图提取文本":
-            OnToolTextFilterScreenShot()
         case "自由贴":
             OnToolFreePaste()
         case "开启指令显示":
