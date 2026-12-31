@@ -26,10 +26,6 @@ class RMTCMDGui {
         ; 保留当前指令集合；「全部」只用于筛选，实际保存指令所属分类。
         this.CategoryDefs := [
             {
-                name: "图文",
-                cmds: ["截图", "截图提取文本"]
-            },
-            {
                 name: "输入控制",
                 cmds: ["启用鼠标", "启用键盘", "启用键鼠", "禁用鼠标", "禁用键盘", "禁用键鼠", "启用鼠标加速", "禁用鼠标加速"]
             },
@@ -228,9 +224,8 @@ class RMTCMDGui {
     _DecorateChoice(item, label) {
         key := this._choiceKeys.Get(label, label)
         static glyphs := Map(
-            "全部", 0xE71D, "图文", 0xE91B, "输入控制", 0xE765,
+            "全部", 0xE71D, "输入控制", 0xE765,
             "界面显示", 0xE7F4, "调试", 0xE890, "软件自身", 0xE713,
-            "截图", 0xE722, "截图提取文本", 0xE8A5,
             "启用鼠标", 0xE962, "禁用鼠标", 0xE962,
             "启用键盘", 0xE765, "禁用键盘", 0xE765,
             "启用键鼠", 0xE961, "禁用键鼠", 0xE961,
@@ -329,15 +324,15 @@ class RMTCMDGui {
             menuDLIndex := (cmdStr == "显示轮盘" || cmdStr == GetLang("显示轮盘")) && cmdArr.Length >= 4 ? Integer(cmdArr[4]) : 1
         } else {
             cmdCategory := "全部"
-            cmdStr := "截图"
+            cmdStr := "启用鼠标"
             menuDLIndex := 1
         }
 
         cmdStr := RmtCommandActionKey(cmdStr)
         actualCategory := this._CommandCategory(cmdStr)
         if (actualCategory == "") {
-            cmdStr := "截图"
-            actualCategory := "图文"
+            cmdStr := "启用鼠标"
+            actualCategory := "输入控制"
         }
         categoryKey := GetConfigKey(cmdCategory, this._categoryKeys)
         if (categoryKey != "全部" && categoryKey != actualCategory)

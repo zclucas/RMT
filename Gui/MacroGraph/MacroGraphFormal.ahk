@@ -1057,7 +1057,7 @@ class MacroGraphFormalMixin {
         lw := this._FormalLW(), cw := this._FormalCW()
         categories := this._RmtCategories()
         ; 获取当前指令和类别
-        currentOp := GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "截图")
+        currentOp := GetLang(d.HasOwnProp("rmtOp") ? RmtCommandActionKey(d.rmtOp) : "启用鼠标")
         currentCategory := GetLang(d.HasOwnProp("rmtCategory") ? RmtCommandCategoryKey(d.rmtCategory) : "全部")
         ; 根据类别获取指令列表，如果当前指令不在列表中则使用全部
         ops := this._RmtCategoryOps(currentCategory, currentOp)
