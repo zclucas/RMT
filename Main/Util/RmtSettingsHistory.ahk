@@ -172,14 +172,18 @@ class RmtSettingsHistory {
     }
 
     ; 仅在切换成功后检查刚移出的原配置。已有备份（包括命名备份）始终只读。
-    static ReuseBackup(backup) {
+    static ReuseBackup(backup, updateOnly := false) {
         SplitPath(backup, &backupName, &root)
         fs := ComObject("Scripting.FileSystemObject")
-        original := this._Entries(fs.GetFolder(backup))
-        loop files, RmtPaths.Join(root, "*"), "D" {
+        original := false
+        loop files, RmtPaths.Join(root, updateOnly ? "Update-*" : "*"), "D" {
             candidate := A_LoopFileFullPath
             if (A_LoopFileName = backupName || !this._IsBackupDir(A_LoopFileName, A_LoopFileAttrib))
                 continue
+            if (updateOnly && !RegExMatch(A_LoopFileName, "^Update-[\d.F]+-\d{14}-\d+-\d+$"))
+                continue
+            if !original
+                original := this._Entries(fs.GetFolder(backup))
             ; 无法读取的记录跳过，无法确认相同时保留新备份。
             try {
                 if !this._Matches(original, this._Entries(fs.GetFolder(candidate))) || !this.Inspect(candidate)

@@ -215,6 +215,7 @@ try {
     IniWrite("Legacy",legacy "\MainSettings.ini","UserSettings","CurSettingName")
     Assert(Compat_ReadVersion(legacy) == "1.2.2","INI detection remains authoritative without ConfigVersion")
     CheckProfileOperations()
+    CheckUpdateBackupReuse()
     CheckUpdateRollback()
     CheckMergeRollback()
     CheckLegacyMergeSource()
@@ -327,6 +328,40 @@ CheckProfileOperations() {
     Assert(result && !FileExist(missing) && FileRead(result.Backup "\Demo\Images\missing.png") == "current", "never borrow current image")
     Assert(ReadMacroTotalCount(result.Backup "\MainSettings.toml") == 35 && result.MacroTotalCount == 27, "restore preserves separate counts")
     Assert(JSON.parse(CfgRead(root "\Demo\Search.toml", SettingSection, "搜索1"), , false).SearchImagePath == missing, "keep missing reference")
+}
+
+CheckUpdateBackupReuse() {
+    global TestRoot, SettingSection
+    for scenario in ["same", "changed", "manual"] {
+        root := TestRoot "\upgrade-" scenario
+        current := root "\Setting"
+        DirCreate(current "\Demo")
+        for dir in [current, current "\Demo"] {
+            Compat_WriteVersion(dir, "1.3.12")
+            CfgWrite("Demo", dir "\MainSettings.toml", SettingSection, "CurSettingName")
+            CfgWrite("Demo", dir "\MainSettings.toml", SettingSection, "SettingArrStr")
+            CfgFlushDir(dir)
+        }
+        FileAppend("A", current "\Demo\data.txt", "UTF-8-RAW")
+        old := root "\SettingOld"
+        DirCreate(old)
+        saved := old (scenario == "manual" ? "\Manual-20261229121314-1-Test" : "\Update-1.3F7-20261229121314-1234-123456")
+        DirCopy(current, saved)
+        if (scenario == "changed") {
+            output := FileOpen(current "\Demo\data.txt", "w", "UTF-8-RAW")
+            output.Write("B")
+            output.Close()
+        }
+        backup := Compat_UpgradeInstalledSettings(root)
+        count := 0
+        loop files, old "\*", "D"
+            count++
+        Assert(FileRead(saved "\Demo\data.txt") == "A" && !Compat_StartupNeedsUpgrade(root), "retain update snapshot " scenario)
+        if (scenario == "same")
+            Assert(backup == saved && count == 1, "one backup after replacement and upgrade")
+        else
+            Assert(backup != saved && count == 2 && FileRead(backup "\Demo\data.txt") == (scenario == "changed" ? "B" : "A"), "independent upgrade " scenario)
+    }
 }
 
 CheckUpdateRollback() {

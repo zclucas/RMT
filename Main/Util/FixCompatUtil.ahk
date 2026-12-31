@@ -265,6 +265,8 @@ Compat_UpgradeInstalledSettings(root) {
         Compat_InstallStagedTree(paths.Stage, current, paths.Backup,
             Compat_RepairInstalledSettings.Bind(current, profiles))
         try FileSetTime(A_Now, paths.Backup, "C", "D")
+        ; 替换更新已保存旧配置。升级确认成功后才合并完全相同的副本，保留回退记录指定的目录。
+        try return RmtSettingsHistory.ReuseBackup(paths.Backup, true)
         return paths.Backup
     } finally {
         MacroFile := oldMacro
