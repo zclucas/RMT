@@ -150,7 +150,7 @@ python -B Scripts/CheckMcpChanges.py
 | 如果Pro | — | 如果Pro,流程控制 | ComparePro*Gui.ahk,CompareUtil.ahk | 分支顺序、默认分支和比较符；删除条件同步移除 ControlTypeArr 对应项；异步开窗，不改变指令格式。仅调整时间轴显示和编辑，核对 200 ms 占位、各条件及空默认分支写回和撤销，条件及执行逻辑不变 |
 | 流程控制 | — | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量；异步开窗，不改变指令格式；核对旧宏操作跳转和迁移分支尾的单层标志。时间轴按普通原子显示，核对四种动作、层数变量与剪贴顺序，仅改时间轴显示和编辑，执行逻辑及 MCP 参数不变 |
 | 运算 | — | 运算 | Operation*Gui.ahk,ExpressUtil.ahk,Expression.cs | 核对布尔常量、比较、短路求值、表达式和结果数组；异步开窗，不改变指令格式。时间轴复制带备注的编号原子时保留配置，表达式和结果不变 |
-| 运行 | — | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；验证不等待模式传递环境、文件输入回读及缺失时拒绝启动。时间轴按普通原子显示，核对编辑后等待模式、程序路径和工作目录保持一致，未改指令参数和执行逻辑 |
+| 运行 | 待核对 | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；验证不等待模式传递环境、文件输入回读及缺失时拒绝启动。时间轴按普通原子显示，核对编辑后等待模式、程序路径和工作目录保持一致，未改指令参数和执行逻辑；核对仅接收标准输出、重复非空变量与旧格式默认名 |
 | 文件读写 | — | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后文件操作和路径保持一致，未改指令参数和执行逻辑 |
 | Excel | — | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 核对直接读写回执 sheet_name 与实际工作表，验证序号、名称及旧组件兼容；工作表、行列范围和条件标记；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后工作簿、工作表和单元格保持一致，未改指令参数和执行逻辑 |
 | 网络请求 | — | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | 核对 AI 工具 BodyType 枚举、Headers 逐行格式和 JSON 正文；URL、Header、Body、超时与响应；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后请求方法、超时和结果变量保持一致，未改指令参数和执行逻辑 |
@@ -181,7 +181,7 @@ python -B Scripts/CheckMcpChanges.py
 
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
-| 版本与构建 | — | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手 |
+| 版本与构建 | 待核对 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手；核对 1.3F9.2 产品版本及宿主握手 |
 | rmt_instruction_schema | — | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version；菜单入口与兼容名称分开，核对实际输出文件 |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 回执改用 search_tools 引导查找直接操作，核对单条生成、结构参数冲突和失败清理 |
 | generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 验证 MCP 已拒绝的参数不得回退保存；检索加载配置工具后验证 spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理；核对旧搜索模式及后台鼠标转换 |
@@ -196,8 +196,8 @@ python -B Scripts/CheckMcpChanges.py
 | list_rmt_outputs | — | 工具 | — | 输出目录、文件名和大小 |
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
-| 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试；核对搜索旧库合并、断点、跨语言引用和重复升级；启动升级仅复用内容完全相同的软件更新备份，导入协议不变；同版本跨目录迁移，核对来源只读、目标备份及高版本拦截；备份删除仅操作本机历史目录，不改变 MCP 导入导出协议 |
-| 共享协议 | — | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 启动期翻译和日志仅在主配置未赋值时回退，不改变指令名称映射或工具参数。原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（若小兔工具默认 3 段，每段 800 字，验证显式覆盖至 5 段、每段 1400 字）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、屏幕识别技能、技能分页与知识摘录、宏间隔、触发类型名称与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理；核对搜索鼠标动作旧编号、跨语言别名和未知值处理 |
+| 导入导出与迁移 | 待核对 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试；核对搜索旧库合并、断点、跨语言引用和重复升级；启动升级仅复用内容完全相同的软件更新备份，导入协议不变；同版本跨目录迁移，核对来源只读、目标备份及高版本拦截；备份删除仅操作本机历史目录，不改变 MCP 导入导出协议；验证 F9 列出并迁入 F7 和 F8，拒绝未来同号正式版 |
+| 共享协议 | 待核对 | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 启动期翻译和日志仅在主配置未赋值时回退，不改变指令名称映射或工具参数。原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（若小兔工具默认 3 段，每段 800 字，验证显式覆盖至 5 段、每段 1400 字）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、屏幕识别技能、技能分页与知识摘录、宏间隔、触发类型名称与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理；核对搜索鼠标动作旧编号、跨语言别名和未知值处理；保留运行输出位置和旧协议默认名 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
 ## 新增与待归类

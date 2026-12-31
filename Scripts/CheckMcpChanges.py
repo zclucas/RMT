@@ -200,7 +200,9 @@ def changed_blocks(path, base, target, registries):
                             "Compare": ["如果", "如果Pro", "循环"], "Logic": ["如果", "如果Pro", "循环"],
                             "Interval": ["间隔"], "KeyCheck": ["按键检测"], "Shot": ["抓图"],
                         }
-                        if enum and enum[1] in groups:
+                        if name.startswith(("CmdEnumMouseAct", "CmdEnumSearchMouseAct")):
+                            yield from ("搜索", "搜索Pro", "搜索All", "搜索Combo", "YOLO")
+                        elif enum and enum[1] in groups:
                             yield from groups[enum[1]]
                         elif name.startswith("CmdEnumMM") or name == "MouseOperationTypes":
                             yield "鼠标"
@@ -268,7 +270,7 @@ def inspect_mcp(rows, owners, target, base, repo):
             if filename == "rmt-current.json":
                 if old.get("rmt_version") != new.get("rmt_version"):
                     found["版本与构建"].add("目录版本变更 " + filename)
-                if any(old.get(k) != new.get(k) for k in ("choices", "enums", "config_version")):
+                if any(old.get(k) != new.get(k) for k in ("choices", "enums", "mouse_aliases", "config_version")):
                     found["rmt_instruction_schema"].add(filename)
                 old, new = old["commands"], new["commands"]
             kind = "工具定义" if filename == "tools.json" else "指令定义"

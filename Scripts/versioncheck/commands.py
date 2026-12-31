@@ -1,6 +1,7 @@
 """版本校验的指令目录、字段、MCP 协议及配置回读检查。"""
 from collections import Counter
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,59 @@ def check(ok, message):
         raise ValueError(message)
 
 
+def review_changes(run, version, mcp):
+    """按发行标签重查本版指令，不随 MCP 的日常验收基线前移。"""
+    import CheckMcpChanges as changes
+
+    tag, base = read(run / "base.txt").split()
+    rows = changes.checklist(read(changes.DOC))
+    owners = {name: name for name in rows}
+    for name, (_, fields) in rows.items():
+        for group in fields[2].split(","):
+            if group != changes.TOOLS:
+                owners.setdefault(group, name)
+    old = changes.source(changes.ROOT, base, "Docs/MCP更新清单.md")
+    mcp_base = changes.baseline(old, "MCP")
+    source = changes.inspect_rmt(rows, owners, None, base)
+    plugin = changes.inspect_mcp(rows, owners, None, mcp_base, mcp)
+    guides = load(mcp / "src/RMTMcps.Core/instruction-guides.json")
+    report = [["版本", "基准", "指令", "变更摘要", "配置升级", "说明文档", "MCP", "来源", "问题"]]
+    records = {}
+    for line in read("Docs/指令变更清单.md").splitlines():
+        if not line.startswith("| "):
+            continue
+        fields = [v.strip() for v in line.strip("|").split("|")]
+        if fields[0] != version:
+            continue
+        check(len(fields) == 6 and fields[1] not in records, "指令验收行格式错误或重复 " + line)
+        records[fields[1]] = fields[2:]
+
+    for name in sorted(source.keys() | plugin.keys()):
+        if name in rows and rows[name][1][2] == changes.TOOLS and name not in ("共享协议", "导入导出与迁移"):
+            continue
+        inputs = {}
+        for root, reasons in [(changes.ROOT, source.get(name, set())), (mcp, plugin.get(name, set()))]:
+            for reason in sorted(reasons):
+                if reason.endswith(" instruction-guides.json"):
+                    inputs[reason] = {key: value for key, value in guides.items() if owners.get(key, key) == name}
+                elif (root / reason).is_file():
+                    inputs[reason] = read(root / reason)
+                else:
+                    inputs[reason] = None
+        payload = json.dumps([version, tag, name, inputs], ensure_ascii=False, sort_keys=True)
+        stamp = hashlib.sha256(payload.encode()).hexdigest()[:16]
+        saved, *evidence = records.get(name, ["", "", "", ""])
+        issues = [] if stamp == saved else ["变更未登记或验收已过期"]
+        for label, value in zip(report[0][4:7], evidence):
+            if not re.fullmatch(r"(已更新|已验证|无需修改) .+", value) or "待办" in value:
+                issues.append(label + "缺处理结论或依据")
+        report.append([version, tag, name, stamp, *evidence, "、".join(inputs), "；".join(issues)])
+    save(run / "command-review.csv", report)
+    failed = [row[2] for row in report[1:] if row[-1]]
+    check(not failed, "指令变更未验收：" + "、".join(failed) + "，见 command-review.csv")
+    return f"{tag} 以来 {len(report)-1} 项均已核对升级、说明和 MCP"
+
+
 def inventory(run):
     source = read("Gui/MacroEditor/CommandCatalog.ahk").split("this.CMDStrArr := GetLangArr([")[1].split("])")[0]
     menu = re.findall(r'"([^"]+)"', source)
@@ -67,6 +121,10 @@ def inventory(run):
     problems = [r for r in rows[1:] if r[-1]]
     save(run / "command-differences.csv", [rows[0], *problems])
     check(not problems, problems)
+    # 旧序列号仍在注册表中，不能据此把它们重新列为独立指令。
+    for path in [MANUAL, Path("Docs/Web/界面宏字段绑定支持表.md"), *Path("Docs/Knowledge").glob("*.md")]:
+        stale = re.findall(r"搜索(?:All|Pro|Multi)", read(path), re.I)
+        check(not stale, f"{path} 仍列出已整合的搜索名称 {sorted(set(stale))}")
     return f"{len(menu)} 个菜单入口，{len(classes)} 个注册名称"
 
 
@@ -107,12 +165,20 @@ def parameters(run, mcp):
         if classes.get(name) != cls:
             errors.append(f"{name} 类不一致 {cls}")
         table = sections.get("KeyDataConfig" if cls == "BGKeyData" else cls, {})
+        # 旧匹配全部配置继承搜索，单独验证两个覆盖值，其他字段仍逐项核对。
+        if cls == "SearchAllData":
+            table = sections["SearchData"]
+            check(entry["defaults"].keys() == catalog["搜索"]["defaults"].keys(), "旧搜索字段与搜索不一致")
         for owner, field in dynamic.snapshot:
             if owner == cls and field not in entry["defaults"]:
                 errors.append(f"{name}.{field} 缺动态字段")
         for key, value in entry["defaults"].items():
             n, initial, help_text = table.get(key, ("", "", ""))
-            if not help_text or not initial:
+            if cls == "SearchAllData" and key in ("SearchMode", "MouseActionType"):
+                expected = 1 if key == "SearchMode" else "无动作"
+                status = "旧版默认" if value == expected else "默认值不同"
+                initial = json.dumps(expected, ensure_ascii=False)
+            elif not help_text or not initial:
                 status = "缺初值或说明"
             elif (cls, key) in dynamic.snapshot:
                 status = dynamic.verify(name, cls, key, n, initial, value)

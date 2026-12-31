@@ -1,6 +1,6 @@
 # DataClass 数据结构（当前对象与配置对照）
 
-按 RMT_VERSION=1.3F8 当前实现核对。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
+按 RMT_VERSION=1.3F9 当前实现核对。当前宏、模块与页签已对象化，复杂指令按自身数据类保存。全量指令字段、构造初值和功能见 `13-指令参数与功能全表.md`；TOML、旧 INI 与迁移入口见 `07-配置文件格式.md`。
 
 源码入口为 `Main/DataClass.Ahk`、`Main/Shared/RuntimeStartup.ahk`、`MacroTableStorage.ahk`、`CommandData.ahk`、`CommandDataDefaults.ahk`；部分指令类位于 `Main/Util/`，不能只扫描 DataClass 一个文件就判定字段不存在。
 
@@ -69,8 +69,7 @@ Wheel 和 Panel 的触发通常在模块上，条目是扇区或按钮；普通�
 
 | 指令入口 | 数据类 | 文件 |
 |----------|--------|------|
-| 搜索 / 旧搜索Pro | `SearchData` | `SearchFile.toml` / `SearchProFile.toml` |
-| 搜索的全部匹配（旧搜索All） | `SearchAllData` | `SearchAllFile.toml` |
+| 搜索（匹配一个或全部） | `SearchData` | `SearchFile.toml` |
 | 搜索Combo | `SearchComboData` | `SearchComboFile.toml` |
 | 鼠标 / 移动Pro / 鼠标移动Pro | `MMProData` | `MMProFile.toml` |
 | 输出 | `OutputData` | `OutputFile.toml` |

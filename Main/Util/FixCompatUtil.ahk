@@ -101,7 +101,8 @@ Compat_SupportedVersion(marker) {
     if (!IsObject(source) || source.label != marker || RmtRelease.Compare(source, current) > 0
         || RmtRelease.Compare(source, RmtRelease.Version("1.0.8")) <= 0)
         return false
-    if (source.preview && marker != RMT_VERSION
+    ; 仅 F9 允许从 F7 跨过 F8 升级。后续预览版仍只接收上一版。
+    if (source.preview && marker != RMT_VERSION && !(RMT_VERSION == "1.3F9" && marker == "1.3F7")
         && !(current.preview && source.number == current.number - 1
             && RegExReplace(marker, "F\d+$") == RegExReplace(RMT_VERSION, "F\d+$")))
         return false

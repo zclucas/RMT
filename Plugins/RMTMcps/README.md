@@ -1,6 +1,6 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP **1.3F9.1** 适配 RMT **1.3F9**。覆盖 40 个菜单入口，另提供增量移动、后台鼠标、搜索Pro 和搜索All 的兼容指南，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP **1.3F9.2** 适配 RMT **1.3F9**。覆盖 40 个菜单入口，另提供增量移动、后台鼠标、搜索Pro 和搜索All 的兼容指南，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
 
 变量赋值支持按行设置 `ValueTypeArr`，空串为自动，`str`、`int`、`float`、`arr` 分别指定字符串、整数、浮点数和数组。抓图的 `ResultSaveName` 填变量名时输出图片路径，填「运行时剪切板」时复制图片，留空时只保存文件。
 
@@ -96,7 +96,7 @@ YOLO 推理使用 kind=YOLO，兼容 YOLO检测。窗口需 WinInfo，图片文�
   - `graph_node`/`图形节点`、`graph_start`/`图形开始节点`
   - 图形宏：`{"type":"graph_start","nodes":[{"command":{"type":"key","key":"a"}},{"command":{"type":"interval","ms":40}}]}`。不写 `next` 时按顺序串成一条链；`next` 用节点 `id` 且不能形成环；`free:true` 放进 EmptyNode
   - 改已有图：`edit_rmt_macro` 的 `update_graph_node` / `add_graph_node` / `delete_graph_node`。`after` 为 `start`、`free` 或「图形节点N」；`node` 指定要改/删的节点；`command` 是新指令。删节点时自动把前后连线接上
-  - 通用写法：`{"type":"loop","count":"无限","body":[...]}` 或 `{"type":"如果","conditions":[{"left":"HP","op":"小于","right":"30"}]}`。`config` 里的键名须与 RMT DataClass 一致；简写会转成对应字段（如搜索 `text`/`color`/`count:"无限"`、输出 `mode:"粘贴"`→`粘贴内容`、运行 `mode:"等待+返回值"`）。运行会按 Mode 补齐 `SaveNameArr`/`StdIn`/`Encoding`；窗口透明度写成不带 `%` 的数值（如 `"80"`）
+  - 通用写法：`{"type":"loop","count":"无限","body":[...]}` 或 `{"type":"如果","conditions":[{"left":"HP","op":"小于","right":"30"}]}`。`config` 里的键名须与 RMT DataClass 一致；简写会转成对应字段（如搜索 `text`/`color`/`count:"无限"`、输出 `mode:"粘贴"`→`粘贴内容`、运行 `mode:"等待+返回值"`）。运行的 SaveNameArr 按退出码、标准输出、标准错误排列，只收标准输出时传 `["","结果",""]`。运行会按 Mode 补齐 `SaveNameArr`/`StdIn`/`Encoding`；窗口透明度写成不带 `%` 的数值（如 `"80"`）
   - 也可 `data_configs` / `search_configs` / `loop_configs` 等按序列码 upsert
 - 可内联的指令：`key` / `joy` / `interval` / `move` / `rmt` / `raw`
   - `interval`：`{"ms":3000}` 固定；`{"min":100,"max":300}` 随机区间（**必须成对给**，只给一个会报错）

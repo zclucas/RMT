@@ -491,7 +491,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 </thead>
 <tbody><tr>
 <td>📥 <strong>配置迁移</strong></td>
-<td>选择旧版 RMT 的 <code>Setting</code> 目录，核对配置和宏数量后整体迁入。当前配置将自动备份到 <code>SettingOld</code>。</td>
+<td>1.3F9 支持从 1.3F7、1.3F8、其他 1.3F9 安装目录及 1.0.8 之后的已发布正式版迁入。选择来源的 <code>Setting</code> 目录，核对配置和宏数量后整体迁入。当前配置将自动备份到 <code>SettingOld</code>。</td>
 </tr>
 <tr>
 <td>📁 <strong>备份记录</strong></td>
@@ -1422,7 +1422,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>匹配全部</strong>：返回同一目标的全部匹配坐标，按搜索顺序写入坐标数组；未找到时清空数组。</li>
 </ul>
 <p>图片搜索时，从预览右上角的铅笔打开图片编辑器。左侧选择工具，顶部调整参数。裁剪时可用画布右上角的勾号应用选区，切换工具前可选择应用或放弃未完成的裁剪。左侧多点和超多点工具可分别选点。原图以蓝色圆点和紫色方块显示两组点位。清空正在使用的点位组即可恢复原图匹配。点击确定回写当前目标。<br>多目标条件请使用独立的「搜索Combo」指令，在目标列表中分别配置条件，并设置至少命中个数。</p>
-<p>新单目标指令使用 <code>搜索序号</code>，新多目标指令使用 <code>搜索Combo序号</code>。旧搜索Pro、搜索All以及曾保存在「搜索」中的多目标数据均可继续编辑和执行，打开时按实际模式选择对应编辑器。</p>
+<p>新单目标指令使用 <code>搜索序号</code>，新多目标指令使用 <code>搜索Combo序号</code>。升级后按匹配模式打开原有指令，保留分支和坐标变量。</p>
 <h3>🧩 类型说明</h3>
 <table>
 <thead>
@@ -1470,7 +1470,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>范围与素材</strong>：范围越小、图片越小，速度越快。截图只截特征部分，不要带会变化的背景（推荐 32×32 或 48×48）。</li>
 <li><strong>dll 加载失败</strong>：图片或文本搜索提示 dll 失败时，请看「常见报错」，或通过「工具 → 文件校验」补齐插件。</li>
 <li><strong>图片丢失</strong>：提示图片不存在时，若软件目录变过，到配置管理做「配置校准」。</li>
-<li><strong>旧名称</strong>：搜索Pro、搜索All 为旧配置兼容名称，新增时使用搜索或搜索Combo。</li>
+<li><strong>批量操作</strong>：匹配全部只输出坐标，不执行鼠标动作。若要逐个点击，请在「找到后」分支遍历坐标数组。</li>
 </ol>
 <h3>⌨️ 快捷键</h3>
 <ol>
@@ -1501,7 +1501,20 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
   }
 }
 </code></pre>
-<p>SearchText为正则。MouseActionType=无动作才不会移动鼠标。「匹配全部」使用 AllSaveName 保存结果数组。</p>
+<p><code>SearchText</code> 支持正则表达式。匹配一个时，将 <code>MouseActionType</code> 设为「无动作」即可只读取结果。选择「移动并左击」或「移动并右击」时，用 <code>ClickCount</code> 指定次数。</p>
+<p>要收集同一目标的全部位置，在「搜索」中选择「匹配全部」。以下示例把坐标按从上到下、同行从左到右的顺序保存到数组「位置列表」。</p>
+<pre><code class="language-json">{
+  &quot;kind&quot;: &quot;搜索&quot;,
+  &quot;config&quot;: {
+    &quot;SearchMode&quot;: 1,
+    &quot;SearchType&quot;: &quot;屏幕文本&quot;,
+    &quot;SearchText&quot;: &quot;确认&quot;,
+    &quot;AllSaveName&quot;: &quot;位置列表&quot;,
+    &quot;AllSort&quot;: &quot;上下左右&quot;,
+    &quot;MouseActionType&quot;: &quot;无动作&quot;
+  }
+}
+</code></pre>
 <hr>
 </div></div>
     <div class="page hidden" id="page16" data-route="指令手册/8-搜索Combo" data-group="指令手册"><div class="content"><h1>8 搜索Combo</h1>
@@ -1554,7 +1567,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li>整体条件满足后，「找到后」分支只执行一次；有多个位置时，同一组坐标变量会依次写入，最终保留最后写入的位置。</li>
 <li>框选范围、截图和取色作用于当前选中的目标。切换目标后检查对应参数，避免把某个目标的范围填到另一个目标上。</li>
 <li>例如目标 A 未找到、目标 B 已找到，满足个数为 <code>1</code> 时整轮成功，设为「所有」时整轮失败。</li>
-<li>只查一个目标时使用「搜索」。旧版多目标搜索Pro可在本编辑器中继续编辑。</li>
+<li>查找同一目标的一处或全部位置时使用「搜索」。多个不同目标才使用「搜索Combo」。</li>
 </ul>
 <h3>⌨️ 快捷键</h3>
 <ul>
@@ -3486,6 +3499,16 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>输入编码 / 输出编码 / 错误编码</strong>：按程序各数据流使用的编码分别设置。可选 UTF-8、UTF-16 或 CP0（系统默认代码页）。不接收结果时只保存输入编码。</li>
 <li>例如启动记事本后还要继续执行按键指令，选择普通模式并留空返回值。填写返回值会等到对应进程结束。</li>
 </ul>
+<p>只接收标准输出时，在「流重定向」中只填「输出」，返回值和错误留空。用 MCP 创建同一条指令时，<code>SaveNameArr</code> 的三个位置依次对应返回值、输出和错误。保留两端空字符串，避免写入其他变量。</p>
+<pre><code class="language-json">{
+  &quot;kind&quot;: &quot;运行&quot;,
+  &quot;config&quot;: {
+    &quot;Target&quot;: &quot;python --version&quot;,
+    &quot;Mode&quot;: &quot;等待+输入输出&quot;,
+    &quot;SaveNameArr&quot;: [&quot;&quot;, &quot;版本文本&quot;, &quot;&quot;]
+  }
+}
+</code></pre>
 <h3>🧪 常见脚本示例</h3>
 <h4>CMD / 批处理（<code>.bat</code>、<code>.cmd</code>）</h4>
 <table>
@@ -4928,7 +4951,7 @@ unknown
 </div></div>
     <div class="page hidden" id="page49" data-route="界面宏字段绑定支持表" data-group=""><div class="content"><h1>界面宏字段绑定支持表</h1>
 <p>自定义界面宏的浮窗控件可以绑定到某条宏、某一步的一个参数。在浮窗里修改控件，会改这个参数的当前值；使用界面上的「写入宏」后，才保存到宏文本或指令数据。不写入就关闭浮窗时，参数回到打开前的值。</p>
-<p>宏类型下拉列出当前配置里的可用宏，不限于界面宏本身。下表列出挑选器能识别的字段，范围限制仅适用于字段绑定。搜索Pro、组合搜索、搜索Multi、鼠标移动和增量移动等旧名称用于识别已有步骤。新建时请使用「搜索」「搜索Combo」「移动」或「鼠标」。未列入的指令不会出现在挑选器中。</p>
+<p>宏类型下拉列出当前配置里的可用宏，不限于界面宏本身。下表列出挑选器能识别的字段，范围限制仅适用于字段绑定。挑选器也能识别旧配置中的步骤。新建时请使用「搜索」「搜索Combo」「移动」或「鼠标」。未列入的指令不会出现在挑选器中。</p>
 <h2>1. 控件与值类型</h2>
 <table>
 <thead>
@@ -5087,28 +5110,28 @@ unknown
 <td>含义随等待模式而异</td>
 </tr>
 <tr>
-<td>搜索 / 搜索Pro / 搜索Combo / 组合搜索 / 搜索Multi</td>
+<td>搜索 / 搜索Combo</td>
 <td>相似度（<code>Similar</code>）</td>
 <td>整数 <code>50–100</code></td>
 <td>输入框</td>
 <td>仅图片搜索类型</td>
 </tr>
 <tr>
-<td>搜索 / 搜索Pro / 搜索Combo / 组合搜索 / 搜索Multi</td>
+<td>搜索 / 搜索Combo</td>
 <td>检索文本（<code>SearchText</code>）</td>
 <td>文本</td>
 <td>输入框</td>
 <td>仅文本搜索类型；允许分隔符</td>
 </tr>
 <tr>
-<td>搜索 / 搜索Pro / 搜索Combo / 组合搜索 / 搜索Multi</td>
+<td>搜索 / 搜索Combo</td>
 <td>搜索次数（<code>SearchCount</code>）</td>
 <td>整数 <code>-1–9999</code></td>
 <td>输入框</td>
 <td><code>-1</code> 表示无限</td>
 </tr>
 <tr>
-<td>搜索 / 搜索Pro / 搜索Combo / 组合搜索 / 搜索Multi</td>
+<td>搜索 / 搜索Combo</td>
 <td>搜索间隔（<code>SearchInterval</code>）</td>
 <td>整数 <code>0–60000</code></td>
 <td>输入框</td>
@@ -5236,7 +5259,7 @@ unknown
 <td>循环体</td>
 </tr>
 <tr>
-<td>搜索 / 搜索Pro / 搜索Combo / 组合搜索 / 搜索Multi</td>
+<td>搜索 / 搜索Combo</td>
 <td>真分支、假分支</td>
 </tr>
 </tbody></table>
@@ -6336,9 +6359,9 @@ node Docs/Web/JS/SingleHtml.js
 </ul>
 <h3>优化</h3>
 <ul>
-<li><strong>MCP</strong>：统一搜索和后台鼠标生成，兼容旧点击动作。</li>
+<li><strong>MCP</strong>：统一搜索和后台鼠标生成，保留运行结果的空位。</li>
 <li><strong>检查更新</strong>：任一来源发布新版本超过 1 小时后即可更新。</li>
-<li><strong>配置迁移</strong>：可从同版本的其他安装目录迁移配置。</li>
+<li><strong>配置迁移</strong>：支持从 1.3F7、1.3F8 和同版本目录迁入。</li>
 </ul>
 <h3>修复</h3>
 <ul>

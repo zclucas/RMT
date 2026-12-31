@@ -61,7 +61,9 @@ try {
     rejectedVersions := ["1.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11",
         "1.3F1", "1.3F2", "1.3F3", "1.3F4", "1.3F5", "1.3F6", "1.3F99", "1.0.8"]
     acceptedVersions := [PreviousPreview, "1.0.9", "1.1", "1.1.2", "1.2", "1.2.1", "1.2.2"]
-    if (PreviousPreview == "1.3F7")
+    if (RMT_VERSION == "1.3F9")
+        acceptedVersions.Push("1.3F7", "1.3.12")
+    else if (PreviousPreview == "1.3F7")
         acceptedVersions.Push("1.3.12")
     else
         rejectedVersions.Push("1.3.12", "1.3F7")
@@ -83,7 +85,7 @@ try {
         dir := TestRoot "\accept-" v
         DirCreate(dir)
         Compat_WriteVersion(dir, v)
-        if (v != "1.3.12" && v != PreviousPreview)
+        if (v != "1.3.12" && !InStr(v, "F"))
             IniWrite("Archived", dir "\MainSettings.ini", "UserSettings", "CurSettingName")
         Compat_UpgradeDir(dir)
         Assert(Compat_ReadVersion(dir) == RMT_VERSION && Compat_UsesAppVersion(dir), "upgrade " v)
@@ -104,7 +106,10 @@ try {
     Assert(InStr(FileRead(dir "\MacroFile.toml","UTF-8"), "搜索123,搜索1,文本处理456"), "legacy command references")
     Assert(TryParseCommandData(CfgRead(dir "\SearchFile.toml", SettingSection, "搜索1")).SearchMode == 0, "INI legacy search mode")
     Assert(SearchModeValue({SerialStr:"搜索All8"}) == 1 && SearchModeValue({SerialStr:"搜索All8", SearchMode:0}) == 0, "legacy mode fallback")
-    for source in [PreviousPreview, RMT_VERSION] {
+    searchSources := [PreviousPreview, RMT_VERSION]
+    if (RMT_VERSION == "1.3F9")
+        searchSources.Push("1.3.12")
+    for source in searchSources {
         profile := TestRoot "\search-" source
         DirCreate(profile)
         Compat_WriteVersion(profile, source)
@@ -356,6 +361,45 @@ CheckSearchMouseActions() {
     throw Error("unknown mouse action accepted")
 }
 
+CheckPreviewSources() {
+    global TestRoot, SettingSection, RMT_VERSION
+    for version in ["1.3F7", "1.3F8"] {
+        root := TestRoot "\preview-" version
+        source := root "\RMTv" version, dst := root "\Current\Setting"
+        src := source "\Setting"
+        DirCreate(src "\Old")
+        DirCreate(dst "\Current")
+        FileAppend("stub", source "\RMT.exe", "UTF-8-RAW")
+        for dir, name in Map(src, "Old", dst, "Current") {
+            for path in [dir, dir "\" name] {
+                Compat_WriteVersion(path, name == "Current" ? RMT_VERSION : version == "1.3F7" ? "1.3.12" : version)
+                if (name == "Old" && version == "1.3F8")
+                    CfgWrite("AppVersion", Compat_VersionFile(path), "RMT", "VersionKind")
+                CfgWrite(name, path "\MainSettings.toml", SettingSection, "CurSettingName")
+                CfgWrite(name, path "\MainSettings.toml", SettingSection, "SettingArrStr")
+                CfgFlushDir(path)
+            }
+        }
+        CfgWrite('{"SerialStr":"运行1","Target":"sample.exe","Mode":"等待+输入输出","Option":"默认","SaveNameArr":["","Result",""],"StdIn":"sample","Encoding":{"In":"UTF-8","Out":"UTF-8","Err":"UTF-8"}}', src "\Old\RunFile.toml", SettingSection, "运行1")
+        CfgFlushDir(src "\Old")
+        stamp := Compat_SourceStamp(src)
+        rows := RmtSettingsHistory.Sources(root "\Current", root "\registry")
+        Assert(rows.Length == 1 && rows[1].Version == version && rows[1].Path == src, "preview source list " version)
+        Assert(!RmtSettingsHistory.Source(source, "1.3F6", &absent), "unsupported installation")
+        result := Compat_ImportSettingsTree(src, dst, root "\Current\SettingOld", "Current", , 0, false, stamp)
+        Assert(result.Selected == "Old" && Compat_SourceStamp(src) == stamp && DirExist(result.Backup "\Current"), "preview backup " version)
+        Assert(Compat_ReadVersion(dst "\Old") == RMT_VERSION && Compat_UsesAppVersion(dst "\Old"), "preview version " version)
+        runFile := dst "\Old\RunFile.toml"
+        CfgInvalidate(runFile)
+        data := TryParseCommandData(CfgRead(runFile, SettingSection, "运行1"))
+        Assert(data.StdIn == "sample" && data.SaveNameArr[1] == "" && data.SaveNameArr[2] == "Result" && data.SaveNameArr[3] == "", "run outputs " version)
+        Compat_WriteVersion(src, "1.3.12")
+        CfgWrite("AppVersion", Compat_VersionFile(src), "RMT", "VersionKind")
+        CfgFlushDir(src)
+        Assert(!Compat_CheckVersion(src, true), "future stable version must not be interpreted as F7")
+    }
+}
+
 CheckSameVersionSources() {
     global TestRoot, SettingSection, RMT_VERSION
     root := TestRoot "\same-version"
@@ -381,6 +425,8 @@ CheckSameVersionSources() {
         Assert(RmtSettingsHistory.Source(root "\" source, rows[1].Version, &absent), "recheck migration source")
         Assert(!RmtSettingsHistory.Source(root "\" source, "1.3F99", &absent), "reject newer installation")
     }
+    if (RMT_VERSION == "1.3F9")
+        CheckPreviewSources()
     src := root "\B\Setting", dst := root "\A\Setting"
     stamp := Compat_SourceStamp(src)
     result := Compat_ImportSettingsTree(src, dst, root "\A\SettingOld", "A", , 0, false, stamp)

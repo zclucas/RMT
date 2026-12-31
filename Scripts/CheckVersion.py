@@ -339,6 +339,7 @@ def main():
     step("R1 资源清单", resources)
     step("R2 发行说明", lambda: release_notes(run, version))
     step("R3 指令入口与手册", lambda: commands.inventory(run))
+    step("R3.2 指令变更验收", lambda: commands.review_changes(run, version, mcp))
     step("R4 七种语言", lambda: execute("languages", "pwsh", "-NoProfile", "-File",
                                       "Scripts/CheckTranslations.ps1", "-Strict"))
 
@@ -348,8 +349,10 @@ def main():
         log = execute("mcp-changes", sys.executable, "-B", "-X", "utf8", "Scripts/CheckMcpChanges.py",
                       "--check", "--mcp-root", mcp)
         rows = CheckMcpChanges.checklist(read(CheckMcpChanges.DOC))
-        pending = sum(fields[1] in CheckMcpChanges.PENDING for _, fields in rows.values())
-        return f"待办 {pending} 项，见 {log}"
+        pending = [name for name, (_, fields) in rows.items() if fields[1] in CheckMcpChanges.PENDING]
+        if pending:
+            raise ValueError("MCP 待办未验收：" + "、".join(pending))
+        return f"无待办，见 {log}"
 
     step("R6 MCP 增量登记", mcp_changes)
     step("R7 签名文件清单", lambda: execute("signpath", "pwsh", "-NoProfile", "-File",
