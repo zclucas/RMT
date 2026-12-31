@@ -1,5 +1,6 @@
 """Windows 本地版本校验。默认不改写源码，不发布或同步远端。"""
 import argparse
+from collections import Counter
 import csv
 import hashlib
 import json
@@ -13,6 +14,7 @@ import uuid
 import zipfile
 
 sys.dont_write_bytecode = True
+import CheckMcpChanges
 from versioncheck import commands
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,7 +94,6 @@ def history(run, base, mcp, version):
     for name, args in [("commits", ("log", "--oneline", commit + "..HEAD")),
                        ("changes", ("diff", "--name-status", "-M", commit, "HEAD"))]:
         (run / (name + ".txt")).write_text(git(*args), encoding="utf-8")
-    git("-c", "core.whitespace=cr-at-eol", "diff", "--check", commit, "HEAD")
     return base + " " + commit
 
 
@@ -104,6 +105,10 @@ def release_notes(run, version):
         raise ValueError("版本章节缺失、重复或为空")
     body = re.sub(r"(?m)(^-[^\n]+)\n(?:[ \t]*\n)+(?=- )", r"\1\n", parts[0].strip())
     (run / "release-notes.md").write_text(f"## RMTv{version}更新内容\n\n{body}\n", encoding="utf-8")
+    titles = Counter(t.strip() for t in re.findall(r"(?m)^- +\*\*([^*]+)\*\*", body))
+    repeated = [f"{name} {count} 条" for name, count in titles.most_common() if count > 2]
+    total = len(re.findall(r"(?m)^- +", body))
+    return f"更新日志 {total} 条" + ("，建议归并：" + "、".join(repeated) if repeated else "")
 
 
 def audit_pet_images(archive, stage, builtins):
@@ -173,8 +178,99 @@ def audit_zip(run, out, version, arch):
     return f"{len(rows)-1} ZIP"
 
 
+ENTRIES = ("RMT.ahk", "Thread/Work.ahk", "Thread/Update.ahk")
+
+
+def check_conflicts():
+    if git("ls-files", "--unmerged"):
+        raise ValueError("Git 索引中仍有未合并文件")
+    result = subprocess.run(["git", "grep", "--untracked", "-I", "-l", "-z", "-E",
+                             r"^(<{7}|>{7}|={7})([[:space:]]|$)", "--"],
+                            cwd=ROOT, capture_output=True, encoding="utf-8")
+    if result.returncode == 0:
+        raise ValueError("疑似冲突标记：" + "、".join(result.stdout.rstrip("\0").split("\0")))
+    if result.returncode != 1:
+        raise RuntimeError(result.stderr)
+
+
+def check_dependencies():
+    tracked = {Path(name) for name in git("ls-files", "-z").split("\0") if name}
+    new = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+    errors = [f"源码未跟踪：{name}" for name in new
+              if Path(name).suffix.lower() in {".ahk", ".cs", ".cpp", ".h", ".xaml", ".ps1", ".py"}]
+    include = re.compile(r"^\s*#include(?:again)?\s+(.+)", re.I | re.M)
+    install = re.compile(r"^[ \t]*FileInstall\b(.*)", re.I | re.M)
+    literal = re.compile(r"""\s*\(?\s*(["'])(.+?)\1\s*,""")
+    ignored = re.compile(r"^\s*;@Ahk2Exe-IgnoreBegin\b.*?^\s*;@Ahk2Exe-IgnoreEnd\b", re.I | re.M | re.S)
+    seen = set()
+    counts = [0, 0]
+
+    def visit(source, entry_dir):
+        if (Path(source), entry_dir) in seen:
+            return
+        seen.add((Path(source), entry_dir))
+        if Path(source) not in tracked or not (ROOT / source).is_file():
+            errors.append(f"入口缺失或未跟踪：{source}")
+            return
+        text = read(ROOT / source)
+        for kind, pattern in enumerate((include, install)):
+            # Include 相对当前源文件，FileInstall 相对编译入口。
+            body = ignored.sub("", text) if kind else text
+            for match in pattern.finditer(body):
+                if kind:
+                    value = literal.match(match[1])
+                    if not value:
+                        errors.append(f"{source} 无法解析 FileInstall：{match[1]}")
+                        continue
+                    raw = value[2]
+                else:
+                    raw = re.split(r"\s+;", match[1])[0].strip().strip("\"'")
+                optional = not kind and raw.lower().startswith("*i ")
+                if optional:
+                    raw = raw[3:].strip().strip("\"'")
+                base = entry_dir if kind else Path(source).parent
+                raw = raw.replace("%A_LineFile%", Path(source).name)
+                path = Path(os.path.normpath(base / raw))
+                name = path.as_posix()
+                if path.anchor or ".." in path.parts:
+                    errors.append(f"{source} 引用仓库外路径：{raw}")
+                    continue
+                if not (ROOT / path).is_file():
+                    if not optional:
+                        errors.append(f"{source} 引用缺失：{name}")
+                    continue
+                if path not in tracked:
+                    errors.append(f"{source} 引用未跟踪：{name}")
+                    continue
+                counts[kind] += 1
+                if not kind:
+                    visit(name, entry_dir)
+
+    for entry in ENTRIES:
+        visit(entry, Path(entry).parent)
+    if errors:
+        raise ValueError("\n".join(dict.fromkeys(errors)))
+    return f"Include {counts[0]} 处，FileInstall {counts[1]} 处"
+
+
+def resources():
+    layout = json.loads(read("Scripts/ResourceLayout.json"))
+    for name, key in [("AssetDownloadPolicy", "model"), ("OptionalModelResources", "packages")]:
+        if not json.loads(read(f"Scripts/{name}.json")).get(key):
+            raise ValueError(f"{name}.json 缺少 {key} 或内容为空")
+    bundles = set(layout["bundles"])
+    groups = layout["versioned"] + layout["shared"]
+    if not bundles or len(bundles) != len(layout["bundles"]) or len(groups) != len(bundles) or set(groups) != bundles:
+        raise ValueError("资源包重复或版本包、共享包分类不一致")
+    missing = bundles - layout["purposes"].keys()
+    if missing:
+        raise ValueError(f"资源包缺少用途 {missing}")
+    return f"{len(bundles)} 个资源包"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--full", action="store_true", help="追加空白检查、离线页、原生参数、文件与 MCP 全量回归")
     parser.add_argument("--mcp", type=Path, default=ROOT.parent / "RMTMcps-Dev")
     parser.add_argument("--ahk", type=Path, default=Path(os.environ["ProgramFiles"]) / "AutoHotkey/v2")
     parser.add_argument("--base", help="上一版本标签，默认从 HEAD 向前查找并排除当前版本标签")
@@ -201,9 +297,11 @@ def main():
     run.mkdir(parents=True)
     (run / "context.json").write_text(json.dumps(dict(version=version, sha=sha, root=str(ROOT),
         tag="v" + version, mcp=str(mcp)), ensure_ascii=False, indent=2), encoding="utf-8")
+    extended = args.full or args.pack or old or args.browser or args.excel or yolo
     stage, out = run / "src", run / "packages"
     build = ROOT / "Cache/Build" / run.name
-    build.mkdir(parents=True)
+    if args.full or args.pack or old:
+        build.mkdir(parents=True)
     print(f"RMT {version} {sha}\n{run}", flush=True)
     results = [["检查", "状态", "说明或日志"]]
 
@@ -237,39 +335,60 @@ def main():
         raise ValueError("清单为空或编号重复")
     save(run / "checks.csv", [["编号","操作","版本","提交","环境","预期","实际","状态","证据","待办"],
          *[[k, title, version, sha, "", "", "", "未执行", "", ""] for k, title in checklist]])
-    step("R1 变更基准", lambda: history(run, args.base, mcp, version))
-    step("R9 发行说明", lambda: release_notes(run, version))
-    step("R10 工作区空白", lambda: git("diff","--check"))
-    step("R10 暂存区空白", lambda: git("diff","--cached","--check"))
-    for label, params in [("languages", ["Scripts/CheckTranslations.ps1", "-Strict"]),
-                          ("encoding", [".github/scripts/check-encoding.ps1"]),
-                          ("signpath", [".github/scripts/signpath-artifacts.ps1", "-Mode", "Check"])]:
-        step(label, lambda: execute(label, "pwsh", "-NoProfile", "-File", *params))
+    step("变更基准", lambda: history(run, args.base, mcp, version))
+    step("R1 资源清单", resources)
+    step("R2 发行说明", lambda: release_notes(run, version))
+    step("R3 指令入口与手册", lambda: commands.inventory(run))
+    step("R4 七种语言", lambda: execute("languages", "pwsh", "-NoProfile", "-File",
+                                      "Scripts/CheckTranslations.ps1", "-Strict"))
+
+    def mcp_changes():
+        if not (mcp / "src/RMTMcps.Core").is_dir():
+            raise ValueError("缺少 MCP 源码，请用 --mcp 指定路径")
+        log = execute("mcp-changes", sys.executable, "-B", "-X", "utf8", "Scripts/CheckMcpChanges.py",
+                      "--check", "--mcp-root", mcp)
+        rows = CheckMcpChanges.checklist(read(CheckMcpChanges.DOC))
+        pending = sum(fields[1] in CheckMcpChanges.PENDING for _, fields in rows.values())
+        return f"待办 {pending} 项，见 {log}"
+
+    step("R6 MCP 增量登记", mcp_changes)
+    step("R7 签名文件清单", lambda: execute("signpath", "pwsh", "-NoProfile", "-File",
+                                        ".github/scripts/signpath-artifacts.ps1", "-Mode", "Check"))
+    if args.full:
+        step("工作区空白", lambda: git("diff", "--check"))
+        step("暂存区空白", lambda: git("diff", "--cached", "--check"))
+    step("R8 编码与换行", lambda: execute("encoding", "pwsh", "-NoProfile", "-File",
+                                      ".github/scripts/check-encoding.ps1"))
+    step("R8 冲突标记", check_conflicts)
+    step("R8 源码与依赖跟踪", check_dependencies)
     stamps = {}
-    ready = step("R7 跟踪文件快照", lambda: snapshot(stage, stamps))
+    ready = extended and step("跟踪文件快照", lambda: snapshot(stage, stamps))
 
     def help_page():
         original = read(stage / "Docs/Web/index.html")
         execute("html", "node", "Docs/Web/JS/SingleHtml.js", cwd=stage)
         if read(stage / "Docs/Web/index.html") != original:
             raise ValueError("离线帮助已过期，运行 node Docs/Web/JS/SingleHtml.js")
-    step("R9 离线帮助", help_page, ready)
-    step("R2 R11 菜单与配置注册", lambda: commands.inventory(run))
+    if extended:
+        step("R2 离线帮助", help_page, ready)
     for bits in (64, 32):
         exe = ahk / f"AutoHotkey{bits}.exe"
-        for entry in ("RMT.ahk", "Thread/Work.ahk", "Thread/Update.ahk"):
+        for entry in ENTRIES:
             label = f"syntax-{Path(entry).stem}-{bits}"
-            step(label, lambda: execute(label, exe, "/ErrorStdOut=UTF-8", "/Validate", entry))
-        step(f"R6 迁移 {bits}", lambda: execute(f"migration-{bits}", exe, "/ErrorStdOut=UTF-8",
+            step(f"R8 {label}", lambda: execute(label, exe, "/ErrorStdOut=UTF-8", "/Validate", entry))
+        step(f"R5 迁移 {bits}", lambda: execute(f"migration-{bits}", exe, "/ErrorStdOut=UTF-8",
                                                TOOLS / "Migration.ahk", run.name, version, timeout=45))
-        step(f"R8 R11 原生参数 {bits}", lambda: execute(f"native-{bits}", exe, "/ErrorStdOut=UTF-8",
+        if args.full:
+            step(f"原生参数 {bits}", lambda: execute(f"native-{bits}", exe, "/ErrorStdOut=UTF-8",
                                                     TOOLS / "Native.ahk", run, timeout=45))
 
-        for mode, enabled in [("files", True), ("excel", args.excel), ("yolo", yolo)]:
+        for mode, enabled in [("files", args.full), ("excel", args.excel), ("yolo", yolo)]:
+            if not enabled:
+                continue
             label = f"{mode}-{bits}"
-            step("R8 " + label, lambda: execute(label, exe, "/ErrorStdOut=UTF-8",
+            step("实测 " + label, lambda: execute(label, exe, "/ErrorStdOut=UTF-8",
                  stage / "Scripts/versioncheck/Effects.ahk", mode, *(yolo if mode == "yolo" else []),
-                 cwd=stage, timeout=90), ready and enabled)
+                 cwd=stage, timeout=90), ready)
 
     def sync():
         # Sync 脚本按自身路径写回目录。仅在隔离目录调用，绝不覆盖开发中的 JSON。
@@ -283,37 +402,42 @@ def main():
         if json.loads(read(target)) != json.loads(read(mcp / "src/RMTMcps.Core" / target.name)):
             raise ValueError(f"MCP 目录或来源哈希不同，见 {target}")
 
-    step("R3 目录重导出", sync, ready)
-    step("R11 参数说明和默认值", lambda: commands.parameters(run, mcp))
-    built = step("R3 MCP 构建与测试", lambda: execute("mcp", "pwsh", "-File", "build.ps1",
-                          "-Test", cwd=mcp, logdir=build, timeout=600))
+    if args.full:
+        step("R6 目录重导出", sync, ready)
+        step("参数说明和默认值", lambda: commands.parameters(run, mcp))
+        built = step("R6 MCP 构建与测试", lambda: execute("mcp", "pwsh", "-File", "build.ps1",
+                              "-Test", cwd=mcp, logdir=build, timeout=600))
 
-    def dlls():
-        rows = [["DLL", "构建 SHA256", "随包 SHA256"]]
-        for name in ("RMTMcps.Core.dll", "Tomlyn.dll", "Newtonsoft.Json.dll"):
-            rows.append([name, digest(mcp / "Release" / name), digest(ROOT / "Plugins/RMTMcps" / name)])
-        save(run / "dlls.csv", rows)
-        if any(a != b for _, a, b in rows[1:]):
-            raise ValueError("随包 DLL 与构建产物不同，见 dlls.csv")
-    step("R3 DLL", dlls, built)
-    for mode in ("choices", "manual", "guides", "files"):
-        step("R11 " + mode, lambda: execute(mode, sys.executable, "-X", "utf8",
-             TOOLS / "commands.py", run, mcp, mode), built)
+        def dlls():
+            rows = [["DLL", "构建 SHA256", "随包 SHA256"]]
+            for name in ("RMTMcps.Core.dll", "Tomlyn.dll", "Newtonsoft.Json.dll"):
+                rows.append([name, digest(mcp / "Release" / name), digest(ROOT / "Plugins/RMTMcps" / name)])
+            save(run / "dlls.csv", rows)
+            if any(a != b for _, a, b in rows[1:]):
+                raise ValueError("随包 DLL 与构建产物不同，见 dlls.csv")
+        step("R6 DLL", dlls, built)
+        for mode in ("choices", "manual", "guides", "files"):
+            step("MCP " + mode, lambda: execute(mode, sys.executable, "-X", "utf8",
+                 TOOLS / "commands.py", run, mcp, mode), built)
 
-    pack = step("R7 双架构打包", lambda: execute("pack", "pwsh", "-File", "Scripts/PackRMT.ps1",
-                "-Release", "both", "-Strict", "-NoPause", "-SkipProcessCheck", "-OutDir", out,
-                cwd=stage, logdir=build, timeout=1200), ready and (args.pack or old))
-    step("R5 成品清单", lambda: execute("manifest", "pwsh", "-File",
-         ".github/scripts/signpath-artifacts.ps1", "-Mode", "StageRelease", "-Directory", run / "signing",
-         "-ReleaseDirectory", out, "-ReleaseVersion", version, timeout=600), pack)
-    for arch in ("x64", "x86"):
-        verified = step("R4 R7 " + arch, lambda: audit_zip(run, out, version, arch), pack)
-        step("R6 连续替换 " + arch, lambda: upgrade(run, out, old, version, arch, execute), verified and old)
-    step("R9 浏览器", lambda: execute("offline", "node", TOOLS / "offline.cjs",
-         stage / "Docs/Web/index.html", version), args.browser and ready)
-    step("R7 CI 发行元数据", lambda: execute("metadata", "pwsh", "-File",
-         ".github/scripts/check-release-package.ps1", "-Directory", artifact,
-         "-ExpectedSha", args.expected_sha, "-ExpectedTag", "v" + version), artifact)
+    if args.pack or old:
+        pack = step("双架构打包", lambda: execute("pack", "pwsh", "-File", "Scripts/PackRMT.ps1",
+                    "-Release", "both", "-Strict", "-NoPause", "-SkipProcessCheck", "-OutDir", out,
+                    cwd=stage, logdir=build, timeout=1200), ready)
+        step("成品清单", lambda: execute("manifest", "pwsh", "-File",
+             ".github/scripts/signpath-artifacts.ps1", "-Mode", "StageRelease", "-Directory", run / "signing",
+             "-ReleaseDirectory", out, "-ReleaseVersion", version, timeout=600), pack)
+        for arch in ("x64", "x86"):
+            verified = step("R1 " + arch, lambda: audit_zip(run, out, version, arch), pack)
+            if old:
+                step("R5 连续替换 " + arch, lambda: upgrade(run, out, old, version, arch, execute), verified)
+    if args.browser:
+        step("R2 浏览器", lambda: execute("offline", "node", TOOLS / "offline.cjs",
+             stage / "Docs/Web/index.html", version), ready)
+    if artifact:
+        step("CI 发行元数据", lambda: execute("metadata", "pwsh", "-File",
+             ".github/scripts/check-release-package.ps1", "-Directory", artifact,
+             "-ExpectedSha", args.expected_sha, "-ExpectedTag", "v" + version))
     if ready:
         report_changes(run, stamps)
     failed = sum(row[1] == "失败" for row in results)

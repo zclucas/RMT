@@ -3337,17 +3337,71 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 
 <h3>📌 功能</h3>
 <ol>
-<li><strong>打开目标</strong>：运行文件、进程、脚本，或用系统默认方式打开网址。</li>
+<li><strong>打开目标</strong>：相当于在 Windows 的「运行（<code>Win + R</code>）」或终端中输入命令，支持启动程序（<code>.exe</code>）、执行脚本、打开文件/文件夹，或用系统默认方式打开网址。</li>
 <li><strong>等待与读写</strong>：选择「普通模式」或「流重定向」。是否等待程序结束，取决于有没有填写接收结果的变量。</li>
 </ol>
 <h3>⚙️ 配置参数</h3>
 <ul>
-<li><strong>目标</strong>：填写程序路径、网址或命令行。路径含空格时用双引号包住路径。可选择文件或用「文本构造」插入变量。执行时先替换 <code>{变量名}</code>，目标为空时不会启动程序。</li>
+<li><strong>目标</strong>：填写程序路径、网址或命令行，支持以下常见写法：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>用途</th>
+<th>填写示例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>启动程序</td>
+<td><code>C:\Windows\System32\notepad.exe</code></td>
+</tr>
+<tr>
+<td>启动程序并带参数</td>
+<td><code>&quot;C:\Program Files\App\app.exe&quot; --mode=fast --name=&quot;{userName}&quot;</code></td>
+</tr>
+<tr>
+<td>打开文件（用系统默认程序）</td>
+<td><code>C:\Users\Demo\Desktop\report.pdf</code></td>
+</tr>
+<tr>
+<td>打开文件夹</td>
+<td><code>C:\Users\Demo\Documents</code></td>
+</tr>
+<tr>
+<td>打开网址</td>
+<td><code>https://example.com</code></td>
+</tr>
+<tr>
+<td>执行脚本 / 命令</td>
+<td><code>python &quot;C:\scripts\hello.py&quot;</code></td>
+</tr>
+</tbody></table>
+<p>  路径含空格时用双引号包住路径（若有参数，双引号只包住路径，不要连参数一起包）。可选择文件或用「文本构造」插入 <code>{变量名}</code>；若变量内容本身含空格，建议在外面加双引号 <code>&quot;{filePath}&quot;</code>。执行时先替换变量，目标为空时不会启动程序。</p>
+<ul>
 <li><strong>备注</strong>：用于辨认指令。</li>
 <li><strong>窗口模式</strong>：后台（隐藏）、默认、最小化或最大化。</li>
-<li><strong>工作目录</strong>：填写子进程的工作目录或变量，留空使用默认目录。路径中有空格时，目录框里不加引号。</li>
-<li><strong>环境变量</strong>：在高级设置中添加名称和值。覆盖会替换原值，追加用分号连接，继承会保留已有值，仅在不存在时使用填写的值。隐藏值只影响显示和日志，配置里仍有原文。仅直接启动的普通子进程和流重定向支持自定义环境，管理员启动或通过系统关联打开时不传入。</li>
-<li><strong>管理员权限</strong>：仅普通模式可选，启动时系统可能要求确认。切换到流重定向会取消勾选。</li>
+<li><strong>工作目录</strong>：填写子进程启动时所在的目录（也叫「起始位置」），支持填入 <code>{变量名}</code>，留空则使用默认目录。路径中有空格时，<strong>目录框里不要加引号</strong>。<ul>
+<li>作用：脚本或程序使用相对路径（如 <code>./data.txt</code>、<code>config.json</code>）时，会以工作目录为基准查找文件。</li>
+<li>示例：目标填 <code>python &quot;C:\scripts\demo.py&quot;</code>，工作目录填 <code>C:\scripts</code>，脚本里就能直接读取 <code>config.json</code>。</li>
+</ul>
+</li>
+<li><strong>环境变量</strong>：在高级设置中为子进程单独添加「名称」和「值」，不影响系统全局设置。<ul>
+<li>模式<ul>
+<li>覆盖：用填写的值替换原有环境变量。</li>
+<li>追加：在原值后面用分号 <code>;</code> 连接新值（常用于往 <code>PATH</code> 增加工具目录）。</li>
+<li>继承：父进程已有该变量时沿用原值；仅在缺失时才使用填写的默认值。</li>
+</ul>
+</li>
+<li>隐藏值：只影响界面显示和日志，配置里仍保存原文，请勿当作加密功能使用。</li>
+<li>限制：仅直接启动的普通子进程和流重定向支持自定义环境变量；勾选管理员权限或通过系统关联打开（如直接打开 <code>.pdf</code>、网址）时不传入。</li>
+</ul>
+</li>
+<li><strong>管理员权限</strong>：仅「普通模式」可勾选，开启后以管理员身份启动目标程序，系统可能会弹出 UAC 确认框。<ul>
+<li>适合需要修改系统目录、注册表、服务或操作其他管理员权限窗口的程序。</li>
+<li>切换到「流重定向」会自动取消勾选，且管理员启动不支持传入自定义环境变量。</li>
+<li>若目标程序未等待完成且以管理员启动，注意避免在无人值守时被 UAC 弹窗卡住。</li>
+</ul>
+</li>
 <li><strong>运行方式</strong>：按下表配置。返回值是程序退出码，「输出」和「错误」分别接收标准输出和标准错误文本。</li>
 </ul>
 <table>
@@ -3390,6 +3444,150 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <li><strong>输入编码 / 输出编码 / 错误编码</strong>：按程序各数据流使用的编码分别设置。可选 UTF-8、UTF-16 或 CP0（系统默认代码页）。不接收结果时只保存输入编码。</li>
 <li>例如启动记事本后还要继续执行按键指令，选择普通模式并留空返回值。填写返回值会等到对应进程结束。</li>
 </ul>
+<h3>🧪 常见脚本示例</h3>
+<h4>CMD / 批处理（<code>.bat</code>、<code>.cmd</code>）</h4>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>作用</th>
+<th>代码</th>
+<th>操作方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>运行文件</td>
+<td>执行 <code>backup.bat</code> 并传入参数 <code>daily</code> 和变量 <code>{myDir}</code></td>
+<td><code>&quot;C:\scripts\backup.bat&quot; daily &quot;{myDir}&quot;</code></td>
+<td>填入「目标」，工作目录填 <code>C:\scripts</code>；调试可改为 <code>cmd.exe /k &quot;C:\scripts\backup.bat&quot;</code> 保留窗口</td>
+</tr>
+<tr>
+<td>单行命令</td>
+<td>查看本机 IPv4 地址</td>
+<td><code>cmd.exe /c ipconfig | findstr /i &quot;IPv4&quot;</code></td>
+<td>填入「目标」即可，<code>/c</code> 执行完自动关闭</td>
+</tr>
+<tr>
+<td>流重定向</td>
+<td>从输入文本中筛选包含「ERROR」的日志行</td>
+<td><code>cmd.exe /c findstr &quot;ERROR&quot;</code></td>
+<td>选「流重定向」，输入填文本或文件，填「输出」变量；中文乱码将输出编码设为 <code>CP0</code></td>
+</tr>
+</tbody></table>
+<h4>PowerShell（<code>.ps1</code>）</h4>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>作用</th>
+<th>代码</th>
+<th>操作方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>运行文件</td>
+<td>执行 <code>clean_temp.ps1</code> 并传入参数 <code>-Days &quot;{keepDays}&quot;</code></td>
+<td><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;C:\scripts\clean_temp.ps1&quot; -Days &quot;{keepDays}&quot;</code></td>
+<td>填入「目标」，工作目录填 <code>C:\scripts</code>；已装 PowerShell 7 可改用 <code>pwsh.exe</code></td>
+</tr>
+<tr>
+<td>单行命令</td>
+<td>获取当前日期时间（<code>yyyy-MM-dd HH:mm:ss</code>）</td>
+<td><code>powershell.exe -NoProfile -Command &quot;Get-Date -Format &#39;yyyy-MM-dd HH:mm:ss&#39;&quot;</code></td>
+<td>填入「目标」；静默执行时窗口模式选「后台」</td>
+</tr>
+<tr>
+<td>流重定向</td>
+<td>将输入文本的每一行转为大写</td>
+<td><code>powershell.exe -NoProfile -Command &quot;$input | ForEach-Object { $_.ToUpper() }&quot;</code></td>
+<td>选「流重定向」，输入填文本或文件，填「输出」变量</td>
+</tr>
+</tbody></table>
+<h4>Python（<code>.py</code>）</h4>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>作用</th>
+<th>代码</th>
+<th>操作方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>运行文件</td>
+<td>执行 <code>report.py</code> 并传入参数 <code>weekly</code> 和变量 <code>{myVar}</code></td>
+<td><code>python &quot;C:\scripts\report.py&quot; weekly &quot;{myVar}&quot;</code></td>
+<td>填入「目标」，工作目录填 <code>C:\scripts</code>；有多版本可改填 <code>python.exe</code> 完整路径</td>
+</tr>
+<tr>
+<td>单行命令</td>
+<td>随机抽选今天吃什么</td>
+<td><code>python -c &quot;import random; print(random.choice([&#39;火锅&#39;,&#39;拉面&#39;,&#39;汉堡&#39;,&#39;炒饭&#39;]))&quot;</code></td>
+<td>填入「目标」；多行或复杂引号建议存成 <code>.py</code> 文件</td>
+</tr>
+<tr>
+<td>流重定向</td>
+<td>生成一个 12 位随机密码</td>
+<td><code>python -</code></td>
+<td>选「流重定向」，输入选「文本」填入下方多行代码，填「输出」变量并将输入/输出编码设为 <code>UTF-8</code></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>Python 流重定向「输入」文本示例：</p>
+<pre><code class="language-python">import random, string
+
+chars = string.ascii_letters + string.digits + &quot;!@#$&quot;
+print(&quot;&quot;.join(random.choices(chars, k=12)))
+</code></pre>
+</blockquote>
+<h4>C#（<code>.cs</code>）</h4>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>作用</th>
+<th>代码</th>
+<th>操作方法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>运行文件</td>
+<td>启动 <code>tool.exe</code> 并传入参数 <code>--mode=fast</code> 和变量 <code>{myVar}</code></td>
+<td><code>&quot;C:\scripts\tool.exe&quot; --mode=fast &quot;{myVar}&quot;</code></td>
+<td>先用 <code>csc.exe</code> 或 <code>dotnet build</code> 编译后填入「目标」</td>
+</tr>
+<tr>
+<td>单行命令</td>
+<td>动态编译并计算 <code>1</code> 到 <code>100</code> 的总和</td>
+<td><code>powershell.exe -NoProfile -Command &quot;Add-Type -TypeDefinition &#39;public class MathUtil { public static int Sum(int n){ return n*(n+1)/2; } }&#39;; [MathUtil]::Sum(100)&quot;</code></td>
+<td>填入「目标」，通过 PowerShell 动态编译并调用</td>
+</tr>
+<tr>
+<td>流重定向</td>
+<td>计算输入文本的 SHA-256 哈希值</td>
+<td><code>powershell.exe -NoProfile -Command -</code></td>
+<td>选「流重定向」，输入选「文本」填入下方多行代码，填「输出」变量接收结果</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>C# 流重定向「输入」文本示例：</p>
+<pre><code class="language-powershell">Add-Type -TypeDefinition @&#39;
+using System;
+using System.Security.Cryptography;
+using System.Text;
+public class HashUtil {
+    public static string Sha256(string text) {
+        using (var sha = SHA256.Create()) {
+            var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
+            return BitConverter.ToString(bytes).Replace(&quot;-&quot;, &quot;&quot;).ToLower();
+        }
+    }
+}
+&#39;@
+[HashUtil]::Sha256(&quot;RMT-Automation&quot;)
+</code></pre>
+<p>编译 <code>.exe</code> 示例（系统自带 .NET Framework）：<code>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /out:C:\scripts\tool.exe C:\scripts\tool.cs</code></p>
+</blockquote>
 <h3>🧾 指令格式</h3>
 <ul>
 <li>参数保存在配置中，宏中只写序列号及可选备注。</li>
@@ -5413,412 +5611,104 @@ node Docs/Web/JS/SingleHtml.js
     <div class="page hidden" id="page76" data-route="更新日志/RMTv1.3F8更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F8更新内容</h1>
 <h3>新增</h3>
 <ul>
-<li><strong>变量</strong>：赋值支持可选类型（自动、字符串、整数、浮点数、数组）及矢量图标。</li>
-<li><strong>外设</strong>：可显示物理按键、宏按键或两者。</li>
-<li><strong>桌宠</strong>：可选不显示或 Q 版，默认 Q 版。</li>
-<li><strong>桌宠</strong>：待机时小兔的视线跟随鼠标。</li>
-<li><strong>桌宠</strong>：Q 版动画可按互动、生活、运动和冒险下载。</li>
-<li><strong>桌宠</strong>：Q 版新增 40 个战斗、竞速、竞技和闯关动作。</li>
-<li><strong>桌宠</strong>：中键切换动作，Shift + 中键回到待机。</li>
-<li><strong>桌宠</strong>：安装「桌面互动」后，鼠标绕两圈可触发眩晕。</li>
-<li>若梦兔新增 100 个互动、陪伴和休闲动作。</li>
-<li>连续点击桌宠同一部位会触发不同情绪。</li>
-<li>桌宠按情景标签选动画，无匹配时保持待机。</li>
-<li><strong>桌宠</strong>：动画频率可调，支持仅待机或连续播放。</li>
-<li><strong>桌宠</strong>：新增九个天气、体感和电脑负载动作。</li>
-<li><strong>桌宠</strong>：可填写城市，按当地天气播放动作。</li>
-<li>桌宠预览支持场景联播和逐帧检查衔接。</li>
-<li><strong>外设</strong>：支持键盘、键鼠、键鼠游戏和手柄，默认不显示。</li>
-<li><strong>外设</strong>：迷你桌宠随键盘和手柄按键跳动，可单独关闭。</li>
-<li><strong>外设</strong>：内置坐姿动画，空闲 12 秒后坐下，按键时跳起。</li>
-<li><strong>外设</strong>：内置行走动画，键盘空闲 30 秒后散步。</li>
-<li><strong>外设</strong>：一键下载键盘、鼠标和手柄的 20 个互动动画。</li>
-<li>扩展下载的「其他」改为「桌宠」，隐藏内置动画。</li>
-<li><strong>VIIPER</strong>：独立下载、提权安装并检测 USBIP 驱动。</li>
-<li><strong>MCP</strong>：支持多层流程控制、运行工作目录和搜索模式。</li>
-<li><strong>MCP</strong>：支持浏览器持久化，导出时清理未引用配置。</li>
-<li><strong>活动通知</strong>：右下角显示定时通知，点击可打开活动网页。</li>
-<li><strong>运行指令</strong>：普通模式支持以管理员身份启动。</li>
-<li><strong>运行指令</strong>：环境变量支持覆盖、追加、继承和隐藏值。</li>
-<li><strong>运行指令</strong>：标准输入可直接读取文件。</li>
-<li><strong>运行指令</strong>：可指定子进程的工作目录。</li>
-<li><strong>新手引导</strong>：首次启动询问，逐步引导创建并测试首个按键宏。</li>
-<li><strong>录制浮窗</strong>：显示计时，支持暂停、继续、停止和置顶。</li>
-<li><strong>YOLO训练</strong>：自动评估单图，按分数筛选并对照预测框。</li>
-<li><strong>YOLO训练</strong>：显示目标 AP50 和模型 mAP50，悬停查看详情。</li>
-<li><strong>YOLO训练</strong>：右键重命名目标，同步更新指令和监视器。</li>
-<li><strong>YOLO监视器</strong>：目标标记可选不显示、红框、红框加相似度或中心点。</li>
-<li><strong>Ctrl+S</strong>：应用宏并保持编辑器打开，关闭时保留草稿。</li>
-<li><strong>分组管理</strong>：右键删除分组，模块和宏移至默认组。</li>
-<li><strong>配置管理</strong>：标记异常配置，同名导入前对比版本和宏数量。</li>
-<li><strong>配置管理</strong>：删除前提示关联文件，复制前检查磁盘空间。</li>
+<li><strong>桌宠</strong>：新增互动、生活、运动和冒险动画，可按主题下载。</li>
+<li><strong>桌宠</strong>：小兔的视线跟随鼠标，可按点击部位和当地天气切换动作。</li>
+<li><strong>外设</strong>：可显示键鼠或手柄，区分物理按键和宏按键。</li>
+<li><strong>外设</strong>：迷你桌宠会随按键跳动，空闲时坐下或散步。</li>
+<li><strong>运行指令</strong>：支持管理员启动、指定工作目录、设置环境变量和文件输入。</li>
+<li><strong>浏览器指令</strong>：支持 Firefox BiDi，可复用目录保留登录状态。</li>
+<li><strong>变量</strong>：赋值可自动识别类型，也可指定字符串、整数、浮点数或数组。</li>
+<li><strong>运算</strong>：支持比较、逻辑运算、布尔值和短路求值，可查看优先级。</li>
+<li><strong>流程控制</strong>：支持多层跳转，调试时高亮跳转连线。</li>
+<li><strong>调试</strong>：支持重新执行、步入和步出宏操作，可查看调用栈。</li>
+<li><strong>调试</strong>：条件断点可保存，支持变量及 <code>&amp;&amp;</code>、<code>||</code> 表达式。</li>
+<li><strong>宏编辑器</strong>：Ctrl+S 应用后继续编辑，支持剪切、重做和保留草稿。</li>
+<li><strong>文本模式</strong>：可直接编辑指令配置，切回逻辑树时解析失败会撤销修改。</li>
+<li><strong>并排显示</strong>：可分别控制指令和流程控制是否并排显示。</li>
+<li><strong>录制浮窗</strong>：支持计时、暂停、继续和置顶。</li>
+<li><strong>配置管理</strong>：支持命名备份、切换备份和清理未引用的指令配置。</li>
+<li><strong>配置管理</strong>：标记异常配置，同名导入前可比较版本和宏数量。</li>
+<li><strong>版本回退</strong>：显示升级时间和版本变化，确认后可回退。</li>
+<li><strong>分组管理</strong>：可右键删除分组，原有模块和宏移至默认组。</li>
 <li><strong>图片搜索</strong>：保存指令时自动收录本地图片。</li>
-<li><strong>配置管理</strong>：支持命名备份和切换备份。</li>
-<li><strong>版本回退</strong>：显示升级时间和版本变化，二次确认后回退。</li>
-<li><strong>并排显示</strong>：新增指令和流程控制并排显示开关。</li>
-<li><strong>流程控制</strong>：新增多层跳转指令，调试时显示跳转连线。</li>
-<li><strong>调试</strong>：支持重新执行和 VS Code、JetBrains 快捷键。</li>
-<li><strong>调试</strong>：支持同窗口步入宏操作、显示调用栈与步出。</li>
-<li><strong>调试</strong>：调试期间禁止切换到文本模式并置灰提示。</li>
-<li><strong>调试</strong>：新增持久化条件断点，支持 <code>&amp;&amp;</code>/<code>||</code> 表达式与变量插入。</li>
-<li><strong>调试</strong>：条件断点改用变量预处理并支持光标处插入。</li>
-<li><strong>运算</strong>：支持比较与逻辑运算、<code>true</code>/<code>false</code>、短路求值及优先级弹窗。</li>
-<li><strong>宏编辑器</strong>：左侧「其他」分类改名为「标注」并移至「扩展」前。</li>
-<li><strong>文本模式</strong>：切回逻辑树解析失败时自动撤销编辑并提示错误。</li>
-<li><strong>文本模式</strong>：支持直接修改指令配置，仅写入有变化的条目。</li>
-<li><strong>宏编辑器</strong>：支持 Ctrl+X 剪切和 Ctrl+Y 重做。</li>
-<li><strong>配置管理</strong>：支持手动清理，导出前自动清理未引用配置。</li>
-<li><strong>浏览器指令</strong>：复用持久化目录，保留登录状态。</li>
-<li><strong>轮盘宏</strong>：支持调整背景透明度。</li>
-<li><strong>浏览器指令</strong>：支持 Firefox WebDriver BiDi。</li>
-<li><strong>命令行</strong>：<code>--enable</code>、<code>--disable</code> 启用或禁用宏。</li>
-<li><strong>命令行</strong>：新增 <code>--exit</code>、<code>--unset</code>、<code>--vars</code>，优化 <code>--help</code> 排版。</li>
+<li><strong>YOLO 训练</strong>：可按评分筛图、对照预测框并查看 AP50 和 mAP50。</li>
+<li><strong>YOLO 训练</strong>：重命名目标时同步更新指令和监视器。</li>
+<li><strong>YOLO 监视器</strong>：可隐藏标记或显示红框、相似度和中心点。</li>
+<li><strong>命令行</strong>：支持启停宏、退出程序、查看和删除变量。</li>
+<li><strong>MCP</strong>：支持多层流程控制、运行工作目录、搜索模式和浏览器持久化。</li>
+<li><strong>VIIPER</strong>：可独立下载、提权安装并检测 USBIP 驱动。</li>
+<li><strong>轮盘宏</strong>：可调整背景透明度，默认显示扇区名。</li>
+<li><strong>新手引导</strong>：首次启动时可跟随引导创建并测试按键宏。</li>
+<li><strong>活动通知</strong>：点击右下角的定时通知可打开活动网页。</li>
 </ul>
 <h3>优化</h3>
 <ul>
-<li><strong>桌宠</strong>：修正动作折返、循环接缝、道具与白边。</li>
-<li><strong>桌宠</strong>：游戏等日常剧情延长到约 35～55 秒。</li>
-<li><strong>桌宠</strong>：降低动画缓存占用，改善九个动作的循环衔接。</li>
-<li><strong>桌宠</strong>：导入旧扩展时保留本地更完整的帧表。</li>
-<li><strong>桌宠</strong>：动画资源移至根目录 Pet，按主题和画风整理。</li>
-<li><strong>桌宠</strong>：单次动作播完回到待机，连续动作只循环中段。</li>
-<li><strong>桌宠</strong>：逐帧重绘射门，抬头快速抽射后转身比耶。</li>
-<li><strong>桌宠</strong>：降低图集解码、外设动画和逐帧预览的内存占用。</li>
+<li><strong>时间轴</strong>：支持三点吸附、滚轮调时，可展开编辑分支和循环。</li>
+<li><strong>桌宠互动</strong>：中键换动作，Shift + 中键回到待机，可调播放频率。</li>
+<li><strong>动画播放</strong>：改善循环衔接和缩放清晰度，降低桌宠和外设的内存占用。</li>
+<li><strong>桌宠对话</strong>：支持打字和语音唤醒，临时对话独立于主窗口记录。</li>
+<li><strong>底栏</strong>：可临时显示或隐藏桌宠和外设。</li>
+<li><strong>若小兔</strong>：支持绘制 PNG 插画、多图识别和播放本地视频。</li>
+<li><strong>若小兔</strong>：按需检索工具和技能，减少重复等待，保存宏时返回校验结果。</li>
+<li><strong>会话</strong>：加快切换和长文显示，支持翻页、图文混排及全文复制。</li>
+<li><strong>本地模型</strong>：更新推荐配置，降低 35B 模型看图时的内存峰值。</li>
+<li><strong>语音输入</strong>：可编辑识别结果，降低持续监听时的 CPU 占用。</li>
+<li><strong>知识库</strong>：补充排错说明，查询旧指令时优先显示现行手册。</li>
+<li><strong>配置兼容</strong>：支持从 1.0.8 之后的正式版和 1.3F7 升级。</li>
+<li><strong>配置包</strong>：移除加密导出和解密导入，导出前自动清理未引用配置。</li>
+<li><strong>配置迁移</strong>：升级前列出原有配置和宏数量，新配置不再预置示例宏。</li>
+<li><strong>合并导入</strong>：可跨页勾选宏、自定义分组映射，预览旧配置只升级副本。</li>
+<li><strong>备份恢复</strong>：复用相同备份，校验图片引用，缺图时可确认继续。</li>
+<li><strong>宏分享</strong>：粘贴时保留备注，导出时排除折叠状态和调试断点。</li>
+<li><strong>宏操作</strong>：「所有宏」改为「其他宏」，排除当前宏，跳转移至流程控制。</li>
+<li><strong>RMT 指令</strong>：「宏控制」改为「界面显示」，保留轮盘与浮窗开关。</li>
+<li><strong>运行编辑器</strong>：简化为普通和流重定向两种模式，环境变量摘要只显示名称。</li>
+<li><strong>指令编辑</strong>：加快常用窗口打开速度，F1 取点时自动填写目标窗口。</li>
+<li><strong>截图指令</strong>：改用系统变量「运行时剪切板」，移除原勾选项。</li>
 <li><strong>系统变量</strong>：「运行时句柄ID」更名为「运行时鼠标句柄」。</li>
-<li><strong>间隔指令</strong>：标签改为时间(ms)/最小(ms)/最大(ms)，移除单位行。</li>
-<li><strong>截图指令</strong>：移除剪切板勾选项，改为选择系统变量「运行时剪切板」。</li>
-<li><strong>菜单主题</strong>：托盘右键与输入框右键菜单改为自定义主题样式。</li>
-<li><strong>图标设置</strong>：窗口高度自适应，移除取消按钮。</li>
-<li><strong>宏操作</strong>：「所有宏」改为「其他宏」，排除当前宏。</li>
-<li><strong>桌宠</strong>：重绘耳机摇摆和芭蕾展翅，补回误删的发丝并清除发间白底。</li>
-<li><strong>桌宠</strong>：呼吸每三轮眨眼一次。</li>
-<li><strong>桌宠</strong>：动画使用 WebP，复用相同图块以节省内存。</li>
-<li><strong>桌宠</strong>：看书时双腿放平，降低动画内存占用。</li>
-<li><strong>外设</strong>：迷你桌宠使用轻量动画，降低内存占用。</li>
-<li><strong>桌宠</strong>：右键对话支持打字、语音输入和编辑后发送。</li>
-<li><strong>桌宠</strong>：临时对话不读写主窗口的聊天记录。</li>
-<li><strong>桌宠</strong>：发送后关窗，短回复气泡下移，按设置朗读。</li>
-<li><strong>桌宠</strong>：唤醒后可直接说出任务，停顿后自动处理。</li>
-<li><strong>语音输入</strong>：支持直接输入和编辑识别结果。</li>
-<li><strong>底栏</strong>：可临时显隐桌宠和外设，外设图标跟随类型。</li>
-<li><strong>桌宠</strong>：统一设置布局和爪印图标，大小与语速支持滑块调节。</li>
-<li><strong>桌宠</strong>：改善角色缩放清晰度和透明边缘。</li>
-<li><strong>桌宠</strong>：原大小 80 调整为 100，默认显示尺寸不变。</li>
-<li><strong>桌宠</strong>：统一宿主、语音和资源命名，自动迁移设置与位置。</li>
-<li><strong>编辑器</strong>：减少常用指令和图形节点开窗时的等待。</li>
-<li><strong>后台指令</strong>：F1 取点或框选时自动填写默认目标窗口。</li>
-<li><strong>目标窗口编辑器</strong>：高度自适应，F1 取窗同步填写窗口信息和句柄。</li>
-<li><strong>若小兔</strong>：本地和网络模型支持绘制 PNG 插画和多图识别。</li>
-<li><strong>若小兔</strong>：由模型自主检索并按需加载工具和技能。</li>
-<li><strong>若小兔</strong>：调整知识摘录长度，补全指令参数，支持分段读文件。</li>
-<li><strong>若小兔</strong>：降低 35B 模型看图时的内存峰值。</li>
-<li><strong>若小兔</strong>：上调三款本地模型的推荐配置。</li>
-<li><strong>翻译模型</strong>：下载页显示推荐内存和加速显存。</li>
-<li><strong>若小兔</strong>：改善联网搜索的中文结果筛选。</li>
-<li><strong>若小兔</strong>：统一模型请求、工具参数和历史消息处理。</li>
-<li><strong>若小兔</strong>：改善连续追问、直接操作与绘图尺寸校验。</li>
-<li><strong>若小兔</strong>：精简检索，保存宏时返回校验结果。</li>
-<li><strong>若小兔</strong>：完善屏幕识别、技能翻页和网页操作说明。</li>
-<li><strong>若小兔</strong>：读写 Excel 时显示实际工作表名。</li>
-<li><strong>若小兔</strong>：原文交给模型，移除本地意图分类和直接执行。</li>
-<li><strong>若小兔</strong>：缓存工具定义，优化混合推理与任务调度。</li>
-<li><strong>若小兔</strong>：减少工具和技能反复检索同一结果的等待。</li>
-<li><strong>若小兔</strong>：默认显示最近 10 条消息，按需加载更早内容。</li>
-<li><strong>若小兔</strong>：优化万字长文、流式回复和多图附件预览。</li>
-<li><strong>若小兔</strong>：加快会话切换，修复长输入遮挡发送按钮。</li>
-<li><strong>若小兔</strong>：支持在对话中按需播放本地视频。</li>
-<li><strong>知识库</strong>：补充模型与会话排错，查旧指令优先显示现行手册。</li>
-<li><strong>若小兔</strong>：长消息支持翻页、全文复制和图文混排。</li>
-<li><strong>MCP</strong>：适配合并宏表，打包前校验指令引用。</li>
-<li><strong>MCP</strong>：版本号跟随软件版本，校验重复判断选项。</li>
-<li><strong>MCP</strong>：校验翻译目标和触发键，保留配置原名。</li>
-<li><strong>若小兔</strong>：各模型共用配置生成、AI 判断和翻译规则。</li>
-<li><strong>运行指令</strong>：优化卡片与折叠布局，环境变量摘要仅显示名称。</li>
-<li><strong>宏指令</strong>：启用/禁用宏菜单显示「组 · 模块」，移除旧提示。</li>
-<li><strong>浏览器指令</strong>：持久化目录提示涵盖 CDP 和 BiDi。</li>
-<li><strong>搜索</strong>：统一右击动作名称，保留旧配置兼容。</li>
-<li><strong>命令行</strong>：改用双横线参数和分组、模块、宏三级编号。</li>
-<li><strong>命令行</strong>：<code>--set</code>、<code>--get</code> 支持 <code>--type</code>。</li>
-<li><strong>变量监视器</strong>：区分字符串、整数、浮点数和数组。</li>
-<li>配置升级和匿名统计提示改用 XAML 弹窗。</li>
-<li>新建配置从空模块开始，不再预置示例宏。</li>
-<li><strong>桌宠</strong>：整合唤醒、语音和对话，自动跟随主题。</li>
-<li><strong>语音唤醒</strong>：降低持续监听时的 CPU 占用。</li>
-<li><strong>VIIPER</strong>：所有宏共用一套虚拟键鼠。</li>
-<li><strong>宏复制粘贴</strong>：导出时间改为备注，粘贴时兼容前导换行并保留备注。</li>
-<li><strong>宏编辑器</strong>：文字模式改为显示类似复制的 JSON 文本。</li>
-<li><strong>宏编辑器</strong>：录制时按钮变红并显示「■ 停止录制」。</li>
-<li><strong>宏分享</strong>：导出时排除模块折叠状态和调试断点。</li>
-<li><strong>主界面</strong>：触发来源收合仅显示图标，键鼠改用组合图标。</li>
-<li><strong>主界面</strong>：触发类型改用图标下拉，统一重绘 18×18 图标。</li>
-<li><strong>主界面</strong>：加宽触发键和手势格，缩小编辑宏按钮。</li>
-<li><strong>主界面</strong>：移除模块折叠按钮外框，淡化拖拽六点。</li>
-<li><strong>用户来信</strong>：窗口随内容调整高度，居中显示「支持我们」主按钮。</li>
-<li><strong>YOLO</strong>：内置推理组件和 YOLO26n 模型，无需下载。</li>
-<li><strong>设置</strong>：YOLO 从「扩展」移至「系统」的搜索模块下方。</li>
-<li><strong>宏编辑器</strong>：YOLO 移至「搜索/识图」的搜索Combo 后。</li>
-<li><strong>YOLO</strong>：训练目标列表显示各目标的素材数量。</li>
-<li><strong>YOLO</strong>：训练图片预览改为 6×6，标注区改用黑灰棋盘格背景。</li>
-<li><strong>提交反馈</strong>：分开保存草稿，仅从报错弹窗附带只读诊断。</li>
-<li><strong>OCR</strong>：支持检测引擎、刷新语言，异常时临时回退。</li>
-<li><strong>宏操作</strong>：移除与流程控制重复的跳转选项。</li>
-<li><strong>宏操作</strong>：整合全局执行控制与模块/宏启用禁用，标签改为序号。</li>
-<li><strong>RMT指令</strong>：原宏控制分类改为界面显示，仅保留轮盘与浮窗开关。</li>
-<li><strong>右键菜单</strong>：调试相关项收进子菜单，一般菜单移除「移除区块」。</li>
-<li><strong>右键菜单</strong>：采用圆角阴影与细线箭头，快捷键改为右侧对齐。</li>
-<li><strong>箭头按钮</strong>：淡化宏编辑器中的箭头。</li>
-<li><strong>流程控制</strong>：高亮选中的跳转连线。</li>
-<li><strong>流程控制</strong>：「循环-跳过本轮」改为「循环-下一轮」。</li>
-<li><strong>配置管理</strong>：移除配置包导出加密和导入解密。</li>
-<li><strong>备份记录</strong>：按来源简短编号，修正自动备份时间。</li>
-<li><strong>使用说明</strong>：支持展开长文、放大图片，保存时统一应用修改。</li>
-<li><strong>合并导入</strong>：支持分组三步导入、跨页勾选和自定义分组映射。</li>
-<li><strong>配置管理</strong>：标记自动备份，简化配置使用操作。</li>
-<li><strong>配置管理</strong>：支持搜索、按行操作，按配置名称显示分类图标。</li>
-<li><strong>配置迁移</strong>：迁移前展示旧版全部配置和宏数量。</li>
-<li><strong>备份恢复</strong>：切换时复用内容相同的备份。</li>
-<li><strong>备份恢复</strong>：校验图片引用，避免误用当前配置的同名图片。</li>
-<li><strong>搜索Combo</strong>：高亮标题栏工具当前操作的搜索目标。</li>
-<li><strong>指令编辑</strong>：读取变量的下拉项统一加花括号，保存名不变。</li>
 <li><strong>搜索与搜索Combo</strong>：图片编辑移除缩放和颜色替换。</li>
-<li><strong>运行编辑器</strong>：重排双列布局，模式简化为普通模式与流重定向。</li>
-<li><strong>文本构造</strong>：加大窗口并支持拉伸，变量下拉按需筛选且禁用补全。</li>
-<li><strong>RapidOCR</strong>：设置可切换模型，扩展页简化模型名称。</li>
-<li><strong>指令搜索框</strong>：输入内容后显示清除按钮。</li>
-<li><strong>维护动态</strong>：从 GitHub 和 GitCode 择优展示提交记录。</li>
-<li><strong>配置升级</strong>：配置版本跟随软件版本，简化失败提示。</li>
-<li><strong>配置兼容</strong>：支持 1.0.8 之后的正式版及 1.3F7。</li>
-<li><strong>配置管理</strong>：选择不支持升级的配置时弹窗提示。</li>
-<li><strong>时间轴</strong>：指令和原子统一支持左、中、右三点吸附。</li>
-<li><strong>时间轴</strong>：单选后悬停滚轮微调时长，每格 1 毫秒。</li>
-<li><strong>时间轴</strong>：简化快捷键和框选，吸附仅由开关控制。</li>
-<li><strong>时间轴</strong>：清理旧绘制工具，双击空白轨道直接添加按键。</li>
-<li><strong>时间轴</strong>：短按键显示键名，组合键优先完整显示。</li>
-<li><strong>时间轴</strong>：原子按列独立占位，不抵扣间隔或增加执行时间。</li>
-<li><strong>时间轴</strong>：同刻原子默认并列，跨轨可手动错开。</li>
-<li><strong>时间轴</strong>：原子固定宽 30 DIP，指令最窄 30 DIP。</li>
-<li><strong>时间轴</strong>：短按键跨轨吸附不挤动其他轨道，保留原时长。</li>
-<li><strong>时间轴</strong>：工具栏仅在操作被禁止时提示原因。</li>
-<li><strong>时间轴</strong>：重复按下和独立松开均显示琥珀色警告。</li>
-<li><strong>时间轴</strong>：独立按键可吸附到同键点击的结束时刻。</li>
-<li><strong>时间轴</strong>：时间戳等待块显示目标时刻，后续显示相对时间。</li>
-<li><strong>时间轴</strong>：固定时长等待沿用长间隔压缩，块上显示实际时长。</li>
-<li><strong>时间轴</strong>：精简右键菜单，多选支持复制、剪切、删除和整体移动。</li>
-<li><strong>时间轴</strong>：单选用右手柄调时，拖动时显示虚线预览。</li>
-<li><strong>时间轴</strong>：移动和增量移动逐条显示为原子，不计入时长。</li>
-<li><strong>时间轴</strong>：鼠标、按键检测和手柄检测统一显示为原子。</li>
-<li><strong>时间轴</strong>：搜索、搜索Combo 和 YOLO 可展开编辑真假分支。</li>
-<li><strong>时间轴</strong>：如果和如果 Pro 占 200 ms，可展开编辑分支。</li>
-<li><strong>时间轴</strong>：输入、输出和提示逐条显示为原子。</li>
-<li><strong>时间轴</strong>：等待逐条独立显示，支持调整固定时长和随机范围。</li>
-<li><strong>时间轴</strong>：循环可展开编辑一轮，按键跨越时显示加号。</li>
-<li><strong>时间轴</strong>：搜索、等待和循环跨轨也不能重叠。</li>
-<li><strong>时间轴</strong>：流程控制按普通原子显示。</li>
-<li><strong>时间轴</strong>：运行、截图、浏览器等九类指令按原子显示。</li>
-<li><strong>时间轴</strong>：隐藏注释和区块外框，直接编辑区块内指令。</li>
-<li><strong>时间轴</strong>：触发和调用可直接编辑目标宏，同步所有引用。</li>
-<li><strong>时间轴</strong>：进程、窗口信息、窗口操作、控件信息和控件操作按原子显示。</li>
-<li><strong>时间轴</strong>：指令悬停提示与逻辑树文字一致。</li>
-<li><strong>时间轴</strong>：插入原子后连点仍合并显示，重开宏也保留。</li>
-<li><strong>时间轴</strong>：单独修改一击后，前后节奏相同的点击各自成组。</li>
-<li><strong>时间轴</strong>：随机间隔内部禁止插入，相邻数值随机间隔自动合并。</li>
-<li><strong>时间轴</strong>：移走原子时自动合并节奏一致的连点。</li>
-<li><strong>时间轴</strong>：支持向编号按键和手柄点击中插入原子。</li>
-<li><strong>时间轴</strong>：粘贴和延长支持填充和扩容。</li>
-<li><strong>时间轴</strong>：加载中可调整已解析的独立点击时长。</li>
-<li><strong>时间轴</strong>：大宏调时仅刷新局部预览。</li>
-<li><strong>时间轴</strong>：重做时恢复撤销前的光标和轨道。</li>
-<li><strong>时间轴</strong>：删除、移动或缩短默认保留时间，按 Shift 收拢。</li>
-<li><strong>时间轴</strong>：剪切后粘贴成功才移除原指令，剪切时按 Shift 收拢。</li>
-<li><strong>时间轴</strong>：拖动原子时，菱形重叠即可交换位置。</li>
-<li><strong>时间轴</strong>：含变量间隔统一映射为 100 ms，可贴边或跨越。</li>
-<li><strong>时间轴</strong>：调时保留内部原子位置，随机时长显示约值。</li>
-<li><strong>时间轴</strong>：拖动时仅在指向标尺上的长间隔时切换其刻度。</li>
-<li><strong>时间轴</strong>：重开宏时保留手动拆分，减少长宏拖放闪动。</li>
-<li><strong>时间轴</strong>：支持移动零时长配对。</li>
-<li><strong>时间轴</strong>：反复调时按连点初始比例计算按住时间和间隔。</li>
-<li><strong>时间轴</strong>：缩放范围调整为 20% 至 300%。</li>
-<li><strong>时间轴</strong>：连续跨度超过 400 ms 时折叠，随机间隔分段判断。</li>
-<li><strong>若小兔</strong>：下载后立即刷新模型列表，未配置时自动选用首个本地模型。</li>
-<li><strong>多键盘</strong>：改为列表和图标操作，支持拖动交换、补回空位及保留重命名。</li>
-<li><strong>OCR</strong>：补充各引擎的详细说明。</li>
-<li><strong>录制完成</strong>：移除取消按钮，点击右上角关闭。</li>
-<li><strong>轮盘宏</strong>：划线经过内外圆中线时触发，默认显示扇区名。</li>
+<li><strong>逻辑树</strong>：改善嵌套连线、跳转提示和区块内指令对齐。</li>
+<li><strong>主界面</strong>：简化触发来源图标和模块按钮，加宽触发键及手势栏。</li>
+<li><strong>右键菜单</strong>：统一主题和快捷键布局，将调试操作集中到子菜单。</li>
+<li><strong>命令行</strong>：改用双横线和三级编号，修复宏定位和后台启动参数失效。</li>
+<li><strong>YOLO</strong>：内置推理组件和 YOLO26n 模型，设置移至「系统」。</li>
+<li><strong>OCR</strong>：可检测引擎、刷新语言和切换 RapidOCR 模型。</li>
+<li><strong>多键盘</strong>：支持拖动交换设备和补回空位，保留自定义名称。</li>
+<li><strong>VIIPER</strong>：所有宏共用一套虚拟键鼠。</li>
+<li><strong>MCP</strong>：版本号跟随软件，打包前校验指令引用并清理未引用配置。</li>
+<li><strong>提交反馈</strong>：分开保存草稿，附件上传失败时停止提交并保留报错。</li>
+<li><strong>使用说明</strong>：长文可展开，图片可放大，补充运行指令和脚本示例。</li>
 </ul>
 <h3>修复</h3>
 <ul>
-<li><strong>桌宠</strong>：动画从 Common 下载，不再依赖版本清单。</li>
-<li><strong>变量监视器</strong>：设值保持原类型，不符时报错；浮点显示保留 15 位有效数字。</li>
-<li><strong>启动</strong>：修复源码运行时定时和共享变量组件加载失败。</li>
-<li><strong>知识库</strong>：仅主程序启动索引监听，避免重复报错。</li>
-<li><strong>时间轴</strong>：修复跨轨按键同时按下或松开时的执行顺序。</li>
-<li><strong>时间轴</strong>：修复跨层剪切变成复制及粘贴后跳回主宏。</li>
-<li><strong>时间轴</strong>：修复连点跨变量间隔时的分段显示和拖动预览。</li>
-<li><strong>时间轴</strong>：同号指令同步修改，剪切保留原序号。</li>
-<li><strong>时间轴</strong>：复制粘贴按键时保留内部变量和随机间隔。</li>
-<li><strong>时间轴</strong>：修复子层拖动丢失选中状态和轨道。</li>
-<li><strong>时间轴</strong>：修复双击分支误开按键编辑器。</li>
-<li><strong>时间轴</strong>：修复编号连点拆分后无法整组调时。</li>
-<li><strong>主界面</strong>：修复宏行触发键与设置按钮右边框显示不全。</li>
-<li><strong>条件断点</strong>：保存前正规化内置变量引用并转义字面量花括号。</li>
-<li><strong>区块注释</strong>：修复鼠标悬停色块时颜色被浅色底覆盖看不清。</li>
-<li><strong>日志中心</strong>：修复顶栏筛选与右侧操作按钮重叠。</li>
-<li><strong>指令编辑器</strong>：修复 F1 取点或框选偶尔卡住的问题。</li>
-<li><strong>32 位兼容</strong>：修复 Windows OCR 和图标读取异常。</li>
-<li><strong>启动</strong>：修复配置就绪前记录错误时的翻译报错。</li>
-<li><strong>外设</strong>：修复启动后偶尔已勾选却不显示的问题。</li>
-<li><strong>桌宠</strong>：修复对话听写加载超时后无响应的问题。</li>
-<li><strong>设置</strong>：补全开关分割线和麦克风刷新按钮边框。</li>
-<li><strong>OCR</strong>：重新安装扩展时修复损坏的固定模型。</li>
-<li><strong>抓图</strong>：修复复制失败时位图内存未释放的问题。</li>
-<li><strong>检查更新</strong>：修复检查失败时误报已是最新版本。</li>
-<li><strong>指令保存</strong>：修复多语言下同名选项导致类型和宏范围错存。</li>
-<li><strong>离线帮助</strong>：修复图片资源页和来源附件链接失效。</li>
-<li><strong>指令编辑器</strong>：修复多语言下部分键名、标签和提示被截断。</li>
-<li><strong>法语</strong>：修复指令名回读、YOLO 无限搜索保存及部分译文错误。</li>
-<li><strong>定时宏</strong>：修复固定时长到期后未停止的问题。</li>
+<li><strong>时间轴</strong>：修复跨轨按键执行顺序错误、拖放错位和复制时丢失间隔。</li>
+<li><strong>启动</strong>：修复自启时窗口显示异常和源码运行时组件加载失败。</li>
+<li><strong>定时宏</strong>：修复毫秒任务重复触发、到期未停止和切换时区后调度失效。</li>
+<li><strong>配置读写</strong>：解析失败时保护原文件，删除或覆盖失败时回滚。</li>
+<li><strong>配置导入</strong>：拦截损坏或缺件的配置包，合并失败时回滚资源。</li>
+<li><strong>配置导出</strong>：保留源配置和已有同名导出包，避免误用同号指令。</li>
+<li><strong>变量监视器</strong>：设值时保留原类型，类型不符时提示错误。</li>
+<li><strong>指令编辑器</strong>：修复 F1 取点失效、快速关窗报错和反复开窗内存增长。</li>
+<li><strong>多语言</strong>：修复同名选项导致的配置错存、法语指令回读和文字截断。</li>
+<li><strong>流程控制</strong>：跨语言导入保留跳转类型和层数，插入指令后更新跳转位置。</li>
+<li><strong>逻辑树与调试</strong>：阻止分支自引用，修复单步调试选错分支和跳转错位。</li>
+<li><strong>图形编辑</strong>：复制时保留内联参数，翻译和 YOLO 分支互不影响。</li>
+<li><strong>搜索与搜索Combo</strong>：修复变量误报、图片中心点偏移和匹配坐标缺失。</li>
+<li><strong>运行指令</strong>：修复文件和管道输入报错、不等待时环境变量失效。</li>
+<li><strong>浏览器</strong>：修复 Firefox 会话复用、标签页操作和元素拾取异常。</li>
+<li><strong>按键替换</strong>：修复重绑后按键未释放和虚拟手柄未初始化。</li>
+<li><strong>宏热键与录制</strong>：过滤驱动自身产生的输入，修复同键连发无法停止宏。</li>
 <li><strong>如果</strong>：修复未配置结果变量时执行报错。</li>
-<li><strong>宏操作</strong>：回填启用禁用目标，保留旧目标和跳转。</li>
-<li><strong>浏览器指令</strong>：取消调试协议后按普通模式打开。</li>
-<li><strong>运行指令</strong>：修复文件输入报错和不等待时环境变量失效。</li>
-<li><strong>命令行</strong>：修复多模块定位错误和后台启动参数失效。</li>
-<li><strong>MCP</strong>：支持 Firefox 和新版右击选项。</li>
-<li><strong>轮盘宏</strong>：绑定触发键后正确隐藏小键盘图标。</li>
-<li><strong>输入</strong>：修复打开窗口后无法直接删除选项。</li>
-<li><strong>指令编辑器</strong>：搜索Combo、输入、变量提取缺字段时保留原配置。</li>
-<li><strong>浏览器</strong>：修复页面工具保存报错或操作选项丢失。</li>
-<li><strong>时间轴</strong>：修复粘贴时误用被占轨道计算空余时间。</li>
-<li><strong>定时宏</strong>：修复带毫秒的任务可能重复触发的问题。</li>
-<li><strong>定时宏</strong>：保存后立即生效并提示下次触发时间。</li>
-<li><strong>窗口 OCR</strong>：最小化时跳过识别，恢复后可继续。</li>
-<li>修复桌宠按钮提示框四角边框缺失的问题。</li>
-<li><strong>VIIPER</strong>：装有 Interception 时按需挂载键鼠。</li>
-<li><strong>浏览器指令</strong>：加宽修改元素值界面，支持切换调试协议。</li>
-<li><strong>浏览器按键</strong>：放大字体后按比例缩放，支持横向滚动。</li>
-<li><strong>Firefox</strong>：修复 BiDi 会话复用、标签页操作和元素拾取。</li>
-<li><strong>若小兔</strong>：拒绝无效按键动作，限制重复检索及过长回执。</li>
-<li><strong>若小兔</strong>：修复宏步骤参数修改后可能无法撤销。</li>
-<li>修复 JSON 转义控制字符时可能卡住的问题。</li>
-<li><strong>若小兔</strong>：合并历史消息占位，超时后按顺序重试。</li>
-<li><strong>指令编辑器</strong>：修复快速关窗后仍刷新控件导致的报错。</li>
-<li><strong>指令编辑器</strong>：修复反复开关窗口导致的内存增长。</li>
-<li><strong>窗口外框</strong>：修复关闭后仍持有窗口导致的卡顿。</li>
-<li><strong>配置</strong>：解析失败时保护原文件，避免空配置覆盖。</li>
-<li><strong>若小兔</strong>：保存失败时保留当前会话，避免切换丢失消息。</li>
-<li><strong>逻辑树</strong>：阻止分支自引用，修复删除条件后流程控制错位。</li>
-<li><strong>图形编辑</strong>：复制保留内联参数，翻译与 YOLO 分支独立。</li>
-<li><strong>指令序号</strong>：避免倒序加载大量指令时递归过深。</li>
-<li><strong>指令编辑器</strong>：修复选窗后鼠标取点、按键试运行的 F1 失效。</li>
-<li><strong>检查更新</strong>：检查失败时按无新版处理，不再弹窗或记录警告。</li>
-<li><strong>一封信</strong>：获取提交记录失败时静默跳过。</li>
-<li><strong>在线功能</strong>：活动通知和版本上报请求失败时静默跳过。</li>
-<li><strong>图标</strong>：修复标题栏和监视器图标模糊，加粗托盘图标轮廓。</li>
-<li><strong>宏编辑器</strong>：修复 Ctrl+Shift+C 共享复制无效。</li>
-<li><strong>文本模式</strong>：修复 JSON 指令列表解析后异常展开。</li>
-<li><strong>运行指令</strong>：移除旧输入字段，省略空环境变量列表。</li>
-<li><strong>设置</strong>：警告和错误提示选项跟随字体缩放。</li>
-<li><strong>运行指令</strong>：修复管道输入时缺少输出和错误句柄。</li>
-<li><strong>搜索</strong>：修复匹配全部未返回坐标数组的问题。</li>
-<li><strong>若小兔</strong>：修复模型断流后误用不完整回复的问题。</li>
-<li><strong>浮窗宏</strong>：修复运行状态圆点不随宏状态刷新的问题。</li>
-<li><strong>按键替换</strong>：修复重绑时按键未释放及虚拟手柄未初始化的问题。</li>
-<li><strong>定时宏</strong>：修复切换或重置时区后调度未更新的问题。</li>
-<li><strong>OCR</strong>：修复切换引擎时重复查询导致的超时。</li>
-<li><strong>主界面</strong>：修复模块及宏没有跟随字体缩放问题。</li>
-<li>修复新建宏首次在主进程运行时报错的问题。</li>
-<li>修复特定文本长度下编辑器窗口打开失败的问题。</li>
-<li><strong>浮窗宏</strong>：修复模块混排时触发无效或切错浮窗的问题。</li>
-<li><strong>多键盘</strong>：未保留原按键时拦截并按来源键位补发，支持驱动输出。</li>
-<li><strong>宏热键与录制</strong>：过滤 AHI 和 VIIPER 自发的键鼠输入。</li>
-<li><strong>AHI</strong>：设备重连后重新选取编号，跳过 VIIPER 键鼠。</li>
-<li><strong>VIIPER</strong>：修复同键连发时键盘和鼠标侧键无法停止宏的问题。</li>
-<li><strong>时间轴</strong>：修复原子跨轨拖动回退和遮挡变量间隔。</li>
-<li><strong>时间轴</strong>：允许同键原子移动和粘贴，保留按键警告。</li>
-<li><strong>时间轴</strong>：允许同键重叠，松开优先匹配最近的按下。</li>
-<li><strong>当前窗口</strong>：修复信息框显示不全。</li>
-<li><strong>主题</strong>：修复存在多套自定义主题时启动报错。</li>
-<li><strong>界面引擎</strong>：修复子目录启动时漏编跳转箭头组件。</li>
-<li><strong>分组管理</strong>：修复拖入分组后宏和模块信息可能错位。</li>
-<li><strong>界面宏</strong>：修复浮窗跟随游戏时 RMT 界面鼠标指针消失。</li>
-<li><strong>按键替换</strong>：键鼠和手柄按钮等宽显示，移除多余底框。</li>
-<li><strong>时间轴</strong>：修复有独立按键时删除点击失败。</li>
-<li><strong>时间轴</strong>：修复原子后方无法添加按键的问题。</li>
-<li><strong>时间轴</strong>：按键可吸附随机间隔边界，移动时保留其他事件时刻。</li>
-<li><strong>剪贴板</strong>：修复复制普通按键时误报缺少指令依赖。</li>
-<li><strong>时间轴</strong>：粘贴时原子中心、时长指令起点对齐光标。</li>
-<li><strong>时间轴</strong>：支持在光标处重复粘贴按下原子及点击指令。</li>
-<li><strong>时间轴</strong>：修复横向拖动较远时按键跳回原轨道的问题。</li>
-<li><strong>时间轴</strong>：调时、拖动和切换视图时保持左端时间。</li>
-<li><strong>时间轴</strong>：调时保持压缩映射，实时提示实际时长。</li>
-<li><strong>时间轴</strong>：修复按键调时预览闪烁和松手回跳。</li>
-<li><strong>时间轴</strong>：连点仅保留两端手柄，按比例调整按住时间和间隔。</li>
-<li><strong>时间轴</strong>：恢复滚轮横向滚动，连续调时不再误滚。</li>
-<li><strong>时间轴</strong>：修复拖动原子时吸附线偏离变量间隔边界的问题。</li>
-<li><strong>时间轴</strong>：变量间隔不再显示右手柄或响应拖拽调时。</li>
-<li><strong>在线功能</strong>：修复 TLS 握手失败导致版本上报中断的问题。</li>
-<li><strong>用户来信</strong>：修复部分环境下无法加载提交记录的问题。</li>
-<li><strong>AHI、ViGEm</strong>：修复重启后仍提示重启电脑的问题。</li>
-<li><strong>VIIPER</strong>：修复安装或修复后误提示重启电脑的问题。</li>
-<li><strong>时间轴</strong>：修复生命周期按键名称多余的省略号。</li>
-<li><strong>弹窗</strong>：修复关闭网络触发说明时的 ClickPoint 报错。</li>
-<li><strong>调试</strong>：修复如果Pro单步匹配默认分支及比较失败提前返回问题。</li>
-<li><strong>时间轴</strong>：修复拖放后指令回跳、数轴自动偏移的问题。</li>
-<li><strong>时间轴</strong>：修复删除末尾按键时误删前置间隔。</li>
-<li><strong>右键菜单</strong>：修复移动到二、三级菜单时有机会自动关闭。</li>
-<li><strong>右键菜单</strong>：修复移向左侧子菜单时菜单自动关闭。</li>
-<li><strong>主窗口</strong>：重建窗口后重新绑定搜索和保存快捷键。</li>
-<li><strong>提交反馈</strong>：保留未提交的报错，图片上传失败时停止发帖。</li>
-<li><strong>气泡提示</strong>：修复保存等提示背景过透明、文字难辨。</li>
-<li><strong>开机自启</strong>：修复主菜单预加载时气泡报错。</li>
-<li><strong>提交反馈</strong>：修复授权后上传附件时的握手错误。</li>
-<li><strong>YOLO</strong>：修复模型训练窗口偶尔无法打开的问题。</li>
-<li><strong>主窗口</strong>：修复开机自启后偶尔无法唤起主界面的问题。</li>
-<li><strong>拖拽提示</strong>：插入线随目标指令的缩进位置对齐。</li>
-<li><strong>区块连线</strong>：修复区块导致外层竖线断裂与错位。</li>
-<li><strong>区块右键菜单</strong>：修复九个操作均无响应。</li>
-<li><strong>时间轴</strong>：修复拖动按键原子后落点偏移、其他指令变轨的问题。</li>
-<li><strong>时间轴</strong>：修复跨轨复制错位与随机间隔预览回跳。</li>
-<li><strong>时间轴</strong>：按键跨过随机间隔时保留其位置和范围。</li>
-<li><strong>时间轴</strong>：修复拖动原子按键时轨道和按键闪烁。</li>
-<li><strong>时间轴</strong>：修复未选中间隔时长与刻度重叠。</li>
-<li><strong>时间轴</strong>：修复连点拆分、撤销重做丢失轨道的问题。</li>
-<li><strong>时间轴</strong>：修复随机间隔上限拖动偏差。</li>
-<li><strong>时间轴</strong>：修复跨轨原子过早吸附和左邻落点偏移。</li>
-<li><strong>时间轴</strong>：修复滚动后拖入长间隔时刻度和落点偏移。</li>
-<li><strong>时间轴</strong>：修复锁轨提示被旧预览清除的问题。</li>
-<li><strong>时间轴</strong>：修复紧邻指令边线与分支行的悬停提示。</li>
-<li><strong>时间轴</strong>：剪贴板读写失败时提示重试。</li>
-<li><strong>时间轴</strong>：修复反复编辑并关窗后内存持续增长的问题。</li>
-<li><strong>时间轴</strong>：修正零间隔调时和删除连点后的按键位置。</li>
-<li><strong>时间轴</strong>：启用间隔浮动时保留独立间隔。</li>
-<li><strong>配置管理</strong>：拦截损坏的宏表，导入升级跳过无关附件。</li>
-<li><strong>配置导出</strong>：保留源配置和已有同名导出包。</li>
-<li><strong>合并分享</strong>：避免误用同号指令和携带无关图片。</li>
-<li><strong>配置管理</strong>：拦截失效的导入来源，避免覆盖外部修改的说明。</li>
-<li><strong>合并导入</strong>：预览旧版配置时只升级副本，补齐旧分类宏。</li>
-<li><strong>合并导入</strong>：保存失败时回滚资源，避免重复导入。</li>
-<li><strong>配置管理</strong>：修复名称空格、自增导入冲突和校准误报。</li>
-<li><strong>配置管理</strong>：避免重复操作，删除或覆盖失败时回滚。</li>
-<li><strong>备份恢复</strong>：保存最新执行次数，缺图时可确认继续恢复。</li>
-<li><strong>搜索Combo</strong>：修复增删目标后滚动列表偶发报错。</li>
-<li><strong>主界面</strong>：修复预加载扩展页时偶发的更新超时报错。</li>
-<li><strong>变量引用</strong>：区分普通文本和变量，兼容旧指令。</li>
-<li><strong>数组</strong>：切换参数类型时清除数组名外的花括号。</li>
-<li><strong>搜索与搜索Combo</strong>：修复坐标和窗口句柄变量误报未定义。</li>
-<li><strong>搜索与搜索Combo</strong>：修复使用图片路径变量时中心点偏移。</li>
-<li><strong>搜索Combo</strong>：修复重新保存旧指令后坐标变量不再写入。</li>
-<li><strong>逻辑树</strong>：对齐循环次数、条件和循环体，补齐嵌套连线。</li>
-<li><strong>逻辑树</strong>：右键菜单跟随主题，修正嵌套循环跳转虚线位置。</li>
-<li><strong>流程控制</strong>：修复窗口和下拉框配色，补齐类型与层数图标。</li>
-<li><strong>配置导入</strong>：拦截缺少文件条目的新版配置包。</li>
-<li><strong>流程控制</strong>：跨语言导入宏时保留跳转类型和层数。</li>
-<li><strong>YOLO</strong>：保留模型任务类型，导入时核对训练文件数。</li>
-<li><strong>扩展导入</strong>：修复旧版扩展包因界面组件被占用而导入失败的问题。</li>
-<li><strong>开机自启</strong>：修复后台启动偶尔弹出主窗口的问题。</li>
-<li><strong>时间轴</strong>：移除轨迹编辑、滚轮绘制及隐藏菜单。</li>
-<li><strong>流程控制</strong>：修复插入指令后跳转位置未更新。</li>
-<li><strong>配置升级</strong>：修复旧预览版配置无法升级的问题。</li>
-<li><strong>宏编辑器</strong>：修复部分按钮和右键菜单未随字体大小缩放的问题。</li>
+<li><strong>设备驱动</strong>：修复重连后设备编号错误和安装后反复提示重启。</li>
+<li><strong>若小兔会话</strong>：修复保存失败丢失消息、断流后误用残缺回复和撤销失效。</li>
+<li><strong>桌宠与外设</strong>：修复动画下载、语音听写超时和启动后外设不显示。</li>
+<li><strong>OCR</strong>：修复切换引擎超时和模型损坏后无法正常重装。</li>
+<li><strong>32 位兼容</strong>：修复 Windows OCR 和图标读取异常。</li>
+<li><strong>浮窗宏</strong>：修复模块混排时切错浮窗和运行状态显示滞后。</li>
+<li><strong>界面显示</strong>：修复字体缩放后控件错位、菜单意外关闭和图标模糊。</li>
+<li><strong>编辑器</strong>：修复共享复制失效、JSON 解析卡顿和长文本导致的开窗失败。</li>
+<li><strong>检查更新</strong>：修复检查失败时误报已是最新版本。</li>
+<li><strong>离线帮助</strong>：修复图片资源页和来源附件链接失效。</li>
 </ul>
 </div></div>
     <div class="page hidden" id="page77" data-route="更新日志/RMTv1.3F7更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F7更新内容</h1>
@@ -6508,7 +6398,7 @@ node Docs/Web/JS/SingleHtml.js
     <div class="page hidden" id="page97" data-route="图片资源" data-group=""><div class="content"><h1>图片资源</h1>
 <p>图片文件以源码目录中的现存文件为准；不统计 <code>Test/</code>、<code>Cache/</code>、插件 EXE/DLL 内部图标及用户方案生成的图片。</p>
 <h2>头像与项目标识</h2>
-<p>贡献者头像与第三方项目标识目录为 <code>Images/Avatars/</code>；RMT 自身品牌图为 <code>Images/Soft/rmt.png</code>。贡献者头像与开源项目 Logo 提前下载或从现有原版组件提取，逐项来源见 <a download="sources.json" href="data:application/json;base64,Ww0KICB7DQogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL2JveHN0dWR5LmpwZyIsDQogICAgIm5hbWUiOiAiYm94c3R1ZHkiLA0KICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwNCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9ib3hzdHVkeSIsDQogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL2J1cmFrY2VsaWtzLnBuZyIsDQogICAgIm5hbWUiOiAiYnVyYWtjZWxpa3MiLA0KICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwNCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9idXJha2NlbGlrcyIsDQogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9ndXNodWxpbHkuanBnIiwNCiAgICAibmFtZSI6ICJndXNodWxpbHkiLA0KICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwNCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9ndXNodWxpbHkiLA0KICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9teXdlbjM1LWJlZXAuanBnIiwNCiAgICAibmFtZSI6ICJteXdlbjM1LWJlZXAiLA0KICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwNCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9teXdlbjM1LWJlZXAiLA0KICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9vbGVrZWVwLnBuZyIsDQogICAgIm5hbWUiOiAib2xla2VlcCIsDQogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL29sZWtlZXAiLA0KICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiDlt7Lml6DmjZ/ljovnvKnvvIzkv53nlZnljp/lsLrlr7jjgIIiDQogIH0sDQogIHsNCiAgICAiZmlsZSI6ICJDb250cmlidXRvcnMvc292YWVkdjc3Ni5wbmciLA0KICAgICJuYW1lIjogInNvdmFlZHY3NzYiLA0KICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwNCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9zb3ZhZWR2Nzc2IiwNCiAgICAibm90ZSI6ICLpooTlhYjkuIvovb3nmoTotKblj7flpLTlg4/vvJvku4XnlKjkuo7otKHnjK7ogIXouqvku73lsZXnpLrjgIIg5bey5peg5o2f5Y6L57yp77yM5L+d55WZ5Y6f5bC65a+444CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL3Q4bnVtZW4uanBnIiwNCiAgICAibmFtZSI6ICJ0OG51bWVuIiwNCiAgICAia2luZCI6ICJjb250cmlidXRvciIsDQogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vdDhudW1lbiIsDQogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL3l1bi5qcGciLA0KICAgICJuYW1lIjogInl1biIsDQogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL3l1bmt1YW5nYW8iLA0KICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy96Y2x1Y2FzLmpwZyIsDQogICAgIm5hbWUiOiAiemNsdWNhcyIsDQogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL3pjbHVjYXMiLA0KICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL2Rpc2NvdXJzZS5wbmciLA0KICAgICJuYW1lIjogIkRpc2NvdXJzZSIsDQogICAgImtpbmQiOiAicHJvamVjdCIsDQogICAgInNvdXJjZSI6ICJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vZGlzY291cnNlL2Rpc2NvdXJzZS9IRUFEL2ltYWdlcy9kaXNjb3Vyc2UtcmVhZG1lLWxvZ28ucG5nIiwNCiAgICAibm90ZSI6ICLljp/lp4vlrZfmoIfkv53nlZnvvJvnlYzpnaLpgJrov4cgQ3JvcHBlZEJpdG1hcCDpgInlj5blt6bkvqcgRCDmoIfor4bvvIgxMCwxMCw2Niw2Nu+8ieOAgiDlt7LnlKggMjU2IOiJsue0ouW8leWOi+e8qe+8jOS/neeVmeWwuuWvuOWPiumAj+aYjuiDjOaZr+OAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL29wZW5jdi5wbmciLA0KICAgICJuYW1lIjogIk9wZW5DViIsDQogICAgImtpbmQiOiAicHJvamVjdCIsDQogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vb3BlbmN2LnBuZz9zaXplPTEyOCIsDQogICAgIm5vdGUiOiAi5LiK5ri45YWs5byA5qCH6K+G77yM5oyJ5Y6f5q+U5L6L57yp5bCP44CCIOW3sueUqCAyNTYg6Imy57Si5byV5Y6L57yp77yM5L+d55WZ5bC65a+45Y+K6YCP5piO6IOM5pmv44CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiUHJvamVjdHMvYXV0b2hvdGtleS5wbmciLA0KICAgICJuYW1lIjogIkF1dG9Ib3RrZXkgdjIiLA0KICAgICJraW5kIjogInByb2plY3QiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL0F1dG9Ib3RrZXkucG5nP3NpemU9MTI4IiwNCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/jgIIg5bey5peg5o2f5Y6L57yp77yM5L+d55WZ5Y6f5bC65a+444CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiUHJvamVjdHMvb25ueHJ1bnRpbWUucG5nIiwNCiAgICAibmFtZSI6ICJPTk5YIFJ1bnRpbWUiLA0KICAgICJraW5kIjogInByb2plY3QiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL21pY3Jvc29mdC9vbm54cnVudGltZS9IRUFEL2RvY3MvaW1hZ2VzL09OTlhfUnVudGltZV9sb2dvX2RhcmsucG5nIiwNCiAgICAibm90ZSI6ICLljp/lp4vlrZfmoIfkv53nlZnvvJvnlYzpnaLpgJrov4cgQ3JvcHBlZEJpdG1hcCDpgInlj5blt6bkvqflm77lvaLvvIgyNCwyOCw4MCw4NO+8ieOAgiDlt7LnlKggMjU2IOiJsue0ouW8leWOi+e8qe+8jOS/neeVmeWwuuWvuOWPiumAj+aYjuiDjOaZr+OAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL3ZpaXBlci5wbmciLA0KICAgICJuYW1lIjogIlZJSVBFUiIsDQogICAgImtpbmQiOiAicHJvamVjdCIsDQogICAgInNvdXJjZSI6ICJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vQWxpYTUvVklJUEVSL0hFQUQvZG9jcy92aWlwZXIuc3ZnIiwNCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/vvJtTVkcg6L2s5Li6IFBOR+OAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL3VzYmlwLXdpbjIucG5nIiwNCiAgICAibmFtZSI6ICJ1c2JpcC13aW4yIiwNCiAgICAia2luZCI6ICJwcm9qZWN0IiwNCiAgICAic291cmNlIjogImh0dHBzOi8vcmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbS92YWRpbWdybi91c2JpcC13aW4yL0hFQUQvdXNlcnNwYWNlL3d1c2JpcC9yZXNvdXJjZXMvVVNCaXAuc3ZnIiwNCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/vvJtTVkcg6L2s5Li6IFBOR+OAgiDlt7LnlKggMjU2IOiJsue0ouW8leWOi+e8qe+8jOS/neeVmeWwuuWvuOWPiumAj+aYjuiDjOaZr+OAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL3p4aW5nLW5ldC5wbmciLA0KICAgICJuYW1lIjogIlpYaW5nLk5ldCIsDQogICAgImtpbmQiOiAicHJvamVjdCIsDQogICAgInNvdXJjZSI6ICJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vbWljamFobi9aWGluZy5OZXQvbWFzdGVyL0ljb25zL2xvZ28uanBnIiwNCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/jgIIg5bey55SoIDI1NiDoibLntKLlvJXljovnvKnvvIzkv53nlZnlsLrlr7jlj4rpgI/mmI7og4zmma/jgIIiDQogIH0sDQogIHsNCiAgICAiZmlsZSI6ICJQcm9qZWN0cy9wc2QybGl2ZS5wbmciLA0KICAgICJuYW1lIjogIlBTRDJMaXZlIC8gcDJsLXJ1bnRpbWUiLA0KICAgICJraW5kIjogInByb2plY3QiLA0KICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL3RzdW5laGltYXRvaS9wc2QybGl2ZS9IRUFEL2RvY3MvYnJhbmRpbmcvcHNkMmxpdmUtaWNvbi1tZXNoLnBuZyIsDQogICAgIm5vdGUiOiAi5LiK5ri45YWs5byA5qCH6K+G77yM5oyJ5Y6f5q+U5L6L57yp5bCP44CCIOW3sueUqCAyNTYg6Imy57Si5byV5Y6L57yp77yM5L+d55WZ5bC65a+45Y+K6YCP5piO6IOM5pmv44CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiUHJvamVjdHMvbmV3dG9uc29mdC1qc29uLnBuZyIsDQogICAgIm5hbWUiOiAiTmV3dG9uc29mdC5Kc29uIiwNCiAgICAia2luZCI6ICJwcm9qZWN0IiwNCiAgICAic291cmNlIjogImh0dHBzOi8vcmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbS9KYW1lc05LL05ld3RvbnNvZnQuSnNvbi9IRUFEL0RvYy9pY29ucy9sb2dvLmpwZyIsDQogICAgIm5vdGUiOiAi5LiK5ri45YWs5byA5qCH6K+G77yM5oyJ5Y6f5q+U5L6L57yp5bCP44CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL3RvbWx5bi5wbmciLA0KICAgICJuYW1lIjogIlRvbWx5biIsDQogICAgImtpbmQiOiAicHJvamVjdCIsDQogICAgInNvdXJjZSI6ICJodHRwczovL3hvb2Z4LmdpdGh1Yi5pby9Ub21seW4vaW1nL1RvbWx5bi5wbmciLA0KICAgICJub3RlIjogIuS4iua4uOmhueebruermeeCuSBMb2dv44CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiINCiAgfSwNCiAgew0KICAgICJmaWxlIjogIlByb2plY3RzL3NjcmVlbmNhcHR1cmUucG5nIiwNCiAgICAibmFtZSI6ICJTY3JlZW5DYXB0dXJlIiwNCiAgICAia2luZCI6ICJwcm9qZWN0IiwNCiAgICAic291cmNlIjogIlBsdWdpbnMvU2NyZWVuQ2FwdHVyZS9TY3JlZW5DYXB0dXJlLmV4ZSIsDQogICAgIm5vdGUiOiAi5LuO5LuT5bqT5YaF5Y6f54mI56iL5bqP5o+Q5Y+W5bqU55So5Zu+5qCH44CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiUHJvamVjdHMvdmlnZW0tYnVzLnBuZyIsDQogICAgIm5hbWUiOiAiVmlHRW0gQnVzIiwNCiAgICAia2luZCI6ICJwcm9qZWN0IiwNCiAgICAic291cmNlIjogIlBsdWdpbnMvVmlHRW0vaW5zdGFsbGVyL1ZpR0VtQnVzLmV4ZSIsDQogICAgIm5vdGUiOiAi5LuO5LuT5bqT5YaF5Y6f54mI5a6J6KOF56iL5bqP5o+Q5Y+W5bqU55So5Zu+5qCH44CCIg0KICB9LA0KICB7DQogICAgImZpbGUiOiAiLi4vU29mdC9ybXQucG5nIiwNCiAgICAibmFtZSI6ICJSTVQiLA0KICAgICJraW5kIjogImJyYW5kIiwNCiAgICAic291cmNlIjogIlJNVCDpobnnm67njrDmnInlk4HniYzlm74iLA0KICAgICJub3RlIjogIlJNVCDoh6rouqvlk4HniYzlm77vvIzlhbHnlKjkuo4gUkVBRE1FIOWSjOi1nuWKqem7mOiupOWNoOS9je+8m+aXoOaNn+WOi+e8qeW5tuS/neeVmeWOn+WwuuWvuOOAgiINCiAgfQ0KXQ0K">图片来源清单</a>。头像与 Logo 的嵌入规则见 <a download="README.md" href="data:text/markdown;base64,IyDlpLTlg4/kuI7pobnnm64gTG9nbw0KDQotIGBDb250cmlidXRvcnMvYO+8mumaj+WMheWGhee9rueahOi0oeeMruiAheWktOWDj+OAgg0KLSBgUHJvamVjdHMvYO+8muesrOS4ieaWueW8gOa6kOmhueebruWumOaWueagh+ivhuOAgg0KLSBgc291cmNlcy5qc29uYO+8muavj+W8oOWbvueJh+eahOWQjeensOOAgeadpea6kOWPiui9rOaNouivtOaYjuOAgg0KDQrlm77niYfmj5DliY3lh4blpIflubbnurPlhaXku5PlupPvvJvnlYzpnaLmiZPlvIDml7bkuI3kuIvovb3ov5nkupvotYTmupDjgIJgTWFpbi9NYWluV2luZG93L1RoYW5rc1BhZ2UuYWhrYCDkvb/nlKjni6zljaDkuIDooYzjgIHmupDot6/lvoTkuLrlrZfpnaLph4/nmoQgYEZpbGVJbnN0YWxsYO+8jOe8luivkei/myBFWEUg5ZCO6YeK5pS+5YiwIGBDYWNoZS9BdmF0YXJzL2Ag5a+55bqU5a2Q55uu5b2V44CC5rqQ56CB6L+Q6KGM5pe25Y+v5Zue6YCA6K+75Y+W5pys55uu5b2V77yM5Y+R6KGM5YyF5LiN5L6d6LWW5aSW6YOoIGBJbWFnZXNgIOaIliBgRG9jc2DjgIINCg0K6aG555uuIExvZ28g5oyJ5Y6f5q+U5L6L5pi+56S677yM5LiN6KOB5Ymq5oiQ5ZyG5b2i77yb6LSh54yu6ICF5aS05YOP5oyJ5ZyG5b2i5pi+56S644CC5pyq5om+5Yiw54us56uL5a6Y5pa5IExvZ28g55qE6aG555uu57un57ut5L2/55SoIEZsdWVudCDlm77moIfvvIzpgb/lhY3miorkuKrkurrlpLTlg4/jgIHpu5jorqQgaWRlbnRpY29uIOaIlueVjOmdouaIquWbvuW9k+S9nOmhueebriBMb2dv44CCDQoNClJNVCDoh6rouqvlk4HniYzlm74gYC4uL1NvZnQvcm10LnBuZ2Ag5ZCM5pe255So5LqO5aSa6K+t6KiAIFJFQURNRSDlkozkvIHkuJrotZ7liqnpu5jorqTljaDkvY3jgILpu5jorqTljaDkvY3pgJrov4cgYE1haW4vUk1UVXRpbC5haGtgIOeahCBgRmlsZUluc3RhbGxgIOmHiuaUvuiHsyBgSW1hZ2VzL1Nwb25zb3Ivcm10LnBuZ2DvvJvnnJ/lrp7kvIHkuJrotZ7liqkgTG9nbyDku43mjInmnI3liqHlmajlkI3ljZXku44gYFNwb25zb3IuemlwYCDkuIvovb3oh7MgYEltYWdlcy9TcG9uc29yL2DjgIINCg0K5pu05paw5Zu+54mH5pe25ZCM5q2l5qC45a+5IGBzb3VyY2VzLmpzb25g44CBYEZpbGVJbnN0YWxsYCDmuIXljZXjgIFSRUFETUUg55u45a+56Lev5b6E77yM5bm26aqM6K+B57yW6K+R56iL5bqP5Zyo5rKh5pyJ5aSW6YOo5Zu+54mH55uu5b2V5pe25LuN5Y+v5pi+56S644CCDQoNCuW9k+WJjSAyMyDkuKrlvIDmupDpobnnm67kuK3vvIwxMyDpobnlsZXnpLogTG9nb++8m+S7peS4iyAxMCDpobnnvLrlsJHni6znq4vmoIfor4bmiJbplb/lrZfmoIfnvKnlsI/lkI7kuI3muIXmmbDvvIzkvb/nlKggRmx1ZW50IOWbvuagh++8mnNoZXJwYS1vbm5444CBYWhrMl9saWLjgIFSYXBpZE9DUuOAgUFISy1YQU1M44CBVGVzc2VyYWN0IE9DUuOAgVBhZGRsZU9DUuOAgUludGVyY2VwdGlvbuOAgUF1dG9Ib3RJbnRlcmNlcHRpb27jgIFMZXB0b25pY2HjgIFTZGNiLlNpbWRQYWRkbGVPQ1LjgIINCg0KRGlzY291cnNlIOS4jiBPTk5YIFJ1bnRpbWUg5LuF5Zyo55WM6Z2i5Lit6KOB5Y+W5bem5L6n5Zu+5b2i77yM5Y6f5aeL5Zu+54mH5L+d55WZ77ybUmFwaWRPQ1LjgIFQYWRkbGVPQ1Ig5L2/55So5paH5a2X6K+G5YirIEZsdWVudCDlm77moIfjgIINCg0KUE5HIOS8mOWFiOaXoOaNn+WOi+e8qe+8m+mAguWQiOeahOmhueebruagh+ivhuS9v+eUqCAyNTYg6Imy57Si5byV5Y6L57yp77yM5L+d55WZ5bC65a+444CB6YCP5piO6IOM5pmv5LiO55WM6Z2i6KOB5YiH5Z2Q5qCH44CC5bey6L6D5bCP55qEIEpQRUcg5aS05YOP5L+d55WZ5Y6f57yW56CB77yM6YG/5YWN6YeN5aSN5pyJ5o2f5Y6L57yp44CCDQo=">资源说明</a>。</p>
+<p>贡献者头像与第三方项目标识目录为 <code>Images/Avatars/</code>；RMT 自身品牌图为 <code>Images/Soft/rmt.png</code>。贡献者头像与开源项目 Logo 提前下载或从现有原版组件提取，逐项来源见 <a download="sources.json" href="data:application/json;base64,WwogIHsKICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9ib3hzdHVkeS5qcGciLAogICAgIm5hbWUiOiAiYm94c3R1ZHkiLAogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLAogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vYm94c3R1ZHkiLAogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIgogIH0sCiAgewogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL2J1cmFrY2VsaWtzLnBuZyIsCiAgICAibmFtZSI6ICJidXJha2NlbGlrcyIsCiAgICAia2luZCI6ICJjb250cmlidXRvciIsCiAgICAic291cmNlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9idXJha2NlbGlrcyIsCiAgICAibm90ZSI6ICLpooTlhYjkuIvovb3nmoTotKblj7flpLTlg4/vvJvku4XnlKjkuo7otKHnjK7ogIXouqvku73lsZXnpLrjgIIg5bey5peg5o2f5Y6L57yp77yM5L+d55WZ5Y6f5bC65a+444CCIgogIH0sCiAgewogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL2d1c2h1bGlseS5qcGciLAogICAgIm5hbWUiOiAiZ3VzaHVsaWx5IiwKICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL2d1c2h1bGlseSIsCiAgICAibm90ZSI6ICLpooTlhYjkuIvovb3nmoTotKblj7flpLTlg4/vvJvku4XnlKjkuo7otKHnjK7ogIXouqvku73lsZXnpLrjgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJDb250cmlidXRvcnMvbXl3ZW4zNS1iZWVwLmpwZyIsCiAgICAibmFtZSI6ICJteXdlbjM1LWJlZXAiLAogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLAogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vbXl3ZW4zNS1iZWVwIiwKICAgICJub3RlIjogIumihOWFiOS4i+i9veeahOi0puWPt+WktOWDj++8m+S7heeUqOS6jui0oeeMruiAhei6q+S7veWxleekuuOAgiIKICB9LAogIHsKICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9vbGVrZWVwLnBuZyIsCiAgICAibmFtZSI6ICJvbGVrZWVwIiwKICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL29sZWtlZXAiLAogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiIKICB9LAogIHsKICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy9zb3ZhZWR2Nzc2LnBuZyIsCiAgICAibmFtZSI6ICJzb3ZhZWR2Nzc2IiwKICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL3NvdmFlZHY3NzYiLAogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiIKICB9LAogIHsKICAgICJmaWxlIjogIkNvbnRyaWJ1dG9ycy90OG51bWVuLmpwZyIsCiAgICAibmFtZSI6ICJ0OG51bWVuIiwKICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL3Q4bnVtZW4iLAogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIgogIH0sCiAgewogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL3l1bi5qcGciLAogICAgIm5hbWUiOiAieXVuIiwKICAgICJraW5kIjogImNvbnRyaWJ1dG9yIiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL3l1bmt1YW5nYW8iLAogICAgIm5vdGUiOiAi6aKE5YWI5LiL6L2955qE6LSm5Y+35aS05YOP77yb5LuF55So5LqO6LSh54yu6ICF6Lqr5Lu95bGV56S644CCIgogIH0sCiAgewogICAgImZpbGUiOiAiQ29udHJpYnV0b3JzL3pjbHVjYXMuanBnIiwKICAgICJuYW1lIjogInpjbHVjYXMiLAogICAgImtpbmQiOiAiY29udHJpYnV0b3IiLAogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vemNsdWNhcyIsCiAgICAibm90ZSI6ICLpooTlhYjkuIvovb3nmoTotKblj7flpLTlg4/vvJvku4XnlKjkuo7otKHnjK7ogIXouqvku73lsZXnpLrjgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy9kaXNjb3Vyc2UucG5nIiwKICAgICJuYW1lIjogIkRpc2NvdXJzZSIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2Rpc2NvdXJzZS9kaXNjb3Vyc2UvSEVBRC9pbWFnZXMvZGlzY291cnNlLXJlYWRtZS1sb2dvLnBuZyIsCiAgICAibm90ZSI6ICLljp/lp4vlrZfmoIfkv53nlZnvvJvnlYzpnaLpgJrov4cgQ3JvcHBlZEJpdG1hcCDpgInlj5blt6bkvqcgRCDmoIfor4bvvIgxMCwxMCw2Niw2Nu+8ieOAgiDlt7LnlKggMjU2IOiJsue0ouW8leWOi+e8qe+8jOS/neeVmeWwuuWvuOWPiumAj+aYjuiDjOaZr+OAgiIKICB9LAogIHsKICAgICJmaWxlIjogIlByb2plY3RzL29wZW5jdi5wbmciLAogICAgIm5hbWUiOiAiT3BlbkNWIiwKICAgICJraW5kIjogInByb2plY3QiLAogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vb3BlbmN2LnBuZz9zaXplPTEyOCIsCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/jgIIg5bey55SoIDI1NiDoibLntKLlvJXljovnvKnvvIzkv53nlZnlsLrlr7jlj4rpgI/mmI7og4zmma/jgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy9hdXRvaG90a2V5LnBuZyIsCiAgICAibmFtZSI6ICJBdXRvSG90a2V5IHYyIiwKICAgICJraW5kIjogInByb2plY3QiLAogICAgInNvdXJjZSI6ICJodHRwczovL2dpdGh1Yi5jb20vQXV0b0hvdGtleS5wbmc/c2l6ZT0xMjgiLAogICAgIm5vdGUiOiAi5LiK5ri45YWs5byA5qCH6K+G77yM5oyJ5Y6f5q+U5L6L57yp5bCP44CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiIKICB9LAogIHsKICAgICJmaWxlIjogIlByb2plY3RzL29ubnhydW50aW1lLnBuZyIsCiAgICAibmFtZSI6ICJPTk5YIFJ1bnRpbWUiLAogICAgImtpbmQiOiAicHJvamVjdCIsCiAgICAic291cmNlIjogImh0dHBzOi8vcmF3LmdpdGh1YnVzZXJjb250ZW50LmNvbS9taWNyb3NvZnQvb25ueHJ1bnRpbWUvSEVBRC9kb2NzL2ltYWdlcy9PTk5YX1J1bnRpbWVfbG9nb19kYXJrLnBuZyIsCiAgICAibm90ZSI6ICLljp/lp4vlrZfmoIfkv53nlZnvvJvnlYzpnaLpgJrov4cgQ3JvcHBlZEJpdG1hcCDpgInlj5blt6bkvqflm77lvaLvvIgyNCwyOCw4MCw4NO+8ieOAgiDlt7LnlKggMjU2IOiJsue0ouW8leWOi+e8qe+8jOS/neeVmeWwuuWvuOWPiumAj+aYjuiDjOaZr+OAgiIKICB9LAogIHsKICAgICJmaWxlIjogIlByb2plY3RzL3ZpaXBlci5wbmciLAogICAgIm5hbWUiOiAiVklJUEVSIiwKICAgICJraW5kIjogInByb2plY3QiLAogICAgInNvdXJjZSI6ICJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vQWxpYTUvVklJUEVSL0hFQUQvZG9jcy92aWlwZXIuc3ZnIiwKICAgICJub3RlIjogIuS4iua4uOWFrOW8gOagh+ivhu+8jOaMieWOn+avlOS+i+e8qeWwj++8m1NWRyDovazkuLogUE5H44CCIgogIH0sCiAgewogICAgImZpbGUiOiAiUHJvamVjdHMvdXNiaXAtd2luMi5wbmciLAogICAgIm5hbWUiOiAidXNiaXAtd2luMiIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL3ZhZGltZ3JuL3VzYmlwLXdpbjIvSEVBRC91c2Vyc3BhY2Uvd3VzYmlwL3Jlc291cmNlcy9VU0JpcC5zdmciLAogICAgIm5vdGUiOiAi5LiK5ri45YWs5byA5qCH6K+G77yM5oyJ5Y6f5q+U5L6L57yp5bCP77ybU1ZHIOi9rOS4uiBQTkfjgIIg5bey55SoIDI1NiDoibLntKLlvJXljovnvKnvvIzkv53nlZnlsLrlr7jlj4rpgI/mmI7og4zmma/jgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy96eGluZy1uZXQucG5nIiwKICAgICJuYW1lIjogIlpYaW5nLk5ldCIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL21pY2phaG4vWlhpbmcuTmV0L21hc3Rlci9JY29ucy9sb2dvLmpwZyIsCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/jgIIg5bey55SoIDI1NiDoibLntKLlvJXljovnvKnvvIzkv53nlZnlsLrlr7jlj4rpgI/mmI7og4zmma/jgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy9wc2QybGl2ZS5wbmciLAogICAgIm5hbWUiOiAiUFNEMkxpdmUgLyBwMmwtcnVudGltZSIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL3RzdW5laGltYXRvaS9wc2QybGl2ZS9IRUFEL2RvY3MvYnJhbmRpbmcvcHNkMmxpdmUtaWNvbi1tZXNoLnBuZyIsCiAgICAibm90ZSI6ICLkuIrmuLjlhazlvIDmoIfor4bvvIzmjInljp/mr5TkvovnvKnlsI/jgIIg5bey55SoIDI1NiDoibLntKLlvJXljovnvKnvvIzkv53nlZnlsLrlr7jlj4rpgI/mmI7og4zmma/jgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy9uZXd0b25zb2Z0LWpzb24ucG5nIiwKICAgICJuYW1lIjogIk5ld3RvbnNvZnQuSnNvbiIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0phbWVzTksvTmV3dG9uc29mdC5Kc29uL0hFQUQvRG9jL2ljb25zL2xvZ28uanBnIiwKICAgICJub3RlIjogIuS4iua4uOWFrOW8gOagh+ivhu+8jOaMieWOn+avlOS+i+e8qeWwj+OAgiDlt7Lml6DmjZ/ljovnvKnvvIzkv53nlZnljp/lsLrlr7jjgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy90b21seW4ucG5nIiwKICAgICJuYW1lIjogIlRvbWx5biIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiaHR0cHM6Ly94b29meC5naXRodWIuaW8vVG9tbHluL2ltZy9Ub21seW4ucG5nIiwKICAgICJub3RlIjogIuS4iua4uOmhueebruermeeCuSBMb2dv44CCIOW3suaXoOaNn+WOi+e8qe+8jOS/neeVmeWOn+WwuuWvuOOAgiIKICB9LAogIHsKICAgICJmaWxlIjogIlByb2plY3RzL3NjcmVlbmNhcHR1cmUucG5nIiwKICAgICJuYW1lIjogIlNjcmVlbkNhcHR1cmUiLAogICAgImtpbmQiOiAicHJvamVjdCIsCiAgICAic291cmNlIjogIlBsdWdpbnMvU2NyZWVuQ2FwdHVyZS9TY3JlZW5DYXB0dXJlLmV4ZSIsCiAgICAibm90ZSI6ICLku47ku5PlupPlhoXljp/niYjnqIvluo/mj5Dlj5blupTnlKjlm77moIfjgIIiCiAgfSwKICB7CiAgICAiZmlsZSI6ICJQcm9qZWN0cy92aWdlbS1idXMucG5nIiwKICAgICJuYW1lIjogIlZpR0VtIEJ1cyIsCiAgICAia2luZCI6ICJwcm9qZWN0IiwKICAgICJzb3VyY2UiOiAiUGx1Z2lucy9WaUdFbS9pbnN0YWxsZXIvVmlHRW1CdXMuZXhlIiwKICAgICJub3RlIjogIuS7juS7k+W6k+WGheWOn+eJiOWuieijheeoi+W6j+aPkOWPluW6lOeUqOWbvuagh+OAgiIKICB9LAogIHsKICAgICJmaWxlIjogIi4uL1NvZnQvcm10LnBuZyIsCiAgICAibmFtZSI6ICJSTVQiLAogICAgImtpbmQiOiAiYnJhbmQiLAogICAgInNvdXJjZSI6ICJSTVQg6aG555uu546w5pyJ5ZOB54mM5Zu+IiwKICAgICJub3RlIjogIlJNVCDoh6rouqvlk4HniYzlm77vvIzlhbHnlKjkuo4gUkVBRE1FIOWSjOi1nuWKqem7mOiupOWNoOS9je+8m+aXoOaNn+WOi+e8qeW5tuS/neeVmeWOn+WwuuWvuOOAgiIKICB9Cl0K">图片来源清单</a>。头像与 Logo 的嵌入规则见 <a download="README.md" href="data:text/markdown;base64,IyDlpLTlg4/kuI7pobnnm64gTG9nbwoKLSBgQ29udHJpYnV0b3JzL2DvvJrpmo/ljIXlhoXnva7nmoTotKHnjK7ogIXlpLTlg4/jgIIKLSBgUHJvamVjdHMvYO+8muesrOS4ieaWueW8gOa6kOmhueebruWumOaWueagh+ivhuOAggotIGBzb3VyY2VzLmpzb25g77ya5q+P5byg5Zu+54mH55qE5ZCN56ew44CB5p2l5rqQ5Y+K6L2s5o2i6K+05piO44CCCgrlm77niYfmj5DliY3lh4blpIflubbnurPlhaXku5PlupPvvJvnlYzpnaLmiZPlvIDml7bkuI3kuIvovb3ov5nkupvotYTmupDjgIJgTWFpbi9NYWluV2luZG93L1RoYW5rc1BhZ2UuYWhrYCDkvb/nlKjni6zljaDkuIDooYzjgIHmupDot6/lvoTkuLrlrZfpnaLph4/nmoQgYEZpbGVJbnN0YWxsYO+8jOe8luivkei/myBFWEUg5ZCO6YeK5pS+5YiwIGBDYWNoZS9BdmF0YXJzL2Ag5a+55bqU5a2Q55uu5b2V44CC5rqQ56CB6L+Q6KGM5pe25Y+v5Zue6YCA6K+75Y+W5pys55uu5b2V77yM5Y+R6KGM5YyF5LiN5L6d6LWW5aSW6YOoIGBJbWFnZXNgIOaIliBgRG9jc2DjgIIKCumhueebriBMb2dvIOaMieWOn+avlOS+i+aYvuekuu+8jOS4jeijgeWJquaIkOWchuW9ou+8m+i0oeeMruiAheWktOWDj+aMieWchuW9ouaYvuekuuOAguacquaJvuWIsOeLrOeri+WumOaWuSBMb2dvIOeahOmhueebrue7p+e7reS9v+eUqCBGbHVlbnQg5Zu+5qCH77yM6YG/5YWN5oqK5Liq5Lq65aS05YOP44CB6buY6K6kIGlkZW50aWNvbiDmiJbnlYzpnaLmiKrlm77lvZPkvZzpobnnm64gTG9nb+OAggoKUk1UIOiHqui6q+WTgeeJjOWbviBgLi4vU29mdC9ybXQucG5nYCDlkIzml7bnlKjkuo7lpJror63oqIAgUkVBRE1FIOWSjOS8geS4mui1nuWKqem7mOiupOWNoOS9jeOAgum7mOiupOWNoOS9jemAmui/hyBgTWFpbi9STVRVdGlsLmFoa2Ag55qEIGBGaWxlSW5zdGFsbGAg6YeK5pS+6IezIGBJbWFnZXMvU3BvbnNvci9ybXQucG5nYO+8m+ecn+WunuS8geS4mui1nuWKqSBMb2dvIOS7jeaMieacjeWKoeWZqOWQjeWNleS7jiBgU3BvbnNvci56aXBgIOS4i+i9veiHsyBgSW1hZ2VzL1Nwb25zb3IvYOOAggoK5pu05paw5Zu+54mH5pe25ZCM5q2l5qC45a+5IGBzb3VyY2VzLmpzb25g44CBYEZpbGVJbnN0YWxsYCDmuIXljZXjgIFSRUFETUUg55u45a+56Lev5b6E77yM5bm26aqM6K+B57yW6K+R56iL5bqP5Zyo5rKh5pyJ5aSW6YOo5Zu+54mH55uu5b2V5pe25LuN5Y+v5pi+56S644CCCgrlvZPliY0gMjMg5Liq5byA5rqQ6aG555uu5Lit77yMMTMg6aG55bGV56S6IExvZ2/vvJvku6XkuIsgMTAg6aG557y65bCR54us56uL5qCH6K+G5oiW6ZW/5a2X5qCH57yp5bCP5ZCO5LiN5riF5pmw77yM5L2/55SoIEZsdWVudCDlm77moIfvvJpzaGVycGEtb25ueOOAgWFoazJfbGli44CBUmFwaWRPQ1LjgIFBSEstWEFNTOOAgVRlc3NlcmFjdCBPQ1LjgIFQYWRkbGVPQ1LjgIFJbnRlcmNlcHRpb27jgIFBdXRvSG90SW50ZXJjZXB0aW9u44CBTGVwdG9uaWNh44CBU2RjYi5TaW1kUGFkZGxlT0NS44CCCgpEaXNjb3Vyc2Ug5LiOIE9OTlggUnVudGltZSDku4XlnKjnlYzpnaLkuK3oo4Hlj5blt6bkvqflm77lvaLvvIzljp/lp4vlm77niYfkv53nlZnvvJtSYXBpZE9DUuOAgVBhZGRsZU9DUiDkvb/nlKjmloflrZfor4bliKsgRmx1ZW50IOWbvuagh+OAggoKUE5HIOS8mOWFiOaXoOaNn+WOi+e8qe+8m+mAguWQiOeahOmhueebruagh+ivhuS9v+eUqCAyNTYg6Imy57Si5byV5Y6L57yp77yM5L+d55WZ5bC65a+444CB6YCP5piO6IOM5pmv5LiO55WM6Z2i6KOB5YiH5Z2Q5qCH44CC5bey6L6D5bCP55qEIEpQRUcg5aS05YOP5L+d55WZ5Y6f57yW56CB77yM6YG/5YWN6YeN5aSN5pyJ5o2f5Y6L57yp44CCCg==">资源说明</a>。</p>
 <p>开源项目有适合小尺寸显示的官方 Logo 时优先显示 Logo，保持原始宽高比；Discourse、ONNX Runtime 在界面中裁取左侧图形；未找到独立标识的项目继续显示匹配用途的 Fluent 图标。RMT 项目 Logo 已显示在各语言 README 顶部。</p>
 <p>当前 23 个开源项目中，13 项显示 Logo；以下 10 项缺少独立标识或长字标不适合小尺寸显示，保留 Fluent 图标：sherpa-onnx、ahk2_lib、RapidOCR、AHK-XAML、Tesseract OCR、PaddleOCR、Interception、AutoHotInterception、Leptonica、Sdcb.SimdPaddleOCR。</p>
 <h2>发行包与缓存</h2>
