@@ -14,7 +14,7 @@ internal sealed class RmtFirstFrame
     [ThreadStatic] static IntPtr latestInteractive;
     readonly Window window;
     readonly IntPtr hwnd;
-    readonly bool startHidden;
+    readonly bool startHidden, useRevealTimeout;
     readonly DispatcherPriority revealPriority;
     readonly Action beforeReveal;
     readonly Action afterReveal;
@@ -52,9 +52,13 @@ internal sealed class RmtFirstFrame
         var background = window.Background as SolidColorBrush;
         if (!window.AllowsTransparency && source != null && source.CompositionTarget != null && background != null)
             source.CompositionTarget.BackgroundColor = background.Color;
+        // 主窗直接显示。保留首帧就绪通知，不设置 DWM 遮罩或透明度。
+        bool mainWindow = true.Equals(window.Resources["RmtMainFirstFrame"]);
+        useRevealTimeout = mainWindow || true.Equals(window.Resources["RmtRevealTimeout"]);
+        if (mainWindow) return;
         try
         {
-            int cloak = 1; // DWMWA_CLOAK: continue rendering, but do not present the unfinished HWND.
+            int cloak = 1;
             cloaked = AhkWpfEngine.DwmSetWindowAttribute(hwnd, 13, ref cloak, 4) == 0;
         }
         catch { }
@@ -122,18 +126,11 @@ internal sealed class RmtFirstFrame
 
     public void CompleteInitialization()
     {
-        if (finished)
-        {
-            // 首次解除遮罩失败时，主窗可请求重试，不重复触发显示、激活或就绪事件。
-            if (cloaked && window.IsLoaded && true.Equals(window.Resources["RmtMainFirstFrame"]))
-                RemoveCloak();
-            return;
-        }
+        if (finished) return;
         initialized = true;
         // 桌面登录期间可能没有 ContentRendered 或下一次 Rendering。
         // 仅在指定窗口初值已回填后计时，正常揭盖和关闭都会撤销定时器。
-        if (revealTimeout == null && (true.Equals(window.Resources["RmtMainFirstFrame"])
-            || true.Equals(window.Resources["RmtRevealTimeout"])))
+        if (revealTimeout == null && useRevealTimeout)
         {
             revealTimeout = new DispatcherTimer(TimeSpan.FromSeconds(1),
                 DispatcherPriority.Loaded, EnsureWindowRevealed, window.Dispatcher);

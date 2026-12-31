@@ -182,7 +182,7 @@ OnOpen() {
     }
 
     try CfgWrite(false, SettingFile, SettingSection, "IsReload")
-    ; HWND 回传时首帧仍可能被 DWM 遮住，等揭盖后再显示并激活，避免窗口留在其它应用后面。
+    ; 确认主窗可见并激活。
     RequestMainWindowShow(MyMainWin.ui)
 }
 
@@ -195,7 +195,6 @@ CancelMainWindowShow(ui) {
 
 RequestMainWindowShow(ui) {
     CancelMainWindowShow(ui)
-    ui._nextRevealRetry := A_TickCount + 3000
     ui._showMainTick := ShowMainWindowAfterFirstFrame.Bind(ui, A_TickCount + 30000)
     SetTimer(ui._showMainTick, -1)
 }
@@ -218,12 +217,6 @@ ShowMainWindowAfterFirstFrame(ui, deadline) {
     ; 登录高峰中界面进程可能暂时繁忙。只恢复有效主窗，不强制解除系统的虚拟桌面遮罩。
     shown := false
     flags := XamlWin._CloakFlags(hwnd)
-    ; 仅由引擎解除自己的首帧遮罩。系统或虚拟桌面隐藏的窗口仍等待系统恢复。
-    if (flags == 1 && MyMainWin._revealDone && A_TickCount >= ui._nextRevealRetry) {
-        ui._nextRevealRetry := A_TickCount + 5000
-        RMTLogUi("主窗口", "首帧仍被应用隐藏，重试显示 hwnd=" hwnd, RMT_LV_WARN)
-        try ui.Update("Window", "InitialUpdateComplete", "")
-    }
     if (!flags) {
         if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") || DllCall("user32\IsIconic", "Ptr", hwnd, "Int")) {
             ; ShowWindowAsync 成功仅代表请求已投递，确认真正可见后停止重试。

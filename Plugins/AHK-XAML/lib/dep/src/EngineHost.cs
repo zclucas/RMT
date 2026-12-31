@@ -2175,6 +2175,8 @@ public partial class AhkWpfEngine
             if (isDaemon)
             {
                 win.Show();
+                if (startHidden && true.Equals(win.Resources["RmtMainFirstFrame"]))
+                    ShowWindow(new WindowInteropHelper(win).Handle, 0);
             }
             else
             {
@@ -2195,6 +2197,8 @@ public partial class AhkWpfEngine
                 if (startHidden)
                     win.ShowActivated = false;
                 win.Show();
+                if (startHidden && true.Equals(win.Resources["RmtMainFirstFrame"]))
+                    ShowWindow(new WindowInteropHelper(win).Handle, 0);
             }
             else
             {
