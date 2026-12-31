@@ -57,7 +57,9 @@ def review_changes(run, version, mcp):
     source = changes.inspect_rmt(rows, owners, None, base)
     plugin = changes.inspect_mcp(rows, owners, None, mcp_base, mcp)
     guides = load(mcp / "src/RMTMcps.Core/instruction-guides.json")
-    report = [["版本", "基准", "指令", "变更摘要", "配置升级", "说明文档", "MCP", "来源", "问题"]]
+    labels = ("配置升级", "说明文档", "MCP", "知识库")
+    report = [["版本", "基准", "指令", "变更摘要", *labels, "来源", "问题"]]
+    articles = {p.relative_to("Docs").as_posix() for p in Path("Docs/Knowledge").rglob("*.md") if p.is_file()}
     records = {}
     for line in read("Docs/指令变更清单.md").splitlines():
         if not line.startswith("| "):
@@ -65,7 +67,10 @@ def review_changes(run, version, mcp):
         fields = [v.strip() for v in line.strip("|").split("|")]
         if fields[0] != version:
             continue
-        check(len(fields) == 6 and fields[1] not in records, "指令验收行格式错误或重复 " + line)
+        # 旧表缺少最后一列时仍生成报告，逐条指出未验收的知识库。
+        if len(fields) == 3 + len(labels) - 1:
+            fields.append("")
+        check(len(fields) == 3 + len(labels) and fields[1] not in records, "指令验收行格式错误或重复 " + line)
         records[fields[1]] = fields[2:]
 
     for name in sorted(source.keys() | plugin.keys()):
@@ -82,16 +87,21 @@ def review_changes(run, version, mcp):
                     inputs[reason] = None
         payload = json.dumps([version, tag, name, inputs], ensure_ascii=False, sort_keys=True)
         stamp = hashlib.sha256(payload.encode()).hexdigest()[:16]
-        saved, *evidence = records.get(name, ["", "", "", ""])
+        saved, *evidence = records.get(name, [""] * (1 + len(labels)))
         issues = [] if stamp == saved else ["变更未登记或验收已过期"]
-        for label, value in zip(report[0][4:7], evidence):
-            if not re.fullmatch(r"(已更新|已验证|无需修改) .+", value) or "待办" in value:
+        for label, value in zip(labels, evidence):
+            if label == "知识库" and not value.startswith("无需修改 "):
+                links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", value)
+                if not links or any(link.split("#")[0] not in articles for link in links):
+                    issues.append("知识库缺少有效文章链接")
+                value = re.sub(r"\[[^\]]+\]\([^)]+\)", "", value).strip()
+            if not re.fullmatch(r"(已更新|已验证|无需修改) .+", value) or re.search("待办|待更新|待验证|待处理", value):
                 issues.append(label + "缺处理结论或依据")
         report.append([version, tag, name, stamp, *evidence, "、".join(inputs), "；".join(issues)])
     save(run / "command-review.csv", report)
     failed = [row[2] for row in report[1:] if row[-1]]
     check(not failed, "指令变更未验收：" + "、".join(failed) + "，见 command-review.csv")
-    return f"{tag} 以来 {len(report)-1} 项均已核对升级、说明和 MCP"
+    return f"{tag} 以来 {len(report)-1} 项均已核对配置升级、说明文档、MCP 和知识库"
 
 
 def inventory(run):

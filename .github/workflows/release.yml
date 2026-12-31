@@ -138,7 +138,15 @@ jobs:
             throw "Expected one non-empty changelog section for $env:GITHUB_REF_NAME."
           }
           $notesPath = Join-Path $env:RUNNER_TEMP 'rmt-release-notes.md'
-          $notes = $sections[0].Value.Trim() -replace '(?m)(^-[^\r\n]+)\r?\n(?:[ \t]*\r?\n)+(?=- )', ('$1' + "`n")
+          $notes = $sections[0].Value.Trim()
+          if ($env:RMT_TAG_VERSION -eq '1.3F9') {
+            $previous = [regex]::Matches($changelog, '(?ms)^##[ \t]+RMT[ \t]*v1\.3F8[ \t]*更新内容[ \t]*\r?\n(?<body>.*?)(?=^##[ \t]+|\z)')
+            if ($previous.Count -ne 1 -or [string]::IsNullOrWhiteSpace($previous[0].Groups['body'].Value)) {
+              throw 'Expected one non-empty 1.3F8 changelog section for the 1.3F9 patch release.'
+            }
+            $notes += "`n`n" + $previous[0].Value.Trim()
+          }
+          $notes = $notes -replace '(?m)(^-[^\r\n]+)\r?\n(?:[ \t]*\r?\n)+(?=- )', ('$1' + "`n")
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
 
       - name: 规范 Release 描述与完整变更链接
