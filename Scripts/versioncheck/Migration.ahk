@@ -215,6 +215,7 @@ try {
     IniWrite("Legacy",legacy "\MainSettings.ini","UserSettings","CurSettingName")
     Assert(Compat_ReadVersion(legacy) == "1.2.2","INI detection remains authoritative without ConfigVersion")
     CheckProfileOperations()
+    CheckUpdateRollback()
     CheckMergeRollback()
     CheckLegacyMergeSource()
     CheckProfileSafety()
@@ -326,6 +327,33 @@ CheckProfileOperations() {
     Assert(result && !FileExist(missing) && FileRead(result.Backup "\Demo\Images\missing.png") == "current", "never borrow current image")
     Assert(ReadMacroTotalCount(result.Backup "\MainSettings.toml") == 35 && result.MacroTotalCount == 27, "restore preserves separate counts")
     Assert(JSON.parse(CfgRead(root "\Demo\Search.toml", SettingSection, "搜索1"), , false).SearchImagePath == missing, "keep missing reference")
+}
+
+CheckUpdateRollback() {
+    global TestRoot, RMT_VERSION
+    root := TestRoot "\rollback"
+    DirCreate(root "\Thread")
+    program := root "\RMT.exe"
+    FileAppend("installed", program, "UTF-8-RAW")
+    Assert(!RmtUpdate.PreviousAt(root, program), "no rollback for clean install")
+    name := "Update-1.3F7-20261229121314-1234-123456"
+    for folder in [name, "Update-1.2.2-20261228121314-1-2", "Update-1.3F9-20261230121314-1-2", "Manual-20261230121314-1-Test"] {
+        path := root "\SettingOld\" folder
+        DirCreate(path)
+        FileAppend("[UserSettings]", path "\MainSettings.toml", "UTF-8-RAW")
+    }
+    old := RmtUpdate.PreviousAt(root, program)
+    Assert(old.Dir == "" && old.Config == name && old.Version == "1.3F7", "legacy update settings only")
+    FileAppend("updater", root "\Thread\Update.exe", "UTF-8-RAW")
+    stageName := ".rmt-update-0123456789abcdef0123456789abcdef"
+    stage := root "\" stageName
+    DirCreate(stage "\backup")
+    FileAppend("old", stage "\backup\RMT.exe", "UTF-8-RAW")
+    record := {From:"1.3F7", To:RMT_VERSION, Config:name, Original:"RMT.exe", Installed:RmtPaths.FileSha256(program)}
+    FileAppend(JSON.stringify(record, 0), stage "\previous.json", "UTF-8")
+    Assert(RmtUpdate.PreviousAt(root, program).Dir == stageName, "full rollback takes priority")
+    FileAppend("changed", program)
+    Assert(RmtUpdate.PreviousAt(root, program).Dir == "", "mismatched program never triggers automatic rollback")
 }
 
 CheckMergeRollback() {

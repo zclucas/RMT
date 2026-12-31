@@ -1089,6 +1089,7 @@ RMT {} 的现有配置将被整体替换，不与迁入的配置合并。需要�
 下一步还需再次确认，当前不会执行回退。=Se pedirá otra confirmación antes de comenzar.
 继续回退=Continuar restauración
 确定回退到 RMT v{} 并重启？程序和配置将恢复到 {} 升级前的状态。此操作不可逆。=¿Volver a RMT v{} y reiniciar? El programa y la configuración volverán al estado anterior a la actualización del {}. Esta acción es irreversible.
+没有可用的旧版程序快照。请单独运行 RMT v{}，导入以下配置备份。=No hay una copia del programa anterior. Ejecute RMT v{} por separado e importe la siguiente copia de la configuración.
 回退记录已失效，请重新打开软件检查。=El registro de restauración ya no es válido. Reinicia RMT para volver a comprobarlo.
 再次确认=Confirmar de nuevo
 回退并重启=Volver y reiniciar

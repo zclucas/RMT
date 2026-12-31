@@ -219,24 +219,57 @@ class RmtUpdate {
         return backup
     }
 
-    ; 只识别已提交、目标为当前版本的替换事务。普通整包下载和失败的更新没有此记录。
     static Previous() {
-        if !A_IsCompiled || !FileExist(RmtPaths.Script("Thread\Update.exe"))
+        if !A_IsCompiled
             return false
-        loop files, RmtPaths.Script(".rmt-update-*"), "D" {
+        return this.PreviousAt(RmtPaths.Script(), RmtPaths.ScriptFile)
+    }
+
+    static PreviousAt(root, program) {
+        if FileExist(RmtPaths.Join(root, "Thread\Update.exe")) {
+            snapshot := this.ProgramSnapshot(root, program)
+            if snapshot
+                return snapshot
+        }
+        ; 1.3F7 等旧更新器完成替换后只保留配置。仅提供人工恢复入口，不交给更新器。
+        latest := false
+        current := RmtRelease.Version(RMT_VERSION)
+        loop files, RmtPaths.Join(root, "SettingOld\Update-*"), "D" {
+            if InStr(A_LoopFileAttrib, "L") || !RegExMatch(A_LoopFileName, "^Update-([\d.F]+)-(\d{14})-\d+-\d+$", &m)
+                continue
+            version := RmtRelease.Version(m[1])
+            if (!version || RmtRelease.Compare(version, current) >= 0 || (latest && latest.UpdatedAt >= m[2]))
+                continue
+            try {
+                path := A_LoopFileFullPath
+                Compat_RejectReparseAncestors(path)
+                if (FormatTime(m[2], "yyyyMMddHHmmss") != m[2]
+                    || !(FileExist(RmtPaths.Join(path, "MainSettings.toml")) || FileExist(RmtPaths.Join(path, "MainSettings.ini"))))
+                    continue
+                latest := {Dir:"", Version:version.label, Config:A_LoopFileName, UpdatedAt:m[2]}
+            }
+        }
+        return latest
+    }
+
+    ; 自动回退只接受当前程序对应的已提交事务。
+    static ProgramSnapshot(root, program) {
+        loop files, RmtPaths.Join(root, ".rmt-update-*"), "D" {
             dir := A_LoopFileName
             if !RegExMatch(dir, "^\.rmt-update-[a-f0-9]{32}$") || InStr(A_LoopFileAttrib, "L")
                 continue
             try {
                 path := A_LoopFileFullPath
+                if FileExist(RmtPaths.Join(path, "pending.json"))
+                    continue
                 recordPath := RmtPaths.Join(path, "previous.json")
                 record := JSON.parse(FileRead(recordPath, "UTF-8"), , false)
                 if (record.To != RMT_VERSION || !RmtRelease.Version(record.From)
                     || !RegExMatch(record.Config, "^Update-[\d.F-]+$") || !RegExMatch(record.Original, "i)^RMT(?:v[\d.F]+)?\.exe$")
                     || !FileExist(RmtPaths.Join(path, "backup\" record.Original))
-                    || !FileExist(RmtPaths.Script("SettingOld\" record.Config "\MainSettings.toml")))
+                    || !FileExist(RmtPaths.Join(root, "SettingOld\" record.Config "\MainSettings.toml")))
                     continue
-                if (record.Installed = RmtPaths.FileSha256(RmtPaths.ScriptFile))
+                if (record.Installed = RmtPaths.FileSha256(program))
                     return {Dir: dir, Version: record.From, Current: record.To, Original: record.Original,
                         Config: record.Config, UpdatedAt: this.UpgradeTime(record, recordPath)}
             }
@@ -257,6 +290,19 @@ class RmtUpdate {
 
     static Rollback(previous, owner) {
         try {
+            if (previous.Dir == "") {
+                latest := this.Previous()
+                if (!latest || latest.Dir != "" || latest.Config != previous.Config)
+                    throw Error(GetLang("回退记录已失效，请重新打开软件检查。"))
+                config := RmtPaths.Script("SettingOld\" latest.Config)
+                message := Format(GetLang("没有可用的旧版程序快照。请单独运行 RMT v{}，导入以下配置备份。"), latest.Version) "`n`n" config
+                if (RmtDialog.Choose(message, GetLang("版本回退"), [GetLang("取消"), GetLang("打开目录")], owner, 0, 1) == 2) {
+                    Compat_RejectReparseAncestors(config)
+                    if DirExist(config)
+                        Run('explorer.exe "' config '"')
+                }
+                return
+            }
             if !SettingMgrGui.ConfirmRollback(previous, owner)
                 return
             ; 界面打开期间备份可能已被移除或替换，不能回退到未经确认的记录。
