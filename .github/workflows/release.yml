@@ -22,6 +22,7 @@ on:
           - build-only
           - release-notes
           - shared-url
+          - pet-common
           - consolidate-common
           - complete-catalogs
           - presentation
@@ -731,7 +732,7 @@ jobs:
       contents: write
       actions: read
     name: 资源管理
-    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
+    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'pet-common' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -776,6 +777,12 @@ jobs:
             'sponsor-cleanup' {
               & $pythonCommand -u .github/scripts/sync_gitcode_assets.py sponsor-cleanup
             }
+            'pet-common' {
+              $petDir = Join-Path $env:RUNNER_TEMP 'pet-common'
+              & $pythonCommand -B -X utf8 Scripts/SyncPetActions.py --check --output $petDir
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              & $pythonCommand -u .github/scripts/resource_layout.py pet-common --directory $petDir
+            }
             'shared-url' {
               if (-not $env:ASSET_NAME -or -not $env:SOURCE_URL -or $env:SOURCE_SHA256 -cnotmatch '^[0-9a-f]{64}$') {
                 throw 'shared-url 必须提供附件名、公开下载地址及 64 位小写 SHA-256。'
@@ -813,7 +820,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GITCODE_TOKEN: ${{ secrets.GITCODE_RELEASE }}
       GIT_TERMINAL_PROMPT: '0'
-      SYNC_OPERATION: ${{ needs.cleanup.result == 'success' && 'mirror-all' || inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
+      SYNC_OPERATION: ${{ needs.cleanup.result == 'success' && 'mirror-all' || inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'pet-common' && 'pet-common' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
     steps:
       - name: 检出同步脚本
         uses: actions/checkout@v6
@@ -845,7 +852,9 @@ jobs:
           ASSET_NAME: ${{ inputs.asset_name }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:SYNC_OPERATION -eq 'sync') {
+          if ($env:SYNC_OPERATION -eq 'pet-common') {
+            python3 -u .github/scripts/sync_gitcode_assets.py pet-common --repo RMTAssets --workers 2 --output "$env:RUNNER_TEMP/gitcode-common.json"
+          } elseif ($env:SYNC_OPERATION -eq 'sync') {
             if (-not $env:RELEASE_TAG -or -not $env:ASSET_NAME) { throw '定向同步必须提供标签和附件名。' }
             python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --tag $env:RELEASE_TAG --asset-name $env:ASSET_NAME
           } elseif ($env:SYNC_OPERATION -eq 'metadata') {

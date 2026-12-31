@@ -421,6 +421,7 @@ def mirror_model(tag, asset):
 
 
 def sync(tags=None, asset_name='', workers=4, files_only=False):
+    selected = {asset_name} if isinstance(asset_name, str) else set(asset_name)
     sources = source_releases(tags)
     if not sources or (tags and set(tags) != {r['tag_name'] for r in sources}):
         raise ValueError('A selected published release is absent')
@@ -431,9 +432,9 @@ def sync(tags=None, asset_name='', workers=4, files_only=False):
         tag = source['tag_name']
         originals = [a for a in pages(gh, '/releases/' + str(source['id']) + '/assets')
                      if a.get('state') == 'uploaded' and not re.search(r'\.(?:parts\.json|part\d{4})$', a['name'])
-                     and (not asset_name or a['name'] == asset_name)
+                     and (not asset_name or a['name'] in selected)
                      and (not files_only or a['name'] not in ('A-Assets.json', 'resources.json'))]
-        if not originals and asset_name:
+        if asset_name and {a['name'] for a in originals} != selected:
             raise ValueError('Selected ordinary original attachment is absent')
         ensure_release(source)
         expected_by_tag[tag] = (source, originals)
@@ -740,7 +741,7 @@ def prepare_model(preferred='auto'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=('consolidate-common', 'model', 'sync', 'metadata', 'sponsor-cleanup'))
+    parser.add_argument('mode', choices=('consolidate-common', 'model', 'pet-common', 'sync', 'metadata', 'sponsor-cleanup'))
     parser.add_argument('--repo', choices=('RMT', 'RMTAssets'), default='RMTAssets')
     parser.add_argument('--tag', default='')
     parser.add_argument('--tags', default='')
@@ -774,6 +775,12 @@ if __name__ == '__main__':
                 if choice not in ('lfs', 'zip', 'parts', 'github'):
                     raise ValueError('Invalid configured model transport')
             result = prepare_model(choice)
+        elif args.mode == 'pet-common':
+            from resource_layout import CATALOG, pet_names
+            names = pet_names()
+            if not names:
+                raise ValueError('No pet archives declared')
+            result = dict(status='passed', assets=sync(['Common'], names | {CATALOG}, args.workers))
         elif args.mode == 'metadata':
             result = sync_metadata()
         else:

@@ -217,7 +217,7 @@ class RmtExtensionCatalog {
             files.Push("actions.tsv")
             category := peripheral ? "peripheral" : "pet"
             pet := this.Bundle("pet-" StrLower(pack.folder), title, category, pack.archive, pack.bytes,
-                RmtPaths.Join(root, pack.folder), files, description, RmtAssetsReleaseTag())
+                RmtPaths.Join(root, pack.folder), files, description, "Common")
             pet.icon := peripheral ? 0xE7FC : 0xE768
             ; 下载地址指向首个附件，本地缓存是自动合并后的完整 ZIP。
             pet.archive := "Pet" pack.folder ".zip"

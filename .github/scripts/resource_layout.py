@@ -594,10 +594,12 @@ def validate_build_coverage(directory, known, tags):
         names = {p.name for p in (directory / ('RMTAssets_' + arch)).glob('*.zip')}
         if tag in known:
             expected = set(known[tag]['build_assets'])
+            names -= pet_names() - expected
             exact = True
         elif existing_family:
             sibling = next(known[t] for t in tags if t in known)
             expected = set(sibling['build_assets'])
+            names -= pet_names() - expected
             if arch == 'x86':
                 expected.discard('Translate.zip')
             exact = False
@@ -613,6 +615,29 @@ def validate_build_coverage(directory, known, tags):
             validate_retired_files(path)
 
 
+def pet_names():
+    return {name for name in POLICY['universal'] if name.startswith('Pet') and name.endswith('.zip')}
+
+
+def publish_pet(store, directory):
+    """Update only pet ZIPs and their records in the existing shared catalog."""
+    names = pet_names()
+    if not names or {p.name for p in directory.iterdir()} != names or not names <= set(POLICY['shared']):
+        raise ValueError('Incomplete or unexpected pet archives')
+    catalog = store.catalog('Common')
+    if not catalog:
+        raise ValueError('Missing Common catalog')
+    for name in names:
+        validate_upload_size(directory / name)
+    known = catalogs(store)
+    for name in sorted(names):
+        catalog['assets'][name] = publish_shared(store, known, 'Common', name, directory / name)
+    path = store.directory / 'Common-resources.json'
+    path.write_text(json.dumps(catalog, ensure_ascii=True, indent=2) + '\n', encoding='utf-8')
+    store.put('Common', CATALOG, path, replace=True)
+    return dict(status='passed', assets=sorted(names))
+
+
 def publish(store, directory, phase='all'):
     info = json.loads((directory / 'release-info.json').read_text(encoding='utf-8-sig'))
     known = catalogs(store)
@@ -623,6 +648,8 @@ def publish(store, directory, phase='all'):
     latest = max((version_key(tag) for tag in known), default=())
     if any(version_key(tag) < latest and tag not in known for tag in new_tags):
         raise ValueError('Stale release replay cannot change shared resources')
+    # Pet animations have one Common generation, independent of version and CPU.
+    pets = pet_names()
     if phase in ('patch', 'common'):
         scope = 'Patch' if phase == 'patch' else 'Common'
         store.ensure(scope)
@@ -632,6 +659,11 @@ def publish(store, directory, phase='all'):
                 destination = (tag if path.name in POLICY['versioned'] else
                                'Patch' if path.name in POLICY['patch'] else 'Common')
                 if destination != scope:
+                    continue
+                if path.name in pets:
+                    if arch == 'x64' and not any(t in known for t in new_tags):
+                        publish_shared(store, known, scope, path.name, path)
+                        published.append(path.name)
                     continue
                 # A replay or a half-published family must retain its original shared generation.
                 if tag in known or any(other in known for other in new_tags):
@@ -652,6 +684,13 @@ def publish(store, directory, phase='all'):
     for tag, arch in zip(new_tags, ('x64', 'x86')):
         source = directory / ('RMTAssets_' + arch)
         paths = sorted(source.glob('*.zip'))
+        # Preserve historical pins on replay, but do not add pet pins to new versions.
+        historical = known.get(tag, {}).get('build_assets', [])
+        if phase == 'all' and arch == 'x64' and not any(t in known for t in new_tags):
+            for path in paths:
+                if path.name in pets:
+                    publish_shared(store, known, 'Common', path.name, path)
+        paths = [path for path in paths if path.name not in pets or path.name in historical]
         sibling_tag = next((other for other in new_tags if other != tag and other in known), None)
         resuming_family = tag not in known and sibling_tag is not None
         entries = (frozen_globals(store, tag, sibling_tag, known[sibling_tag])
@@ -866,7 +905,7 @@ def normalize_resources(store):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=('consolidate-common', 'migrate', 'publish', 'shared', 'shared-url', 'complete-catalogs', 'normalize', 'presentation', 'rebuild-presentation', 'plan-presentation', 'catalog-names', 'retire-obsolete', 'restore-stable'))
+    parser.add_argument('mode', choices=('consolidate-common', 'migrate', 'pet-common', 'publish', 'shared', 'shared-url', 'complete-catalogs', 'normalize', 'presentation', 'rebuild-presentation', 'plan-presentation', 'catalog-names', 'retire-obsolete', 'restore-stable'))
     parser.add_argument('--directory', type=Path)
     parser.add_argument('--scope', choices=('Common', 'Patch'))
     parser.add_argument('--url')
@@ -921,6 +960,8 @@ if __name__ == '__main__':
                 result = update_shared(store, catalogs(store), args.scope, incoming)
             elif not args.directory:
                 raise ValueError('--directory is required')
+            elif args.mode == 'pet-common':
+                result = publish_pet(store, args.directory)
             elif args.mode == 'publish':
                 result = publish(store, args.directory, args.phase)
             else:

@@ -379,6 +379,10 @@ function Receive-PetBundle([string]$Prefix, [int]$Count) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $catalog = Get-ResourceCatalog
     $names = @(1..$Count | ForEach-Object { "{0}_{1}of{2}.zip" -f $Prefix, $_, $Count })
+    # A running instance can predate the publication of a new set of volumes.
+    if ($ResourceTag -ceq 'Common' -and ($names | Where-Object { !$catalog.assets.$_ })) {
+        $catalog = Get-ResourceCatalog -Refresh
+    }
     $total = 0L
     foreach ($name in $names) {
         $asset = $catalog.assets.$name
