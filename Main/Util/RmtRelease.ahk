@@ -45,6 +45,21 @@ class RmtRelease {
             bytes: IsInteger(bytes) && bytes > 0 ? Integer(bytes) : 0}
     }
 
+    ; 按版本计时。任一站点发布超过一小时，同版本已同步的附件都可选。
+    static Ready(assets, now := A_NowUTC) {
+        versions := Map(), ready := []
+        for asset in assets {
+            if (asset.HasOwnProp("publishedUtc") && IsTime(asset.publishedUtc)
+                && DateDiff(now, asset.publishedUtc, "Seconds") > 3600)
+                versions[asset.version.label] := true
+        }
+        for asset in assets {
+            if versions.Has(asset.version.label)
+                ready.Push(asset)
+        }
+        return ready
+    }
+
     static Select(assets, current, installedArch, has64Bit, automatic, skippedStable := "", skippedPreview := "") {
         stable := "", preview := ""
         for asset in assets {

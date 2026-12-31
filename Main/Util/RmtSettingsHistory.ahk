@@ -142,14 +142,11 @@ class RmtSettingsHistory {
         if (version == "" && RegExMatch(dir, "i)\\RMTv([\d.F]+)$", &match))
             version := match[1]
         ; INI 格式号只能说明迁移阶段，已知安装版本时需额外检查实际版本。
-        current := RmtRelease.Version(RMT_VERSION)
-        if (version != "") {
-            release := Compat_SupportedVersion(version)
-            if !release || RmtRelease.Compare(release, current) >= 0
-                return false
-        }
+        ; 同版本的其他安装目录也可迁移，当前目录已由 Sources 排除。
+        if (version != "" && !Compat_SupportedVersion(version))
+            return false
         info := this.Inspect(path, version)
-        if (!info || info.Marker == "" || RmtRelease.Compare(RmtRelease.Version(info.Marker), current) >= 0)
+        if (!info || info.Marker == "")
             return false
         label := legacy && version != "" ? version : info.Marker
         return {Path: path, Label: "RMTv" label, Version: version, Count: info.Profiles.Length}
@@ -337,6 +334,15 @@ class RmtSettingsHistory {
         if !latest || latest.Marker != row.Version || latest.Profiles.Length != row.Count || latest.Selected !== row.Selected
             throw Error(GetLang("来源配置已变化，请重新选择。"))
         return {Signature:signature}
+    }
+
+    static DeleteBackup(row, signature) {
+        SplitPath(row.Path, &name, &parent)
+        attrs := DirExist(row.Path)
+        if (parent != RmtPaths.App("SettingOld") || !attrs || !this._IsBackupDir(name, attrs)
+            || !(this.ReviewBackup(row).Signature == signature))
+            throw Error(GetLang("来源配置已变化，请重新选择。"))
+        DirDelete(row.Path, true)
     }
 
     static _List() {

@@ -235,7 +235,7 @@ class SettingMgrGui {
         this._AddBtn(nav, "BtnHistory", GetLang("备份记录"))
         nav.Add("TextBlock").Text(GetLang("配置工具")).Foreground("{DynamicResource TextSub}").Margin("12,20,0,6").FontSize(12)
         this._AddBtn(nav, "BtnMerge", GetLang("合并导入"))
-        this._AddBtn(nav, "BtnReplace", GetLang("配置迁移")).ToolTip(GetLang("迁移本地旧版配置，使其适配当前版本"))
+        this._AddBtn(nav, "BtnReplace", GetLang("配置迁移")).ToolTip(GetLang("从其他安装目录迁移同版本或兼容旧版的配置"))
         if this.rollback
             this._AddBtn(nav, "BtnRollback", GetLang("版本回退"))
         this._AddBtn(side, "BtnOpenRepo", GetLang("共享仓库")).Grid_Row(2)
@@ -631,7 +631,7 @@ class SettingMgrGui {
     _UpgradeSteps(page, active) {
         steps := page.Add("Grid").Margin("0,0,0,16")
         steps.Cols("Auto", "*", "Auto", "*", "Auto")
-        for i, key in ["选择来源", "确定迁移并升级", "已完成"] {
+        for i, key in ["选择来源", "确认迁移", "已完成"] {
             if (i > 1)
                 steps.Add("Border").Grid_Column(i * 2 - 3).Margin("14,0").Height(1).Background("{DynamicResource EditStroke}")
             line := steps.Add("StackPanel").Grid_Column(i * 2 - 2).Orientation("Horizontal")
@@ -775,10 +775,12 @@ class SettingMgrGui {
         select := page.Add("Grid").Grid_Row(1).Name("SourcePage")
         select.Rows("Auto", "*")
         bar := select.Add("Grid").Margin("0,0,0,10")
-        bar.Cols("*", "Auto")
-        bar.Add("TextBlock").Text(GetLang(history ? "全部备份" : "旧版配置目录") "   " rows.Length)
+        bar.Cols("*", "Auto", "Auto")
+        if history
+            SettingMgrGui.DialogButton(bar, "BtnDeleteBackup", "删除", "delete").Grid_Column(1).IsEnabled(rows.Length ? "True" : "False")
+        bar.Add("TextBlock").Text(GetLang(history ? "全部备份" : "可迁移配置") "   " rows.Length)
             .FontWeight("SemiBold").FontSize(16).VerticalAlignment("Center").TextTrimming("CharacterEllipsis")
-        SettingMgrGui.DialogButton(bar, "BtnAdd", history ? "备份当前配置" : "手动选择", history ? "add" : "folder_open").Grid_Column(1)
+        SettingMgrGui.DialogButton(bar, "BtnAdd", history ? "备份当前配置" : "手动选择", history ? "add" : "folder_open").Grid_Column(2)
         list := select.Add("ListBox").Name("Sources").Grid_Row(1).Background("Transparent").BorderThickness(0)
             .SetProp("ScrollViewer.CanContentScroll", "False")
             .HorizontalContentAlignment("Stretch").SetProp("ScrollViewer.HorizontalScrollBarVisibility", "Disabled")
@@ -787,7 +789,7 @@ class SettingMgrGui {
         if rows.Length
             list.SelectedIndex(0)
         else
-            select.Add("TextBlock").Grid_Row(1).Text(GetLang(history ? "暂无备份记录" : "未找到旧版配置，请手动选择目录。"))
+            select.Add("TextBlock").Grid_Row(1).Text(GetLang(history ? "暂无备份记录" : "未找到可迁移的配置，请手动选择目录。"))
                 .HorizontalAlignment("Center").VerticalAlignment("Center").Foreground("{DynamicResource TextSub}")
         if !history
             this._MigrationReview(page)
@@ -809,7 +811,7 @@ class SettingMgrGui {
             .Foreground("{DynamicResource TextSub}").FontSize(13).Text(history ? (rows.Length ? this._SelectionText(rows[1]) : "") : "RMT v" RMT_VERSION)
         if !history {
             SettingMgrGui.DialogButton(foot, "BtnBack", "上一步", "arrow_left").HorizontalAlignment("Left").Visibility("Collapsed")
-            SettingMgrGui.DialogButton(foot, "BtnUpgrade", "确定迁移并升级", "folder_arrow_up", true).Grid_Column(3).Visibility("Collapsed")
+            SettingMgrGui.DialogButton(foot, "BtnUpgrade", "确认迁移", "folder_arrow_up", true).Grid_Column(3).Visibility("Collapsed")
         }
         SettingMgrGui.DialogButton(foot, "BtnCancel", "取消").Grid_Column(1)
         SettingMgrGui.DialogButton(foot, "BtnLoad", history ? "切换到此备份" : "下一步", history ? "arrow_swap" : "arrow_right", true)
@@ -837,6 +839,7 @@ class SettingMgrGui {
         valid := idx > 0 && idx <= rows.Length
         ui.Update("BtnLoad", "IsEnabled", valid ? "True" : "False")
         if history {
+            ui.Update("BtnDeleteBackup", "IsEnabled", valid ? "True" : "False")
             text := valid ? this._SelectionText(rows[idx]) : ""
             ui.Update("SelectionInfo", "Text", text)
             ui.Update("SelectionInfo", "ToolTip", text)
@@ -860,7 +863,7 @@ class SettingMgrGui {
         Compat_RejectReparseAncestors(folder)
         current := RmtPaths.App("Setting")
         if RmtPaths.Contains(current, folder) || RmtPaths.Contains(folder, current) || RmtPaths.Contains(folder, RmtPaths.App("SettingOld"))
-            throw Error(GetLang("请选择与当前配置不同的旧版配置目录"))
+            throw Error(GetLang("请选择与当前配置目录互不包含的其他目录。"))
         signature := Compat_SourceStamp(folder)
         profiles := Compat_TreeProfiles(folder)
         return {Profiles: profiles, Signature: signature}
@@ -872,7 +875,7 @@ class SettingMgrGui {
         route := review.Add("Border").CornerRadius("{DynamicResource CardRadius}").Padding("12,15")
             .Background("{DynamicResource IconBadgeBg}").Add("Grid")
         route.Cols("*", "Auto", "*")
-        for i, spec in [["folder_open", "迁移来源"], ["layer", "迁入并升级至"]] {
+        for i, spec in [["folder_open", "迁移来源"], ["layer", "迁移目标"]] {
             line := route.Add("Grid").Grid_Column((i-1)*2).HorizontalAlignment("Center")
             line.Cols("Auto", "*")
             tile := line.Add("Border").Width(44).Height(44).CornerRadius(12).Background("{DynamicResource InputBg}")
@@ -952,12 +955,12 @@ class SettingMgrGui {
         idx := manual ? 0 : this._PickerSelection(ui, rows, false)
         if (!manual && !idx)
             return
-        folder := manual ? FileSelect("D", , GetLang("请选择旧版 RMT 的 Setting 文件夹。")) : rows[idx].Path
+        folder := manual ? FileSelect("D", , GetLang("请选择另一份 RMT 的 Setting 文件夹。")) : rows[idx].Path
         if (folder == "")
             return
         SplitPath(folder, &name)
         if (!InStr(name, "Setting") || name == "SettingOld") {
-            RmtDialog.Info(GetLang("请选择旧版 RMT 的 Setting 文件夹。"), GetLang("提示"), ui.wpfHwnd)
+            RmtDialog.Info(GetLang("请选择另一份 RMT 的 Setting 文件夹。"), GetLang("提示"), ui.wpfHwnd)
             return
         }
         try {
@@ -979,6 +982,30 @@ class SettingMgrGui {
             }
         }
         this._ShowMigration(ui, preview, folder, label)
+    }
+
+    _DeleteBackup(ui, rows, finish, *) {
+        idx := this._PickerSelection(ui, rows, true)
+        if !idx
+            return
+        row := rows[idx]
+        try {
+            preview := RmtSettingsHistory.ReviewBackup(row)
+            message := Format(GetLang("确定永久删除备份「{}」吗？"), row.Label)
+            rollback := this.rollback && RmtPaths.App("SettingOld\" this.rollback.Config) = row.Path
+            if rollback
+                message .= Chr(10) GetLang("删除后将无法使用此备份回退版本。")
+            if (RmtDialog.Choose(message, GetLang("删除确认"), [GetLang("取消"), GetLang("删除")], ui.wpfHwnd, 0, 1) != 2)
+                return
+            RmtSettingsHistory.DeleteBackup(row, preview.Signature)
+            if rollback {
+                this.rollback := false
+                try this.ui.Update("BtnRollback", "Visibility", "Collapsed")
+                try MyMainWin.ui.Update("BtnToolRollback", "Visibility", "Collapsed")
+            }
+        } catch as err
+            RmtDialog.Info(err.Message, GetLang("删除失败"), ui.wpfHwnd)
+        finish(-2)
     }
 
     _ConfirmBackup(ui, rows, result, finish, *) {
@@ -1008,6 +1035,7 @@ class SettingMgrGui {
             ui.OnEvent(name, "Click", (*) => finish(0))
         ui.OnEvent("Sources", "SelectionChanged", ObjBindMethod(this, "_PickerSelection", ui, rows, history))
         if history {
+            ui.OnEvent("BtnDeleteBackup", "Click", ObjBindMethod(this, "_DeleteBackup", ui, rows, finish))
             ui.OnEvent("BtnAdd", "Click", (*) => finish(-1))
             ui.OnEvent("BtnLoad", "Click", ObjBindMethod(this, "_ConfirmBackup", ui, rows, result, finish))
         } else {
@@ -1036,6 +1064,8 @@ class SettingMgrGui {
             selection := this._PickSource(rows, true)
             if !selection
                 return
+            if (selection.Index == -2)
+                continue
             if (selection.Index == -1) {
                 input := RmtDialog.Input(GetLang("请输入备份名称"), GetLang("备份当前配置"), "", owner,
                     (value) => Trim(value) == "" ? GetLang("名称不能为空")
@@ -1093,7 +1123,7 @@ class SettingMgrGui {
                     throw Error(GetLang("所选目录中没有可导入的配置"))
                 selected := latest.Selected
             }
-            imported := RmtProgress.Run(GetLang(history ? "正在切换备份" : "正在迁移并升级"), GetLang("正在检查配置文件")
+            imported := RmtProgress.Run(GetLang(history ? "正在切换备份" : "正在迁移"), GetLang("正在检查配置文件")
                 , (progress) => Compat_ImportSettingsTree(SelectedFolder, RmtPaths.App("Setting")
                     , RmtPaths.App("SettingOld"), selected, ObjBindMethod(progress, "Report")
                     , MySoftData.MacroTotalCount, history, preview ? preview.Signature : ""
@@ -1114,7 +1144,7 @@ class SettingMgrGui {
         ; 重启前的完成提示与已安装数据保持一致。
         MySoftData.MacroTotalCount := imported.MacroTotalCount
         RMTLogConfig(history ? "备份切换" : "配置迁移", Format("配置列表已重建：{1}", imported.Names), RMT_LV_INFO)
-        summary := GetLang(history ? "备份切换成功" : "迁移并升级完成") "    ·    " Format(GetLang("{} 个配置"), StrSplit(imported.Names, "π").Length)
+        summary := GetLang(history ? "备份切换成功" : "迁移完成") "    ·    " Format(GetLang("{} 个配置"), StrSplit(imported.Names, "π").Length)
             . (history ? Chr(10) GetLang("当前配置") "  " imported.Selected : "   →   RMT " RMT_VERSION)
             . Chr(10) GetLang("原配置已自动备份，可从备份记录恢复。")
         try {

@@ -69,11 +69,20 @@ class RmtUpdate {
                 throw Error(response.error)
             current := RmtRelease.Version(RMT_VERSION)
             arch := A_PtrSize == 8 ? "x64" : "x86"
-            latest := RmtRelease.Select(response.assets, current, arch, A_Is64bitOS, !scan.Manual)
-            asset := scan.Manual ? latest : RmtRelease.Select(response.assets, current, arch, A_Is64bitOS, true,
+            ready := RmtRelease.Ready(response.assets)
+            latest := RmtRelease.Select(ready, current, arch, A_Is64bitOS, !scan.Manual)
+            asset := scan.Manual ? latest : RmtRelease.Select(ready, current, arch, A_Is64bitOS, true,
                 CfgRead(SettingFile, SettingSection, "RmtSkippedStableVersion", ""),
                 CfgRead(SettingFile, SettingSection, "RmtSkippedPreviewVersion", ""))
-            this.SetCheckResult(latest, asset)
+            pending := !IsObject(latest) && IsObject(RmtRelease.Select(response.assets, current, arch, A_Is64bitOS, !scan.Manual))
+            if IsObject(asset) {
+                asset.urls := [asset.url]
+                for other in ready {
+                    if (other.name == asset.name && other.url != asset.url)
+                        asset.urls.Push(other.url)
+                }
+            }
+            this.SetCheckResult(latest, asset, pending)
             if (IsObject(asset))
                 this.ShowAvailable(scan.Owner)
         } catch
@@ -107,6 +116,8 @@ class RmtUpdate {
             return Format(GetLang("有新版本 {}"), "RMTv" result.version.label)
         if (result == "error")
             return GetLang("检查或启动更新失败。")
+        if (result == "pending")
+            return GetLang("更新源同步中，请稍后再试。")
         if (result == "current")
             return GetLang("已是最新版本")
         return ""
@@ -121,8 +132,8 @@ class RmtUpdate {
     }
 
     ; 省略结果表示检查失败，成功检查后没有更高版本才显示已是最新。
-    static SetCheckResult(latest := unset, asset := "") {
-        this.CheckResult := !IsSet(latest) ? "error" : IsObject(latest) ? latest : "current"
+    static SetCheckResult(latest := unset, asset := "", pending := false) {
+        this.CheckResult := !IsSet(latest) ? "error" : IsObject(latest) ? latest : pending ? "pending" : "current"
         this.Available := asset
         this.SyncHelp()
     }
@@ -176,7 +187,7 @@ class RmtUpdate {
         if (result == replaceText && canReplace && !(backup := this.PrepareReplacement(owner)))
             return
         if ((result == replaceText && canReplace) || result == downloadText) {
-            url := RmtDownloadSource.Choose(GetLang("请选择软件更新的下载源。"), GetLang("软件更新"), asset.url, owner)
+            url := RmtDownloadSource.Choose(GetLang("请选择软件更新的下载源。"), GetLang("软件更新"), asset.urls, owner)
             if (url == "")
                 return
             asset := asset.Clone()

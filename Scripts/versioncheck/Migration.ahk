@@ -9,6 +9,7 @@ global TestRoot := A_WorkingDir "\Test\output\" A_Args[1] "\migration-" (A_PtrSi
 if FileExist(TestRoot)
     ExitApp(2)
 global RMT_VERSION := A_Args[2]
+global PreviousPreview := "1.3F" (RmtRelease.Version(RMT_VERSION).number - 1)
 global LangKeyMap := Map(), LangValueMap := Map(), SettingSection := "UserSettings"
 global SerialMap := Map()
 global Cfg_Cache := Map()
@@ -42,6 +43,7 @@ global RMT_LV_INFO := "info", RMT_LV_WARN := "warn", RMT_LV_ERROR := "error", RM
 
 try {
     MySoftData := SoftData(), MainSoftData := MainConfig()
+    CheckSameVersionSources()
     current := TestRoot "\app-only-current", setting := current "\Setting"
     DirCreate(setting)
     CfgWrite(RMT_VERSION,Compat_VersionFile(setting),"RMT","AppVersion")
@@ -49,14 +51,20 @@ try {
     Assert(Compat_ReadVersion(setting) == "","application version is not a schema version")
     Assert(!Compat_StartupNeedsUpgrade(current),"current AppVersion-only settings must not prompt")
     Compat_UpgradeDir(setting,true)
-    CfgWrite("1.3F7",Compat_VersionFile(setting),"RMT","AppVersion")
+    CfgWrite(PreviousPreview,Compat_VersionFile(setting),"RMT","AppVersion")
     CfgFlushDir(setting)
     Assert(Compat_StartupNeedsUpgrade(current),"old application version still prompts")
     Compat_UpgradeInstalledSettings(current)
     Assert(!Compat_StartupNeedsUpgrade(current),"old AppVersion-only settings upgrade successfully")
     Assert(Compat_ReadVersion(setting) == Compat_CurrentVersion(),"successful upgrade stamps schema version")
-    for v in ["1.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11",
-        "1.3F1", "1.3F2", "1.3F3", "1.3F4", "1.3F5", "1.3F6", "1.3F9", "1.0.8"] {
+    rejectedVersions := ["1.3", "1.3.4", "1.3.5", "1.3.6", "1.3.7", "1.3.8", "1.3.9", "1.3.10", "1.3.11",
+        "1.3F1", "1.3F2", "1.3F3", "1.3F4", "1.3F5", "1.3F6", "1.3F99", "1.0.8"]
+    acceptedVersions := [PreviousPreview, "1.0.9", "1.1", "1.1.2", "1.2", "1.2.1", "1.2.2"]
+    if (PreviousPreview == "1.3F7")
+        acceptedVersions.Push("1.3.12")
+    else
+        rejectedVersions.Push("1.3.12", "1.3F7")
+    for v in rejectedVersions {
         dir := TestRoot "\reject-" v
         DirCreate(dir)
         Compat_WriteVersion(dir, v)
@@ -70,11 +78,11 @@ try {
         }
         Assert(rejected && Compat_ReadVersion(dir) == v, "unsupported version " v)
     }
-    for v in ["1.3.12", "1.3F7", "1.0.9", "1.1", "1.1.2", "1.2", "1.2.1", "1.2.2"] {
+    for v in acceptedVersions {
         dir := TestRoot "\accept-" v
         DirCreate(dir)
         Compat_WriteVersion(dir, v)
-        if (v != "1.3.12" && v != "1.3F7")
+        if (v != "1.3.12" && v != PreviousPreview)
             IniWrite("Archived", dir "\MainSettings.ini", "UserSettings", "CurSettingName")
         Compat_UpgradeDir(dir)
         Assert(Compat_ReadVersion(dir) == RMT_VERSION && Compat_UsesAppVersion(dir), "upgrade " v)
@@ -95,7 +103,7 @@ try {
     Assert(InStr(FileRead(dir "\MacroFile.toml","UTF-8"), "搜索123,搜索1,文本处理456"), "legacy command references")
     Assert(TryParseCommandData(CfgRead(dir "\SearchFile.toml", SettingSection, "搜索1")).SearchMode == 0, "INI legacy search mode")
     Assert(SearchModeValue({SerialStr:"搜索All8"}) == 1 && SearchModeValue({SerialStr:"搜索All8", SearchMode:0}) == 0, "legacy mode fallback")
-    for source in ["1.3.12", RMT_VERSION] {
+    for source in [PreviousPreview, RMT_VERSION] {
         profile := TestRoot "\search-" source
         DirCreate(profile)
         Compat_WriteVersion(profile, source)
@@ -330,6 +338,38 @@ CheckProfileOperations() {
     Assert(JSON.parse(CfgRead(root "\Demo\Search.toml", SettingSection, "搜索1"), , false).SearchImagePath == missing, "keep missing reference")
 }
 
+CheckSameVersionSources() {
+    global TestRoot, SettingSection, RMT_VERSION
+    root := TestRoot "\same-version"
+    registry := root "\registry"
+    for name in ["A", "B", "Newer"] {
+        app := root "\" name
+        setting := app "\Setting"
+        DirCreate(setting "\" name)
+        FileAppend("stub", app "\RMT.exe", "UTF-8-RAW")
+        for dir in [setting, setting "\" name] {
+            Compat_WriteVersion(dir, name == "Newer" ? "1.3F99" : RMT_VERSION)
+            CfgWrite(name, dir "\MainSettings.toml", SettingSection, "CurSettingName")
+            CfgWrite(name, dir "\MainSettings.toml", SettingSection, "SettingArrStr")
+            CfgFlushDir(dir)
+        }
+    }
+    for dest, source in Map("A", "B", "B", "A") {
+        rows := RmtSettingsHistory.Sources(root "\" dest, registry)
+        Assert(rows.Length == 1 && rows[1].Path == root "\" source "\Setting", "same-version sibling " source)
+        RmtSettingsHistory.Register(root "\" source, registry)
+        rows := RmtSettingsHistory.Sources(root "\" dest, registry)
+        Assert(rows.Length == 1 && rows[1].Version == RMT_VERSION, "registered same-version source " source)
+        Assert(RmtSettingsHistory.Source(root "\" source, rows[1].Version, &absent), "recheck migration source")
+        Assert(!RmtSettingsHistory.Source(root "\" source, "1.3F99", &absent), "reject newer installation")
+    }
+    src := root "\B\Setting", dst := root "\A\Setting"
+    stamp := Compat_SourceStamp(src)
+    result := Compat_ImportSettingsTree(src, dst, root "\A\SettingOld", "A", , 0, false, stamp)
+    Assert(result.Selected == "B" && FileExist(dst "\B\MainSettings.toml"), "migrate B into A")
+    Assert(Compat_SourceStamp(src) == stamp && FileExist(result.Backup "\A\MainSettings.toml"), "keep B intact and back up A")
+}
+
 CheckUpdateBackupReuse() {
     global TestRoot, SettingSection
     for scenario in ["same", "changed", "manual"] {
@@ -337,7 +377,7 @@ CheckUpdateBackupReuse() {
         current := root "\Setting"
         DirCreate(current "\Demo")
         for dir in [current, current "\Demo"] {
-            Compat_WriteVersion(dir, "1.3.12")
+            Compat_WriteVersion(dir, PreviousPreview)
             CfgWrite("Demo", dir "\MainSettings.toml", SettingSection, "CurSettingName")
             CfgWrite("Demo", dir "\MainSettings.toml", SettingSection, "SettingArrStr")
             CfgFlushDir(dir)
@@ -345,7 +385,7 @@ CheckUpdateBackupReuse() {
         FileAppend("A", current "\Demo\data.txt", "UTF-8-RAW")
         old := root "\SettingOld"
         DirCreate(old)
-        saved := old (scenario == "manual" ? "\Manual-20261229121314-1-Test" : "\Update-1.3F7-20261229121314-1234-123456")
+        saved := old (scenario == "manual" ? "\Manual-20261229121314-1-Test" : "\Update-" PreviousPreview "-20261229121314-1234-123456")
         DirCopy(current, saved)
         if (scenario == "changed") {
             output := FileOpen(current "\Demo\data.txt", "w", "UTF-8-RAW")
@@ -647,7 +687,7 @@ CheckProfileSafety() {
     Assert(rows.Length == 1 && rows[1].Path == tree, "only whole backups shown")
     history := manager._PickerContent(rows, true, "History").ToString()
     Assert(InStr(history, "BtnAdd") && InStr(history, "BtnLoad") && !InStr(history, "BtnExtract")
-        && !InStr(history, "BtnDeleteBackup") && !InStr(history, "BtnRestore"), "minimal backup actions")
+        && InStr(history, "BtnDeleteBackup") && !InStr(history, "BtnRestore"), "minimal backup actions")
     for xml in [history, manager._PickerContent([], true, "History").ToString()] {
         doc := ComObject("Msxml2.DOMDocument.6.0")
         Assert(doc.loadXML('<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'
@@ -898,6 +938,15 @@ CheckBackupDisplayAndPackages() {
     CfgWrite("B", rows[3].Path "\MainSettings.toml", SettingSection, "CurSettingName")
     CfgFlushDir(rows[3].Path)
     MustReject(() => RmtSettingsHistory.ReviewBackup(rows[3]), "selection changed while backup list open")
+    Assert(!InStr(manager._PickerContent([], false, "Migration").ToString(), "BtnDeleteBackup"), "delete only in history")
+    manual := rows[2]
+    signature := RmtSettingsHistory.ReviewBackup(manual).Signature
+    currentStamp := Compat_SourceStamp(root)
+    MustReject(() => RmtSettingsHistory.DeleteBackup({Path:root}, currentStamp), "cannot delete current settings")
+    FileAppend("changed", manual.Path "\changed.txt", "UTF-8-RAW")
+    MustReject(() => RmtSettingsHistory.DeleteBackup(manual, signature), "cannot delete changed backup")
+    RmtSettingsHistory.DeleteBackup(manual, RmtSettingsHistory.ReviewBackup(manual).Signature)
+    Assert(!DirExist(manual.Path) && RmtSettingsHistory.Backups().Length == 6 && Compat_SourceStamp(root) == currentStamp, "delete only selected backup")
     Assert(rows[7].Selected == "B" && InStr(manager._SelectionText(rows[7]), "B"), "legacy selection shown from INI")
     migrated := Compat_ImportSettingsTree(ini, RmtPaths.App("Installed"), old, "", , 0, true)
     Assert(migrated.Selected == rows[7].Selected, "selection agrees with installed backup")

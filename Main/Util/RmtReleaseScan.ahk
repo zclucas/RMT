@@ -127,7 +127,21 @@ class RmtReleaseScan {
         }
     }
 
-    static ParseApi(text) {
+    static PublishedUtc(value) {
+        if (Type(value) != "String" || !RegExMatch(value, "i)^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|([+-])(\d\d):?(\d\d))$", &m))
+            return ""
+        stamp := m[1] m[2] m[3] m[4] m[5] m[6]
+        if !IsTime(stamp)
+            return ""
+        if (m[7] = "Z")
+            return stamp
+        if (Integer(m[9]) > 23 || Integer(m[10]) > 59)
+            return ""
+        try return DateAdd(stamp, (m[8] == "+" ? -1 : 1) * (Integer(m[9]) * 60 + Integer(m[10])), "Minutes")
+        return ""
+    }
+
+    static ParseApi(text, gitCode := false) {
         releases := JSON.parse(text, , false)
         if (!(releases is Array))
             throw ValueError("Invalid releases response")
@@ -135,11 +149,15 @@ class RmtReleaseScan {
         for release in releases {
             if (!release.HasProp("assets") || (release.HasProp("draft") && release.draft))
                 continue
+            ; GitCode 的发行记录可能只提供 created_at，GitHub 草稿创建时间不能当作发布时间。
+            published := release.HasProp("published_at") ? release.published_at
+                : gitCode && release.HasProp("created_at") ? release.created_at : ""
+            publishedUtc := this.PublishedUtc(published)
             for info in release.assets {
                 asset := RmtRelease.Asset(info.name, info.browser_download_url,
                     info.HasProp("digest") ? info.digest : "", info.HasProp("size") ? info.size : 0)
                 if (IsObject(asset))
-                    assets.Push(asset)
+                    asset.publishedUtc := publishedUtc, assets.Push(asset)
             }
         }
         return assets
@@ -152,8 +170,12 @@ class RmtReleaseScan {
         assets := []
         found := false
         pos := 1
-        while (pos := RegExMatch(html, 'i)/zclucas/RMT/releases/expanded_assets/([a-z0-9._-]+)"', &match, pos)) {
+        while (pos := RegExMatch(html, 'is)<section\b[^>]*\bid="release-([a-z0-9._-]+)"[^>]*>(.*?)</section>', &match, pos)) {
             pos += match.Len
+            if !InStr(match[2], repo "expanded_assets/" match[1] '"')
+                continue
+            publishedUtc := RegExMatch(match[2], 'i)<relative-time\b[^>]*\bdatetime="([^"]+)"', &time)
+                ? this.PublishedUtc(time[1]) : ""
             found := true
             version := RmtRelease.Version(match[1])
             if (IsObject(version) && RmtRelease.Compare(version, current) <= 0)
@@ -166,7 +188,7 @@ class RmtReleaseScan {
                 offset += link.Len
                 asset := RmtRelease.Asset(link[2], base link[1])
                 if (IsObject(asset))
-                    assets.Push(asset)
+                    asset.publishedUtc := publishedUtc, assets.Push(asset)
             }
         }
         if (!found)
@@ -179,7 +201,7 @@ class RmtReleaseScan {
         errors := []
         sources := 0
         try {
-            assets.Push(this.ParseApi(this.Request("https://api.gitcode.com/api/v5/repos/ruomengtu/RMT/releases?direction=desc&page=1&per_page=100", A_TickCount + 8500))*)
+            assets.Push(this.ParseApi(this.Request("https://api.gitcode.com/api/v5/repos/ruomengtu/RMT/releases?direction=desc&page=1&per_page=100", A_TickCount + 8500), true)*)
             sources++
         } catch as err
             errors.Push(err.Message)

@@ -171,6 +171,30 @@ CheckReleaseSelection() {
     RmtUpdate.SetCheckResult("", "")
     if (RmtUpdate.CheckResult != "current")
         throw Error("更新检查成功后未恢复状态")
+    gh := '[{"published_at":"2026-12-31T00:00:00Z","assets":[{"name":"RMTv1.3F10_x64.zip","browser_download_url":"https://github.com/zclucas/RMT/releases/download/v1.3F10/RMTv1.3F10_x64.zip"}]}]'
+    gc := StrReplace(StrReplace(StrReplace(gh, "github.com/zclucas", "gitcode.com/ruomengtu"), "published_at", "created_at"), "00:00:00Z", "08:45:00+08:00")
+    pair := [RmtReleaseScan.ParseApi(gh)[1], RmtReleaseScan.ParseApi(gc, true)[1]]
+    if (pair[2].publishedUtc != "20261231004500" || RmtReleaseScan.ParseApi(gc)[1].publishedUtc != ""
+        || RmtReleaseScan.PublishedUtc("2026-13-31T00:00:00Z") != "")
+        throw Error("release date parsing")
+    for time in ["20261231005959", "20261231010000"] {
+        if RmtRelease.Ready(pair, time).Length
+            throw Error("release delay boundary")
+    }
+    for first in [1, 2] {
+        pair[first].publishedUtc := "20261231000000"
+        pair[3-first].publishedUtc := "20261231004500"
+        if (RmtRelease.Ready(pair, "20261231010001").Length != 2
+            || RmtRelease.Ready([pair[first]], "20261231010001").Length != 1)
+            throw Error("either source can unlock the release")
+    }
+    pair[1].publishedUtc := ""
+    pair[2].publishedUtc := "20270101000000"
+    if RmtRelease.Ready(pair, "20261231010001").Length
+        throw Error("unknown or future release time")
+    RmtUpdate.SetCheckResult("", "", true)
+    if (RmtUpdate.CheckResult != "pending" || IsObject(RmtUpdate.Available))
+        throw Error("pending release notification")
     builds := []
     for version in ["1.3F10", "1.3F9"] {
         for arch in ["x86", "x64"] {
@@ -361,3 +385,4 @@ ExportVersionDefaults(value) {
     return fields
 }
 #Include ..\..\RMT.ahk
+#Include ..\..\Main\Util\RmtReleaseScan.ahk

@@ -691,7 +691,7 @@ Compat_TreeProfiles(root, validate := true, &selected := unset) {
     } else if FileExist(ini)
         data := IniImport_ParseIni(ini)
     else
-        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
+        throw Error(GetLang("请选择另一份 RMT 的 Setting 文件夹。"))
     if !data.Has("UserSettings")
         throw Error(GetLang("读取失败：") path)
     names := RmtPaths.PathMap()
@@ -894,9 +894,9 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
     backupRoot := RmtPaths.Clean(backupRoot)
     if (!DirExist(source) || RmtPaths.Contains(currentDir, source) || RmtPaths.Contains(source, currentDir)
         || RmtPaths.Contains(source, backupRoot))
-        throw Error(GetLang("请选择与当前配置不同的旧版配置目录"))
+        throw Error(GetLang("请选择与当前配置目录互不包含的其他目录。"))
     if (FileExist(RmtPaths.Join(source, "MacroFile.ini")) || FileExist(RmtPaths.Join(source, "MacroFile.toml")))
-        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
+        throw Error(GetLang("请选择另一份 RMT 的 Setting 文件夹。"))
     for path in [source, currentDir, backupRoot]
         Compat_RejectReparseAncestors(path)
     initial := Compat_SourceStamp(source, &bytes)
@@ -906,7 +906,7 @@ Compat_ImportSettingsTree(source, currentDir, backupRoot, currentName, report :=
     if !FileExist(RmtPaths.Join(source, "MainSettings.toml")) && !FileExist(RmtPaths.Join(source, "MainSettings.ini")) {
         loop files, RmtPaths.Join(source, "*"), "D"
             Compat_CheckVersion(A_LoopFileFullPath)
-        throw Error(GetLang("请选择旧版 RMT 的 Setting 文件夹。"))
+        throw Error(GetLang("请选择另一份 RMT 的 Setting 文件夹。"))
     }
     paths := Compat_StagePaths(backupRoot, restore ? "Switch-" : "Migration-")
     staged := paths.Stage
