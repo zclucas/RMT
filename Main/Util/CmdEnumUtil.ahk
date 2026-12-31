@@ -198,12 +198,25 @@ CmdEnumRunOption(value) => CmdEnumZh(value, CmdEnumRunOptionNames(), 0)
 CmdEnumNameType(value) => CmdEnumZh(value, CmdEnumNameTypeNames(), 0)
 CmdEnumWait(value) => CurrentCommandChoice(value, CmdEnumWaitNames())
 CmdEnumSearch(value) => CmdEnumZh(value, CmdEnumSearchNames())
-CmdEnumMouseAct(value) {
-    key := GetLangKey(String(value))
-    aliases := Map("移动并左击1次", "移动至目标点击1次", "移动并左击2次", "移动至目标点击2次",
+CmdEnumMouseAct(value, strict := false) {
+    static aliases := Map("移动并左击1次", "移动至目标点击1次", "移动并左击2次", "移动至目标点击2次",
         "移动并右击1次", "移动并右击", "移动至目标右键点击1次", "移动并右击",
-        "移动至目标点击", "移动至目标点击1次")
-    return CmdEnumZh(aliases.Get(key, value), CmdEnumMouseActNames())
+        "移动至目标点击", "移动至目标点击1次", "后台鼠标至目标点击", "移动并左击",
+        "后台鼠标至目标双击", "移动至目标点击2次")
+    names := CmdEnumMouseActNames()
+    ; 搜索All 和搜索Combo 仅放行有效旧编号和别名，其他未知值仍报错。
+    if (IsInteger(value) && value >= 1 && value <= names.Length)
+        return names[Integer(value)]
+    key := GetConfigKey(value, names)
+    for name in names
+        if (key == name)
+            return name
+    key := GetConfigKey(value, aliases)
+    if (aliases.Has(key))
+        return aliases[key]
+    if (strict)
+        throw ValueError(GetLang("不支持的指令选项") "：" value)
+    return "无动作"
 }
 CmdEnumMMAction(value) => CmdEnumZh(value, CmdEnumMMActionNames())
 CmdEnumTimingType(value) {
@@ -280,7 +293,7 @@ CmdEnumNorm(cmd, Data) {
         case "搜索All", "搜索Combo":
             if (cmd == "搜索All")
                 Data.SearchType := CurrentCommandChoice(Data.SearchType, CmdEnumSearchNames())
-            Data.MouseActionType := CurrentCommandChoice(Data.MouseActionType, CmdEnumMouseActNames())
+            Data.MouseActionType := CmdEnumMouseAct(Data.MouseActionType, true)
             if (cmd == "搜索Combo")
                 for target in Data.SearchTargetArr
                     target.SearchType := CurrentCommandChoice(target.SearchType, CmdEnumSearchNames())

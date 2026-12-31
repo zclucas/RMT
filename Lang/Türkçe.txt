@@ -4804,6 +4804,7 @@ OCR 引擎切换失败=OCR motoru değiştirilemedi
 显示所有指令及其作用。=Tüm komutları ve işlevlerini göster.
 显示当前版本。=Geçerli sürümü göster.
 隐藏主窗口，在后台继续执行。=Ana pencereyi gizle ve arka planda çalışmaya devam et.
+另一个 RMT 实例正在运行，请先从托盘退出后再打开。=Başka bir RMT örneği çalışıyor. RMT’yi yeniden açmadan önce sistem tepsisinden bu örneği kapatın.
 显示主窗口。=Ana pencereyi göster.
 退出 RMT。=RMT'den çık.
 启动指定宏。=Belirtilen makroyu başlat.

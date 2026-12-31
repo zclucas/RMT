@@ -294,6 +294,11 @@ CheckCommandLineTargets() {
         for flag in ["-min","--min","-admin","--admin"]
             if (RmtCmdHasAction([flag]) || !RmtCmdHasAction([flag,"--status","1-1-1"]))
                 throw Error("launch flag " flag)
+        for flag in ["-show", "--show"] {
+            showArgs := RmtCmdClientArgs([flag])
+            if (showArgs.Length != 1 || showArgs[1] != "--show" || RmtCmdClientArgs(["--set", "v", flag])[3] != flag)
+                throw Error("show compatibility " flag)
+        }
         args := RmtCmdClientArgs(["--min","--set","v","--min"])
         if (args.Length != 3 || args[3] != "--min")
             throw Error("lost value after --set")

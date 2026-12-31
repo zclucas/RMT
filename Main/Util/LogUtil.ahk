@@ -169,7 +169,7 @@ RMTLogSetChannelLevels(key, levels) {
 global _rmtLogBuffers := Map()      ; 文件路径 → 待落盘文本
 global _rmtLogTimerOn := false
 global _rmtLogNotifyCb := 0
-global _rmtLogEnvReady := false
+global _rmtLogPublishedDir := ""
 
 ; 日志刷新周期（毫秒）：内存缓冲攒够此间隔落盘一次。
 global RMTLogFlushInterval := 1000
@@ -202,14 +202,17 @@ RMTLogBuildDir() {
 ;; 日志目录：软件所在目录\Log（可在设置里改成别的目录）。
 ;; 目录里只放日志文件，不建子目录、不按日期命名。
 RMTLogDir() {
-    global _rmtLogEnvReady
+    global _rmtLogPublishedDir
     ; 启动早期先写默认目录，等配置就绪后再向子进程发布日志路径。
     if (!IsSet(MainSoftData))
         return RMTLogResolveDir("")
     dir := RMTLogResolveDir(MainSoftData.HasProp("LogDir") ? MainSoftData.LogDir : "")
-    if (!_rmtLogEnvReady) {
-        _rmtLogEnvReady := true
-        try EnvSet("RMT_LOG_DIR", dir)
+    ; 启动诊断可能早于 LogDir 配置读取，路径变化后重新发布给引擎。
+    if (_rmtLogPublishedDir != dir) {
+        try {
+            EnvSet("RMT_LOG_DIR", dir)
+            _rmtLogPublishedDir := dir
+        }
     }
     return dir
 }
@@ -397,11 +400,29 @@ RMTLog(level, channel, source, msg, explicitInfo := false) {
 }
 
 ; 立即落盘：崩溃前必须留下痕迹的场合（启动期错误、诊断通道）使用。
-RMTLogNow(level, channel, source, msg) {
-    written := RMTLog(level, channel, source, msg)
+RMTLogNow(level, channel, source, msg, explicitInfo := false) {
+    written := RMTLog(level, channel, source, msg, explicitInfo)
     if (written)
         FlushRMTLogAsync()
     return written
+}
+
+; Win7 闪退时可能没有机会执行退出回调。进入每个阶段前同步写入，避免触发警告弹窗。
+; 只由主入口启用，配置加载后仍遵守软件日志关闭设置。
+RMTLogStartup(stage, version := "") {
+    static enabled := false, started := 0
+    try {
+        if (version != "") {
+            enabled := InStr(A_OSVersion, "6.1.") == 1 || A_OSVersion == "6.1"
+            if (enabled) {
+                started := A_TickCount
+                stage := "RMT " version " Windows=" A_OSVersion " OS=" (A_Is64bitOS ? "x64" : "x86")
+                    . " AHK=" A_AhkVersion " 进程=" (A_PtrSize == 8 ? "x64" : "x86") " " stage
+            }
+        }
+        if (enabled)
+            RMTLogNow(RMT_LV_INFO, "system", "启动诊断", "+" ((A_TickCount - started) & 0xFFFFFFFF) "ms " stage, true)
+    }
 }
 
 ; ---------------- 便捷封装 ----------------

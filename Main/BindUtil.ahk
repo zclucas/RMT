@@ -840,7 +840,6 @@ class ToolOcrPreview {
         preview := this.imagePreview := ToolOcrPreview(translate, path)
         try {
             preview.BuildPanel()
-            preview.Refresh()
         } catch as err {
             preview.Destroy()
             throw err
@@ -897,19 +896,27 @@ class ToolOcrPreview {
     }
 
     CaptureDesktop() {
-        ; 临时从截屏中排除预览及选框，保留原位置和窗口层级。
-        excluded := []
+        excluded := [], hidden := []
         try {
-            ; WPF 窗口属于独立进程，等待它处理完排除命令再截图。
-            this.ui.Update("Window", "ExcludeFromCapture", "True")
-            this.ui.Query("Recapture>ScreenOrigin")
+            ; 预览窗由 WPF 进程设置排除。同步查询后核对实际状态，兼容异步命令失败。
+            preview := this.ui.wpfHwnd
+            affinity := 0
+            try {
+                this.ui.Update("Window", "ExcludeFromCapture", "True")
+                this.ui.Query("Recapture>ScreenOrigin")
+                DllCall("GetWindowDisplayAffinity", "Ptr", preview, "UInt*", &affinity)
+            }
+            if (affinity != 0x11)
+                this.HideForCapture(preview, hidden)
             windows := [this.surface.Hwnd]
             for grip in this.area.Windows
                 windows.Push(grip.Hwnd)
             for hwnd in windows {
-                if (!DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0x11))
-                    throw OSError()
-                excluded.Push(hwnd)
+                ; 部分显示驱动无法排除分层底图，直接截图会再次读到旧画面。
+                if DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0x11)
+                    excluded.Push(hwnd)
+                else
+                    this.HideForCapture(hwnd, hidden)
             }
             DllCall("dwmapi\DwmFlush")
             snapshot := Gdip_BitmapFromScreen()
@@ -919,8 +926,16 @@ class ToolOcrPreview {
         } finally {
             try this.ui.Update("Window", "ExcludeFromCapture", "False")
             for hwnd in excluded
-                DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0)
+                try DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0)
+            for hwnd in hidden
+                try DllCall("SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", 0, "Int", 0, "Int", 0, "Int", 0,
+                    "UInt", 0x57) ; 显示且保留位置、大小、层级和焦点
         }
+    }
+
+    HideForCapture(hwnd, hidden) {
+        if DllCall("IsWindowVisible", "Ptr", hwnd) && DllCall("ShowWindow", "Ptr", hwnd, "Int", 0)
+            hidden.Push(hwnd)
     }
 
     ReplaceSnapshot() {
@@ -960,8 +975,6 @@ class ToolOcrPreview {
                 grip.Opt("-E0x20")
             this.BuildPanel()
         } finally Critical(previous)
-        if (!this.closed && !this.revision)
-            this.Refresh(x1, y1, x2, y2)
     }
 
     OnCaptureButton(x, y) {
@@ -1013,8 +1026,9 @@ class ToolOcrPreview {
         previewBox := grid.Add("TextBox").Name("Preview").Grid_Row(1).Margin("12,8,12,0").Style("{StaticResource RmtMultiLineTextBox}")
             .IsReadOnly("True").AcceptsReturn("True").TextWrapping("Wrap").VerticalScrollBarVisibility("Auto")
             .VerticalContentAlignment("Top").HorizontalScrollBarVisibility("Disabled")
+        previewBox.Text(GetLang("处理中…"))
         if (this.translate)
-            previewBox.SetProp("AutomationProperties.Name", GetLang("翻译结果")).Text(GetLang("处理中…"))
+            previewBox.SetProp("AutomationProperties.Name", GetLang("翻译结果"))
         actions := grid.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,12,0,10")
         ok := actions.Add("Button").Name("Confirm").Content(GetLang("确定")).IsEnabled("False")
             .MinWidth(82).Height(32).Padding("12,0").Margin("0,0,16,0")
@@ -1023,8 +1037,7 @@ class ToolOcrPreview {
         cancel.InjectResources(XamlFluentButtonStyle())
         ; 面板自行置顶并由 Destroy 关闭，避免跨线程抬升整组底图窗口。
         ui := this.ui := XAMLHost(win.ToString())
-        if (this.imagePath == "")
-            ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "Layout"))
+        ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "PanelLoaded"))
         ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "Cancel"))
         ui.OnEvent("Cancel", "Click", XamlWin.BindCurrent(this, "Cancel"))
         ui.OnEvent("Recapture", "Click", XamlWin.BindCurrent(this, "Recapture"))
@@ -1033,32 +1046,126 @@ class ToolOcrPreview {
         ui.Show()
     }
 
+    PanelLoaded(*) {
+        ; 先让宿主完成首帧回执，再读取最新选区。
+        SetTimer(this.FirstRefresh.Bind(this), -1)
+        if (this.imagePath == "")
+            this.Layout()
+    }
+
+    FirstRefresh() {
+        if (this.closed || this.revision)
+            return
+        if (this.imagePath != "")
+            this.Refresh()
+        else if (this.area.IsDragging())
+            SetTimer(this.FirstRefresh.Bind(this), -50)
+        else
+            this.Refresh(this.area.Rect*)
+    }
+
+    ocrChild := 0
+    ocrTimer := 0
+    ocrSignal := 0
+    channel := 0
+
     Refresh(x1 := 0, y1 := 0, x2 := 0, y2 := 0, recapture := false) {
-        if (this.closed)
-            return
-        version := ++this.revision
-        this.StopTranslation()
-        this.text := ""
-        this.ui.BatchUpdate([{ControlName:"Preview", PropertyName:"Text", Value:GetLang("处理中…")},
-            {ControlName:"Confirm", PropertyName:"IsEnabled", Value:"False"}])
-        result := ""
+        previous := A_IsCritical
+        Critical("On")
         try {
-            if (this.imagePath != "")
-                result := ExtractToolOcrFile(this.imagePath)
-            else {
-                if (version > 1 && !recapture)
+            if (this.closed || !this.ui.wpfHwnd)
+                return
+            version := ++this.revision
+            this.StopTranslation()
+            this.text := ""
+            this.ui.BatchUpdate([{ControlName:"Preview", PropertyName:"Text", Value:GetLang("处理中…")},
+                {ControlName:"Confirm", PropertyName:"IsEnabled", Value:"False"}])
+            w := x2 - x1, h := y2 - y1
+            if (this.imagePath == "") {
+                if (recapture)
+                    this.ReplaceSnapshot()
+                else if (version > 1)
                     this.Layout()
-                result := this.ExtractSelection(version, x1, y1, x2, y2, recapture)
             }
-            if (Trim(result, " `t`r`n") == "")
-                result := ""
-            message := result != "" ? result : GetLang("未识别到文字")
+            ; 忙碌时取消旧请求，绝不覆盖正在识别的像素。空闲时复用模型。
+            bytes := w * h * 4
+            if (this.ocrTimer || (this.channel && this.channel.bytes < bytes))
+                this.StopOcr()
+            if (!this.ocrChild) {
+                this.channel := PreviewOcrChannel(bytes)
+                this.ocrSignal := DllCall("CreateEventW", "Ptr", 0, "Int", false, "Int", false, "Ptr", 0, "Ptr")
+                if (!this.ocrSignal)
+                    throw OSError()
+                this.ocrChild := LaunchWorkerProcess("--preview-ocr " bytes, this.channel.hMap, this.ocrSignal)
+            }
+            if (this.imagePath == "")
+                this.CopySelection(x1, y1, w, h)
+            request := {path:this.imagePath, width:w, height:h}
+            for key in PreviewOcrChannel.Settings
+                request.%key% := MainSoftData.%key%
+            this.channel.Send(PreviewOcrChannel.Request, JSON.stringify(request, 0))
+            if (!DllCall("SetEvent", "Ptr", this.ocrSignal))
+                throw OSError()
+            this.ocrTimer := this.PollOcr.Bind(this, version, DllCall("GetTickCount64", "Int64") + 120000)
+            SetTimer(this.ocrTimer, 30)
         } catch as err {
-            result := ""
-            message := GetLang("识别失败：") err.Message
+            this.StopOcr()
+            this.DisplayResult(version, "", GetLang("识别失败：") err.Message)
+        } finally Critical(previous)
+    }
+
+    CopySelection(x, y, w, h) {
+        ; ImageLockModeRead | UserInputBuf 直接把选区写到共享内存。
+        CreateRect(&rect, x - this.area.left, y - this.area.top, w, h)
+        data := Buffer(16 + 2 * A_PtrSize, 0)
+        NumPut("Int", w, "Int", h, "Int", w * 4, "Int", 0x26200A, "Ptr", this.channel.pixels, data)
+        if DllCall("gdiplus\GdipBitmapLockBits", "Ptr", this.snapshot, "Ptr", rect, "UInt", 5,
+            "Int", 0x26200A, "Ptr", data)
+            throw Error(GetLang("未识别到文字"))
+        Gdip_UnlockBits(this.snapshot, &data)
+    }
+
+    StopOcr() {
+        if (this.ocrTimer)
+            SetTimer(this.ocrTimer, 0)
+        this.ocrTimer := 0
+        if (this.ocrChild) {
+            if (this.channel.State == PreviewOcrChannel.Request)
+                DllCall("TerminateProcess", "Ptr", this.ocrChild.handle, "UInt", 1)
+            else
+                DllCall("SetEvent", "Ptr", this.ocrSignal)
+            CloseHandle(this.ocrChild.handle)
+            this.ocrChild := 0
         }
-        if (this.closed || version != this.revision)
+        if (this.ocrSignal)
+            CloseHandle(this.ocrSignal)
+        this.ocrSignal := 0
+        this.channel := 0
+    }
+
+    PollOcr(version, deadline) {
+        Critical("On")
+        if (this.closed || version != this.revision || !this.ocrTimer)
             return
+        state := this.channel.State
+        if (state == PreviewOcrChannel.Request) {
+            alive := DllCall("WaitForSingleObject", "Ptr", this.ocrChild.handle, "UInt", 0) == 258
+            if (alive && DllCall("GetTickCount64", "Int64") < deadline)
+                return
+            this.StopOcr()
+            this.DisplayResult(version, "", GetLang("识别失败：") (alive ? GetLang("请求超时") : GetLang("请求失败")))
+            return
+        }
+        SetTimer(this.ocrTimer, 0)
+        this.ocrTimer := 0
+        result := this.channel.Read()
+        if (state == PreviewOcrChannel.Failed) {
+            this.DisplayResult(version, "", GetLang("识别失败：") result)
+            return
+        }
+        if (Trim(result, " `t`r`n") == "")
+            result := ""
+        message := result != "" ? result : GetLang("未识别到文字")
         if (this.translate && result != "") {
             try {
                 this.StartTranslation(version, result)
@@ -1116,26 +1223,6 @@ class ToolOcrPreview {
         this.text := result
         this.ui.BatchUpdate([{ControlName:"Preview", PropertyName:"Text", Value:message},
             {ControlName:"Confirm", PropertyName:"IsEnabled", Value:result != "" ? "True" : "False"}])
-    }
-
-    ExtractSelection(version, x1, y1, x2, y2, recapture) {
-        crop := 0
-        try {
-            ; 关闭时可能释放底图，裁切完成后 OCR 仅持有自己的位图。
-            previous := A_IsCritical
-            Critical("On")
-            try {
-                if (this.closed || version != this.revision)
-                    return
-                if (recapture)
-                    this.ReplaceSnapshot()
-                crop := Gdip_CloneBitmapArea(this.snapshot, x1 - this.area.left, y1 - this.area.top, x2 - x1, y2 - y1)
-            } finally Critical(previous)
-            return crop ? ToolOcrLayout.Format(GetBitmapTextObjArr(crop)) : ""
-        } finally {
-            if (crop)
-                Gdip_DisposeImage(crop)
-        }
     }
 
     Layout(*) {
@@ -1204,6 +1291,7 @@ class ToolOcrPreview {
 
     Destroy() {
         this.closed := true
+        this.StopOcr()
         this.StopTranslation()
         if (ToolOcrPreview.imagePreview == this)
             ToolOcrPreview.imagePreview := ""

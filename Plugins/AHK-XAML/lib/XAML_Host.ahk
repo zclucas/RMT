@@ -3546,7 +3546,7 @@ class XAMLHost {
                 instance._deferredLoad := payload
                 return 1
             }
-            ; 主窗补发后，迟到的同一条通知不能重复初始化或重置回调计数。
+            ; 发送超时重试或主窗补查后，迟到的通知不能重复初始化或重置回调计数。
             loadedHwnd := Integer(parts[5])
             if (instance.HasOwnProp("_lastLoadedHwnd") && instance._lastLoadedHwnd == loadedHwnd)
                 return 1
@@ -3560,7 +3560,9 @@ class XAMLHost {
             ; 句柄回来之前就请求过关窗（窗口刚建就被点掉）：这里补发一次
             if (instance.HasOwnProp("_pendingClose") && instance._pendingClose) {
                 instance._pendingClose := false
+                instance._updateQueue := []
                 try DllCall("user32\PostMessageW", "Ptr", instance.wpfHwnd, "UInt", 0x0010, "Ptr", 0, "Ptr", 0)
+                return 1
             }
             ; 引擎在 HWND 显示前遮住首帧，等初始化完成和 WPF 绘制完成后才显示。
             ; skipQueueFlush：调用方接管这批更新（并入自身的 collect 一并投递），

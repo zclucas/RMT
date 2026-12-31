@@ -4803,6 +4803,7 @@ OCR 引擎切换失败=Échec du changement de moteur OCR
 显示所有指令及其作用。=Afficher toutes les commandes et leurs fonctions.
 显示当前版本。=Afficher la version actuelle.
 隐藏主窗口，在后台继续执行。=Masquer la fenêtre principale et continuer en arrière-plan.
+另一个 RMT 实例正在运行，请先从托盘退出后再打开。=Une autre instance de RMT est en cours d’exécution. Quittez-la depuis la zone de notification avant de rouvrir RMT.
 显示主窗口。=Afficher la fenêtre principale.
 退出 RMT。=Quitter RMT.
 启动指定宏。=Démarrer la macro spécifiée.

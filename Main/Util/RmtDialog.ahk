@@ -31,6 +31,21 @@ class RmtDialog {
         }
     }
 
+    ; 启动期间尚无主窗口和托盘，允许从任务栏找回询问窗口。
+    static StartupConfirm(msg, title, defaultIdx) {
+        try RMTLogUi("启动", "等待确认 " title, RMT_LV_INFO)
+        try {
+            yes := GetLang("是")
+            return this._Show(msg, title, [yes, GetLang("否")], Chr(0xE9CE), "{DynamicResource Accent}",
+                0, "", 0, 0, defaultIdx, 0, true) == yes
+        } catch as e {
+            try RMTLogUi("启动", title " 改用系统弹窗 " e.Message, RMT_LV_WARN)
+            return MsgBox(msg, title, "YesNo Icon? Default" defaultIdx) == "Yes"
+        } finally {
+            try RMTLogUi("启动", "结束确认 " title, RMT_LV_INFO)
+        }
+    }
+
     ; 多按钮选择（XAML 版 CustomMsgBox）。返回按钮序号（1 起）；点关闭/按 Esc → 0。
     ; 返回值语义与旧 CustomMsgBox 一致，方便调用处 1:1 替换。
     ; defaultIdx：可选，指定 Enter 触发的按钮（按钮里没有「确定」时才有意义）。
@@ -258,8 +273,8 @@ class RmtDialog {
     }
 
     ; defaultIdx：多按钮且没有「确定」时，指定按 Enter 触发的按钮序号（1 起）；0 = 维持原规则。
-    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0, defaultIdx := 0, clickPoint := 0) {
-        owner := XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
+    static _Show(msg, title, buttons, iconChar, iconColor, owner := 0, options := "", bodyBuilder := 0, sourceUrls := 0, defaultIdx := 0, clickPoint := 0, startup := false) {
+        owner := startup ? 0 : XamlWin.ModalOwner(RmtDialog._NormalizeOwner(owner))
         try XAMLHost.EnsureDaemonHealthy()
 
         titleHeight := "30"
@@ -387,7 +402,7 @@ class RmtDialog {
         safeTitle := RmtDialog._XmlEsc(title)
         ; 与其它小弹窗（XamlWin.Create）统一：不置顶，属主已保证压在主窗口上方；
         ; 高度随内容（SizeToContent=Height），宽度按正文/按钮行算好。
-        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="False"' posAttr ' Width="' winW '" SizeToContent="Height"')
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="' (startup ? "True" : "False") '"' posAttr ' Width="' winW '" SizeToContent="Height"')
         ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
         ; 窗口自身底色从 Transparent 换成标题栏色：Viewbox 等比缩放留边时不会露出白条
         winEnd := InStr(ui.xaml, ">")
@@ -399,7 +414,10 @@ class RmtDialog {
         if (fontFamily != "")
             ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' fontFamily '"')
         ui.xaml := StrReplace(ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
-        ui.xaml := StrReplace(ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
+        resources := '<CornerRadius x:Key="PanelRadius">8</CornerRadius>'
+        if (startup)
+            resources .= '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>'
+        ui.xaml := StrReplace(ui.xaml, '%resources%', resources)
 
         resultObj := { Button: "", Instance: ui, Options: options, ClickPoint: clickPoint }
         ownerDisabled := false
@@ -418,8 +436,11 @@ class RmtDialog {
         }
 
         RmtDialog._Trace("Show start owner=" owner " w=" winW " fs=" fs)
-        ui._holdZOrder := true
-        if (!XamlWin.Open(ui, "", owner)) {
+        ui._holdZOrder := !startup
+        if (!XamlWin.Open(ui, "", owner, startup ? 15000 : 0)) {
+            try ui.Update("Window", "Close", "")
+            if (startup)
+                throw Error("未收到启动弹窗句柄")
             ; 失败现场留一份 XAML 到 Cache（排查产物，不是日志），并在日志里指路。
             dumpPath := RmtPaths.Cache("RmtDialog.last.xaml")
             try FileAppend(ui.xaml, dumpPath, "UTF-8")
@@ -430,8 +451,18 @@ class RmtDialog {
         ; 正常情况不动，不会有可见的重新定位）
         XamlWin.NudgeIfOff(ui, owner)
 
-        ; LoadedHwnd can arrive before the WPF window becomes visible.
+        ; 只限制首次显示的等待时间。已显示后用户可一直阅读，也可切换虚拟桌面。
+        waitingForShow := startup
+        revealDeadline := A_TickCount + 5000
         while (resultObj.Button == "" && DllCall("user32\IsWindow", "Ptr", ui.wpfHwnd, "Int")) {
+            if (waitingForShow) {
+                if (DllCall("user32\IsWindowVisible", "Ptr", ui.wpfHwnd, "Int") && !(XamlWin._CloakFlags(ui.wpfHwnd) & 1))
+                    waitingForShow := false
+                else if (A_TickCount >= revealDeadline) {
+                    try ui.Update("Window", "Close", "")
+                    throw Error("启动弹窗未显示")
+                }
+            }
             if (ui.wpfHwnd && owner && !ownerDisabled) {
                 try WinSetEnabled(0, "ahk_id " owner)
                 ownerDisabled := true

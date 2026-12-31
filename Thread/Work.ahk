@@ -152,6 +152,59 @@ if (A_Args.Length >= 3 && A_Args[1] == "--sample-align-worker") {
 #Include WorkUtil.ahk
 #Include WorkGlobalUtil.ahk
 
+if (A_Args.Length == 5 && A_Args[1] == "--preview-ocr") {
+    try RunPreviewOcr(Integer(A_Args[2]), Integer(A_Args[3]), Integer(A_Args[4]), Integer(A_Args[5]))
+    catch as err {
+        try RMTLogPlugin("PreviewOcr", err.Message, RMT_LV_ERROR)
+        ExitApp(1)
+    }
+    ExitApp()
+}
+
+RunPreviewOcr(bytes, mapping, signal, parent) {
+    global MainSoftData, SettingSection
+    SettingSection := "UserSettings"
+    channel := PreviewOcrChannel(bytes, mapping)
+    handles := Buffer(2 * A_PtrSize)
+    NumPut("Ptr", parent, "Ptr", signal, handles)
+    while (DllCall("WaitForMultipleObjects", "UInt", 2, "Ptr", handles, "Int", false, "UInt", 0xFFFFFFFF) == 1) {
+        if (channel.State != PreviewOcrChannel.Request)
+            break
+        try {
+            request := JSON.parse(channel.Read())
+            for key in PreviewOcrChannel.Settings
+                MainSoftData.%key% := request[key]
+            LangKeysInit()
+            if (request["path"] != "")
+                result := ExtractToolOcrFile(request["path"])
+            else {
+                w := request["width"], h := request["height"]
+                if (w <= 0 || h <= 0 || w > bytes // 4 // h)
+                    throw OSError(87)
+                data := Buffer(A_PtrSize + 16)
+                NumPut("Ptr", channel.pixels, "Int", w * 4, "Int", w, "Int", h, "Int", 4, data)
+                result := ToolOcrLayout.Format(GetChineseOcr().ocr_from_bitmapdata(data, , true))
+            }
+            channel.Send(PreviewOcrChannel.Ready, result)
+        } catch as err {
+            channel.Send(PreviewOcrChannel.Failed, err.Message)
+        }
+    }
+}
+
+ExtractToolOcrFile(path) {
+    ; 文件以宽字符 API 读取，再传二进制给引擎，支持表情及所有 Unicode 文件名。
+    ocr := GetChineseOcr()
+    if (HasMethod(ocr, "ocr_from_binary")) {
+        data := FileRead(path, "RAW")
+        result := ocr.ocr_from_binary(data, data.Size, , true)
+    } else {
+        ; RapidOCRLite 的文件接口内部使用宽字符路径加载位图。
+        result := ocr.ocr_from_file(path, , true)
+    }
+    return ToolOcrLayout.Format(result)
+}
+
 ; 翻译工具的独立进程，等待请求时不占用宏工作池。
 if (A_Args.Length == 4 && A_Args[1] == "--preview-translate") {
     try {

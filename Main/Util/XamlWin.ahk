@@ -170,11 +170,13 @@ class XamlWin {
         return daemon && pid == daemon
     }
 
-    static _IsCloaked(hwnd) {
+    static _IsCloaked(hwnd) => XamlWin._CloakFlags(hwnd) != 0
+
+    static _CloakFlags(hwnd) {
         try {
             cloaked := 0
             hr := DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "Int*", &cloaked, "UInt", 4, "Int")
-            return hr = 0 && cloaked
+            return hr = 0 ? cloaked : 0
         } catch as e {
             try RMTLogDiag("窗口", "读取 DWM 隐藏状态失败: " e.Message)
             return false

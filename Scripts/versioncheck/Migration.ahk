@@ -43,6 +43,7 @@ global RMT_LV_INFO := "info", RMT_LV_WARN := "warn", RMT_LV_ERROR := "error", RM
 
 try {
     MySoftData := SoftData(), MainSoftData := MainConfig()
+    CheckSearchMouseActions()
     CheckSameVersionSources()
     current := TestRoot "\app-only-current", setting := current "\Setting"
     DirCreate(setting)
@@ -336,6 +337,23 @@ CheckProfileOperations() {
     Assert(result && !FileExist(missing) && FileRead(result.Backup "\Demo\Images\missing.png") == "current", "never borrow current image")
     Assert(ReadMacroTotalCount(result.Backup "\MainSettings.toml") == 35 && result.MacroTotalCount == 27, "restore preserves separate counts")
     Assert(JSON.parse(CfgRead(root "\Demo\Search.toml", SettingSection, "搜索1"), , false).SearchImagePath == missing, "keep missing reference")
+}
+
+CheckSearchMouseActions() {
+    for cmd in ["搜索", "搜索Pro", "搜索Combo", "搜索All"] {
+        for pair in [[3, "移动至目标点击1次"], ["4", "移动至目标点击2次"], ["移动至目标点击", "移动至目标点击1次"],
+            ["移动至目标右键点击1次", "移动并右击"], ["后台鼠标至目标双击", "移动至目标点击2次"],
+            ["后台鼠标至目标点击", "移动并左击"], ["Move & Click", "移动至目标点击1次"],
+            ["移动并左击", "移动并左击"], ["仅移动", "仅移动"], ["无动作", "无动作"]] {
+            data := {MouseActionType:pair[1], ClickCount:3, SearchType:"屏幕图片", SearchTargetArr:[]}
+            CmdEnumNorm(cmd, data)
+            Assert(data.MouseActionType == pair[2] && data.ClickCount == 3, cmd " mouse action " pair[1])
+        }
+    }
+    try CmdEnumMouseAct("unknown", true)
+    catch ValueError
+        return
+    throw Error("unknown mouse action accepted")
 }
 
 CheckSameVersionSources() {

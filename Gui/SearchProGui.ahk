@@ -972,7 +972,7 @@ class SearchProGui {
             mIdx := this.ui.Query("MouseActionTypeCon>SelectedIndex")
             ma := CmdEnumFromIndex(mIdx, this._MouseActNames(isWin))
             this.SetConArrState(this.MouseSpeedArr, false, ma != "无动作" && !isWin)
-            this.SetConArrState(this.MouseClickArr, false, (ma == "移动并左击" || ma == "移动至目标右键点击1次"))
+            this.SetConArrState(this.MouseClickArr, false, (ma == "移动并左击" || ma == "移动并右击"))
         }
         if (this.IsAll) {
             this.SetConArrState(this.MouseSpeedArr, false, false)

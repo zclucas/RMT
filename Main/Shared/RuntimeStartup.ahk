@@ -175,6 +175,9 @@ SafeReload(profileChanged := false) {
     ; 使用程序目录启动，并由 AHK 的重载协议在新实例执行前完成旧实例的退出清理。
     try {
         command := RmtCmdHostCommand("/restart") (A_IsAdmin ? " --elevated" : "")
+        ; 自检重启前若用户已从另一目录请求显示，不能随旧进程丢弃请求。
+        if (MainSoftData.IsMinStart && RmtCmdConsumeShow())
+            MainSoftData.IsMinStart := false
         if (MainSoftData.IsMinStart)
             command .= " --min"
         Run(command, RmtPaths.Script())

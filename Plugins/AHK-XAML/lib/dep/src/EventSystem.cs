@@ -1245,6 +1245,48 @@ public partial class AhkWpfEngine
             new System.Collections.Generic.Queue<string>();
         private bool _asyncSendWorkerRunning;
 
+        // 每窗一个发送器。队列只放一个占位符，正文保留到宿主确认或窗口关闭。
+        // 首次投递仍按 FIFO 排序，超时只安排一次延迟重试，不阻塞后续普通事件。
+        private string pendingLoaded;
+        private System.Threading.Timer loadedRetry;
+
+        public void PostLoaded(string id, IntPtr hwnd)
+        {
+            lock (_asyncSendLock)
+            {
+                if (pendingLoaded != null) return;
+                pendingLoaded = "EVENT|" + id + "|Window|LoadedHwnd|" + hwnd + "\n";
+                Post(null);
+            }
+        }
+
+        public void CancelLoaded()
+        {
+            lock (_asyncSendLock)
+            {
+                pendingLoaded = null;
+                if (loadedRetry != null) loadedRetry.Dispose();
+                loadedRetry = null;
+            }
+        }
+
+        // 在 _asyncSendLock 下调用。宿主暂时不取消息时，重试次数不设上限。
+        private void RetryLoaded()
+        {
+            if (pendingLoaded == null || loadedRetry != null) return;
+            loadedRetry = new System.Threading.Timer(_ =>
+            {
+                lock (_asyncSendLock)
+                {
+                    if (pendingLoaded == null) return;
+                    loadedRetry.Dispose();
+                    loadedRetry = null;
+                    if (IsWindow(ahkHwnd)) Post(null);
+                    else pendingLoaded = null;
+                }
+            }, null, 500, System.Threading.Timeout.Infinite);
+        }
+
         public void Post(string text)
         {
             lock (_asyncSendLock)
@@ -1264,6 +1306,7 @@ public partial class AhkWpfEngine
             while (true)
             {
                 string text;
+                bool loaded;
                 lock (_asyncSendLock)
                 {
                     if (_asyncSendQueue.Count == 0)
@@ -1272,10 +1315,24 @@ public partial class AhkWpfEngine
                         return;
                     }
                     text = _asyncSendQueue.Dequeue();
+                    loaded = text == null;
+                    if (loaded)
+                    {
+                        text = pendingLoaded;
+                        if (text == null) continue;
+                    }
                 }
                 bool ok = false;
-                try { ok = Send(text); }
+                try { ok = Send(text, loaded); }
                 catch { }
+                if (loaded)
+                {
+                    lock (_asyncSendLock)
+                    {
+                        if (ok) pendingLoaded = null;
+                        else RetryLoaded();
+                    }
+                }
                 if (ok)
                 {
                     consecutiveFail = 0;
@@ -1287,6 +1344,8 @@ public partial class AhkWpfEngine
                 {
                     lock (_asyncSendLock)
                     {
+                        // 连续失败也可能发生在建窗通知出队之前。
+                        if (_asyncSendQueue.Contains(null)) RetryLoaded();
                         _asyncSendQueue.Clear();
                         _asyncSendWorkerRunning = false;
                     }
@@ -1295,27 +1354,26 @@ public partial class AhkWpfEngine
             }
         }
 
-        public bool Send(string text)
+        public bool Send(string text, bool requireReply = false)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
             int size = bytes.Length + 1;
             IntPtr buf = Marshal.AllocHGlobal(size);
-            Marshal.Copy(bytes, 0, buf, bytes.Length);
-            Marshal.WriteByte(buf, bytes.Length, 0);
-            var cds = new COPYDATASTRUCT { cbData = size, lpData = buf };
-            IntPtr result;
-            // 500ms 超时：原来是无超时 SendMessage，AHK 主线程在处理长任务时会把手
-            // 唯一的发送 worker 永久挂住，之后所有 UI 事件都堵在队列里、界面看着像卡死。
-            // 这里超时就放弃这一条，worker 继续处理后面的。
-            IntPtr ok = SendMessageTimeout(ahkHwnd, 0x004A, IntPtr.Zero, ref cds, 0x0000, 500, out result);
-            if (ok != IntPtr.Zero)
+            try
             {
-                Marshal.FreeHGlobal(buf);
-                return true;
+                Marshal.Copy(bytes, 0, buf, bytes.Length);
+                Marshal.WriteByte(buf, bytes.Length, 0);
+                var cds = new COPYDATASTRUCT { cbData = size, lpData = buf };
+                IntPtr result;
+                // LoadedHwnd 由宿主复制后立即 ReplyMessage(1)，其余事件沿用原有超时语义。
+                IntPtr ok = SendMessageTimeout(ahkHwnd, 0x004A, IntPtr.Zero, ref cds, 0, 500, out result);
+                return ok != IntPtr.Zero && (!requireReply || result != IntPtr.Zero);
             }
-            // 超时不能释放：消息可能仍排在 AHK 队列里等处理，回收会变成读已释放内存。
-            // 只在对方长时间不响应时发生，单条几十字节，随进程退出回收。
-            return false;
+            finally
+            {
+                // 引擎与 AHK 分属不同进程，WM_COPYDATA 由系统封送，接收方使用自己的副本。
+                Marshal.FreeHGlobal(buf);
+            }
         }
     }
 }

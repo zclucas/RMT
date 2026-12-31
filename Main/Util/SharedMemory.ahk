@@ -51,3 +51,29 @@ class SharedMemory {
         this.Close()
     }
 }
+
+; 预览独占通道。请求和结果轮流使用同一文本区，截图紧随其后。
+class PreviewOcrChannel extends SharedMemory {
+    static Settings := ["Lang", "OCRTypeValue", "OcrLayout", "RapidOcrModel", "WindowsOcrLanguage", "TesseractOcrLanguage"]
+    static Capacity := 1024 * 1024
+    static Request := 1, Ready := 2, Failed := 3
+
+    __New(bytes, mapping := 0) {
+        if (bytes < 0 || bytes > 0xFFFFFFFF - 8 - 2 * PreviewOcrChannel.Capacity)
+            throw OSError(8)
+        super.__New(8 + 2 * PreviewOcrChannel.Capacity + bytes, mapping)
+        this.bytes := bytes
+        this.pixels := this.ptr + 8 + 2 * PreviewOcrChannel.Capacity
+    }
+
+    State => NumGet(this.ptr, "Int")
+
+    Send(state, text) {
+        if (StrLen(text) >= PreviewOcrChannel.Capacity)
+            throw OSError(122)
+        StrPut(text, this.ptr + 8, PreviewOcrChannel.Capacity, "UTF-16")
+        NumPut("Int", state, this.ptr)
+    }
+
+    Read() => StrGet(this.ptr + 8, PreviewOcrChannel.Capacity, "UTF-16")
+}

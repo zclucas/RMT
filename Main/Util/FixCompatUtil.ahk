@@ -301,7 +301,7 @@ Compat_ConfirmStartupUpgrade(root) {
     LangInitSetting()
     LangKeysInit()
     message := GetLang("发现旧版配置，是否升级？升级前将自动备份，完成后重启软件。选择否将退出，不修改配置。")
-    if (RmtDialog.Choose(message, GetLang("配置升级"), [GetLang("是"), GetLang("否")], 0, 0, 2) != 1)
+    if (!RmtDialog.StartupConfirm(message, GetLang("配置升级"), 2))
         ExitApp()
     try {
         Compat_UpgradeInstalledSettings(root)

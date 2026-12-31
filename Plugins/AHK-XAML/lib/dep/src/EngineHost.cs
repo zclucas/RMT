@@ -700,7 +700,7 @@ public partial class AhkWpfEngine
             firstFrame.LoadAfterShell(() =>
             {
                 // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
-                firstFrame.NotifyLoaded(() => SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwndVal.ToString() + "\n"));
+                senderQueue.PostLoaded(winId, hwndVal);
                 if (firstFrame.HasShell) win.UpdateLayout();
                 UpdateSnapState(win);
                 InheritWindowIconAndTitle(win, ownerHwndStr);
@@ -731,6 +731,7 @@ public partial class AhkWpfEngine
             iconWaiters.Clear();
             XamlDetachAsync();
             ClearLeakedAppImplicitStyles();
+            senderQueue.CancelLoaded();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)
             {
@@ -1290,7 +1291,7 @@ public partial class AhkWpfEngine
             InstallMonitorContentPassThrough();
             SyncChromeCaption();
             // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
-            SendToAhkAsync("EVENT|" + winId + "|Window|LoadedHwnd|" + hwnd.ToString() + "\n");
+            senderQueue.PostLoaded(winId, hwnd);
             UpdateSnapState(win);
             InheritWindowIconAndTitle(win, ownerHwndStr);
             // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
@@ -1333,6 +1334,7 @@ public partial class AhkWpfEngine
             if (_snapStateTimer != null) { _snapStateTimer.Stop(); _snapStateTimer = null; }
             XamlDetachAsync();
             ClearLeakedAppImplicitStyles();
+            senderQueue.CancelLoaded();
             SendToAhkAsync("EVENT|" + winId + "|Window|Closed\n");
             lock (_activeEngines)
             {

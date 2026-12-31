@@ -15,6 +15,8 @@
 ; =================================================================
 
 global RMT_CmdMutex := 0
+global RMT_ShowEvent := 0
+global RMT_ShowEventName := "Local\RMT_ShowMainWindow"
 global RMT_CmdQueueDir := ""
 global RMT_PidFile := ""
 global RMT_CmdReadyFile := ""
@@ -107,13 +109,72 @@ EnsureSingleInstance() {
             return false
         }
         ; 普通启动等待显示窗口时，原实例可能正在退出；退出后重新竞争互斥，不重放业务指令。
-        RmtCmdClientFinish(RmtCmdClientArgs(A_Args), !RmtCmdHasAction(A_Args))
+        args := RmtCmdClientArgs(A_Args)
+        if (args.Length == 1 && (args[1] = "--show" || args[1] = "--min") && !RmtCmdLocalServer()) {
+            ; 互斥按会话共享，文件队列按安装目录隔离。跨目录只允许请求显示。
+            if (args[1] = "--show" && RmtCmdSignalShow())
+                return false
+            if (RmtCmdLaunchTargetExited(0))
+                continue
+            if (args[1] = "--min")
+                return false
+            msg := GetLang("另一个 RMT 实例正在运行，请先从托盘退出后再打开。")
+            if (RmtCmdHasAction(A_Args))
+                RmtCmdEmit(msg, 2)
+            MsgBox(msg, "RMT", "Icon!")
+            return false
+        }
+        RmtCmdClientFinish(args, !RmtCmdHasAction(A_Args))
         Sleep(50)
     }
 }
 
+RmtCmdLocalServer() {
+    ; 刚取得互斥的实例可能还没写 PID。避免把请求留在无人处理的目录中。
+    loop 20 {
+        pid := RmtReadPid()
+        if (pid > 0 && pid != ProcessExist() && ProcessExist(pid)) {
+            ; 复制整个安装目录时可能连同运行中的 PID 一起复制，不能据此认定队列也在本目录。
+            if (A_IsCompiled) {
+                try {
+                    SplitPath(ProcessGetPath(pid), , &dir)
+                    return dir = A_ScriptDir
+                }
+            } else {
+                try {
+                    for proc in ComObjGet("winmgmts:").ExecQuery("Select CommandLine from Win32_Process where ProcessId=" pid) {
+                        if (proc.CommandLine != "")
+                            return !!InStr(proc.CommandLine, A_ScriptDir "\")
+                    }
+                }
+            }
+            ; 旧实例权限较高时可能无法读取进程信息，沿用原有本地转发。
+            return true
+        }
+        if (RmtCmdLaunchTargetExited(0))
+            return false
+        Sleep(50)
+    }
+    return false
+}
+
+RmtCmdConsumeShow() {
+    return RMT_ShowEvent && DllCall("kernel32\WaitForSingleObject", "Ptr", RMT_ShowEvent, "UInt", 0, "UInt") == 0
+}
+
+RmtCmdSignalShow() {
+    event := DllCall("kernel32\OpenEventW", "UInt", 2, "Int", false, "Str", RMT_ShowEventName, "Ptr")
+    if (!event)
+        return false
+    try return DllCall("kernel32\SetEvent", "Ptr", event, "Int")
+    finally DllCall("kernel32\CloseHandle", "Ptr", event)
+}
+
 RmtWritePid() {
-    global RMT_PidFile
+    global RMT_PidFile, RMT_ShowEvent
+    ; 自动复位事件可保留建窗期间的显示请求，由常驻实例的命令轮询消费。
+    RMT_ShowEvent := DllCall("kernel32\CreateEventW", "Ptr", 0, "Int", false, "Int", false,
+        "Str", RMT_ShowEventName, "Ptr")
     try FileDelete(RMT_PidFile)
     FileAppend(ProcessExist(), RMT_PidFile)
 }
@@ -261,8 +322,11 @@ RmtCmdClientArgs(args) {
         else if (flag == "")
             action.Push(a)
     }
-    if (action.Length)
+    if (action.Length) {
+        if (action[1] = "-show")
+            action[1] := "--show"
         return action
+    }
     if (hasMin)
         return ["--min"]
     return ["--show"]
@@ -372,25 +436,34 @@ RmtCmdClientFinish(args, recoverLaunch := false) {
     serverPid := recoverLaunch ? RmtReadPid() : 0
     reqId := RmtCmdForward(args)
     packed := RmtCmdWaitResult(reqId, recoverLaunch ? 120000 : 15000, serverPid, recoverLaunch)
-    if (packed == "" && recoverLaunch && RmtCmdLaunchTargetExited(serverPid)) {
+    code := 0
+    text := ""
+    if (packed != "")
+        RmtCmdUnpack(packed, &code, &text)
+    ; 同目录仍驻留 F7 时，只对明确拒绝的显示命令回退一次，绝不重放宏。
+    if (code == 1 && args[1] = "--show" && InStr(text, "未知指令: --show") == 1) {
+        reqId := RmtCmdForward(["-show"])
+        packed := RmtCmdWaitResult(reqId, 15000, serverPid, recoverLaunch)
+        if (packed != "")
+            RmtCmdUnpack(packed, &code, &text)
+    }
+    if (packed == "" && (recoverLaunch || args[1] = "--show")) {
         ; 显示/后台启动请求可安全重试；取消旧请求，避免下次启动再执行过期请求。
         global RMT_CmdQueueDir
         try FileDelete(RmtPaths.Join(RMT_CmdQueueDir, "req_" reqId ".cmd"))
         try FileDelete(RmtPaths.Join(RMT_CmdQueueDir, "res_" reqId ".txt"))
-        return false
+        if (recoverLaunch && RmtCmdLaunchTargetExited(serverPid))
+            return false
     }
     if (packed == "")
         RmtCmdEmit("指令执行超时", 2)
-    code := 0
-    text := ""
-    RmtCmdUnpack(packed, &code, &text)
     RmtCmdEmit(text, code)
 }
 
 RmtCmdForward(args) {
     global RMT_CmdQueueDir
     ; 把本次任务栏/双击启动取得的前台权限交给已有实例，允许它激活引擎窗口。
-    if (args.Length && RmtCmdSame(args[1], "--show")) {
+    if (args.Length && (RmtCmdSame(args[1], "--show") || RmtCmdSame(args[1], "-show"))) {
         pid := RmtReadPid()
         if (pid)
             DllCall("user32\AllowSetForegroundWindow", "UInt", pid)
@@ -470,7 +543,11 @@ StartCmdQueueListener() {
 }
 
 RmtCmdOnExit(*) {
-    global RMT_PidFile, RMT_CmdReadyFile
+    global RMT_PidFile, RMT_CmdReadyFile, RMT_ShowEvent
+    if (RMT_ShowEvent) {
+        DllCall("kernel32\CloseHandle", "Ptr", RMT_ShowEvent)
+        RMT_ShowEvent := 0
+    }
     me := ProcessExist()
     if (RmtReadPid() = me)
         try FileDelete(RMT_PidFile)
@@ -482,6 +559,8 @@ RmtCmdOnExit(*) {
 
 RmtCmdPoll(*) {
     global RMT_CmdQueueDir
+    if (RmtCmdConsumeShow())
+        RefreshGui()
     if (!DirExist(RMT_CmdQueueDir))
         return
     loop files, RmtPaths.Join(RMT_CmdQueueDir, "req_*.cmd") {
@@ -608,7 +687,7 @@ RmtCmdDispatch(args) {
             return RmtCmdOk(RmtCmdHelpText())
         case "--version":
             return RmtCmdOk(RmtCmdVersionText())
-        case "--show":
+        case "--show", "-show":
             RefreshGui()
             return RmtCmdOk()
         case "--min":

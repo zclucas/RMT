@@ -598,7 +598,8 @@ DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
 
     if (!isWin) {
         switch mouseAct {
-            case "移动至目标", "仅移动", "移动并左击", "移动并右击":
+            case "移动至目标", "仅移动", "移动并左击", "移动并右击",
+                 "移动至目标点击1次", "移动至目标点击2次":
                 SearchMouseActionByStrategy(keyMode, mouseAct, Pos[1], Pos[2], Speed, Data.ClickCount)
         }
         return
@@ -619,6 +620,18 @@ DoMouseAction(tableItem, Data, index, Pos, hwnd, Speed, isWin) {
                 PostMessage right ? 0x205 : 0x202, 0, lParam, , targetWin
                 Sleep 30
             }
+
+        ; 旧窗口搜索编号 3 表示后台双击，编号 4 还包含双击前的第一次按下和释放。
+        case "移动至目标点击1次", "移动至目标点击2次":
+            if (mouseAct == "移动至目标点击2次") {
+                PostMessage 0x201, 1, lParam, , targetWin
+                Sleep 20
+                PostMessage 0x202, 0, lParam, , targetWin
+                Sleep 40
+            }
+            PostMessage 0x203, 1, lParam, , targetWin
+            Sleep (mouseAct == "移动至目标点击2次" ? 20 : 50)
+            PostMessage 0x202, 0, lParam, , targetWin
 
         case "移动至目标":
             PostMessage 0x201, 1, lParam, , targetWin

@@ -907,7 +907,7 @@ class SearchComboGui {
         mouseAction := CmdEnumFromIndex(this.ui.Query("MouseActionTypeCon>SelectedIndex"), CmdEnumSearchMouseActValues(true))
         isMouseSpeed := mouseAction != "无动作"
         this.SetConArrState(this.MouseSpeedArr, false, isMouseSpeed)
-        isMouseClick := mouseAction == "移动并左击" || mouseAction == "移动至目标右键点击1次"
+        isMouseClick := mouseAction == "移动并左击" || mouseAction == "移动并右击"
         this.SetConArrState(this.MouseClickArr, false, isMouseClick)
     }
 

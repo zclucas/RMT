@@ -22,7 +22,7 @@ internal sealed class RmtFirstFrame
     Action loadContent;
     bool positionReady;
     bool initialized, rendered, queued, finished, cloaked, layered, opacityFallback;
-    DispatcherTimer revealTimeout, loadedRetry;
+    DispatcherTimer revealTimeout;
     int originalExStyle;
     double originalOpacity;
 
@@ -120,34 +120,16 @@ internal sealed class RmtFirstFrame
         if (beforeReveal != null) beforeReveal();
     }
 
-    // 发送成功不代表宿主已收到通知。仅重发可按窗口 ID 和句柄去重的建窗通知。
-    public void NotifyLoaded(Action notify)
-    {
-        if (finished) return;
-        notify();
-        if (initialized || loadedRetry != null) return;
-        int remaining = 2;
-        loadedRetry = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal,
-            (sender, args) =>
-            {
-                if (finished || initialized || --remaining == 0)
-                    StopLoadedRetry();
-                if (!finished && !initialized) notify();
-            }, window.Dispatcher);
-    }
-
-    void StopLoadedRetry()
-    {
-        if (loadedRetry == null) return;
-        loadedRetry.Stop();
-        loadedRetry = null;
-    }
-
     public void CompleteInitialization()
     {
-        if (finished) return;
+        if (finished)
+        {
+            // 首次解除遮罩失败时，主窗可请求重试，不重复触发显示、激活或就绪事件。
+            if (cloaked && window.IsLoaded && true.Equals(window.Resources["RmtMainFirstFrame"]))
+                RemoveCloak();
+            return;
+        }
         initialized = true;
-        StopLoadedRetry();
         // 桌面登录期间可能没有 ContentRendered 或下一次 Rendering。
         // 仅在指定窗口初值已回填后计时，正常揭盖和关闭都会撤销定时器。
         if (revealTimeout == null && (true.Equals(window.Resources["RmtMainFirstFrame"])
@@ -225,16 +207,19 @@ internal sealed class RmtFirstFrame
         window.Dispatcher.BeginInvoke(new Action(Reveal), revealPriority);
     }
 
+    void RemoveCloak()
+    {
+        int cloak = 0;
+        if (AhkWpfEngine.DwmSetWindowAttribute(hwnd, 13, ref cloak, 4) == 0)
+            cloaked = false;
+    }
+
     void Reveal()
     {
         if (finished) return;
         // For -min, hide the HWND before lifting the cover; WPF Visibility stays Visible.
         if (startHidden) AhkWpfEngine.ShowWindow(hwnd, 0);
-        if (cloaked)
-        {
-            int cloak = 0;
-            AhkWpfEngine.DwmSetWindowAttribute(hwnd, 13, ref cloak, 4);
-        }
+        if (cloaked) RemoveCloak();
         if (layered)
         {
             AhkWpfEngine.SetLayeredWindowAttributes(hwnd, 0, 255, 2);
@@ -270,7 +255,6 @@ internal sealed class RmtFirstFrame
     void Finish()
     {
         finished = true;
-        StopLoadedRetry();
         if (revealTimeout != null) revealTimeout.Stop();
         loadContent = null;
         Pending.Remove(window);

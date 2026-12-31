@@ -870,7 +870,8 @@ class YoloGui {
             : (d.ActionType == "右键单击" ? 3 : 2)
         this._ComboPush("MouseActionTypeCon", "SelectedIndex", String(this._mouseIndex))
         this._ComboPush("SpeedCon", "Text", String(d.Speed))
-        this._ComboPush("ClickCountCon", "Text", d.ActionType == "左键双击" ? "2" : String(d.ClickCount))
+        this._ComboPush("ClickCountCon", "Text", (d.ActionType == "左键双击"
+            || (d.ActionType == "无动作" && CmdEnumMouseAct(d.MouseActionType) == "移动至目标点击2次")) ? "2" : String(d.ClickCount))
     }
 
     _UpdateMouse(*) {
@@ -1069,7 +1070,7 @@ class YoloGui {
         data.MouseActionType := one ? CmdEnumFromIndex(state["MouseActionTypeCon>SelectedIndex"], CmdEnumSearchMouseActValues(true)) : "无动作"
         if (data.MouseActionType != "无动作" && data.Source == "屏幕")
             data.Speed := Yolo.ParseInt(state["SpeedCon"], 90, 0, 100, GetLang("移动速度请输入0~100的数字"))
-        if (data.MouseActionType == "移动并左击" || data.MouseActionType == "移动至目标右键点击1次")
+        if (data.MouseActionType == "移动并左击" || data.MouseActionType == "移动并右击")
             data.ClickCount := Yolo.ParseInt(state["ClickCountCon"], 1, 1, 9999, GetLang("点击次数须为正整数。"))
         data.CoordXName := one ? GetVarName(Trim(state["CoordXName"])) : ""
         data.CoordYName := one ? GetVarName(Trim(state["CoordYName"])) : ""

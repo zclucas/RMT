@@ -94,8 +94,8 @@ InitUI() {
         CfgWrite(true, SettingFile, SettingSection, "AgreeAgreement")
     }
     if (!MainSoftData.StatusReportPrompted) {
-        allow := RmtDialog.Choose(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
-            . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), [GetLang("是"), GetLang("否")], 0, 0, 1) = 1
+        allow := RmtDialog.StartupConfirm(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
+            . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), 1)
         MainSoftData.EnableStatusReport := allow
         MainSoftData.StatusReportPrompted := true
         CfgWrite(allow ? 1 : 0, SettingFile, SettingSection, "EnableStatusReport")
@@ -112,6 +112,7 @@ InitUI() {
     ; 启动只构建当前页和正在采集鼠标信息的工具页。
     if (SupportReminder.TestMode)
         MainSoftData.IsMinStart := false
+    try RMTLogUi("启动", "创建主窗，后台启动=" MainSoftData.IsMinStart, RMT_LV_INFO)
     MyMainWin.BuildAndShow()
     WaitMainWinReady(FinishMainWindowInitialization)
 }
@@ -180,7 +181,7 @@ OnOpen() {
         return
     }
 
-    CfgWrite(false, SettingFile, SettingSection, "IsReload")
+    try CfgWrite(false, SettingFile, SettingSection, "IsReload")
     ; HWND 回传时首帧仍可能被 DWM 遮住，等揭盖后再显示并激活，避免窗口留在其它应用后面。
     RequestMainWindowShow(MyMainWin.ui)
 }
@@ -194,6 +195,7 @@ CancelMainWindowShow(ui) {
 
 RequestMainWindowShow(ui) {
     CancelMainWindowShow(ui)
+    ui._nextRevealRetry := A_TickCount + 3000
     ui._showMainTick := ShowMainWindowAfterFirstFrame.Bind(ui, A_TickCount + 30000)
     SetTimer(ui._showMainTick, -1)
 }
@@ -215,7 +217,14 @@ ShowMainWindowAfterFirstFrame(ui, deadline) {
     }
     ; 登录高峰中界面进程可能暂时繁忙。只恢复有效主窗，不强制解除系统的虚拟桌面遮罩。
     shown := false
-    if (!XamlWin._IsCloaked(hwnd)) {
+    flags := XamlWin._CloakFlags(hwnd)
+    ; 仅由引擎解除自己的首帧遮罩。系统或虚拟桌面隐藏的窗口仍等待系统恢复。
+    if (flags == 1 && MyMainWin._revealDone && A_TickCount >= ui._nextRevealRetry) {
+        ui._nextRevealRetry := A_TickCount + 5000
+        RMTLogUi("主窗口", "首帧仍被应用隐藏，重试显示 hwnd=" hwnd, RMT_LV_WARN)
+        try ui.Update("Window", "InitialUpdateComplete", "")
+    }
+    if (!flags) {
         if (!DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") || DllCall("user32\IsIconic", "Ptr", hwnd, "Int")) {
             ; ShowWindowAsync 成功仅代表请求已投递，确认真正可见后停止重试。
             shown := MainSoftData.MyGui.Show() && DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int")
@@ -234,7 +243,9 @@ ShowMainWindowAfterFirstFrame(ui, deadline) {
     }
     CancelMainWindowShow(ui)
     if (!shown)
-        RMTLogUi("主窗口", "等待主窗显示超时，保留托盘恢复入口。", RMT_LV_WARN)
+        RMTLogUi("主窗口", "等待主窗显示超时 hwnd=" hwnd " cloak=" flags
+            . " visible=" DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int")
+            . " minimized=" DllCall("user32\IsIconic", "Ptr", hwnd, "Int"), RMT_LV_WARN)
     else if (!DllCall("user32\MonitorFromWindow", "Ptr", hwnd, "UInt", 0, "Ptr"))
         XamlWin.NudgeIfOff(ui)
 }
@@ -350,7 +361,8 @@ GetLastWinPosFromParts(WinPosArr) {
 
 RefreshGui() {
     MainSoftData.IsMinStart := false
-    CfgWrite(false, SettingFile, SettingSection, "IsReload")
+    try RMTLogUi("主窗口", "收到显示请求", RMT_LV_INFO)
+    try CfgWrite(false, SettingFile, SettingSection, "IsReload")
 
     if (MyMainWin.closed || !IsObject(MyMainWin.ui)
         || (MyMainWin.HasOwnProp("_windowRecoveryFailed") && MyMainWin._windowRecoveryFailed)
@@ -553,7 +565,7 @@ class TrayMenuGui {
         ui.xaml := StrReplace(ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True"')
         ui.xaml := StrReplace(ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
         ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' ff '"')
-        ui.xaml := StrReplace(ui.xaml, '%resources%', menuStyle)
+        ui.xaml := StrReplace(ui.xaml, '%resources%', menuStyle '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>')
 
         ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(ui))
         ui.OnEvent("Window", "Deactivated", (*) => this.Close())
@@ -565,7 +577,24 @@ class TrayMenuGui {
         ui.OnEvent("TrayExit", "Click", (*) => (this.Close(), ExitApp()))
 
         this.ui := ui
-        XamlWin.OpenNoWait(ui, "", 0)
+        try {
+            if (XamlWin.OpenNoWait(ui, "", 0)) {
+                SetTimer(ObjBindMethod(this, "_CheckMenu", ui), -2500)
+                return
+            }
+        }
+        this._CheckMenu(ui)
+    }
+
+    static _CheckMenu(ui) {
+        if (!this._open || this.ui != ui)
+            return
+        hwnd := ui.wpfHwnd
+        if (hwnd && DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int") && !(XamlWin._CloakFlags(hwnd) & 1))
+            return
+        this.Close()
+        try RMTLogUi("托盘", "自定义菜单未显示，改用系统菜单", RMT_LV_WARN)
+        A_TrayMenu.Show()
     }
 }
 
@@ -1786,19 +1815,6 @@ ReadToolImageText(translate := false) {
     try ToolOcrPreview.ShowImage(path, translate)
     catch as err
         RmtDialog.Info(err.Message, translate ? GetLang("图片翻译") : GetLang("图片取字"))
-}
-
-ExtractToolOcrFile(path) {
-    ; 文件以宽字符 API 读取，再传二进制给引擎，支持表情及所有 Unicode 文件名。
-    ocr := GetChineseOcr()
-    if (HasMethod(ocr, "ocr_from_binary")) {
-        data := FileRead(path, "RAW")
-        result := ocr.ocr_from_binary(data, data.Size, , true)
-    } else {
-        ; RapidOCRLite 的文件接口内部使用宽字符路径加载位图。
-        result := ocr.ocr_from_file(path, , true)
-    }
-    return ToolOcrLayout.Format(result)
 }
 
 ToolTranslationErrorMessage(error) {
