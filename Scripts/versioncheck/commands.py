@@ -220,6 +220,14 @@ class Session:
                 obj = json.loads(text)
                 if obj == {"text": "{识别结果}"}:
                     return "HTTP 请求体仅检查 JSON"
+                if isinstance(obj, dict) and obj.get("shop") == "若梦兔赛博咖啡馆" and "kind" not in obj:
+                    if "menu" in obj:
+                        check(isinstance(obj["menu"], dict) and obj["menu"] and
+                              all({"name", "price", "steps"} <= item.keys() for item in obj["menu"].values()), "菜单结构错误")
+                        return "运行示例的菜单配置"
+                    check(isinstance(obj.get("items"), list) and len(obj["items"]) == obj.get("item_count")
+                          and {"subtotal", "total", "table"} <= obj.keys(), "小票结构错误")
+                    return "运行示例的标准输出"
                 check("kind" in obj, "单条生成缺少 kind")
                 out = self.explain(self.parse(self.call("generate_rmt_instruction", **obj)))
                 kind = obj["kind"]
@@ -242,6 +250,13 @@ class Session:
                         trigger_source="Keyboard", trigger_bindings=dict(Keyboard="F6"))])
             out = self.explain(self.parse(self.call("generate_rmt_config", spec_json=json.dumps(spec))))
             check(len(out) == 1, out)
+            if obj.get("type") == "后台鼠标":
+                check(out[0]["type"] == "鼠标" and out[0]["config_file"] == "MMProFile.toml", out)
+                config = dict(obj["config"], OperationType="后台窗口", WindowOrigin="客户区")
+                config["WinInfo"] = config.pop("TargetTitle")
+                config["MouseObject"] = config.pop("MouseType")
+                config["ActionType"] = config.pop("OperateType")
+                obj = dict(config=config)
             verify_fields(obj, out[0])
             return out
         for name, example in examples.items():

@@ -3493,7 +3493,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <tr>
 <th>场景</th>
 <th>作用</th>
-<th>代码</th>
+<th>目标</th>
 <th>操作方法</th>
 </tr>
 </thead>
@@ -3522,7 +3522,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <tr>
 <th>场景</th>
 <th>作用</th>
-<th>代码</th>
+<th>目标</th>
 <th>操作方法</th>
 </tr>
 </thead>
@@ -3551,7 +3551,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 <tr>
 <th>场景</th>
 <th>作用</th>
-<th>代码</th>
+<th>目标</th>
 <th>操作方法</th>
 </tr>
 </thead>
@@ -3588,7 +3588,7 @@ print(&quot;&quot;.join(random.choices(chars, k=12)))
 <tr>
 <th>场景</th>
 <th>作用</th>
-<th>代码</th>
+<th>目标</th>
 <th>操作方法</th>
 </tr>
 </thead>
@@ -4067,12 +4067,6 @@ unknown
 <li><code>CAFE_BARISTA</code>：覆盖程序中的默认咖啡师名称。</li>
 <li><code>CAFE_DISCOUNT</code>：覆盖配置文件中的 <code>default_discount</code>，例如 <code>0.85</code> 代表 85 折；未设置时使用配置文件默认值。</li>
 <li><code>CAFE_VIP_TOKEN</code>：提供会员通行证，存在非空值时赠送手工曲奇；建议使用 RMT 隐藏值功能，避免在界面中直接显示。</li>
-</ul>
-<p>这里需要区分环境变量的几种行为：</p>
-<ul>
-<li><strong>覆盖</strong>：在 RMT 中指定新值，子程序使用该值，而不是原本继承的值。</li>
-<li><strong>继承</strong>：没有在 RMT 中重新指定时，子程序使用父程序传递下来的环境变量；如果父程序也没有设置，则使用程序默认值。</li>
-<li><strong>隐藏值</strong>：在 RMT 界面中遮蔽环境变量内容，避免普通界面直接显示；这不等于加密，也不代表程序无法读取。</li>
 </ul>
 <p><strong>6. 执行效果示例</strong></p>
 <p>当 RMT 启动程序后，订单将经过以下流程：</p>
@@ -6337,12 +6331,23 @@ node Docs/Web/JS/SingleHtml.js
     <div class="page hidden" id="page76" data-route="更新日志/RMTv1.3F9更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F9更新内容</h1>
 <h3>新增</h3>
 <ul>
+<li><strong>启动诊断</strong>：Win7 自动记录启动阶段，方便排查闪退。</li>
 <li><strong>备份记录</strong>：支持删除选中的配置备份。</li>
 </ul>
 <h3>优化</h3>
 <ul>
+<li><strong>MCP</strong>：统一搜索和后台鼠标生成，兼容旧点击动作。</li>
 <li><strong>检查更新</strong>：任一来源发布新版本超过 1 小时后即可更新。</li>
 <li><strong>配置迁移</strong>：可从同版本的其他安装目录迁移配置。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li><strong>窗口显示</strong>：修复程序繁忙时新窗口可能一直隐藏的问题。</li>
+<li><strong>截图与图片取字</strong>：修复识别较慢时预览不显示、界面卡住的问题。</li>
+<li><strong>截图取字</strong>：修复部分电脑刷新时报内存不足的问题。</li>
+<li><strong>搜索</strong>：修复旧版搜索命中后不点击的问题。</li>
+<li><strong>主窗口</strong>：修复启动弹窗隐藏、托盘及跨目录唤醒异常。</li>
+<li><strong>搜索与 YOLO</strong>：修复右击次数无法设置或保存的问题。</li>
 </ul>
 </div></div>
     <div class="page hidden" id="page77" data-route="更新日志/RMTv1.3F8更新内容" data-group="更新日志"><div class="content"><h1>RMTv1.3F8更新内容</h1>

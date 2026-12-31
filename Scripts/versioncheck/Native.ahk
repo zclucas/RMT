@@ -268,6 +268,7 @@ CheckToggleTargets() {
 }
 
 CheckCommandLineTargets() {
+    global RMT_ShowEvent, RMT_ShowEventName
     previous := MySoftData.TableInfo
     groups := MySoftData.MacroGroups
     order := MySoftData.MacroGroupOrder
@@ -298,6 +299,19 @@ CheckCommandLineTargets() {
             showArgs := RmtCmdClientArgs([flag])
             if (showArgs.Length != 1 || showArgs[1] != "--show" || RmtCmdClientArgs(["--set", "v", flag])[3] != flag)
                 throw Error("show compatibility " flag)
+        }
+        ; 使用进程专属事件，避免唤醒用户正在运行的实例。
+        RMT_ShowEventName := "Local\RMT_TestShow_" ProcessExist()
+        RMT_ShowEvent := DllCall("CreateEventW", "Ptr", 0, "Int", false, "Int", false, "Str", RMT_ShowEventName, "Ptr")
+        try {
+            if (!RMT_ShowEvent || RmtCmdConsumeShow() || !RmtCmdSignalShow() || !RmtCmdConsumeShow() || RmtCmdConsumeShow())
+                throw Error("show request must be consumed exactly once")
+            if (RmtCmdClientArgs(["--min"])[1] != "--min" || RmtCmdClientArgs(["--min","-show"])[1] != "--show")
+                throw Error("background launch and explicit show")
+        } finally {
+            if RMT_ShowEvent
+                DllCall("CloseHandle", "Ptr", RMT_ShowEvent)
+            RMT_ShowEvent := 0
         }
         args := RmtCmdClientArgs(["--min","--set","v","--min"])
         if (args.Length != 3 || args[3] != "--min")
