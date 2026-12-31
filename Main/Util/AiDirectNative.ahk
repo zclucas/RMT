@@ -135,7 +135,7 @@ class AiDirectNative {
             case "提示": return Map("prompt", "软件气泡使用BubbleScreen、BubbleMonitor、BubbleBeep，Duration单位毫秒。区域高亮用RegionMode和RegionName。倒计时用CountDownMode和CountDownName，时长填Hour/Min/Sec，时刻或时间戳填Param1。结束宏仅在生成配置时用end_commands。")
             case "浏览器": return Map("outputs", "标签页信息使用PageTitleVar/PageUrlVar/PageIdVar等接收标题、网址与ID。只需标题时勿额外要求标签页ID。元素信息使用ElementValueVar接收按类型读取的值：勾选0/1或半选0.5，下拉选项序号（未选0，多选为序号JSON数组），范围比例0～1，展开或选中0/1，其余为文本。其他动作使用SaveVar接收结果，并写SaveVar_Success/_Error。后台打开用Headless=1、独立UserDataDir；点击提交后等待文字/元素，再读取标题和结果。元素信息可能匹配多个标签页，请使用更具体的选择器定位。")
             case "手柄", "按键": return Map("gamepad", "手柄配置复用kind=按键（手柄为别名）。按钮KeyType=点击、KeyName=JoyA/B/X/Y等；轴需IsAxis=1、KeyName=JoyAxisLX/LY/RX/RY/LT/RT、AxisValue。摇杆-100~100，扳机0~100。单次手柄操作以HoldTime毫秒保持后回中，范围1~2000；配置模式的轴持续保持至后续回中或宏结束。普通按键的KeyName使用键鼠键名。")
-            case "变量": return Map("assignment", "赋值必须填CopyVariableArr（字符串字面量/数值/变量引用），MinVariableArr和MaxVariableArr只用于随机数值。示例：ToggleArr=[1],OperaTypeArr=[赋值],VariableArr=[Count],CopyVariableArr=[123],MinVariableArr=[0],MaxVariableArr=[10]。ToggleArr=0跳过该行；六个数组长度一致。IsIgnoreExist=0允许覆盖。字面花括号须写/{和/}，例如JSON用/{.../}包住内容；未转义的{名称}按变量引用处理。标量删除用变量，数组删除用数组指令。")
+            case "变量": return Map("assignment", "赋值必须填CopyVariableArr（字符串字面量/数值/变量引用），MinVariableArr和MaxVariableArr只用于随机数值。示例：ToggleArr=[1],OperaTypeArr=[赋值],VariableArr=[Count],CopyVariableArr=[123],MinVariableArr=[0],MaxVariableArr=[10]。ToggleArr=0跳过该行；六个数组长度一致。可选ValueTypeArr按行指定赋值类型，空串自动，str字符串、int整数、float浮点数、arr数组。IsIgnoreExist=0允许覆盖。字面花括号须写/{和/}，例如JSON用/{.../}包住内容；未转义的{名称}按变量引用处理。标量删除用变量，数组删除用数组指令。")
             case "运算": return Map("expression", "ToggleArr、UpdateNameArr、ExpressionArr长度一致；启用行ToggleArr=1。表达式用{变量名}引用数值，字符串不能参与数值运算。示例UpdateNameArr=[Total],ExpressionArr=[{Count}*2]。")
             case "数组": return Map("array", "Name是目标数组名；创建用InitArr。追加/赋值/插入用ArgsName，ArgsType=变量或值时填数值或裸变量名（例如Count），单层{Count}会规范化为裸名；ArgsType=数组时填数组名。取值的1起下标用ArgsIndex，结果用SaveName；长度结果也用SaveName。MainIndex=0表示顶层数组。用变量监视核对数组内容。")
             case "时间": return Map("time", "等待：SubMode=等待，Param2=时长时Param1填秒数或时:分:秒；Param2=时刻时Param1填时:分:秒；Param2=时间戳时Param1填Unix毫秒时间戳。Seconds/Hour/Min/Sec不是等待时长输入；Timeout为毫秒上限。区间判断：Param1开始、Param2结束、Param5=时刻/时间戳，Param4=跳过/终止/等待；没有结果变量，直接执行另返回in_range布尔值，不能仅凭executed判断区间为真。")
@@ -201,6 +201,14 @@ class AiDirectNative {
     }
 
     static ValidateContext(name, data) {
+        if (name == "变量" && data.HasOwnProp("ValueTypeArr")) {
+            if (data.ValueTypeArr.Length > data.ToggleArr.Length)
+                throw Error("ValueTypeArr 超出变量行数。")
+            for code in data.ValueTypeArr {
+                if !(code == "" || code == "str" || code == "int" || code == "float" || code == "arr")
+                    throw Error("ValueTypeArr 仅支持空串、str、int、float、arr。")
+            }
+        }
         if (name == "YOLO") {
             if (data.Source == "图片文件" && (Trim(data.ImagePath) == "" || data.ActionType != "无动作" || data.MouseActionType != "无动作"))
                 throw Error("图片文件需要 ImagePath，不能点击。")

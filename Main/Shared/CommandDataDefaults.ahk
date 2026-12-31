@@ -119,6 +119,7 @@ CommandDefaultRules(cmd, data, defaults) {
             }
             use("MinVariableArr MaxVariableArr", random)
             use("CopyVariableArr", copy)
+            use("ValueTypeArr", copy)
         case "变量提取":
             use("AllowLineBreaks", true)
             kind := value("ExtractType")
@@ -335,7 +336,7 @@ CommandDefaultValues(cmd, data) {
     dataClass := cmd == "后台鼠标" && data.HasOwnProp("UnifiedMouse") && data.UnifiedMouse ? MMProData : MySoftData.DataClassMap[cmd]
     defaults := dataClass()
     if (cmd == "变量" && data.HasOwnProp("OperaTypeArr") && data.OperaTypeArr is Array) {
-        for field in ["CopyVariableArr", "MinVariableArr", "MaxVariableArr"] {
+        for field in ["CopyVariableArr", "ValueTypeArr", "MinVariableArr", "MaxVariableArr"] {
             fallback := defaults.%field%[1]
             defaults.%field% := []
             loop data.OperaTypeArr.Length

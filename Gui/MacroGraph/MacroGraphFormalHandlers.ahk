@@ -1227,8 +1227,13 @@ class MacroGraphFormalHandlersMixin {
             data.EndPosX := TranslateBuiltinVarReferences(state["SsEX_" id])
         if (state.Has("SsEY_" id) && state["SsEY_" id] != "")
             data.EndPosY := TranslateBuiltinVarReferences(state["SsEY_" id])
-        if (state.Has("SsResName_" id))
-            data.ResultSaveName := GetVarName(Trim(state["SsResName_" id]))
+        if (state.Has("SsResName_" id)) {
+            raw := Trim(state["SsResName_" id])
+            target := GetBuiltinVarName(raw) == "运行时剪切板" ? "运行时剪切板" : GetVarName(raw)
+            if (data.HasOwnProp("ToClipboard") && target != data.ResultSaveName)
+                data.DeleteProp("ToClipboard")
+            data.ResultSaveName := target
+        }
         SaveMacroCMDData(data)
         this._SaveGraphAndNotifyParent()
     }
@@ -1997,6 +2002,7 @@ class MacroGraphFormalHandlersMixin {
     ; 抓图节点：编辑器确定后就地刷新内联控件值（避免整窗 _Render 闪烁）。
     _RefreshScreenShotInline(id, d) {
         varList := GetGuiVarArr()
+        varList.InsertAt(1, GetLang("运行时剪切板"))
         st := CmdEnumZh(d.HasOwnProp("ssType") ? d.ssType : "屏幕抓图", CmdEnumShotNames())
         nt := CmdEnumNameType(d.HasOwnProp("ssNameType") ? d.ssNameType : "固定名称")
         wi := d.HasOwnProp("ssWinInfo") ? d.ssWinInfo : ""

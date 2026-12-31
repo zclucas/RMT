@@ -1307,6 +1307,7 @@ class VariableData {
         this.OperaTypeArr := ["赋值"]   ;赋值 随机数值 系统 时间 删除
         this.VariableArr := ["Data1"]
         this.CopyVariableArr := ["0"]
+        this.ValueTypeArr := [""]  ; 自动、str、int、float、arr
         this.MinVariableArr := ["0"]
         this.MaxVariableArr := ["10"]
     }

@@ -1,6 +1,8 @@
 # RMT MCP（.NET Framework 4.8 DLL / Mono stdio）
 
-MCP **1.3F8.3** 适配 RMT **1.3F8**。覆盖 40 个菜单入口，另提供增量移动、后台鼠标、搜索Pro 和搜索All 的兼容指南，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+MCP **1.3F8.4** 适配 RMT **1.3F8**。覆盖 40 个菜单入口，另提供增量移动、后台鼠标、搜索Pro 和搜索All 的兼容指南，兼容注册表中的 53 个名称。新增多层流程控制，支持运行指令的环境变量、文件输入和管理员选项，并保留合并宏表中的原始模块与宏 ID。
+
+变量赋值支持按行设置 `ValueTypeArr`，空串为自动，`str`、`int`、`float`、`arr` 分别指定字符串、整数、浮点数和数组。抓图的 `ResultSaveName` 填变量名时输出图片路径，填「运行时剪切板」时复制图片，留空时只保存文件。
 
 MCP 版本由 RMT 版本和末尾的修订号组成。可从 `initialize` 的 `serverInfo.version` 查看，也可用 `rmt_instruction_schema` 同时查询 `mcp_version` 和 `rmt_version`。配置文件继续记录 RMT 版本。
 

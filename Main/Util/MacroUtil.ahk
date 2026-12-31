@@ -3277,7 +3277,7 @@ OnScreenShot(tableItem, cmd, index) {
     ShotDebugLog(Format("抓图成功：{}", filePath))
 
     isClipTarget := (GetBuiltinVarName(Data.ResultSaveName) == "运行时剪切板")
-    if (isClipTarget) {
+    if (isClipTarget || (Data.HasOwnProp("ToClipboard") && Data.ToClipboard == 1)) {
         bitmap := Gdip_CreateBitmapFromFile(filePath)
         if (bitmap) {
             try Gdip_SetBitmapToClipboard(bitmap)

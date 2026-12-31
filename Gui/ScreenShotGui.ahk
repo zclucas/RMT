@@ -144,7 +144,7 @@ class ScreenShotGui {
         for name in ["固定", "序号自增"]
             naming.Add("ComboBoxItem").Content(GetLang(name))
         CmdEditorForm.Label(body, "结果变量").Grid_Row(4).Grid_Column(3).Name("ResultLabel")
-            .ToolTip(GetLang("截图保存路径，留空时只保存截图，不写入变量。")).VerticalAlignment("Center")
+            .ToolTip(GetLang("填写变量名保存图片路径，选择运行时剪切板复制图片，留空只保存文件。")).VerticalAlignment("Center")
         body.Add("ComboBox").Grid_Row(4).Grid_Column(4).Name("ResultSaveNameCombo").Height(26).MinHeight(26).IsEditable("True").VerticalAlignment("Center")
 
         ; 行5=* 弹性区；行6确定贴底（最大化/拖高时余量不拉开行距）
@@ -241,7 +241,7 @@ class ScreenShotGui {
         resultItems := [GetLang("运行时剪切板")]
         for item in this.DLVariableArr
             resultItems.Push(item)
-        resultName := this.Data.ResultSaveName
+        resultName := GetBuiltinVarName(this.Data.ResultSaveName) == "运行时剪切板" ? GetLang("运行时剪切板") : this.Data.ResultSaveName
         this._SetCombo("ResultSaveNameCombo", resultItems, resultName)
 
         this.OnChangeType()
@@ -283,7 +283,7 @@ class ScreenShotGui {
             return false
         }
         resultName := Trim(this.ui.Query("ResultSaveNameCombo"))
-        if (resultName != "" && !CheckVarNameIfValid(resultName))
+        if (resultName != "" && GetBuiltinVarName(resultName) != "运行时剪切板" && !CheckVarNameIfValid(resultName))
             return false
         return true
     }
@@ -462,7 +462,11 @@ class ScreenShotGui {
         data.NameType := this.ui.Query("NameTypeCombo>SelectedIndex") == "0" ? "固定名称" : "默认"
         rawResultName := Trim(this.ui.Query("ResultSaveNameCombo"))
         isClip := (rawResultName == GetLang("运行时剪切板") || GetBuiltinVarName(rawResultName) == "运行时剪切板")
-        data.ResultSaveName := isClip ? "运行时剪切板" : GetVarName(rawResultName)
+        target := isClip ? "运行时剪切板" : GetVarName(rawResultName)
+        ; 旧版允许同时输出路径和图片，用户改选目标后只使用新目标。
+        if (data.HasOwnProp("ToClipboard") && target != data.ResultSaveName)
+            data.DeleteProp("ToClipboard")
+        data.ResultSaveName := target
         if (data.ResultSaveName != "" && !isClip)
             MySoftData.GlobalVariMap[data.ResultSaveName] := true
         SaveMacroCMDData(data)

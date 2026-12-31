@@ -1211,12 +1211,15 @@ class MacroGraphFormalMixin {
     _FillScreenShotBody(id, d, body) {
         lw := this._FormalLW(), cw := this._FormalCW()
         varList := GetGuiVarArr()
+        varList.InsertAt(1, GetLang("运行时剪切板"))
         typeNames := GetLangArr(CmdEnumShotNames())
         st := CmdEnumZh(d.HasOwnProp("ssType") ? d.ssType : "屏幕抓图", CmdEnumShotNames())
         isWin := st == "窗口抓图"
         nt := CmdEnumNameType(d.HasOwnProp("ssNameType") ? d.ssNameType : "固定名称")
         wi := d.HasOwnProp("ssWinInfo") ? d.ssWinInfo : ""
         rn := d.HasOwnProp("ssResultSaveName") ? d.ssResultSaveName : "ImgPath"
+        if (GetBuiltinVarName(rn) == "运行时剪切板")
+            rn := GetLang("运行时剪切板")
         this._AddComboRow(body, "SsTypeRow_" id, GetLang("类型"), "SsTypeCmb_" id, typeNames, CmdEnumIndex(st, CmdEnumShotNames()), true, true, lw, cw, "SsTypeLabel_" id, st == "自定义截图" ? GetLang("该类型只进入截图状态，需要运行时手动框选范围。") : "")
         winRow := body.Add("StackPanel").Name("SsWinRow_" id).Orientation("Horizontal").Margin("0,5,0,0")
         if (!isWin)
@@ -1228,7 +1231,7 @@ class MacroGraphFormalMixin {
         this._AddEditableComboRow(body, "SsEXRow_" id, GetLang("终止X"), "SsEX_" id, GetGuiVarReferences(isWin ? "customX" : "x"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndX") ? d.ssEndX : A_ScreenWidth, true), st != "自定义截图", lw, cw)
         this._AddEditableComboRow(body, "SsEYRow_" id, GetLang("终止Y"), "SsEY_" id, GetGuiVarReferences(isWin ? "customY" : "y"), TranslateBuiltinVarReferences(d.HasOwnProp("ssEndY") ? d.ssEndY : A_ScreenHeight, true), st != "自定义截图", lw, cw)
         this._AddComboRow(body, "SsNameRow_" id, GetLang("命名方式"), "SsNameCmb_" id, GetLangArr(["固定", "序号自增"]), nt == "固定名称" ? 0 : 1, true, true, lw, cw)
-        this._AddEditableComboRow(body, "SsResNameRow_" id, GetLang("结果变量"), "SsResName_" id, varList, rn, true, lw, cw, "SsResultLabel_" id, GetLang("截图保存路径，留空时只保存截图，不写入变量。"))
+        this._AddEditableComboRow(body, "SsResNameRow_" id, GetLang("结果变量"), "SsResName_" id, varList, rn, true, lw, cw, "SsResultLabel_" id, GetLang("填写变量名保存图片路径，选择运行时剪切板复制图片，留空只保存文件。"))
     }
 
     _LoopCondiTypes() {

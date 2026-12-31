@@ -136,7 +136,7 @@ class AiInstructionBuilder {
             case "YOLO":
                 help["branches"] := "TrueMacro 命中执行，FalseMacro 有限次数耗尽后执行。SearchCount=-1 无限重试。"
             case "抓图":
-                help["output"] := "抓图保存到当前配置Images/TempShot目录。NameType=固定名称时生成Shot加指令序号.png，默认按序号自增。ToClipboard=1同时复制图片；ResultSaveName是输出文件路径变量，并非自定义文件名。读取该变量验证真实文件，勿猜路径。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。自定义截图执行时手动框选，不使用预设坐标。"
+                help["output"] := "抓图保存到当前配置Images/TempShot目录。新建默认固定名称Shot加指令序号.png，NameType=默认时按序号自增。ResultSaveName填普通变量名输出完整路径，填运行时剪切板则复制图片而不写路径变量，留空只保存文件。窗口抓图需WinInfo，坐标按客户区；屏幕抓图为屏幕像素。自定义截图执行时手动框选，不使用预设坐标。"
             case "AI判断":
                 help["judgment"] := "Options每行标签|返回值，至少两行；ResultVar接收结果。Source=屏幕内容是图像判断，屏幕文字是OCR文本判断；Region为x1,y1,x2,y2。模型不支持图像时改文字来源并注明依据。失败不会默认为否。"
             case "窗口操作","窗口信息":

@@ -232,7 +232,7 @@ class Session:
 
     def guides(self):
         examples = {k: v["example"] for k, v in load(self.core / "instruction-guides.json").items()}
-        examples["自定义截图"] = dict(type="抓图", config=dict(ScreenShotType="自定义截图", NameType="固定名称", ToClipboard=1))
+        examples["自定义截图"] = dict(type="抓图", config=dict(ScreenShotType="自定义截图", NameType="固定名称", ResultSaveName="运行时剪切板"))
         examples["选择目录"] = dict(type="输入", config=dict(Type="选择目录"))
         for action in ("窗口居中","相对移动","切换置顶","切换鼠标穿透","位置和宽高"):
             examples[action] = dict(type="窗口操作", config=dict(ActionType=action, SearchValue="123",

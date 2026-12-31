@@ -191,6 +191,7 @@ try {
     CheckProfileValidation()
     CheckProfileConvenience()
     CheckBackupDisplayAndPackages()
+    CheckCommandUpgrade()
     FileAppend("PASS","*")
 } catch as err {
     FileAppend("FAIL " err.Message "`n" err.Stack,"*","UTF-8")
@@ -200,6 +201,31 @@ ExitApp(0)
 Assert(ok,message) {
     if (!ok)
         throw Error(message)
+}
+
+CheckCommandUpgrade() {
+    MySoftData.DataClassMap := Map("变量", VariableData, "抓图", ScreenShotData)
+    Assert(GetBuiltinVarName("❖运行时句柄ID") == "运行时鼠标句柄", "F7 handle alias")
+    data := VariableData()
+    data.ToggleArr := [1, 1], data.OperaTypeArr := ["赋值", "赋值"]
+    data.VariableArr := ["Code", "Count"], data.CopyVariableArr := ["007", "7"]
+    data.DeleteProp("ValueTypeArr")
+    RestoreCommandDefaults("变量", data)
+    Assert(data.ValueTypeArr.Length == 2 && data.ValueTypeArr[2] == "", "F7 implicit assignment types")
+    AiInstructionBuilder.Patch(data, Map("ValueTypeArr", ["str", "int"]))
+    AiDirectNative.ValidateContext("变量", data)
+    saved := JSON.stringify(CompactCommandData("变量", data), 0)
+    restored := RestoreCommandDefaults("变量", JSON.parse(saved, , false))
+    Assert(restored.ValueTypeArr[2] == "int" && TryGetAssignmentValue(&out, 0, 0,
+        restored.CopyVariableArr[1], restored.ValueTypeArr[1]) && Type(out) == "String" && out == "007",
+        "explicit assignment types survive roundtrip")
+    data.ValueTypeArr := ["bad"]
+    MustReject(() => AiDirectNative.ValidateContext("变量", data), "invalid assignment type")
+
+    old := ScreenShotData(), old.ToClipboard := 1, old.ResultSaveName := "ShotPath"
+    old := RestoreCommandDefaults("抓图", CompactCommandData("抓图", old))
+    Assert(old.ToClipboard == 1 && old.ResultSaveName == "ShotPath", "F7 screenshot dual output")
+    Assert(CustomVariableNameError("运行时剪切板") != "", "clipboard remains reserved for ordinary variables")
 }
 
 CheckProfileOperations() {
