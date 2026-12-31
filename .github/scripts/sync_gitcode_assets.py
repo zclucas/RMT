@@ -179,6 +179,42 @@ def sync_metadata(tags=None):
     return dict(status='passed', repo=REPO, release_order=actual)
 
 
+def remote_tag_oid(ref):
+    for attempt in range(3):
+        try:
+            fields = git('ls-remote', '--refs', REMOTE, ref).split()
+            if not fields:
+                return None
+            if len(fields) != 2 or fields[1] != ref:
+                raise ValueError('Unexpected GitCode tag response: ' + ref)
+            return fields[0]
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
+def restore_preview_tag(ref, oid, directory):
+    # A timed-out push may already have reached GitCode. Only recreate a missing
+    # ref, and verify the tag object itself (not its peeled commit) after pushing.
+    for attempt in range(4):
+        current = remote_tag_oid(ref)
+        if current == oid:
+            return
+        if current is not None:
+            raise ValueError('GitCode tag changed during retirement: ' + ref)
+        if attempt == 3:
+            raise RuntimeError(f'GitCode tag not restored after 3 pushes: {ref} at {oid}')
+        try:
+            git('push', '--quiet', '--force-with-lease=' + ref + ':',
+                REMOTE, oid + ':' + ref, cwd=directory, timeout=300)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            reason = getattr(exc, 'returncode', 'timeout')
+            print(f'GitCode restore {ref} attempt {attempt + 1}/3 failed ({reason}); checking remote',
+                  flush=True)
+            time.sleep(5 * (attempt + 1))
+
+
 def retire_preview(tag):
     # GitCode's public API has no DELETE /releases/{tag}. Removing the tag
     # retires its Release; restore the exact Git ref to keep the code mirror.
@@ -187,23 +223,17 @@ def retire_preview(tag):
     ref = 'refs/tags/' + tag
     with tempfile.TemporaryDirectory(prefix='rmt-retire-', dir=root) as directory:
         git('init', '--bare', directory)
-        original = git('ls-remote', REMOTE, ref).strip().split()
-        if len(original) != 2 or original[1] != ref:
+        oid = remote_tag_oid(ref)
+        if not oid:
             raise ValueError('Missing GitCode tag before retirement: ' + tag)
-        oid = original[0]
         git('fetch', '--quiet', '--depth=1', '--no-tags', REMOTE, ref + ':' + ref, cwd=directory)
         if git('rev-parse', ref, cwd=directory).strip() != oid:
             raise ValueError('GitCode tag changed before retirement: ' + tag)
         try:
             git('push', '--quiet', '--force-with-lease=' + ref + ':' + oid,
-                REMOTE, ':' + ref, cwd=directory)
+                REMOTE, ':' + ref, cwd=directory, timeout=300)
         finally:
-            current = git('ls-remote', REMOTE, ref).strip().split()
-            if not current:
-                git('push', '--quiet', '--force-with-lease=' + ref + ':',
-                    REMOTE, oid + ':' + ref, cwd=directory)
-            elif current != original:
-                raise ValueError('GitCode tag changed during retirement: ' + tag)
+            restore_preview_tag(ref, oid, directory)
 
 
 def prune_retired_previews(sources):

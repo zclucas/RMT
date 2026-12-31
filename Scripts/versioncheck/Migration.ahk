@@ -475,20 +475,20 @@ CheckUpdateRollback() {
     program := root "\RMT.exe"
     FileAppend("installed", program, "UTF-8-RAW")
     Assert(!RmtUpdate.PreviousAt(root, program), "no rollback for clean install")
-    name := "Update-1.3F7-20261229121314-1234-123456"
-    for folder in [name, "Update-1.2.2-20261228121314-1-2", "Update-1.3F9-20261230121314-1-2", "Manual-20261230121314-1-Test"] {
+    name := "Update-" PreviousPreview "-20261229121314-1234-123456"
+    for folder in [name, "Update-1.2.2-20261228121314-1-2", "Update-" RMT_VERSION "-20261230121314-1-2", "Manual-20261230121314-1-Test"] {
         path := root "\SettingOld\" folder
         DirCreate(path)
         FileAppend("[UserSettings]", path "\MainSettings.toml", "UTF-8-RAW")
     }
     old := RmtUpdate.PreviousAt(root, program)
-    Assert(old.Dir == "" && old.Config == name && old.Version == "1.3F7", "legacy update settings only")
+    Assert(old.Dir == "" && old.Config == name && old.Version == PreviousPreview, "legacy update settings only")
     FileAppend("updater", root "\Thread\Update.exe", "UTF-8-RAW")
     stageName := ".rmt-update-0123456789abcdef0123456789abcdef"
     stage := root "\" stageName
     DirCreate(stage "\backup")
     FileAppend("old", stage "\backup\RMT.exe", "UTF-8-RAW")
-    record := {From:"1.3F7", To:RMT_VERSION, Config:name, Original:"RMT.exe", Installed:RmtPaths.FileSha256(program)}
+    record := {From:PreviousPreview, To:RMT_VERSION, Config:name, Original:"RMT.exe", Installed:RmtPaths.FileSha256(program)}
     FileAppend(JSON.stringify(record, 0), stage "\previous.json", "UTF-8")
     Assert(RmtUpdate.PreviousAt(root, program).Dir == stageName, "full rollback takes priority")
     FileAppend("changed", program)
