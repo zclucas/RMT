@@ -55,7 +55,7 @@ Compat_FlushSettingsTree(root) {
 ; 只缓存已安装方案启动时的两项幂等迁移。导入、校准、跨版本升级始终全量检查。
 ; 规则在同一预览版内变更时递增修订号，语言包会影响旧变量名的识别。
 Compat_StartupSnapshot(dir) {
-    signature := dir "|" RMT_VERSION "|2|" MainSoftData.Lang
+    signature := dir "|" RMT_VERSION "|3|" MainSoftData.Lang
     loop files, RmtPaths.Join(LangDir, "*.txt")
         signature .= "|" A_LoopFileName ":" RmtDownloadManager.FileSha256(A_LoopFileFullPath)
     files := Map()
@@ -181,6 +181,7 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
     if (fromIni)
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
+    changed := Compat13_UpgradeSearchCommands(dir, changed ? "" : skip) || changed
     changed := Compat_RepairImagePaths(dir, imagePaths?, startup) || changed
     ; 只记本轮检查前的内容。若迁移改写了文件，下次重新确认，再纳入缓存。
     if (IsObject(skip) && !changed && skip.Count != snapshot["Files"].Count) {

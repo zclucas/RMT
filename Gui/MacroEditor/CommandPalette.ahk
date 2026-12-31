@@ -11,6 +11,8 @@
             if (name == "鼠标移动" || name == "鼠标移动Pro")
                 name := StrReplace(name, "鼠标", "")
             name := GetCommandKey(name)
+            if (name == "搜索Pro" || name == "搜索All")
+                name := "搜索"
             if (name != "")
                 this._favSet[name] := true
         }

@@ -53,6 +53,8 @@ SearchModeValue(data, legacyKind := "") {
     key := has("SerialStr") ? GetCommandKey(RegExReplace(value("SerialStr"), "\d+$")) : legacyKind
     if (key == "")
         key := legacyKind
+    if (key == "搜索All" || legacyKind == "搜索All" || Type(data) == "SearchAllData")
+        return 1
     if (key == "搜索Combo" || Type(data) == "SearchComboData"
         || (has("SearchTargetArr") && value("SearchTargetArr") is Array && value("SearchTargetArr").Length > 0))
         return 2

@@ -114,10 +114,10 @@ python -B Scripts/CheckMcpChanges.py
 | 间隔 | — | 间隔 | IntervalGui.ahk | 固定、随机上下限及变量，核对异步开窗初始化和参数回读。时间轴编辑编号间隔同步同号引用，填充仅拆固定等待。核对随机间隔整段禁放、贴边和完整跨越，相邻数值随机间隔上下限分别相加，合并后只抽样一次，执行格式不变 |
 | 按键 | — | 按键,后台按键 | KeyGui.ahk,PresssKeyUtil.ahk | 组合键、长按、目标窗口及异步开窗回读；核对若小兔拒绝无效动作、旧数字和合法中文动作通过；核对安装 Interception 时 VIIPER 键盘首次输出挂载及后续复用，参数不变；核对外设按键来源筛选，仅增加显示通知；图标键标题仅在空间不足时缩小，不改变参数或执行逻辑。核对屏幕及目标窗口按键的同号编辑、切换动作与撤销，沿用原配置字段。连点按正文合并显示，核对插入原子、重开及手改单击时前后分组，不新增持久化字段。仅修复主时间轴原子后方新增按键，核对插入位置和时长，参数和执行逻辑不变 |
 | 手柄 | — | 手柄,按键 | JoyGui.ahk,JoyNameUtil.ahk | 按钮与模拟轴；仅调整开窗与热键启用时机，参数和执行逻辑不变 |
-| 搜索 | — | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchComboGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；Windows OCR 修正 32 位传参，复核区域识别与坐标，指令参数不变；显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试；搜索Combo 目标未读全时保留原配置，仅改编辑器取值。时间轴固定占位 200 ms，核对连续搜索各自占位、跨轨禁叠、边界与真假宏编辑，搜索次数和重试间隔不变 |
-| 搜索Pro | — | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
-| 搜索All | — | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式；窗口 OCR 最小化按未命中处理，核对恢复后重试 |
-| 搜索Combo | — | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；非空目标、满足数、各目标 OCR 和取样；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；仅调整开窗与热键启用时机，参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试。时间轴单行编辑成功和失败分支，核对跨轨禁叠、空分支、同号同步和跨层剪贴，目标与满足数量不变 |
+| 搜索 | 待更新 | 搜索,搜索Pro,搜索All,搜索Combo | SearchProGui.ahk,SearchComboGui.ahk,SearchUtil.ahk,SearchAssets.ahk,SearchImageAssetUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；Windows OCR 修正 32 位传参，复核区域识别与坐标，指令参数不变；显式模式、窗口、OCR、重试和结果变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试；搜索Combo 目标未读全时保留原配置，仅改编辑器取值。时间轴固定占位 200 ms，核对连续搜索各自占位、跨轨禁叠、边界与真假宏编辑，搜索次数和重试间隔不变；旧序列合入搜索，核对同号避让和嵌套分支 |
+| 搜索Pro | 待更新 | 搜索Pro,搜索 | SearchProGui.ahk,SearchUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；新包使用搜索，旧序列号和原文件回读；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；窗口 OCR 最小化按未命中处理，核对恢复后重试；旧包缺省模式 0，保留显式模式和收藏 |
+| 搜索All | 待更新 | 搜索All,搜索 | SearchAllUtil.ahk,SearchUtil.ahk | 模式 1、结果数组、排序和旧包缺省模式；窗口 OCR 最小化按未命中处理，核对恢复后重试；缺省模式 1，迁移后保留坐标数组与收藏 |
+| 搜索Combo | 待核对 | 搜索Combo,搜索 | SearchComboGui.ahk,SearchUtil.ahk | F1 仅调整框选与取消流程，坐标参数和存储不变；非空目标、满足数、各目标 OCR 和取样；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；仅调整开窗与热键启用时机，参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试。时间轴单行编辑成功和失败分支，核对跨轨禁叠、空分支、同号同步和跨层剪贴，目标与满足数量不变；共享模式识别，核对多目标仍为模式 2 |
 | 移动 | — | 移动,鼠标移动 | MouseMoveGui.ahk,MouseMoveUtil.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；绝对与相对坐标；仅调整开窗与热键启用时机，参数和执行逻辑不变。时间轴逐条显示原子，核对各档速度、变量坐标和旧编号带备注的复制粘贴。仅改编辑与显示，指令格式和执行逻辑不变 |
 | 鼠标 | — | 鼠标,后台鼠标,移动Pro,鼠标移动Pro | MMProGui.ahk,HumanMouse.ahk,MouseMoveUtil.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；动作、对象、窗口基准、拖拽和滚轮；仅编辑界面，F1 后台取点自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留，执行语义不变；仅调整开窗与热键启用时机，参数和执行逻辑不变；核对安装 Interception 时 VIIPER 鼠标首次输出挂载及后续复用，参数不变；核对外设宏点击显示，不改变鼠标输出。编号鼠标及旧后台鼠标在时间轴逐条显示为原子，核对按下和松开独立、连点和滚轮不拆分。仅调整编辑和显示，原动作参数与执行顺序不变 |
 | 增量移动 | — | 增量移动,移动 | DeltaMoveGui.ahk | 总偏移、分步次数和间隔；仅调整开窗与热键启用时机，参数和执行逻辑不变。时间轴按一条指令显示一个原子，核对变量偏移、偏移次数及带备注的编号复制。保留配置和执行方式 |
@@ -179,7 +179,7 @@ python -B Scripts/CheckMcpChanges.py
 | list_rmt_outputs | — | 工具 | — | 输出目录、文件名和大小 |
 | export_rmt_file | — | 工具 | FolderPackager.ahk,ShareExportUtil.ahk | Base64 字节一致性及导出包引用完整性 |
 | cleanup_rmt_workspace | — | 工具 | — | 指定工作区、过期及全部清理 |
-| 导入导出与迁移 | — | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试 |
+| 导入导出与迁移 | 待更新 | 工具 | SettingMgrGui.ahk,ConfigMergeGui.ahk,FixCompatUtil.ahk,Storage.cs,Compat*.ahk,MergeUtil.ahk,ConfigUtil.ahk,ProfileExport.cs | 导入旧包、升级、合并、引用追踪与导出清理，原工作区保持不变；TOML 解析失败拒绝覆盖，修复文件后可重试；核对搜索旧库合并、断点、跨语言引用和重复升级 |
 | 共享协议 | — | 工具 | AiAgentTools.ahk,AiMcp.ahk,AiMcpTransport.cs,McpServer.cs,CommandBuilder.cs,CommandShapes.cs,CurrentCommands.cs,command-catalog.json,SerialUtil.ahk,CommandStorage.ahk,CommandPaths.ahk,CommandStorage.cs | 启动期翻译和日志仅在主配置未赋值时回退，不改变指令名称映射或工具参数。原文与 auto、模型检索工具和技能、旧指令名优先命中现行手册，版本查询保留更新日志，知识摘录 limit 与 max_chars（若小兔工具默认 3 段，每段 800 字，验证显式覆盖至 5 段、每段 1400 字）、工作区相对目录和读文件 offset、二进制拒读、宏列表禁用状态和触发类型、更新宏必填序号、直接指令字段与可执行枚举、本地推理异常单次重试、长回执预算、长工具链追问、精确工具检索、屏幕识别技能、技能分页与知识摘录、宏间隔、触发类型名称与保存校验回执、文件链接和错误摘要、绘图尺寸回执、宏参数撤销与冲突保护、直接操作及工作表名称、知识去重及连续相同工具或技能结果停止（验证换序与重新加载）、JSON 控制字符和非 BMP 文本往返、MCP 动态 schema、权限撤回、宏目标复核、宿主绘图、模型切换、仅发送当轮附件栏图片及多图顺序、流式结束与断流拒绝、原始工具定义与参数还原、旧名、命令构建、字段压缩及未声明默认值的处理 |
 | 通用超时 | — | 网络请求,浏览器,控件信息,控件操作,AI判断,翻译,等待 | TimeoutPolicy.ahk,CommandTimeoutFields.ahk | 单位、重试、默认动作与状态变量 |
 
