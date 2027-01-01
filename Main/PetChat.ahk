@@ -30,6 +30,16 @@ class PetChat {
     ; 只匹配用户主动提交给桌宠的短句。限定完整分句，避免把问题、否定句或操作指令当成实况。
     static ContextFor(text) {
         static phrases := [
+            ["SaluteHi", "早安|早上好|早啊|早呀|good morning|guten morgen|bonjour|buenos días|buongiorno|günaydın"],
+            ["HomeAgain", "我回[来來]了|我到家了|i(?: am|['’]m) (?:back|home)|ich bin wieder da|je suis de retour|ya volví|sono tornat[oa]|eve geldim"],
+            ["Farewell", "再[见見]|拜拜|我出[门門]了|bye(?: bye)?|goodbye|tschüss|au revoir|adiós|arrivederci|hoşça kal"],
+            ["Grateful", "[谢謝][谢謝](?:你)?|多[谢謝]|thank you|thanks|danke|merci|gracias|grazie|teşekkürler"],
+            ["Compliment", "你(?:真|好|太)棒了?|做得好|well done|good job|gut gemacht|bravo|bien hecho|ottimo lavoro|aferin"],
+            ["RootFor", "(?:[给給]我)?加油|[为為]我打[气氣]|cheer me on|feuer mich an|encourage-moi|dame ánimos|fammi il tifo|bana destek ol"],
+            ["BlueMood", "我(?:有[点點]|很|好)?(?:[难難][过過]|不[开開]心|[伤傷]心)|i(?: am|['’]m) sad|ich bin traurig|je suis triste|estoy triste|sono triste|üzgünüm"],
+            ["BirthdayWish", "(?:是)?我(?:的)?生日|我[过過]生日|生日快[乐樂]|happy birthday|it(?: is|['’]s) my birthday|alles gute zum geburtstag|joyeux anniversaire|feliz cumpleaños|buon compleanno|doğum günün kutlu olsun"],
+            ["Thirsty", "我(?:口|好|很|有[点點])?渴了?|我想喝水|i(?: am|['’]m) thirsty|ich habe durst|j’ai soif|j'ai soif|tengo sed|ho sete|susadım"],
+            ["SleepWell", "晚安|我去睡[觉覺]了|good ?night|gute nacht|bonne nuit|buenas noches|buonanotte|iyi geceler"],
             ["Sick", "(?:我)?(?:好像|有[点點]|好像有[点點])?(?:感冒|着凉|著涼)(?:了)?(?:怎么[办辦]|怎麼辦)?|i (?:have|caught) a cold|ich bin erkältet|je suis enrhumée?|estoy resfriad[oa]|ho il raffreddore|üşüttüm"],
             ["Hungry", "(?:我)?(?:肚子)?(?:好|很|有[点點]|太|快|真)?[饿餓](?:了|[坏壞]了|死了)?|i(?: am|['’]m) (?:so |very )?hungry|ich habe hunger|j['’]ai faim|tengo hambre|ho fame|açım"],
             ["Snow", "(?:正在|在|[开開]始|又)?下(?:起了?|着|著)?[大中小暴]?雪了?|it(?: is|['’]s) snowing|es schneit|il neige|nieva|nevica|kar yağıyor"],

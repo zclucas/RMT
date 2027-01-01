@@ -48,8 +48,6 @@ OnSaveSetting(applyMacros := false, *) {
     if applyMacros && !ItemMacroEditors.ApplyPending()
         return false
 
-    MyMainWin._CommitPetWeatherCity()
-
     ; 静态变量：保存上次写入的值，用于脏检查
     static lastSavedSettings := Map()
     dirtySettings := Map()  ; 只收集发生变化的设置
@@ -93,7 +91,7 @@ OnSaveSetting(applyMacros := false, *) {
     CheckAndAddDirty("IsAdminStart", MainSoftData.IsAdminStart)
     CheckAndAddDirty("CMDTip", MySoftData.CMDTip)
     CheckAndAddDirty("PetScaleBase", 100)
-    for _k in ["ShowPet", "PetHotkey", "PetScale", "PetAnimationFrequency", "PetWeatherCity"
+    for _k in ["ShowPet", "PetHotkey", "PetScale", "PetAnimationFrequency"
         , "PetHideFullscreen", "PetShowButtons", "PetSayKind"
         , "PeripheralDisplayType", "PeripheralKeyType", "PeripheralScale", "PeripheralShowPet"]
         CheckAndAddDirty(_k, MainSoftData.%_k%)
@@ -305,12 +303,27 @@ _RmtPlacementOnScreen(place) {
     w := place.right - place.left, h := place.bottom - place.top
     if (w < 400 || h < 300)
         return false
-    VirtualWidth := SysGet(78), VirtualHeight := SysGet(79)
-    virtualLeft := SysGet(76), virtualTop := SysGet(77)
-    if (place.right < virtualLeft + 80 || place.left >= virtualLeft + VirtualWidth - 80
-        || place.bottom < virtualTop + 80 || place.top >= virtualTop + VirtualHeight - 80)
+    if (w > SysGet(78) || h > SysGet(79))
         return false
-    return true
+    ; WINDOWPLACEMENT 的坐标以工作区为基准，不能再扣除顶部或左侧的任务栏。
+    return RmtMainTitleOnScreen(place.left, place.top, place.right, true)
+}
+
+; 虚拟桌面外框包含屏幕之间的空白区。至少保留一段可拖动的标题栏。
+RmtMainTitleOnScreen(left, top, right, workspaceCoords := false) {
+    loop MonitorGetCount() {
+        try {
+            if (workspaceCoords)
+                MonitorGet(A_Index, &l, &t, &r, &b)
+            else
+                MonitorGetWorkArea(A_Index, &l, &t, &r, &b)
+        }
+        catch
+            continue
+        if (Min(right, r) - Max(left, l) >= 160 && top >= t - 12 && top <= b - 32)
+            return true
+    }
+    return false
 }
 
 ; LastWinPos：WPπshowCmdπLπTπRπBπflags；兼容旧四段。
@@ -333,12 +346,13 @@ ParseLastWinPlacement() {
     pos := GetLastWinPosFromParts(parts)
     if (pos.Length < 4)
         return ""
-    return {
+    place := {
         flags: 0, showCmd: 1,
         minX: -1, minY: -1, maxX: -1, maxY: -1,
         left: Integer(pos[1]), top: Integer(pos[2]),
         right: Integer(pos[1] + pos[3]), bottom: Integer(pos[2] + pos[4])
     }
+    return _RmtPlacementOnScreen(place) ? place : ""
 }
 
 WasLastWinMaximized() {
@@ -1460,6 +1474,10 @@ ExecuteRmtCommand(Cmd, sourceTableID := "", sourceItemID := "") {
     if (paramArr.Length < 3 || ApplyRmtInputControl(paramArr[3]))
         return
     switch RmtCommandActionKey(paramArr[3]) {
+        case "截图":
+            OnToolScreenShot()
+        case "截图提取文本":
+            OnToolTextFilterScreenShot()
         case "自由贴":
             OnToolFreePaste()
         case "开启指令显示":

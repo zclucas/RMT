@@ -914,7 +914,12 @@ NetworkShowHelpDialog(macroID := "") {
 
     titleHeight := XAMLHost.GetTitleBarHeight()
     fs := XAMLHost.FontSize()
-    winW := 580
+    display := XAMLHost.EditorDisplay(owner)
+    maxH := Floor(display.WorkHeight - 24)
+    ; 矮屏优先增加示例宽度，减少链接换行。
+    scale := XAMLHost.GetUiScale()
+    preferredW := Round(580 * Max(1, scale) * (maxH < 500 * scale ? 1.25 : 1))
+    winW := Min(Floor(display.WorkWidth - 24), preferredW)
     fontFamily := ""
     try {
         if (IsSet(MainSoftData) && MainSoftData.HasProp("FontType") && MainSoftData.FontType != "")
@@ -925,13 +930,15 @@ NetworkShowHelpDialog(macroID := "") {
     if (fontFamily != "")
         main.TextElement_FontFamily(fontFamily)
     main.TextElement_FontSize(fs)
-    main.Rows(titleHeight, "Auto")
+    main.Rows(titleHeight, "*", "Auto")
 
     ; 标题栏（与 RmtDialog 同壳：拖拽区 + 统一关闭钮）
-    XAMLHost.AddTitleBar(main, GetLang("网络触发说明"), titleHeight, , , "Images\Soft\HttpRequest.png")
+    XAMLHost.AddTitleBar(main, GetLang("网络触发说明"), titleHeight, "BtnClose", , "Images\Soft\HttpRequest.png")
 
-    body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
-    panel := body.Add("StackPanel").Margin("16,12,16,12")
+    ; 按示例实际高度撑开，超出工作区才等比收小正文，五组示例始终完整可见。
+    body := main.Add("Viewbox").Grid_Row(1).Stretch("Uniform").StretchDirection("DownOnly").Margin("16,12,16,0")
+    layoutW := Min(preferredW, Round(winW * Max(1, 450 * scale / maxH)))
+    panel := body.Add("StackPanel").Width(layoutW - 32)
 
     titleVar := GetLang("窗口标题")
     countVar := GetLang("次数")
@@ -952,42 +959,40 @@ NetworkShowHelpDialog(macroID := "") {
         exRow.Add("TextBlock").Name("NetworkUrl" exIdx).Grid_Column(0).Text(ex.text).Foreground("{DynamicResource Accent}")
             .FontSize(XAMLHost.FontSize(-2)).VerticalAlignment("Center").TextWrapping("Wrap")
         exRow.Add("Button").Grid_Column(1).Name("BtnEx" exIdx).Content(GetLang("复制"))
-            .Width(56).Height(24).MinHeight(24).Margin("8,0,0,0").Cursor("Hand")
+            .MinWidth(56).Padding("8,2").MinHeight(24).VerticalAlignment("Center").Margin("8,0,0,0").Cursor("Hand")
     }
 
     ; —— 底部确定按钮 ——
-    btnRow := panel.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,14,0,4")
-    okBtn := btnRow.Add("Button").Name("BtnOk").Content(GetLang("确定"))
+    btnRow := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,14,0,16")
+    okBtn := btnRow.Add("Button").Name("BtnOk").Tag("RmtDialogChoice").Content(GetLang("确定"))
         .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
         .FontWeight("Bold").BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1")
         .FontSize(fs).Cursor("Hand").Width(80).Height(32)
     PrimaryBtnStyle := '<Style TargetType="Button"><Setter Property="Background" Value="{DynamicResource BgColor}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{DynamicResource ControlBorder}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionHoverBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource ActionPressBg}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ActionHoverStroke}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>'
     okBtn.InjectResources(PrimaryBtnStyle)
 
-    tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+    tmp := RmtDialog.WindowTemplate(titleHeight, false, '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
     ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
     safeTitle := RmtDialog._XmlEsc(GetLang("网络触发说明"))
-    ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="False" Width="' winW '" Height="400"')
-    ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
+    ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="False" Width="' winW '" SizeToContent="Height" MaxHeight="' maxH '"')
     if (fontFamily != "")
         ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' fontFamily '"')
-    ui.xaml := StrReplace(ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
-    ui.xaml := StrReplace(ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
 
     resultObj := { Button: "", Instance: ui, Options: 0 }
     closeDlg := (btnText) => RmtDialog._OnPick(ui, resultObj, btnText, owner)
     ui.OnEvent("Window", "Closing", (state, ctrl, event) => RmtDialog._OnClosing(resultObj, owner))
-    ui.OnEvent("Window", "LoadedHwnd", (state, ctrl, event) => (RmtDialog._OnLoad(ui, owner), NetworkApplyHelpUrlFontSize(ui)))
-    ui.OnEvent("BtnClosePanel", "Click", (state, ctrl, event) => closeDlg("Closed"))
+    ui.OnEvent("Window", "LoadedHwnd", (state, ctrl, event) => NetworkApplyHelpUrlFontSize(ui))
     ui.OnEvent("BtnOk", "Click", (state, ctrl, event) => closeDlg(GetLang("确定")))
     for n, ex in exArr
         ui.OnEvent("BtnEx" n, "Click", OnItemNetworkCopyClipboardEx.Bind(ex.text))
 
     ui._holdZOrder := true
-    if (!XamlWin.Open(ui, "", owner))
+    if (!XamlWin.OpenDialog(ui, owner)) {
+        try ui.Update("Window", "Close", "")
         throw Error(GetLang("网络触发说明弹窗打开失败"))
+    }
     ownerDisabled := false
-    while (resultObj.Button == "" && WinExist("ahk_id " ui.wpfHwnd)) {
+    while (resultObj.Button == "" && DllCall("user32\IsWindow", "Ptr", ui.wpfHwnd, "Int")) {
         if (ui.wpfHwnd && owner && !ownerDisabled) {
             try WinSetEnabled(0, "ahk_id " owner)
             ownerDisabled := true

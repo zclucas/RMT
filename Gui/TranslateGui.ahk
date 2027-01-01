@@ -119,7 +119,7 @@ class TranslateGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent("Target", "SelectionChanged", XamlWin.BindCurrent(this, "OnTargetChanged"))
         this.ui.OnEvent("BtnEditText", "Click", ObjBindMethod(this, "OnEditText"))
-        BindCmdEditorChrome(this.ui, "#指令手册/翻译", ObjBindMethod(this, "RunTest"))
+        BindCmdEditorChrome(this.ui, 10032, "#指令手册/翻译", ObjBindMethod(this, "RunTest"))
     }
 
     _Row(body, label, name := "", tip := "", alignment := "Center") {
@@ -606,6 +606,7 @@ class TranslateGlossaryGui extends TranslateGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
+        Classroom.Bind(this.ui, 20003)
         this.ui.OnEvent("BtnGlossAdd", "Click", XamlWin.BindCurrent(this, "OnGlossAdd"))
         this.ui.OnEvent("BtnOk", "Click", ObjBindMethod(this, "OnSaveGlossary"))
         for index in [0, 1]

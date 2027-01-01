@@ -91,7 +91,7 @@ class UIMacroDesignerGui {
             inst._BuildAndShow()
             UIMacroDesignerGui.instances[key] := inst
         } catch as e {
-            MsgBox("设计器打开失败：" e.Message "`n" e.What " @" e.Line, "自定义界面", "Icon!")
+            RmtDialog.Info("设计器打开失败：" e.Message "`n" e.What " @" e.Line, "自定义界面")
             return
         }
     }
@@ -1971,7 +1971,7 @@ class UIMacroDesignerGui {
         tableItem := ""
         try tableItem := UIMacroGui.DefaultTable()
         if (!IsObject(tableItem)) {
-            MsgBox("宏表未就绪", "挑选器", "Icon!")
+            RmtDialog.Info("宏表未就绪", "挑选器")
             return
         }
         selCtrl := UIMacroSchema.FindById(this._schema, this._selId)
@@ -1983,7 +1983,7 @@ class UIMacroDesignerGui {
         tableItem := ""
         try tableItem := UIMacroGui.DefaultTable()
         if (!IsObject(tableItem)) {
-            MsgBox("宏表未就绪", "挑选器", "Icon!")
+            RmtDialog.Info("宏表未就绪", "挑选器")
             return
         }
         selCtrl := UIMacroSchema.FindById(this._schema, this._selId)

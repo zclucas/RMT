@@ -450,18 +450,7 @@
             {name: "MenuBlockUnpackCmd", lang: "移除区块"}
         ])
 
-        ; 引擎支持分阶段显示时才启用占位层。旧引擎仍直接显示正文。
-        shell := body.Add("Grid").Name("RmtOpeningShell").Visibility("Collapsed").Background("{DynamicResource BgColor}")
-        shell.Cols("228", "*")
-        shell.Rows("56", "*")
-        rail := shell.Add("Border").Grid_RowSpan(2).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,1.5,0")
-        rows := rail.Add("StackPanel").Margin("14,16,14,0")
-        for w in [194, 118, 150, 94, 126, 108, 138]
-            rows.Add("Border").HorizontalAlignment("Left").Width(w).Height(14).Margin("0,0,0,18").CornerRadius(5).Background("{DynamicResource TextMain}").Opacity("0.08")
-        bar := shell.Add("Border").Grid_Column(1).BorderBrush("{DynamicResource OutlineStroke}").BorderThickness("0,0,0,1.5")
-        bar.Add("Border").HorizontalAlignment("Left").Margin("16,0,0,0").Width(240).Height(24).CornerRadius(6).Background("{DynamicResource TextMain}").Opacity("0.08")
-
-        content := body.Add("Grid").Name("RmtDeferredContent")
+        content := body.Add("Grid")
         content.Cols("228", "*")
         content.Rows("56", "*")
 
@@ -567,9 +556,9 @@
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this,"_CloseEditorWindow",this.ui.id))
         this.ui.Update("Window", "Icon", RmtPaths.ImageSource(RmtPaths.Image("Soft\rabbit.ico")))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
-        ; §8 帮助/视频占位
+        ; §8 帮助与视频
         this.ui.OnEvent("BtnCmdHelp", "Click", ObjBindMethod(this, "OnCmdHelpClick"))
-        this.ui.OnEvent("BtnCmdVideo", "Click", ObjBindMethod(this, "OnCmdVideoClick"))
+        Classroom.Bind(this.ui, 20001)
         this.ui.OnEvent("EditModeCombo", "SelectionChanged", ObjBindMethod(this, "OnChangeEditMode"))
         this.ui.OnEvent("RecordTog", "Click", ObjBindMethod(this, "OnClickRecordTog"))
         this.ui.OnEvent("BtnModeTree", "Click", ObjBindMethod(this, "_OnModeTreeClick"))

@@ -399,6 +399,13 @@ class MouseMovePreview {
         return true
     }
 
+    static _Present(hdc, left, top, width, height) {
+        if (!IsObject(this.Overlay))
+            this.Overlay := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020 -DPIScale")
+        this.Overlay.Show("NA x" left " y" top " w" width " h" height)
+        UpdateLayeredWindow(this.Overlay.Hwnd, hdc, left, top, width, height)
+    }
+
     static Show(p, palette := "") {
         if (!IsObject(palette))
             palette := this.Palette()
@@ -415,6 +422,12 @@ class MouseMovePreview {
             Gdip_SetSmoothingMode(g, 4)
             outline := Gdip_CreatePen(palette.Outline, 7)
             pen := Gdip_CreatePen(palette.Line, 3)
+            if (p.HasOwnProp("Areas")) {
+                for rect in p.Areas
+                    for border in [outline, pen]
+                        Gdip_DrawRectangle(g, border, rect[1]-left, rect[2]-top, rect[3], rect[4])
+                return this._Present(hdc, left, top, width, height)
+            }
             brush := Gdip_BrushCreateSolid(palette.Line)
             x1 := p.X1 - left, y1 := p.Y1 - top, x2 := p.X2 - left, y2 := p.Y2 - top
             curve := p.HasOwnProp("Path") && p.Path.Length > 1
@@ -463,10 +476,7 @@ class MouseMovePreview {
                     Gdip_DrawLine(g, linePen, bx, by, x2, y2)
                 }
             }
-            if (!IsObject(this.Overlay))
-                this.Overlay := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020 -DPIScale")
-            this.Overlay.Show("NA x" left " y" top " w" width " h" height)
-            UpdateLayeredWindow(this.Overlay.Hwnd, hdc, left, top, width, height)
+            this._Present(hdc, left, top, width, height)
         } finally {
             if (brush)
                 Gdip_DeleteBrush(brush)

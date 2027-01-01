@@ -1,18 +1,41 @@
 #Requires AutoHotkey v2.0
 
-; 用户主动填写城市后才查询 Open-Meteo。城市坐标和天气只缓存在本进程内。
-; https://open-meteo.com/en/docs/geocoding-api
+; 只使用 Windows 已授权的位置报告，不请求权限，不保存坐标。
 ; https://open-meteo.com/en/docs
 class PetWeather {
-    static _cache := {city: "", notified: false}
+    static _cache := {due: 0, tag: "", sent: "", sentAt: 0, notified: false}
     static _job := 0
     static _timer := 0
 
-    static NormalizeCity(raw) {
-        if !(raw is String)
+    static _Allowed() {
+        key := "\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location"
+        return RegRead("HKLM" key, "Value", "") = "Allow"
+            && RegRead("HKCU" key, "Value", "") = "Allow"
+            && RegRead("HKCU" key "\NonPackaged", "Value", "Allow") = "Allow"
+    }
+
+    static _Locate(job) {
+        static iid := "{7FED806D-0EF8-4F07-80AC-36A0BEAE3134}"
+        id := Buffer(16)
+        DllCall("ole32\CLSIDFromString", "WStr", iid, "Ptr", id, "HRESULT")
+        if !job.location {
+            job.location := ComObject("{E5B8E079-EE6D-4E33-A438-C87F2E959254}", "{AB2ECE69-56D9-4F28-B525-DE1B0EE44237}")
+            job.started := DllCall("GetTickCount64", "UInt64")
+        }
+        ; ILocation.GetReportStatus，初始化期间让出主线程。
+        ComCall(6, job.location, "Ptr", id, "Int*", &status := 0)
+        if status == 3 && DllCall("GetTickCount64", "UInt64") - job.started < 15000
             return ""
-        city := Trim(raw, " `t　")
-        return StrLen(city) >= 2 && StrLen(city) <= 100 && !RegExMatch(city, "[[:cntrl:]]") ? city : ""
+        if status != 4
+            throw Error()
+        ComCall(5, job.location, "Ptr", id, "Ptr*", &ptr := 0)
+        report := ComValue(13, ptr, 1)
+        point := ComObjQuery(report, iid)
+        ComCall(6, point, "Double*", &lat := 0)
+        ComCall(7, point, "Double*", &lon := 0)
+        if Abs(lat) > 90 || Abs(lon) > 180
+            throw ValueError()
+        return Format("latitude={:.1f}&longitude={:.1f}", lat, lon)
     }
 
     static _Online() => MainSoftData.HasProp("IsDataReport") && MainSoftData.IsDataReport
@@ -21,37 +44,45 @@ class PetWeather {
 
     ; 检查帧表及天气图集是否已安装。只读取文件大小，哈希由安装器校验。
     static _AssetsReady() {
-        try {
-            root := RmtExtensionCatalog.PetRoot() "\ChibiTouch\"
-            for name in ["actions.tsv", "RMT_Rain.webp", "RMT_Snow.webp", "RMT_Sunny.webp", "RMT_Cold.webp", "RMT_Hot.webp"]
-                if !FileGetSize(root name)
-                    return false
-            return true
-        } catch
-            return false
+        root := RmtExtensionCatalog.PetRoot()
+        for folder, files in Map(
+            "ChibiTouch", ["Rain", "Snow", "Sunny", "Cold", "Hot"],
+            "ChibiHuntTouch", ["RangerWeather1", "RangerWeather2", "RangerComfort1", "RangerComfort2"]) {
+            hunt := folder == "ChibiHuntTouch"
+            if PetHost.DisplayMode != 3 && hunt != (PetHost.DisplayMode == 2)
+                continue
+            try {
+                dir := root "\" folder "\"
+                if !FileGetSize(dir "actions.tsv")
+                    continue
+                for stem in files
+                    if !FileGetSize(dir "RMT_" stem ".webp")
+                        throw Error()
+                return true
+            }
+        }
+        return false
+    }
+
+    static _Clear() {
+        cache := this._cache
+        if cache.notified
+            try PetHost.Send(Map("cmd", "context", "context", "ClearWeather"))
+        cache.notified := false, cache.tag := "", cache.due := 0
     }
 
     static Sync() {
-        city := this.NormalizeCity(MainSoftData.PetWeatherCity)
-        cache := this._cache
-        if cache.notified && (city != cache.city || !this._Online()) {
-            cache.notified := false
-            try PetHost.Send(Map("cmd", "context", "context", "ClearWeather"))
-        }
-        if city != cache.city {
-            this.Stop()
-            this._cache := {city: city, coords: "", due: 0, tag: "", sent: "", sentAt: 0, notified: false}
-        }
-        if city == "" || !this._Enabled()
+        if !this._Enabled()
             return this.Stop()
         if this._job
             return
-        this._job := {request: 0, alternate: false}
+        this._job := {request: 0, location: 0}
         this._timer := ObjBindMethod(this, "_Tick", this._job)
         SetTimer(this._timer, -750)
     }
 
     static Stop() {
+        this._Clear()
         job := this._job
         if !job
             return
@@ -64,31 +95,18 @@ class PetWeather {
 
     static _NewRequest() => ComObject("WinHttp.WinHttpRequest.5.1")
 
-    ; 两字地名需要按中文查找。部分地名只收录了带「市」或不带「市」的一种写法。
-    static _PlaceQuery(city, alternate) {
-        if !RegExMatch(city, "^[一-鿿]{2,100}$")
-            return "name=" HttpRequestUrlEncode(city)
-        n := StrLen(city) + 1
-        buf := Buffer(n * 2)
-        if DllCall("Kernel32\LCMapStringEx", "WStr", "zh-CN", "UInt", 0x02000000, "WStr", city, "Int", -1,
-            "Ptr", buf, "Int", n, "Ptr", 0, "Ptr", 0, "Ptr", 0, "Int") == n
-            city := StrGet(buf, "UTF-16")
-        city := StrReplace(city, "臺", "台")
-        if alternate
-            city := SubStr(city, -1) == "市" ? SubStr(city, 1, -1) : city "市"
-        return "language=zh&name=" HttpRequestUrlEncode(city)
-    }
-
-    static _Start(job, cache) {
-        url := cache.coords == ""
-            ? "https://geocoding-api.open-meteo.com/v1/search?count=1&" this._PlaceQuery(cache.city, job.alternate)
-            : "https://api.open-meteo.com/v1/forecast?" cache.coords "&current=weather_code,temperature_2m,is_day&temperature_unit=celsius"
+    static _Start(job) {
+        coords := this._Locate(job)
+        if !coords
+            return
+        job.location := 0
+        url := "https://api.open-meteo.com/v1/forecast?" coords "&current=weather_code,temperature_2m,is_day&temperature_unit=celsius"
         req := this._NewRequest()
         req.SetTimeouts(3000, 3000, 3000, 5000)
         req.Open("GET", url, true)
         req.Option[6] := false
         req.SetAutoLogonPolicy(2)
-        if this._job != job || !this._Enabled() || !PetHost.IsVisible()
+        if this._job != job || !this._Enabled() || !PetHost.IsVisible() || !this._Allowed()
             return
         job.request := req
         job.started := DllCall("GetTickCount64", "UInt64")
@@ -100,19 +118,19 @@ class PetWeather {
         if this._job != job
             return
         cache := this._cache
-        if !this._Enabled() || this.NormalizeCity(MainSoftData.PetWeatherCity) != cache.city
+        if !this._Enabled()
             return this.Sync()
         now := DllCall("GetTickCount64", "UInt64")
         delay := 150
         try {
             visible := PetHost.IsVisible()
-            if !visible || !this._AssetsReady() {
-                ; 全屏避让和缺包期间不联网。补装后可重发仍有效的天气。
+            if !visible || !this._AssetsReady() || !this._Allowed() {
+                ; 隐藏、缺包或定位关闭后，丢弃待播的自动提示。
                 if job.request
                     try job.request.Abort()
                 job.request := 0
-                if visible
-                    cache.sent := "", cache.notified := false
+                job.location := 0
+                this._Clear()
                 delay := visible ? 60000 : 30000
             } else if job.request {
                 req := job.request
@@ -125,20 +143,13 @@ class PetWeather {
                     if this._job != job
                         return
                     job.request := 0
-                    if cache.coords == "" {
-                        if !data.Has("results") && !job.alternate && RegExMatch(cache.city, "^[一-鿿]{2,99}$")
-                            job.alternate := true
-                        else
-                            cache.coords := this._Coordinates(data["results"][1])
-                    } else {
-                        cache.tag := this._Tag(data["current"])
-                        if cache.tag == ""
-                            cache.sent := ""
-                        cache.due := now + 45 * 60000
-                    }
+                    cache.tag := this._Tag(data["current"])
+                    if cache.tag == ""
+                        cache.sent := ""
+                    cache.due := now + 45 * 60000
                 }
             } else if now >= cache.due {
-                this._Start(job, cache)
+                this._Start(job)
             } else {
                 delay := Min(cache.due - now, 60000)
                 if cache.tag != "" && (cache.tag != cache.sent || now - cache.sentAt >= 3 * 3600000) {
@@ -155,20 +166,14 @@ class PetWeather {
             if job.request
                 try job.request.Abort()
             job.request := 0
-            job.alternate := false
+            job.location := 0
+            this._Clear()
             delay := 30 * 60000
             cache.due := now + delay
             cache.tag := ""
         }
         if this._job == job
             SetTimer(this._timer, -delay)
-    }
-
-    static _Coordinates(place) {
-        lat := place["latitude"], lon := place["longitude"]
-        if !(lat is Number) || !(lon is Number) || Abs(lat) > 90 || Abs(lon) > 180
-            throw ValueError()
-        return Format("latitude={:.5f}&longitude={:.5f}", lat, lon)
     }
 
     static _Tag(current) {

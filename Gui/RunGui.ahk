@@ -244,7 +244,7 @@ class RunGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/运行", ObjBindMethod(this, "TriggerMacro"), "!l")
+        BindCmdEditorChrome(this.ui, 10023, "#指令手册/运行", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("RunModeCombo", "SelectionChanged", ObjBindMethod(this, "OnModeChange"))
         this.ui.OnEvent("StdInSrcCombo", "SelectionChanged", ObjBindMethod(this, "OnStdInSrcChange"))
         this.ui.OnEvent("BtnSelectStdInFile", "Click", ObjBindMethod(this, "OnClickSelectStdInFile"))

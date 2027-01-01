@@ -260,7 +260,7 @@ class FileIOGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, this.CmdKey == "Excel" ? "#指令手册/Excel" : "#指令手册/文件管理", ObjBindMethod(this, "TriggerMacro"))
+        BindCmdEditorChrome(this.ui, this.CmdKey == "Excel" ? 10014 : 10013, this.CmdKey == "Excel" ? "#指令手册/Excel" : "#指令手册/文件管理", ObjBindMethod(this, "TriggerMacro"))
         if (!excel) {
             for button in ["BtnSelectFolder", "BtnNewFolder", "BtnSaveFile"]
                 this.ui.OnEvent(button, "Click", XamlWin.BindCurrent(this, "OnSelectPathBtnClick"))

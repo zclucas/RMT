@@ -480,7 +480,7 @@ class BrowserGui {
             this.ui.OnEvent("BtnEditJsCode", "Click", ObjBindMethod(this, "_QueueTextEditor", "JsCode"))
             this.ui.OnEvent("ToolBehavior", "SelectionChanged", XamlWin.BindCurrent(this, "OnFieldsChanged"))
         }
-        BindCmdEditorChrome(this.ui, "#指令手册/浏览器", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", XamlWin.BindCurrent(this, "OnPickWheelPoint"))
+        BindCmdEditorChrome(this.ui, 10006, "#指令手册/浏览器", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", XamlWin.BindCurrent(this, "OnPickWheelPoint"))
     }
 
     OnWindowLoad(state, ctrl, event) {

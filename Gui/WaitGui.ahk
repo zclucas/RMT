@@ -207,7 +207,7 @@ class WaitGui {
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing", this.ui.id))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad", this.ui.id))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/等待", this.TriggerConfirmation.Bind(this), "!l", "", this.OnClickPickArea.Bind(this))
+        BindCmdEditorChrome(this.ui, 10034, "#指令手册/等待", this.TriggerConfirmation.Bind(this), "!l", "", this.OnClickPickArea.Bind(this))
         this.ui.BatchUpdate(CmdEditorF1Updates("area"))
         this.ui.OnEvent("WaitTypeCon", "SelectionChanged", ObjBindMethod(this, "OnWaitObjectChange"))
         this.ui.OnEvent("WaitConditionCon", "SelectionChanged", ObjBindMethod(this, "OnWaitConditionChange"))

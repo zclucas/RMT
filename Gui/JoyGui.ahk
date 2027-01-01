@@ -197,7 +197,7 @@ class JoyGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/手柄", ObjBindMethod(this, "TriggerMacro"), "!l")
+        BindCmdEditorChrome(this.ui, 10018, "#指令手册/手柄", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("KeyTypeCon", "SelectionChanged", this._BindInput("OnChangeEditValue"))
         this.ui.OnEvent("HoldTimeCon", "TextChanged", this._BindInput("OnChangeEditValue"))
         this.ui.OnEvent("KeyCountCon", "TextChanged", this._BindInput("OnChangeEditValue"))

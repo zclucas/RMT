@@ -291,7 +291,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pink)}
     <span id="sceneIndex" class="sub"></span>
     <button class="icon" id="sceneNext" aria-label="下一集" title="下一集（↓）"><svg viewBox="0 0 24 24"><path d="M9 5L16 12L9 19"/></svg></button>
    </div>
-   <span class="sub">本体各 3 轮</span>
+   <span class="sub">单次动作只播一遍</span>
    <button class="link" id="sceneSolo" title="单独查看当前动作">单独查看</button>
   </div>
   <div id="sceneSteps" role="group" aria-label="从指定动作开始联播"></div>
@@ -405,12 +405,13 @@ const actions = {
 const groups=new Map([['常用动作',Object.keys(actions)],['外设片段',['miniIdle','miniIdleBlink','sitEnter','sit','sitBlink','sitLeave','left','leftBlink','walk','blink'].map(key=>'clip-'+key)]]);
 const partNames=['待机 · 本体','待机 · 眨眼替换帧','坐下','坐姿 · 本体','坐姿 · 眨眼替换帧','起身（倒放）','左走 · 本体','左走 · 眨眼替换帧','右走 · 本体','右走 · 眨眼替换帧'];
 const catalogue=new Map();
-const packNames={ChibiTouch:'Q版 · 桌面互动',ChibiLife:'Q版 · 休闲生活',ChibiSport:'Q版 · 运动竞技',ChibiQuest:'Q版 · 奇幻冒险',Anime1:'动漫扩展 1',Anime2:'动漫扩展 2'};
+const packNames={ChibiTouch:'Q版 · 桌面互动',ChibiLife:'Q版 · 休闲生活',ChibiSport:'Q版 · 运动竞技',ChibiQuest:'Q版 · 奇幻冒险',ChibiHuntTouch:'怪猎 · 交互',ChibiHunt:'怪猎 · 动作',Anime1:'动漫扩展 1',Anime2:'动漫扩展 2'};
 // 重绘保留原 ID 和分享链接。旧版标记归档，本版可重新评审。
 const revised=new Set(['pet-Arabesque','pet-BeatSway']);
 const batchNames={'new-chibi':'新增 Q 版','scene-actions':'场景新作',revised:'重绘',mini:'外设动画'};
 // 按主题识别新画的动作。联播中引用的前作仍沿用原来的编号、标记和单独播放轮数。
-const sceneThemes=new Set(['桌面互动','相伴时光','悠闲日常']);
+const reviewCycles=new Set(window.petReviewCycles||[]);
+const sceneThemes=new Set(['桌面互动','猎装互动','相伴时光','悠闲日常','手作生活','体能挑战','秘境探索']);
 function matchesBatch(item,batch){
  return item.batch===batch||batch==='new-chibi'&&item.batch==='scene-actions';
 }
@@ -437,8 +438,8 @@ for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of (wi
  const key='pet-'+id, count=enter+loop+exit, ms=1000/fps;
  const intro=enter?key+'-in':null, outro=exit?key+'-out':null;
  const newChibi=path.startsWith('Q版/主题/'),sceneAction=newChibi&&sceneThemes.has(group);
- // 宿主可只播放一次。预览场景新作时，单独查看与联播都要检查本体三轮。
- const previewRounds=sceneAction||style==='mini'?3:rounds;
+ // 场景单次动作保留一轮，可循环的中段预览三轮。
+ const previewRounds=(sceneAction && (rounds>1 || reviewCycles.has(id)))||pack==='ChibiHunt'||style==='mini'?3:rounds;
  actions[key]=[name,intro,outro,previewRounds];
  clips[key]=[path,cols,loop,ms,intro||outro?(previewRounds>1?'循环':'本体'):name,enter,count];
  if(intro)clips[intro]=[path,cols,enter,ms,'进入',0,count];
@@ -448,6 +449,13 @@ for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of (wi
  const batch=style==='mini'?'mini':sceneAction?'scene-actions':newChibi?'new-chibi':'';
  if(sceneAction)$('sceneFilter').hidden=false;
  register(key,group,style,pack,batch);
+}
+for(const [id,name] of [['GuildIdle','赤巾巡林'],['FrostIdle','霜鳞守望']]){
+ const key='pet-'+id;
+ actions[key]=[name,null,null,3];
+ clips[key]=['Idle/RMT_'+id+'.webp',8,36,1000/12,'猎装待机',0,36];
+ groups.get('常用动作').push(key);
+ register(key,'怪猎待机','chibi','');
 }
 const tones=['#ffabc3','#87dacc','#ffce98','#a9c7ff','#d1b1ff'];
 const tone=i=>tones[i%tones.length];
@@ -698,7 +706,7 @@ function playScene(id,all=galleryOpen){
  const item=scenes.get(id);
  if(!item)return;
  const list=sceneGroups.get(item.group),index=list.indexOf(id);
- scene={...item,slots:item.keys.map(key=>({...defaults(key),loops:3}))};
+ scene={...item,slots:item.keys.map(key=>defaults(key))};
  browsing=false;galleryOpen=all;
  $('sceneGroup').value=item.group;
  $('scenePick').replaceChildren(...list.map(key=>new Option(scenes.get(key).name,key)));

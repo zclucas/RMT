@@ -41,6 +41,8 @@ constexpr int keyboardOnly=5;
 int mode=1;
 bool peripheral=false;
 bool anime=false;
+enum class Collection { Chibi=1, Hunt=3, All=4 };
+Collection collection=Collection::Chibi;
 bool working;
 ULONGLONG idleStart;
 ARGB *output;
@@ -190,10 +192,11 @@ struct Frames {
     Bitmap *frame(int index) const;
 };
 Frames idleFrames,idleBlinkFrames;
+Frames huntIdles[2];
 Frames actionFrames,followupFrames;
 constexpr ULONGLONG dozeDurationMs=30000;
 std::filesystem::path petRoot;
-constexpr const char *chibiFolders[]={"ChibiTouch","ChibiLife","ChibiSport","ChibiQuest"};
+constexpr const char *chibiFolders[]={"ChibiTouch","ChibiLife","ChibiSport","ChibiQuest","ChibiHunt","ChibiHuntTouch"};
 static_assert(std::size(chibiFolders)==std::size(chibiPackIds));
 // 基础资源固定从根目录 Pet 读取。只有尚未迁完的扩展可以从旧目录只读补齐。
 struct Extensions {
@@ -243,7 +246,18 @@ int idleIndex(ULONGLONG elapsed){
 bool idleBlink(int index){
     return index>=2*idleCount+11 && index<2*idleCount+14 && !idleBlinkFrames.empty();
 }
+// 18 秒同时对齐三轮眨眼和猎装循环。只缓存当前待机，切换失败时保留上一套。
+unsigned idleTurn=0;
+int selectedIdle=-1;
+bool selectIdle();
+const Frames *hunterIdle(){
+    if(peripheral || anime || collection==Collection::Chibi)return nullptr;
+    selectIdle();
+    for(auto &frames:huntIdles)if(!frames.empty())return &frames;
+    return nullptr;
+}
 Bitmap *idleFrame(ULONGLONG elapsed){
+    if(auto hunter=hunterIdle())return hunter->frame(int(elapsed%3000*12/1000));
     int index=idleIndex(elapsed);
     return idleBlink(index)?idleBlinkFrames.frame(index%idleCount-11):idleFrames.frame(index%idleCount);
 }
@@ -630,7 +644,7 @@ struct Attention {
         bool busy=occupied || working;
         // 视线从双眼中心出发。进入、离开使用不同半径，避免在边缘来回触发。
         float dx=p.x-width*.5f,dy=p.y-offsetY-width+136*scale*1.05f;
-        if(!anime && dizzy.update(now,dx,dy,busy)){
+        if(!anime && !hunterIdle() && dizzy.update(now,dx,dy,busy)){
             nearbySince=0;
             x=y=0;
             return;
@@ -892,6 +906,8 @@ Actions availableActions(std::string_view steps={}){
         return false;
     };
     for(int pack=1;pack<=int(std::size(chibiFolders));pack++){
+        const bool hunt=std::string_view(chibiFolders[pack-1]).starts_with("ChibiHunt");
+        if(collection!=Collection::All && hunt!=(collection==Collection::Hunt))continue;
         if(steps.empty() && pack==1)
             extra(DeskAction::Read,1,{chibiFolders[0],"Chibi1"},"RMT_Read_Loop.webp");
         if(steps.empty() && pack==2)
@@ -970,6 +986,11 @@ struct ActionFacing {
 void character(ULONGLONG now){
     // 扩展动作直接切换，阅读时由动画控制视线。
     if(deskAction==DeskAction::Idle){
+        if(!peripheral && collection!=Collection::Chibi && attention.dizzy.poses.empty() && now>=idleStart+18000){
+            ++idleTurn;
+            idleStart=now;
+            attention.x=attention.y=0;
+        }
         currentFrame.render(attention.dizzy.poses.empty()?idleFrame(now-idleStart):attention.dizzy.frame(now));
     }else if(deskAction==DeskAction::Read){
         reading.render(now>=actionStart?now-actionStart:0);
@@ -1004,7 +1025,7 @@ void character(ULONGLONG now){
     }else{
         memcpy(dest,currentFrame.pixels.data(),currentFrame.pixels.size()*sizeof(ARGB));
     }
-    if(deskAction==DeskAction::Idle && attention.dizzy.poses.empty())
+    if(deskAction==DeskAction::Idle && !hunterIdle() && attention.dizzy.poses.empty())
         attention.eyes(dest,idleIndex(now-idleStart));
 }
 
@@ -2200,7 +2221,9 @@ struct Context {
 };
 static Context contexts[]={
     {"Rain",0},{"Snow",0},{"Cold",0},{"Hot",0},{"Sunny",0},
-    {"Sick",1},{"Hungry",1},{"CpuBusy",2},{"GpuBusy",3}
+    {"Sick",1},{"Hungry",1},{"CpuBusy",2},{"GpuBusy",3},
+    {"SaluteHi",4},{"HomeAgain",4},{"Farewell",4},{"Grateful",4},{"Compliment",4},
+    {"RootFor",4},{"BlueMood",4},{"BirthdayWish",4},{"Thirsty",4},{"SleepWell",4}
 };
 static Context *contextFor(std::string_view tag){
     for(auto &c:contexts)if(tag==c.tag)return &c;
@@ -2219,7 +2242,7 @@ extern "C" void desk_context(const char *tag,int weather){
     if(!cue || (weather && cue->group!=0))return;
     const auto now=GetTickCount64();
     for(auto &c:contexts)if(c.group==cue->group){
-        // 自动刷新或更换城市不覆盖用户刚刚说出的天气。
+        // 自动刷新不覆盖用户刚刚说出的天气。
         if(weather && c.expires>now && !c.fromWeather)return;
         c.expires=0;
     }
@@ -2348,13 +2371,21 @@ static struct LoadWatch {
         if(now>=probe){
             probe=now+60000;
             unsigned mask=0;
-            for(const auto &entry:availableActions("CpuBusy,GpuBusy")){
+            std::string candidates;
+            for(const auto &p:petPrograms)
+                if(p.tags.find("|CpuBusy|")!=p.tags.npos || p.tags.find("|GpuBusy|")!=p.tags.npos){
+                    candidates+=p.steps;
+                    candidates+=',';
+                }
+            for(const auto &entry:availableActions(candidates)){
                 Sequence timing;
                 int columns;
                 std::string stem;
                 if(!timing.timing(entry.row,stem,columns))continue;
-                if(entry.key=="CpuBusy")mask|=LoadSample::Cpu;
-                if(entry.key=="GpuBusy")mask|=LoadSample::Gpu;
+                for(const auto &p:petPrograms)if(p.steps==entry.key){
+                    if(p.tags.find("|CpuBusy|")!=p.tags.npos)mask|=LoadSample::Cpu;
+                    if(p.tags.find("|GpuBusy|")!=p.tags.npos)mask|=LoadSample::Gpu;
+                }
             }
             enable(mask);
         }
@@ -2397,6 +2428,7 @@ static void clearFrame(){
     sequence=Sequence{};
     deskAction=DeskAction::Idle;
     actionFacing={};
+    ++idleTurn;
     idleStart=actionStart=GetTickCount64();
     attention=Attention{};
 }
@@ -2663,7 +2695,7 @@ static unsigned targetMs(bool story){
                 :std::uniform_int_distribution<unsigned>(10000,16000)(actionRng);
 }
 // 开播前核对整组的帧表和时长。旧版独立前作可省略或单独播放，残缺的续篇不能跳到结尾。
-static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending,unsigned prefixMs=0){
+static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending,unsigned prefixMs=0,bool contextual=false){
     parts.clear();
     part=0;
     if(!p.end.empty()){
@@ -2695,7 +2727,7 @@ static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool 
                 return false;
             }
             if(automatic && loopAllowed(entry->key))++loops;
-            else if(!automatic || !contextFor(entry->key))timing.repeat=1;
+            else if(!contextual)timing.repeat=1;
             duration+=(timing.duration()*1000+timing.fps/2)/timing.fps;
         }else if(entry->kind==DeskAction::Read)duration+=readingMs;
         else if(entry->kind==DeskAction::Doze)duration+=dozeDurationMs+6000;
@@ -2755,12 +2787,13 @@ static bool nextPart(Request *r){
 static bool chooseProgram(std::string_view tag,Request *r=nullptr,unsigned prefixMs=0){
     const std::string token="|"+std::string(tag)+"|";
     std::vector<const PetProgram*> choices;
+    const bool contextual=!r && contextFor(tag);
     std::string wanted;
     for(const auto &p:petPrograms){
         if(r && r->program && r->program!=&p)continue;
         if(p.tags.find(token)==p.tags.npos)continue;
         choices.push_back(&p);
-        if(r){wanted+=p.steps;wanted+=',';wanted+=p.end;wanted+=',';}
+        if(r || contextual){wanted+=p.steps;wanted+=',';wanted+=p.end;wanted+=',';}
     }
     if(choices.empty())return false;
     std::shuffle(choices.begin(),choices.end(),actionRng);
@@ -2771,10 +2804,9 @@ static bool chooseProgram(std::string_view tag,Request *r=nullptr,unsigned prefi
         };
         std::stable_sort(choices.begin(),choices.end(),[&](auto a,auto b){return rank(a)<rank(b);});
     }
-    if(!r && contextFor(tag))wanted=tag;
     const auto pool=availableActions(wanted);
     for(auto p:choices){
-        if(!prepare(*p,pool,!r,r && r->ending,prefixMs))continue;
+        if(!prepare(*p,pool,!r,r && r->ending,prefixMs,contextual))continue;
         if(r && r->resume)part=parts.size()-1;
         if(!prefixMs && !startPart(r))continue;
         if(r)r->program=p;
@@ -2786,7 +2818,8 @@ static bool chooseProgram(std::string_view tag,Request *r=nullptr,unsigned prefi
 static bool playContext(Context &cue,ULONGLONG now){
     if(now<cue.ready)return false;
     const bool played=chooseProgram(cue.tag);
-    cue.ready=now+(played?900000:5000);
+    // 对话短句可再次主动触发，环境提示仍按十五分钟冷却。
+    cue.ready=now+(played?(cue.group==4?10000:900000):5000);
     if(played)attention=Attention{};
     return played;
 }
@@ -2911,12 +2944,12 @@ extern "C" void desk_stop_animation(const char *id){
     else for(int i=0;i<int(std::size(chibiFolders));++i)
         if(name==packId(chibiFolders[i]))pack=i+1;
     const bool oldTouch=name=="pet-chibi1";
-    if(pack==1 || (oldTouch && (activeSource==name ||
+    if(pack==1 || name=="pet-chibihunttouch" || (oldTouch && (activeSource==name ||
         Extensions{}.file(chibiFolders[0],"actions.tsv").empty()))){
         loadWatch.pause();
         loadWatch.probe=GetTickCount64()+2000; // 卸载通知早于实际移除图集。
         clearContexts();
-        if(effect.ending || !effect.program || activePack==1)effect={};
+        if(effect.ending || !effect.program || activePack==pack)effect={};
         for(auto &r:states)if(r.serial){r.failed=true;r.resume=true;}
     }
     if((pack && pack==paused.pack) || name==paused.source)paused={};
@@ -2935,6 +2968,8 @@ extern "C" void desk_close(){
     walk=Walk{};
     idleFrames=Frames{};
     idleBlinkFrames=Frames{};
+    for(auto &frames:huntIdles)frames=Frames{};
+    selectedIdle=-1;
     playback=Playback{};
     currentFrame=ScaledFrame{};
     keyboard.reset();
@@ -2959,6 +2994,37 @@ extern "C" void desk_peripheral(){
     peripheral=true;
     mode=0; // 收到首次配置后再绘制，避免短暂显示错误的外设。
 }
+namespace {
+bool selectIdle(){
+    const int target=peripheral || anime || collection==Collection::Chibi ? 0 :
+        collection==Collection::All ? int(idleTurn%3) : 1+int(idleTurn%2);
+    if(target==selectedIdle)return !idleFrames.empty() || !huntIdles[0].empty() || !huntIdles[1].empty();
+    const int size=peripheral?miniCell:cell;
+    const auto folder=(peripheral?petRoot/L"Mini":petRoot)/L"Idle";
+    auto load=[&](int n){
+        if(n){
+            auto &frames=huntIdles[n-1];
+            if(frames.empty() && !loadFrames(folder/(n==1?L"RMT_GuildIdle.webp":L"RMT_FrostIdle.webp"),8,5,frames))return false;
+            huntIdles[2-n]=Frames{};
+            idleFrames=Frames{};
+            idleBlinkFrames=Frames{};
+        }else{
+            if(idleFrames.empty() && !loadFrames(folder/L"RMT_idle_Pink.webp",6,3,idleFrames,size))return false;
+            if(idleBlinkFrames.empty())loadFrames(folder/L"RMT_Idle_V2_Blink_12-14.webp",3,1,idleBlinkFrames,size);
+            for(auto &frames:huntIdles)frames=Frames{};
+        }
+        playback.clip=nullptr;
+        currentFrame.source=nullptr;
+        return true;
+    };
+    if(!load(target) && !(target && (load(3-target) || load(0))))return false;
+    selectedIdle=target;
+    return true;
+}
+}
+extern "C" void desk_hunt(int all){
+    collection=all?Collection::All:Collection::Hunt;
+}
 extern "C" void desk_anime(){
     anime=true;
 }
@@ -2971,8 +3037,7 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
     if(canvas->GetLastStatus()!=Ok)return 0;
     petRoot=std::filesystem::path(dir).parent_path().parent_path()/L"Pet";
     const int frameSize=peripheral?miniCell:cell;
-    const auto idleRoot=(peripheral?petRoot/L"Mini":petRoot)/L"Idle";
-    if(loadFrames(idleRoot/L"RMT_idle_Pink.webp",6,3,idleFrames,frameSize))
+    if(selectIdle())
         playback.bitmap=std::make_unique<Bitmap>(frameSize,frameSize,PixelFormat32bppPARGB);
     if(!playback.bitmap || playback.bitmap->GetLastStatus()!=Ok){
         idleFrames=Frames{};
@@ -2980,7 +3045,6 @@ extern "C" int desk_init(const wchar_t *dir,BYTE *pixels,int size,int padTop){
         desk_close();
         return 0;
     }
-    loadFrames(idleRoot/L"RMT_Idle_V2_Blink_12-14.webp",3,1,idleBlinkFrames,frameSize);
     idleStart=GetTickCount64();
     // 等主端下发首次配置。频率为 0 或隐藏的窗口不必初始化性能计数器。
     if(!peripheral)loadWatch.probe=idleStart+2000;
@@ -2996,10 +3060,22 @@ extern "C" int desk_configure(const char *name){
     if(fields<2)return 0;
     if(!peripheral){
         const bool wantAnime=m==2;
-        if(anime!=wantAnime){
+        const auto wanted=m==3?Collection::Hunt:m==4?Collection::All:Collection::Chibi;
+        if(anime!=wantAnime || collection!=wanted){
             loadWatch.pause();
             resetAction();
+            clearFrame();
+            idleTurn=0;
+            const auto previous=collection;
+            const bool wasAnime=anime;
             anime=wantAnime;
+            collection=wanted;
+            loadWatch.probe=GetTickCount64()+2000;
+            if(!selectIdle()){
+                collection=previous;
+                anime=wasAnime;
+                return 0;
+            }
         }
         return 1;
     }

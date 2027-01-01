@@ -1,39 +1,187 @@
 # 入口 ID	触发标签（逗号分隔）	持续互动的片段顺序	可选的正常收尾
 # 独立动作使用自身 ID，日常场景沿用 scenes.tsv 顺序。未登记的动作不参与抽选。
 
+# 怪猎
+HuntEncore	General
+HuntPhoto	General
+HuntScope	General
+HuntDango	General
+HuntRein	General
+HuntFall	General
+HuntTent	General
+HuntBoulder	General
+HuntFruit	General
+HuntFocus	General
+HuntThaw	General
+HuntSoften	General
+HuntWall	General
+HuntClaw	General
+HuntHilt	General
+HuntSnipe	General
+HuntCounterShot	General
+HuntFlank	General
+HuntSidestep	General
+HuntFan	General
+HuntStunShot	General
+HuntAerial	General
+HuntDodgebolt	General
+HuntSmash	General
+HuntBead	General
+HuntSlap	General
+HuntTwister	General
+HuntRound	General
+HuntExtract	General
+HuntOverhead	General
+HuntGambit	General
+HuntSoar	General
+HuntHopper	General
+HuntSaw	General
+HuntSwordBoost	General
+HuntPhial	General
+HuntReload	General
+HuntHail	General
+HuntHeat	General
+HuntJet	General
+HuntZig	General
+HuntSweep	General
+HuntCharge	General
+HuntAnchor	General
+HuntKnock	General
+HuntSlide	General
+HuntUpper	General
+HuntMill	General
+HuntParry	General
+HuntCrater	General
+HuntCloak	General
+HuntBarrel	General
+HuntShroud	General
+HuntSpiral	General
+HuntVault	General
+HuntSpin	General
+HuntMoon	General
+HuntForesight	General
+HuntSacred	General
+HuntSakura	General
+HuntLight	General
+HuntWater	General
+HuntDung	General
+HuntTorch	General
+HuntSonic	General
+HuntWhet	General
+HuntOffset	General
+HuntClash	General
+HuntGuard	General
+HuntTackle	General
+HuntNet	General
+HuntOre	General
+HuntSpore	General
+HuntHoney	General
+HuntEgg	General
+HuntFish	General
+HuntTranq	General
+HuntShock	General
+HuntPit	General
+HuntFlash	General
+HuntRide	General
+HuntRoast	General
+HuntHeart	General
+HuntMine	General
+HuntBow	General
+HuntEcho	General
+HuntDive	General
+HuntZero	General
+HuntShell	General
+HuntBash	General
+HuntLance	General
+HuntLift	General
+HuntTrue	General
+HuntCart	General
+HuntRoll	General
+HuntPotion	General
+HuntTwin	General
+HuntBurst	General
+HuntHelm	General
+HuntDraw	General
+
 # 单次回应
 Touch1	Touch1
 Touch2	Touch2
 Touch3	Touch3
 Touch4	Touch4
+Touch5	Touch1
 Mood1	Double1,Double3
 Mood2	Double4
 Mood3	Double2
+Mood4	Double2
 Alert1	Alert1
 Alert2	Alert2
 Alert3	Alert3
+Alert4	Alert1,Alert3
 
 # 天气、体感与负载提示，按帧表轮数播放。
 Rain	Rain
+RainBoot	Rain
 Snow	Snow
 Sunny	Sunny
 Cold	Cold
+WarmHands	Cold
 Hot	Hot
 Sick	Sick
 Hungry	Hungry
+EmptyBowl	Hungry
 CpuBusy	CpuBusy
 GpuBusy	GpuBusy
 
 # 持续互动只循环最后一个片段的中段。取消、失败时不播正常收尾。
 Drag	Drag	Drag1,Drag2	Drag3
+DragSwim	Drag	Drag1,Drag4	Drag3
 Cmd	Cmd	Cmd1,Cmd2	Cmd3
+CmdShow	Cmd	Cmd1,Cmd4	Cmd3
 Task	Task	Task1,Task2	Task3
+TaskCheck	Task	Task1,Task4	Task3
 Chat	Chat	Chat1,Chat2	Chat3
+ChatFold	Chat	Chat1,Chat4	Chat3
 Wake	Wake	Wake1,Wake2,Wake3
+WakeWave	Wake	Wake1,Wake2,Wake4
 Hear	Hear	Hear1,Hear2	Hear3
+HearQuiet	Hear	Hear1,Hear4	Hear3
 Think	Think	Think1,Think2
+ThinkTap	Think	Think1,Think4
 Speak	Speak	Speak2	Speak3
+SpeakPalm	Speak	Speak4	Speak3
 Follow	Follow	Wake3
+
+# 对话情景，按同名标签任选一条回应。
+SaluteHi1	SaluteHi
+SaluteHi2	SaluteHi
+SaluteHi3	SaluteHi
+HomeAgain1	HomeAgain
+HomeAgain2	HomeAgain
+HomeAgain3	HomeAgain
+Farewell1	Farewell
+Farewell2	Farewell
+Farewell3	Farewell
+Grateful1	Grateful
+Grateful2	Grateful
+Grateful3	Grateful
+Compliment1	Compliment
+Compliment2	Compliment
+Compliment3	Compliment
+RootFor1	RootFor
+RootFor2	RootFor
+RootFor3	RootFor
+BlueMood1	BlueMood
+BlueMood2	BlueMood
+BlueMood3	BlueMood
+BirthdayWish1	BirthdayWish
+BirthdayWish2	BirthdayWish
+BirthdayWish3	BirthdayWish
+Thirsty1	Thirsty
+Thirsty2	Thirsty
+Thirsty3	Thirsty
+SleepWell1	SleepWell
+SleepWell2	SleepWell
+SleepWell3	SleepWell
 
 # 专用休息动作
 Read	General,Lunch,Night
@@ -283,7 +431,7 @@ ChainTrigger	General
 # 日常问候
 @loop	Curtsy,PawWave,LoveLetter,HappyClap,Peekaboo,Salute,BellCall,NewYearBow,WatchTap,Farewell
 # 桌边生活
-@loop	Laptop,Sketch,WipeGlass,Seedling,PaperPlane,Knitting,Portrait,BeatSway,BookBalance,Approve
+@loop	Laptop,Sketch,WipeGlass,Seedling,Knitting,Portrait,BeatSway,BookBalance
 # 乐器演奏
 @loop	MarchDrum,Harmonica,Maracas,Violin,Accordion,Trumpet,Cymbals,Ukulele,LittleHarp,Conduct
 # 魔法练习
@@ -291,19 +439,19 @@ ChainTrigger	General
 # 四季物语
 @loop	SpringDrizzle,Dandelion,DaisyFan,DuckFloat,MapleHide,PumpkinLift,SnowFriend,WarmMittens
 # 甜点时光
-@loop	RollingPin,PancakeFlip,Frosting,MochiPound,Taiyaki,DonutScope,HotCocoa,IceTower,TaffyPull,CandleWish
+@loop	RollingPin,PancakeFlip,Frosting,MochiPound,Taiyaki,DonutScope,HotCocoa,IceTower,TaffyPull
 # 动物伙伴
 @loop	PuppyPaw,TabbyNap,ChickParade,ButterflyKiss,CapyRide,SquirrelHug,PenguinSlide,GoldfishLeap,CarrotTug,OwlFlight
 # 冒险剧场
-@loop	TreasureMap,ScoutHorizon,DigTreasure,TreasureChest
+@loop	TreasureMap,ScoutHorizon
 # 迷宫寻宝
-@loop	GemBat,StarKey,RuneBlock,RockEscape,DizzyCompass,CrystalPick,JellyBounce,FluteGuardian,CartJump,DragonHatch
+@loop	RockEscape,DizzyCompass,JellyBounce,CartJump,DragonHatch
 # 星际远征
-@loop	MoonHop,SaucerPilot,PlanetFlag,AlienFive,MeteorGuard,OrbitLunch,RoverRepair,RingSurfer,EarthReply,Splashdown
+@loop	MoonHop,SaucerPilot,PlanetFlag,MeteorGuard,OrbitLunch,RoverRepair,RingSurfer,EarthReply,Splashdown
 # 奇幻职业
-@loop	BloomFawn,RewindVase,InkSwallow,CallGriffin,StarForge,MoonHeist,SnowOops,LampWish,DragonPost,SleepOracle
+@loop	BloomFawn,RewindVase,CallGriffin,MoonHeist,SnowOops,LampWish,DragonPost,SleepOracle
 # 游乐街机
-@loop	ClawVictory,BumperCar,MolePrank,BeatDrum,RodeoNap,GhostScare,SpinCup,CometArcade,FestivalToss,ChickCapsule
+@loop	BumperCar,BeatDrum,RodeoNap,SpinCup,CometArcade,ChickCapsule
 # 童话舞台
 @loop	BerryWolf,ClockGuard,PaperKeep,FrogSpell,MoonSwing,PuppetRainbow,CloudBean,CarpetRide,DragonSneeze,RoseCurtain
 # 海岛奇遇
@@ -313,4 +461,61 @@ ChainTrigger	General
 # 相伴时光
 @loop	Study2,Listen3,Cinema2,Work1,Draw2,Sing2,Dance2,Tea2,Garden1,Stars2
 # 悠闲日常
-@loop	ReadTime2,Game2,Parkour2,Meal2,Fit1,Fit2,Fish2,Fix2,Nap2,Pup1,Origami2
+@loop	ReadTime2,Game2,Meal2,Fit1,Fit2,Fish2,Fix2,Nap2,Pup1,Origami2
+# 手作生活
+@loop	Pottery2,Laundry2,PopCorn2
+Pottery	General
+Laundry	General
+PopCorn	General
+# 体能挑战
+@loop	RibbonGym2,BoxStep2,ClubBell2,ClubBell3
+RibbonGym	General
+BoxStep	General
+ClubBell	General
+# 秘境探索
+@loop	RuneDrum2,IceSeed2,SkyKey2
+RuneDrum	General
+IceSeed	General
+SkyKey	General
+RangerTouch1	Touch1,Touch3
+RangerTouch2	Touch2,Touch4
+RangerWakeCall	Wake	RangerWake1
+RangerWakeListen	Wake,Follow	RangerWake2
+RangerMood1	Double1,Double3
+RangerMood2	Double2,Double4
+RangerDragPlay	Drag	RangerDrag1	RangerDrag2
+RangerAlert1	Alert1,Alert3
+RangerAlert2	Alert2,Alert3
+RangerTaskPlay	Task	RangerTask1	RangerTask2
+RangerCmdPlay	Cmd	RangerCmd1	RangerCmd2
+RangerHearPlay	Hear	RangerHear1	RangerHear2
+RangerSpeakPlay	Speak	RangerSpeak1	RangerSpeak2
+RangerChatPlay	Chat	RangerChat1	RangerChat2
+RangerThinkPlan	Think	RangerThink1
+RangerThinkStudy	Think	RangerThink2
+RangerWeather1	Rain,Sunny
+RangerWeather2	Snow
+RangerComfort1	Cold,Sick
+RangerComfort2	Hot
+RangerEnergy1	Hungry
+RangerEnergy2	CpuBusy,GpuBusy
+RangerSaluteHi1	SaluteHi
+RangerSaluteHi2	SaluteHi
+RangerHomeAgain1	HomeAgain
+RangerHomeAgain2	HomeAgain
+RangerFarewell1	Farewell
+RangerFarewell2	Farewell
+RangerGrateful1	Grateful
+RangerGrateful2	Grateful
+RangerCompliment1	Compliment
+RangerCompliment2	Compliment
+RangerRootFor1	RootFor
+RangerRootFor2	RootFor
+RangerBlueMood1	BlueMood
+RangerBlueMood2	BlueMood
+RangerBirthdayWish1	BirthdayWish
+RangerBirthdayWish2	BirthdayWish
+RangerThirsty1	Thirsty
+RangerThirsty2	Thirsty
+RangerSleepWell1	SleepWell
+RangerSleepWell2	SleepWell

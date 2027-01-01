@@ -782,11 +782,13 @@ def update_shared(store, known, scope, directory):
         name = mirror.safe_name(path.name)
         if name in METADATA_FILES or name.endswith('.parts.json'):
             raise ValueError('Descriptors and catalogs are not standalone shared resources')
-        declared = POLICY['versioned'] + POLICY['shared'] + POLICY['patch'] + POLICY.get('common', [])
+        # Live catalogs use the Common index only, without pinning them to a software version.
+        shared = POLICY['shared'] + POLICY['patch'] + POLICY.get('common', []) + POLICY.get('common_live', [])
+        declared = POLICY['versioned'] + shared
         logical = name if name in declared else re.sub(r'_(x64|x86)(\.zip)$', r'\2', name)
         if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9._-]*', name):
             raise ValueError('Unsupported resource filename')
-        if logical not in POLICY['shared'] + POLICY['patch'] + POLICY.get('common', []):
+        if logical not in shared:
             raise ValueError('Unclassified shared resource: ' + name)
         allowed_names = ({shared_name(logical, arch) for arch in ('x64', 'x86')}
                          if logical in bundle_names() else {logical})

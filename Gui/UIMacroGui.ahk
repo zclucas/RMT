@@ -931,7 +931,7 @@ class UIMacroGui {
             if (firstMsg != "")
                 msg .= "`n`n首个原因：" firstMsg
             this._ShowWriteBackTip(panelKey, Format("{} 项失败", failed))
-            MsgBox(msg, "写入宏", "Icon!")
+            RmtDialog.Info(msg, "写入宏")
             return
         }
         tip := Format("已保存 {} 项", written)
@@ -1326,7 +1326,7 @@ class UIMacroGui {
         }
     }
 
-    ; 构建时即遮住首帧，不能等句柄回传后再隐藏，否则估算位置已露出来。
+    ; 新窗口直接显示，定位回执用于确认何时可以关闭旧窗口。
     _PrepareSwitchWindow(ui, panelKey) {
         if (!this.HasProp("_buildingSwitchKey") || this._buildingSwitchKey != panelKey)
             return
@@ -1353,7 +1353,7 @@ class UIMacroGui {
                 this._RestartWaitTimer(panelKey, info._buildGen)
             return
         }
-        ; 真实点位已校准，再让引擎显示完成渲染的首帧。旧入口等显示回执后才关闭。
+        ; 真实点位已校准，等待引擎确认布局完成。
         info._awaitingPositionReveal := true
         info._positionRevealTick := A_TickCount
         this._RestartWaitTimer(panelKey, info._buildGen)
@@ -1534,8 +1534,6 @@ class UIMacroGui {
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "0")
         this.ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", 0)
-        ; 注意不要设 Opacity="0"：面板那套流程会再改回 1，球这边没有这段流程，
-        ; 设了就会「窗口存在但完全透明」，表现为点了最小化什么都没出现。
         ; Tag="BallNoActivate"：引擎在 EnsureHandle 之后、Show 之前按这个标记直接打上
         ; WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW（见 FirstFrame.cs）。只在 AHK 侧事后补样式
         ; 是不够的 —— 句柄回传要几十到几百毫秒，而收球后用户第一件事往往就是去点它，

@@ -142,35 +142,36 @@ class VarListenGui {
 
         ; 表头：变量名/类型/值，列间插入 GridSplitter 以便拖动调整列宽
         header := listGrid.Add("Grid").Grid_Row(0).Height(28).Background("{DynamicResource FoldHeaderBg}")
+        ratios := this._ColumnRatios()
         hColDefs := header.Add("Grid.ColumnDefinitions")
-        hColDefs.Add("ColumnDefinition").Name("VarHeaderCol0").Width("120")
+        hColDefs.Add("ColumnDefinition").Width(ratios[1] "*")
         hColDefs.Add("ColumnDefinition").Width("7")
-        hColDefs.Add("ColumnDefinition").Name("VarHeaderCol1").Width("60")
+        hColDefs.Add("ColumnDefinition").Width(ratios[2] "*")
         hColDefs.Add("ColumnDefinition").Width("7")
-        hColDefs.Add("ColumnDefinition").Name("VarHeaderCol2").Width("*")
-        header.Add("TextBlock").Text(GetLang("变量名")).Grid_Column(0)
+        hColDefs.Add("ColumnDefinition").Width(ratios[3] "*")
+        header.Add("TextBlock").Name("VarNameHeader").Text(GetLang("变量名")).Grid_Column(0)
             .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
-            .VerticalAlignment("Center").Margin("15,0,0,0")
+            .VerticalAlignment("Center").Padding("15,0,0,0")
         header.Add("Border").Grid_Column(1).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
-        header.Add("GridSplitter").Grid_Column(1).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
+        header.Add("GridSplitter").Name("VarNameSplitter").Grid_Column(1).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
-        header.Add("TextBlock").Text(GetLang("类型")).Grid_Column(2)
+        header.Add("TextBlock").Name("VarTypeHeader").Text(GetLang("类型")).Grid_Column(2)
             .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
-            .VerticalAlignment("Center").HorizontalAlignment("Center")
+            .VerticalAlignment("Center").TextAlignment("Center")
         header.Add("Border").Grid_Column(3).Width(1).HorizontalAlignment("Center")
             .Background("{DynamicResource ControlBorder}").IsHitTestVisible("False")
-        header.Add("GridSplitter").Grid_Column(3).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
+        header.Add("GridSplitter").Name("VarTypeSplitter").Grid_Column(3).Width(7).HorizontalAlignment("Center").VerticalAlignment("Stretch")
             .Background("Transparent").Cursor("SizeWE").ResizeBehavior("PreviousAndNext")
-        header.Add("TextBlock").Text(GetLang("值")).Grid_Column(4)
+        header.Add("TextBlock").Name("VarValueHeader").Text(GetLang("值")).Grid_Column(4)
             .Foreground("{DynamicResource TextMain}").FontSize(XAMLHost.FontSize()).FontWeight("SemiBold")
-            .VerticalAlignment("Center").Margin("8,0,0,0")
+            .VerticalAlignment("Center").Padding("8,0,0,0")
 
-        ; 隐藏代理网格：把表头显式列宽桥接进 SharedSizeGroup，让行宽跟随表头拖拽（修复 GridSplitter 无法带动共享列宽的问题）
+        ; 共享列按表头排版后的实际宽度对齐，窗口缩放和分隔线拖动都会更新行宽。
         dummy := listGrid.Add("Grid").Grid_Row(0).Height(0).IsHitTestVisible("False")
         dColDefs := dummy.Add("Grid.ColumnDefinitions")
-        dColDefs.Add("ColumnDefinition").Width("{Binding ElementName=VarHeaderCol0, Path=Width}").SharedSizeGroup("VCol1")
-        dColDefs.Add("ColumnDefinition").Width("{Binding ElementName=VarHeaderCol1, Path=Width}").SharedSizeGroup("VCol2")
+        dColDefs.Add("ColumnDefinition").Width("{Binding ElementName=VarNameHeader, Path=ActualWidth}").SharedSizeGroup("VCol1")
+        dColDefs.Add("ColumnDefinition").Width("{Binding ElementName=VarTypeHeader, Path=ActualWidth}").SharedSizeGroup("VCol2")
 
         ; 列表改用 ListBox：自带选中高亮，点击反馈明显
         lb := listGrid.Add("ListBox").Grid_Row(1).Name("VarList")
@@ -201,6 +202,8 @@ class VarListenGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("Window", "SizeChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
         this.ui.OnEvent("Window", "LocationChanged", XamlWin.BindCurrent(this, "OnWindowSize"))
+        for splitter in ["VarNameSplitter", "VarTypeSplitter"]
+            this.ui.OnEvent(splitter, "DragCompleted", XamlWin.BindCurrent(this, "_SaveColumnRatios"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCloseClick"))
         this.ui.OnEvent("BtnCollapseVarMonitor", "Click", XamlWin.BindCurrent(this, "OnCollapse"))
         this.Gui := VarListenGuiFacade(this)
@@ -261,6 +264,33 @@ class VarListenGui {
             if (!XAMLHost.IsDaemonAlive())
                 XAMLHost.ResetDaemon()
         }
+    }
+
+    _ColumnRatios() {
+        saved := CfgRead(SettingFile, SettingSection, "VarListenColumnRatios")
+        if RegExMatch(saved, "^\d{1,8},\d{1,8},\d{1,8}$") {
+            ratios := StrSplit(saved, ",")
+            if (ratios[1] + ratios[2] + ratios[3] > 0)
+                return ratios
+        }
+        return [2, 1, 3]
+    }
+
+    _SaveColumnRatios(*) {
+        ; 只在拖动结束时记录表头宽度作为星号权重，排除分隔线和列表滚动条。
+        keys := ["VarNameHeader>ActualWidth", "VarTypeHeader>ActualWidth", "VarValueHeader>ActualWidth"]
+        try sizes := this.ui.Query(keys*)
+        catch
+            return
+        ratios := []
+        for key in keys {
+            width := sizes.Get(key, "")
+            if !IsNumber(width) || width < 0
+                return
+            ratios.Push(Round(width * 1000))
+        }
+        if (ratios[1] + ratios[2] + ratios[3] > 0)
+            CfgWrite(Format("{},{},{}", ratios*), SettingFile, SettingSection, "VarListenColumnRatios")
     }
 
     OnWindowSize(state := unset, ctrl := unset, event := unset) {

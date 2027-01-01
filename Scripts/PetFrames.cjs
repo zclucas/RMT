@@ -43,7 +43,7 @@ async function init() {
   const mini = process.argv.includes('--mini')
   save(input('timing.json'), {stem: arg, name: title, reference: [row[1], index],
     ...(mini ? {mini:true,scale:'fit',mirror:false} : {scale:1.285}),
-    dx: 0, rise: 0, repeats: 1, order: [
+    dx: 0, rise: 0, repeats: 1, oneShot: false, order: [
       [[0,2],1,[2,2],3,[4,2],5,6,[7,2],8,9,[10,2]],
       [11,[12,2],13,[14,3],[15,3],14,13,12],
       [[16,3],17,[18,2],[19,2],[20,2],[21,2],[22,2],[23,2],24,25,[26,2],[27,2],[28,3],[29,3],[30,2],31,32,33,[34,2],[35,3]]
@@ -85,14 +85,30 @@ function split(data, w, h) {
   const bodies = parts.filter(p => p.area >= 4400).sort((a,b) => b.area-a.area)
     .slice(0,36).sort((a,b) => a.y-b.y)
   assert.equal(bodies.length, 36, 'Expected 36 separate bodies. Check for joined or absent poses')
+  if (settings.gridHeight !== undefined) assert(Number.isInteger(settings.gridHeight) && settings.gridHeight > 0 && settings.gridHeight <= h)
+  const cell = p => Math.min(5, Math.floor(p.y*6/(settings.gridHeight ?? h)))*6 + Math.floor(p.x*6/w)
   const ordered = []
-  for (let j = 0; j < 36; j += 6) ordered.push(...bodies.slice(j,j+6).sort((a,b) => a.x-b.x))
+  if (settings.paired) {
+    // Detached opponents can both rank among the largest 36 components.
+    // Group whole components by cell, keeping the original spacing and occlusion.
+    const groups = Array.from({length:36}, () => [])
+    for (const p of parts) if (p.area >= 4400) groups[cell(p)].push(p)
+    groups.forEach((group, index) => {
+      assert(group.length, 'Missing pair at pose ' + index)
+      const left = Math.min(...group.map(p => p.left)), right = Math.max(...group.map(p => p.right))
+      const top = Math.min(...group.map(p => p.top)), bottom = Math.max(...group.map(p => p.bottom))
+      assert(right-left < w/6*1.1 && bottom-top < h/6*1.1, 'Joined cells at pose ' + index)
+      ordered.push({left, right, top, bottom, x:(left+right)/2})
+    })
+  } else {
+    for (let j = 0; j < 36; j += 6) ordered.push(...bodies.slice(j,j+6).sort((a,b) => a.x-b.x))
+  }
   const boxes = ordered.map(body => ({...body}))
   const owner = new Int32Array(parts.length+1).fill(-1)
   for (const p of parts) {
     if (p.area < 5) continue
     const main = ordered.indexOf(p)
-    const index = main < 0 ? Math.floor(p.y*6/h)*6 + Math.floor(p.x*6/w) : main
+    const index = main < 0 ? cell(p) : main
     owner[p.id] = index
     const box = boxes[index]
     box.left = Math.min(box.left, p.left)
@@ -180,13 +196,13 @@ function reviewPage(file, phases, metrics) {
 </style>
 <header><h1>${file}</h1><div><button id="play">重播</button> <button id="theme">切换原帧底色</button></div></header>
 <section>
-  <img id="movie" src="preview.gif" width="300" alt="三轮预览">
+  <img id="movie" src="preview.gif" width="300" alt="动作预览">
   <canvas id="detail" width="300" height="300"></canvas>
   <aside>
     <strong id="label"></strong>
     <p>${metrics.unique} 个姿势 · ${metrics.frames} 帧 · 最小余量 ${metrics.margin} px</p>
-    <p>预览 ${metrics.preview} 帧 · 进入一次 / 循环三次 / 收尾一次</p>
-    <p>循环接缝<br>${pair(metrics.seam)}</p>
+    <p>预览 ${metrics.preview} 帧 · ${metrics.seam ? '进入一次 / 循环三次 / 收尾一次' : '完整播放一次'}</p>
+    <p>${metrics.seam ? '循环接缝<br>' + pair(metrics.seam) : '单次动作'}</p>
     <p>相邻变化最大<br>${pair(metrics.largest)}</p>
   </aside>
 </section>
@@ -203,7 +219,7 @@ function reviewPage(file, phases, metrics) {
     let n = 0, selected
     phases.forEach((poses, part) => {
       const heading = document.createElement('h2')
-      heading.textContent = ['进入','循环','收尾'][part] + ' · ' + poses.length + ' 帧'
+      heading.textContent = ['进入','${metrics.seam ? "循环" : "本体"}','收尾'][part] + ' · ' + poses.length + ' 帧'
       list.append(heading)
       for (const pose of poses) {
         const button = document.createElement('button'), tile = document.createElement('canvas')
@@ -234,7 +250,10 @@ function fingerprints(file) {
 }
 
 async function build() {
-  const {stem, name, order, repeats} = settings
+  const {stem, name, order, repeats, oneShot = false} = settings
+  if (settings.paired !== undefined) assert.equal(typeof settings.paired, "boolean", "paired must be true or false")
+  assert.equal(typeof oneShot, "boolean")
+  if (oneShot) assert.equal(repeats, 1, "Single actions must play once")
   if (settings.mirror !== undefined) assert.equal(typeof settings.mirror,'boolean','mirror must be true or false')
   validName(stem, name)
   assert(Number.isInteger(repeats) && repeats >= 1 && repeats <= 100)
@@ -279,7 +298,7 @@ async function build() {
   }
   const row = [stem,columns,fps,enter.length,loop.length,repeats,exit.length,settings.mirror ? 1 : 0,name].join('\t')
   fs.writeFileSync(out('actions.tsv'), row+'\n', 'utf8')
-  const playback = [...enter,...loop,...loop,...loop,...exit]
+  const playback = oneShot ? frames : [...enter,...loop,...loop,...loop,...exit]
   const delay = playback.map((_,i) => 10*(Math.round(100*(i+1)/fps)-Math.round(100*i/fps)))
   await sharp(Buffer.concat(playback.map(i => art[i].buf)), {raw:{...raw(size,size*playback.length),pageHeight:size}})
     .flatten({background:'#343448'}).gif({loop:1,keepDuplicateFrames:true,delay}).toFile(out('preview.gif'))
@@ -287,7 +306,7 @@ async function build() {
   assert(gif.pages === playback.length && gif.loop === 1, 'Check preview timing')
   const changes = frames.slice(1).map((b,i) => difference(frames[i],b,art))
   const metrics = {unique, frames:frames.length, preview:gif.pages, margin:Math.min(...art.filter(Boolean).map(a=>a.margin)),
-    seam:difference(loop.at(-1),loop[0],art), largest:changes.sort((a,b) => b.percent-a.percent)[0]}
+    seam:oneShot ? null : difference(loop.at(-1),loop[0],art), largest:changes.sort((a,b) => b.percent-a.percent)[0]}
   fs.writeFileSync(out('review.html'), reviewPage(file, phases, metrics), 'utf8')
   save(out('build.json'), {file, metrics, hashes:fingerprints(file)})
   console.log(row, metrics, out('review.html'))

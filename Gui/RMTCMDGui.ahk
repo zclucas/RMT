@@ -160,7 +160,7 @@ class RMTCMDGui {
         this.ui.OnEvent("Window", "Closing", this.OnWindowClosing.Bind(this, this.ui.id))
         this.ui.OnEvent("Window", "LoadedHwnd", this.OnWindowLoad.Bind(this, this.ui.id))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/RMT指令", ObjBindMethod(this, "TriggerMacro"), "!l")
+        BindCmdEditorChrome(this.ui, 10024, "#指令手册/RMT指令", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("CategoryCombo", "SelectionChanged", ObjBindMethod(this, "OnCategoryChange"))
         this.ui.OnEvent("CmdTypeCombo", "SelectionChanged", ObjBindMethod(this, "OnCmdChange"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnSureBtnClick"))
@@ -259,6 +259,8 @@ class RMTCMDGui {
     }
 
     _CommandCategory(command) {
+        if Compat13_CaptureAction(command)
+            return "全部"
         if (command == "暂停所有宏")
             return "宏控制" ; 仅回显旧配置，不进入新增指令列表。
         for category in this.CategoryDefs
@@ -279,6 +281,10 @@ class RMTCMDGui {
             }
         }
         if (preferredCommand == "暂停所有宏" && (categoryKey == "全部" || categoryKey == "宏控制")) {
+            commands.Push(preferredCommand)
+            labels.Push(GetLang(preferredCommand))
+        }
+        if (categoryKey == "全部" && Compat13_CaptureAction(preferredCommand)) {
             commands.Push(preferredCommand)
             labels.Push(GetLang(preferredCommand))
         }

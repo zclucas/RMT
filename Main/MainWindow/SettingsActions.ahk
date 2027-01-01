@@ -311,7 +311,6 @@
             {id: "pet", fields: [{key: "ShowPet", def: 1, ctrl: "CmbPetMode", kind: "cmb0"},
                 {key: "PetScale", def: 100, ctrl: "PetScaleCon", val: "EditPetScale", kind: "sld"},
                 {key: "PetAnimationFrequency", def: 1, ctrl: "PetAnimationFrequencyCon", val: "EditPetAnimationFrequency", kind: "sld"},
-                {key: "PetWeatherCity", def: "", ctrl: "EditPetWeatherCity", kind: "txt"},
                 {key: "PetHideFullscreen", def: false, ctrl: "ChkPetFullscreen", kind: "chk"},
                 {key: "PetShowButtons", def: true, ctrl: "ChkPetButtons", kind: "chk"},
                 {key: "PetSayKind", def: true, ctrl: "ChkPetSayKind", kind: "chk"}]},
@@ -1575,22 +1574,6 @@
         MainSoftData.%field% := choices[Integer(index) + 1].key
         this._RefreshOcrLanguage()
         this.MarkSettingDirty("CmbOCRLanguage")
-    }
-
-    ; 失焦或保存时才提交，输入中的地名不发往天气服务。设置页按需加载，未建控件时保留旧值。
-    _CommitPetWeatherCity(*) {
-        if (!this.HasOwnProp("_builtTabs") || !this._builtTabs.Has(GetTableIndexByID("Setting"))
-            || !this.HasOwnProp("_pendingSettings") || this._pendingSettings.Has("pet"))
-            return
-        text := this.ui.Query("EditPetWeatherCity")
-        city := Trim(text, " `t　")
-        if (city != text)
-            this.ui.Update("EditPetWeatherCity", "Text", city)
-        if (MainSoftData.PetWeatherCity == city)
-            return
-        MainSoftData.PetWeatherCity := city
-        this.MarkSettingDirty("EditPetWeatherCity")
-        try PetWeather.Sync()
     }
 
     OnTextEdit(fieldName, state, ctrl, event) {

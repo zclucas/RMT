@@ -114,7 +114,7 @@ def release_notes(run, version):
 def audit_pet_images(archive, stage, builtins):
     expected = set(builtins)
     actual = {name for name in archive.namelist() if re.match(r"(?i)^(Pet|Images/Soft/Pet)/", name)}
-    if len(expected) != 9 or actual != expected:
+    if len(expected) != 11 or actual != expected:
         raise ValueError(f"桌宠内置图片差异 {actual ^ expected}")
     for name in expected:
         if archive.read(name) != (stage / name).read_bytes():

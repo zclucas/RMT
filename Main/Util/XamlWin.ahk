@@ -402,7 +402,7 @@ class XamlWin {
     ; 揭盖后校验：落点与目标偏差超过 tol 才纠正。
     ; tol 给 40px 是有意的 —— 估算高度总会差几十 DIP，对应落点偏移只有一半，
     ; 落在容差内就不动（不动 = 打开即到位，没有可见的重新定位）；只有 DPI/缩放算错这种大偏差才纠正。
-    static NudgeIfOff(ui, refHwnd := 0, tol := 40) {
+    static NudgeIfOff(ui, refHwnd := 0, tol := 40, keepTitleVisible := false) {
         if (!IsObject(ui) || !ui.HasProp("wpfHwnd") || !ui.wpfHwnd)
             return
         hwnd := ui.wpfHwnd
@@ -425,10 +425,19 @@ class XamlWin {
         wr := NumGet(mi, 28, "Int"), wb := NumGet(mi, 32, "Int")
         tx := wl + (wr - wl - w) // 2
         ty := wt + (wb - wt - h) // 2
+        ; 大屏切回小屏时，超高的主窗居中后标题栏仍会落在屏幕上方。
+        if (keepTitleVisible)
+            ty := Max(wt, ty)
         if (Abs(tx - l) <= tol && Abs(ty - t) <= tol)
             return
         DllCall("user32\SetWindowPos", "Ptr", hwnd, "Ptr", 0, "Int", tx, "Int", ty
             , "Int", 0, "Int", 0, "UInt", 0x0001 | 0x0004)
+    }
+
+    ; 一次性弹窗可能在 Open 等待期间已被用户操作并关闭。仍交给调用方读取选择。
+    static OpenDialog(ui, ownerHwnd := "", waitMs := 0) {
+        ui.disposeOnClose := true
+        return XamlWin.Open(ui, "", ownerHwnd, waitMs) || (ui.HasOwnProp("_lastLoadedHwnd") && ui._lastLoadedHwnd != 0)
     }
 
     ; fill：Show 前入队内容的回调（Func / BoundFunc / 有 Call 的对象）
@@ -557,6 +566,8 @@ class XamlWin {
         loop {
             if (XamlWin._ApplyChrome(ui, ownerHwnd))
                 return true
+            if (ui.HasOwnProp("_lastLoadedHwnd") && ui._lastLoadedHwnd && !ui.wpfHwnd)
+                return false  ; 本次 Show 已回传过句柄，窗口已关闭
             if (A_TickCount >= deadline)
                 return false
             ; 前 40 轮 5ms、之后 20ms：Sleep 的实际粒度常被系统 timer 分辨率拉到 15ms 以上，

@@ -154,7 +154,7 @@ class PromptGui {
         this.ui.OnEvent("Window", "LoadedHwnd", this.OnLoaded.Bind(this, this.ui))
         this.ui.OnEvent("Window", "Closing", this.OnClosing.Bind(this, this.ui))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "Close"))
-        BindCmdEditorChrome(this.ui, "#指令手册/提示", XamlWin.BindCurrent(this, "Preview"), "!l", XamlWin.BindCurrent(this, "PickFlashColor"), XamlWin.BindCurrent(this, "PickScreen"))
+        BindCmdEditorChrome(this.ui, 10025, "#指令手册/提示", XamlWin.BindCurrent(this, "Preview"), "!l", XamlWin.BindCurrent(this, "PickFlashColor"), XamlWin.BindCurrent(this, "PickScreen"))
         this.ui.Update("BtnCmdTargeter", "Visibility", this.FieldVisible("Color", this.data) ? "Visible" : "Collapsed")
         this.ui.BatchUpdate(CmdEditorF1Updates(this.PickMode(this.data)))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "Save"))

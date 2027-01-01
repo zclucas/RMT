@@ -412,7 +412,7 @@ class XKanbanBoard {
 
     OnAddCard(colIdx, state, ctrl, event) {
         col := this.columns[colIdx]
-        ib := InputBox("Enter card text:", "Add Card to " col.Title, "w300 h130")
+        ib := RmtDialog.Input("Enter card text:", "Add Card to " col.Title)
         if (ib.Result == "OK" && ib.Value != "") {
             this.ui.Update(col.Id, "AddItem", ib.Value)
             col.Data.Push(ib.Value)
@@ -1205,12 +1205,12 @@ class XNodeGraph {
         for conn in this.connections {
             FileAppend(conn.From "->" conn.To "`n", filename)
         }
-        MsgBox("Node graph state saved!", "Saved", "Iconi T2")
+        StandaloneXaml.Message("Node graph state saved!", "Saved", "Iconi T2")
     }
 
     LoadState(filename, ui) {
         if !FileExist(filename) {
-            MsgBox("No saved state found.", "Load Error", "Iconx")
+            StandaloneXaml.Message("No saved state found.", "Load Error", "Iconx")
             return
         }
         
@@ -1478,7 +1478,7 @@ class XMediaPlayerEx {
     }
 
     LoadUrl(state, ctrl, event) {
-        ib := InputBox("Enter media URL (http/https/rtsp):", "Open URL Stream", "w400 h130")
+        ib := RmtDialog.Input("Enter media URL (http/https/rtsp):", "Open URL Stream")
         if (ib.Result == "OK" && ib.Value != "")
             this.StartPlaying(ib.Value)
     }
@@ -1658,7 +1658,7 @@ class XWebViewer {
         file := files[1]
         SplitPath(file, , , &ext)
         if !(ext ~= "i)^(svg|html|htm|pdf|jpg|jpeg|png|gif)$") {
-            MsgBox("Please drop a valid web or image file.", "Invalid File", "Iconx")
+            StandaloneXaml.Message("Please drop a valid web or image file.", "Invalid File", "Iconx")
             return
         }
 
@@ -1814,7 +1814,7 @@ class XImageViewer {
         file := files[1]
         SplitPath(file, , , &ext)
         if !(ext ~= "i)^(jpg|jpeg|png|webp|gif|bmp|ico)$") {
-            MsgBox("Please drop a valid image file.", "Invalid File", "Iconx")
+            StandaloneXaml.Message("Please drop a valid image file.", "Invalid File", "Iconx")
             return
         }
 
@@ -4604,7 +4604,7 @@ class XDocumentEditor {
 
                 try FileDelete(tempPath)
             } catch as err {
-                MsgBox("Failed to save as .doc: " err.Message, "Document Editor")
+                StandaloneXaml.Message("Failed to save as .doc: " err.Message, "Document Editor")
             }
 
             this.filePath := originalPath

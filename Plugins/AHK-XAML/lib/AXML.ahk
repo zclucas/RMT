@@ -353,12 +353,12 @@ class AXML {
             try {
                 % "XDialog" %.Show(obj)
             } catch {
-                MsgBox("XDialog class not found. Make sure to #Include XAML_Dialog.ahk")
+                StandaloneXaml.Message("XDialog class not found. Make sure to #Include XAML_Dialog.ahk")
             }
             return
         }
         if RegExMatch(code, '^MsgBox\("(.*?)"\)$', &match) {
-            MsgBox(match[1])
+            StandaloneXaml.Message(match[1])
             return
         }
         OutputDebug(" execution failed/unsupported for: " code "`n")
@@ -482,7 +482,7 @@ class AXML {
                         ExitApp()
                     }
                 } else {
-                    MsgBox("AXML Parsing Error in " sourceFile " at line " index ":`n" cleanLine, "AXML Error", "Iconx")
+                    StandaloneXaml.Message("AXML Parsing Error in " sourceFile " at line " index ":`n" cleanLine, "AXML Error", "Iconx")
                     ExitApp()
                 }
             }

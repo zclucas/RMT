@@ -284,9 +284,9 @@ class PetHost extends PetHostBase {
     static Bar => PetButtons.Instance
     static PollTimer => PetHostPollReady
     ; 暂时隐藏动漫选项及对应下载。保留旧配置的风格编号，界面和宿主使用当前可用的风格。
-    static AnimeVisible => false
-    static MaxDisplayMode => this.AnimeVisible ? 2 : 1
-    static DisplayMode => Min(MainSoftData.ShowPet, this.MaxDisplayMode)
+    static MaxDisplayMode => 3
+    ; 界面下标与持久化编号分开，旧动漫编号 2 仍显示为 Q 版。
+    static DisplayMode => [0, 1, 1, 2, 3][MainSoftData.ShowPet + 1]
     static Enabled => this.DisplayMode > 0
     static Pid := 0
     static ProcessHandle := 0
@@ -321,7 +321,7 @@ class PetHost extends PetHostBase {
                 if current != ""
                     this.ActivePhases.Delete(source)
             } else {
-                if (phase == "Alert1" || phase == "Alert2" || phase == "Alert3") && !this.Hidden && this.DisplayMode == 1
+                if (phase == "Alert1" || phase == "Alert2" || phase == "Alert3") && !this.Hidden && this.Enabled
                     this.Send(Map("cmd", "reaction", "name", phase))
                 return
             }
@@ -379,8 +379,8 @@ class PetHost extends PetHostBase {
     static LastStyle := 1
     static ApplyDisplayType(mode) {
         if !mode && this.Enabled
-            this.LastStyle := MainSoftData.ShowPet
-        MainSoftData.ShowPet := mode
+            this.LastStyle := this.DisplayMode
+        MainSoftData.ShowPet := [0, 1, 3, 4][mode + 1]
         this.Hidden := false
         SyncMonitorButtons()
         if !this.Enabled
@@ -395,11 +395,14 @@ class PetHost extends PetHostBase {
         }
         CfgWrite(MainSoftData.ShowPet, SettingFile, SettingSection, "ShowPet")
         this._SyncWakeWords()
+        PetWeather.Stop()
+        PetWeather.Sync()
     }
 
     static _LaunchCommand() {
         cmd := super._LaunchCommand()
-        return cmd != "" && this.DisplayMode == 2 ? cmd " /anime" : cmd
+        suffix := ["", "", " /hunt", " /allpets"][this.DisplayMode + 1]
+        return cmd == "" ? "" : cmd suffix
     }
 
     ; 随宿主握手登记右键消息接收窗口，复用已有进程时也会刷新。
@@ -420,7 +423,7 @@ class PetHost extends PetHostBase {
         color := "9873CE"
         try color := SubStr(AppThemeUtil.ResolveColor(MainSoftData.ThemeColors, "Theme_Color01"), -6)
         this.Bar.ApplyPalette("#FF" color, MainSoftData.ThemeColors)
-        sent := this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", this.DisplayMode ",0,0," color
+        sent := this.Send(Map("cmd", "pet", "hidden", this.Hidden ? 1 : 0, "name", [0, 1, 3, 4][this.DisplayMode + 1] ",0,0," color
             , "active", MainSoftData.PetHideFullscreen ? 1 : 0, "frequency", MainSoftData.PetAnimationFrequency))
         try PetWeather.Sync()
         ; 快速切换时管道可能仍在处理前一条消息，重试只发送最新选择。

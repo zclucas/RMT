@@ -193,7 +193,7 @@ class KeyGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/按键", ObjBindMethod(this, "TriggerMacro"), "!l")
+        BindCmdEditorChrome(this.ui, 10002, "#指令手册/按键", ObjBindMethod(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("OperationTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeOperationType"))
         this.ui.OnEvent("BtnEdit", "Click", ObjBindMethod(this, "OnClickWindowEdit"))
         this.ui.OnEvent("KeyTypeCon", "SelectionChanged", ObjBindMethod(this, "OnChangeEditValue"))

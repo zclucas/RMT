@@ -595,8 +595,38 @@ public partial class AhkWpfEngine
         return Math.Max(8, (int)Math.Ceiling(6 * scale));
     }
 
+    private const int WS_CAPTION = 0x00C00000;
+    private bool customCaption;
+    private bool XamlCaptionOnly { get { return customCaption && win.ResizeMode == ResizeMode.NoResize; } }
+
+    // 两种宿主都在显示前识别标题栏，保留编辑器的缩放边框。
+    private void PrepareCaption()
+    {
+        customCaption = win.WindowStyle == WindowStyle.None &&
+            (win.FindName("TitleBarRoot") != null || true.Equals(win.Resources["RmtXamlCaptionOnly"]));
+        if (XamlCaptionOnly)
+            System.Windows.Shell.WindowChrome.SetWindowChrome(win, null);
+    }
+
+    private void InstallWindowHook(IntPtr hwnd)
+    {
+        HwndSource.FromHwnd(hwnd).AddHook(WndProc);
+        if (!customCaption) return;
+        int style = GetWindowLong(hwnd, -16);
+        if ((style & WS_CAPTION) == 0) return;
+        SetWindowLong(hwnd, -16, new IntPtr(style & ~WS_CAPTION));
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x37); // SWP_FRAMECHANGED，不改变位置、大小或激活状态
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // 使用 XAML 标题栏的窗口不能再加系统标题栏，否则客户区和按钮命中坐标会错开。
+        if (msg == 0x007C && unchecked((int)wParam.ToInt64()) == -16 && lParam != IntPtr.Zero
+            && customCaption) // WM_STYLECHANGING / GWL_STYLE
+        {
+            int style = Marshal.ReadInt32(lParam, 4); // STYLESTRUCT.styleNew
+            Marshal.WriteInt32(lParam, 4, style & ~WS_CAPTION);
+        }
         if (msg == 0x0046) // WM_WINDOWPOSCHANGING
             GuardPanelTitlePosition(lParam);
         // 拖动时把自绘阴影跟紧窗口。系统阴影在直角窗口上会裁掉底边，这里不再靠它。
@@ -636,6 +666,11 @@ public partial class AhkWpfEngine
             {
                 short px = (short)(lParam.ToInt64() & 0xFFFF);
                 short py = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
+                if (XamlCaptionOnly)
+                {
+                    handled = true;
+                    return new IntPtr(TitleBarCaptionContains(px, py) ? 2 : 1); // HTCAPTION / HTCLIENT
+                }
                 // 四角 + 左/右/底边可拖缩放；上边留给标题栏拖动和双击最大化。
                 // 主界面 ResizeBorderThickness=0：三边走 MainEdgeGrabPx。
                 // 指令窗等仍有 chrome 缩放带：必须回 HTLEFT/RIGHT/BOTTOM，

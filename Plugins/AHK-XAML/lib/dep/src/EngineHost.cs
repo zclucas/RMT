@@ -694,25 +694,22 @@ public partial class AhkWpfEngine
         win.Loaded += (s, e) =>
         {
             IntPtr hwndVal = new WindowInteropHelper(win).Handle;
-            HwndSource.FromHwnd(hwndVal).AddHook(WndProc);
+            InstallWindowHook(hwndVal);
             InstallMonitorContentPassThrough();
             SyncChromeCaption();
-            firstFrame.LoadAfterShell(() =>
-            {
-                // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
-                senderQueue.PostLoaded(winId, hwndVal);
-                if (firstFrame.HasShell) win.UpdateLayout();
-                UpdateSnapState(win);
-                InheritWindowIconAndTitle(win, ownerHwndStr);
-                // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
-                AttachInputMasks(win);
-                // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
-                RmtTabRowLines.Scan(win);
-                DumpState("Window", "Loaded");
+            // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
+            firstFrame.MarkMainLoaded(winId);
+            senderQueue.PostLoaded(winId, hwndVal);
+            UpdateSnapState(win);
+            InheritWindowIconAndTitle(win, ownerHwndStr);
+            // 输入限制（Tag="NumOnly" 等）在视觉树建好后一次挂完，主程序只写声明
+            AttachInputMasks(win);
+            // 换行页签的行横线覆盖层也要等视觉树成型后才找得到
+            RmtTabRowLines.Scan(win);
+            DumpState("Window", "Loaded");
 #if ENABLE_WEBVIEW
-                if (hasWebView2) InitializeWebView2IfPresent(win);
+            if (hasWebView2) InitializeWebView2IfPresent(win);
 #endif
-            });
         };
         win.Closing += (s, e) =>
         {
@@ -775,7 +772,7 @@ public partial class AhkWpfEngine
             ConfigureWebView2CreationProperties(win);
 #endif
         BindPaletteIcons();
-        ShowEngineWindow(win, isDaemon, startHidden, true);
+        ShowEngineWindow(win, isDaemon, startHidden);
     }
 
     public void RunEngine(string id, string hwndStr, string trackedCsv, string scriptName, string xamlFilePath, string eventsFilePath, string ownerHwndStr = "0", bool isDaemon = false, double? initialUiScale = null, bool? skipUiScale = null)
@@ -1287,7 +1284,7 @@ public partial class AhkWpfEngine
         win.Loaded += (s, e) =>
         {
             IntPtr hwnd = new WindowInteropHelper(win).Handle;
-            HwndSource.FromHwnd(hwnd).AddHook(WndProc);
+            InstallWindowHook(hwnd);
             InstallMonitorContentPassThrough();
             SyncChromeCaption();
             // Async: 避免 CREATE_WINDOW 的 SendMessage 与 LoadedHwnd 回调互相嵌套死锁
@@ -2139,16 +2136,17 @@ public partial class AhkWpfEngine
         catch { }
     }
 
-    private void ShowEngineWindow(Window win, bool isDaemon, bool startHidden = false, bool inline = false)
+    private void ShowEngineWindow(Window win, bool isDaemon, bool startHidden = false)
     {
+        PrepareCaption();
         PrepareWindowUiScale();
         // Set the final app identity before the first Show registers a taskbar button.
         RmtTaskbarIdentity.Apply(win);
         // Capture the opening monitor before Show changes the foreground window.
         IntPtr openingOwner = new WindowInteropHelper(win).Owner;
         IntPtr openingMonitor = MonitorFromWindow(openingOwner != IntPtr.Zero ? openingOwner : GetForegroundWindow(), 2);
-        // 揭盖前钉死 Left/Top 为 Manual：最大化时若仍是 CenterScreen+NaN，会先闪到左上角。
-        Action placeEditor = () => { CenterEditor(openingMonitor); SealWindowPosition(); };
+        // 布局完成后固定 Left/Top 为 Manual：最大化时若仍是 CenterScreen+NaN，会先闪到左上角。
+        Action placeEditor = () => { CenterEditor(openingMonitor); SealWindowPosition(); FitOpeningDialog(); };
         Action panelRevealed = () =>
         {
             if (true.Equals(win.Resources["RmtMainFirstFrame"]))
@@ -2168,14 +2166,13 @@ public partial class AhkWpfEngine
         try
         {
             firstFrame = new RmtFirstFrame(win, waitForInitialUpdates, startHidden, placeEditor, panelRevealed);
-            if (inline) firstFrame.PrepareShell();
             PlacePanelScreenPosition();
             ApplyTaskbarExStyle(win);
             if (startHidden) win.ShowActivated = false;
             if (isDaemon)
             {
                 win.Show();
-                if (startHidden && true.Equals(win.Resources["RmtMainFirstFrame"]))
+                if (startHidden)
                     ShowWindow(new WindowInteropHelper(win).Handle, 0);
             }
             else
@@ -2197,7 +2194,7 @@ public partial class AhkWpfEngine
                 if (startHidden)
                     win.ShowActivated = false;
                 win.Show();
-                if (startHidden && true.Equals(win.Resources["RmtMainFirstFrame"]))
+                if (startHidden)
                     ShowWindow(new WindowInteropHelper(win).Handle, 0);
             }
             else
@@ -2207,7 +2204,7 @@ public partial class AhkWpfEngine
         }
     }
 
-    // 初始化数据和界面缩放落定后、首帧揭盖前补足表单宽度。
+    // 初始化数据和界面缩放落定后补足表单宽度。
     // 只处理指令窗口；不接管后续拖边、缩放或内容区自身的横向滚动。
     private void FitCommandEditorWidth()
     {
@@ -2292,7 +2289,60 @@ public partial class AhkWpfEngine
             win.Height = Math.Min(win.ActualHeight, height);
     }
 
-    // 揭盖时把 HWND 当前位置写进 WPF Left/Top 并改 Manual，避免最大化 restore 变成 (0,0)。
+    // 布局完成后把 HWND 当前位置写进 WPF Left/Top 并改 Manual，避免最大化 restore 变成 (0,0)。
+    // 首帧填充完成后才知道 SizeToContent 的实际高度和所在屏幕的 DPI。
+    // 这里只调整初始布局，保留用户之后拖动、拉伸和最大化的能力。
+    private void FitOpeningDialog()
+    {
+        if (!customCaption || win.WindowState != WindowState.Normal
+            || true.Equals(win.Resources["RmtMainFirstFrame"])
+            || true.Equals(win.Resources["RmtPanelPositionPending"])
+            || win.FindName("MacroEditorTitle") != null || win.FindName("CmdEditorTitle") != null) return;
+        var root = win.Content as FrameworkElement;
+        if (root == null || win.ActualWidth <= 0 || win.ActualHeight <= 0) return;
+
+        Rect area = UiScaleWorkArea();
+        double availableW = Math.Max(1, Math.Min(win.MaxWidth, area.Width - 24));
+        double availableH = Math.Max(1, Math.Min(win.MaxHeight, area.Height - 24));
+        double w = win.ActualWidth, h = win.ActualHeight;
+        // 通用消息框、免责声明和网络说明已自行按工作区换行，避免重复放大。
+        bool responsive = !win.AllowsTransparency && true.Equals(win.Resources["RmtXamlCaptionOnly"]);
+        bool fixedLayout = !responsive && !_uiScaleFluid && !true.Equals(win.Resources["RmtPreserveWindowSize"]);
+        if (!responsive)
+        {
+            // WPF 在 Loaded 时可能已将 Width/Height 限制在 MaxWidth/MaxHeight 内。
+            double growth = fixedLayout && win.SizeToContent == SizeToContent.Manual ? Math.Max(1, _uiScaleFactor) : 1;
+            if (_uiScaleBaseWidth > 0) w = Math.Max(w, _uiScaleBaseWidth * growth);
+            if ((win.SizeToContent & SizeToContent.Height) != 0)
+            {
+                root.Measure(new Size(w, double.PositiveInfinity));
+                h = Math.Max(h, root.DesiredSize.Height);
+            }
+            else if (_uiScaleBaseHeight > 0) h = Math.Max(h, _uiScaleBaseHeight * growth);
+        }
+        // 固定表单内可能还有绝对坐标或固定列宽。只缩窗口会把右侧和底部控件裁掉。
+        double fit = Math.Min(1, Math.Min(availableW / w, availableH / h));
+        if (fit < 1 && !responsive)
+        {
+            var group = new TransformGroup();
+            if (!root.LayoutTransform.Value.IsIdentity) group.Children.Add(root.LayoutTransform);
+            group.Children.Add(new ScaleTransform(fit, fit));
+            root.LayoutTransform = group;
+            w *= fit;
+            h *= fit;
+        }
+        w = Math.Min(availableW, Math.Ceiling(w));
+        h = Math.Min(availableH, Math.Ceiling(h));
+        win.MinWidth = Math.Min(win.MinWidth, w);
+        win.MinHeight = Math.Min(win.MinHeight, h);
+        double x = win.Left + (win.ActualWidth - w) / 2;
+        double y = win.Top + (win.ActualHeight - h) / 2;
+        if ((win.SizeToContent & SizeToContent.Width) == 0 && Math.Abs(win.ActualWidth - w) >= 1) win.Width = w;
+        if ((win.SizeToContent & SizeToContent.Height) == 0 && Math.Abs(win.ActualHeight - h) >= 1) win.Height = h;
+        win.Left = Math.Max(area.Left, Math.Min(x, area.Right - w));
+        win.Top = Math.Max(area.Top, Math.Min(y, area.Bottom - h));
+    }
+
     private void SealWindowPosition()
     {
         if (win == null || win.WindowState != WindowState.Normal) return;

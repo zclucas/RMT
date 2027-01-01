@@ -27,10 +27,10 @@ ResetUIPanelCustomSchema(mainWin) {
         foldKey := String(foldIndex)
 
     if (Trim(UIMacroSchema.ReadStoreByKey(foldKey)) == "") {
-        MsgBox("该面板当前就是自动模式", "自定义界面", "Iconi")
+        RmtDialog.Info("该面板当前就是自动模式", "自定义界面", mainWin.ui.wpfHwnd)
         return
     }
-    if (MsgBox("确定清除该面板的自定义界面？", "自定义界面", "YesNo Icon?") != "Yes")
+    if (!RmtDialog.Confirm("确定清除该面板的自定义界面？", "自定义界面", mainWin.ui.wpfHwnd))
         return
 
     UIMacroSchema.DeleteStoreByKey(foldKey)
@@ -42,5 +42,5 @@ ResetUIPanelCustomSchema(mainWin) {
         if (IsSet(MyUIMacroGui) && IsObject(MyUIMacroGui))
             MyUIMacroGui.DestroyFoldPanels(foldIndex)
     }
-    MsgBox("已恢复为自动模式", "自定义界面", "Iconi")
+    RmtDialog.Info("已恢复为自动模式", "自定义界面", mainWin.ui.wpfHwnd)
 }

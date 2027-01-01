@@ -171,7 +171,7 @@ class YoloGui {
         for field in YoloGui.Coords
             this.ui.OnEvent(field, "LostFocus", XamlWin.BindCurrent(this, "_RefreshPreview"))
         play := this.Live ? "" : (*) => this._RunPreview()
-        BindCmdEditorChrome(this.ui, "#指令手册/" this.CmdKey, play, "!l", "", (*) => this._Pick(this.ui))
+        BindCmdEditorChrome(this.ui, this.Live ? 20002 : 10037, "#指令手册/" this.CmdKey, play, "!l", "", (*) => this._Pick(this.ui))
         this.ui.BatchUpdate(CmdEditorF1Updates("area"))
     }
 

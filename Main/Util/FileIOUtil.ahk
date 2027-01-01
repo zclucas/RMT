@@ -1,4 +1,5 @@
 ﻿#Requires AutoHotkey v2.0
+#Include ..\Shared\StandaloneXaml.ahk
 
 ; 文本读写保留原来的 OperType。其余类别以 OperType 存类别、OperMode 存操作。
 class FileManagerCommand {
@@ -252,7 +253,7 @@ class FileManagerCommand {
             if (!DllCall("Comctl32\TaskDialogIndirect", "Ptr", cfg, "Int*", &button := 0, "Ptr", 0, "Ptr", 0, "Int"))
                 return button == 101 ? "覆盖" : "跳过"
         }
-        return MsgBox(msg "`n`n" GetLang("文件已存在，是否覆盖？"), title, "YesNo Icon! Default2") == "Yes" ? "覆盖" : "跳过"
+        return StandaloneXaml.Message(msg "`n`n" GetLang("文件已存在，是否覆盖？"), title, "YesNo Icon! Default2") == "Yes" ? "覆盖" : "跳过"
     }
 
     ; 变量展开后只处理文件名，不修改父目录。空选项保留完整路径。

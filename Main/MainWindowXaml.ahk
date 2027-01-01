@@ -9,6 +9,7 @@ class MainWin {
     __New() {
         this.ui := ""
         this.closed := false
+        this._startupPending := false
         this._shareLoginTick := ""  ; 非空 = 正在等浏览器授权回调（SetTimer 的 bound method）
         this._shareVerifyTick := "" ; 非空 = 正在用 key 校验 /session/current.json
         this._linkCounter := 0
@@ -156,6 +157,11 @@ class MainWin {
     }
 
     _RecoverWindow() {
+        ; 等本轮就绪回调退出，否则新窗的等待会并入已超时的旧队列。
+        if (RmtWinReadyTimerOn) {
+            SetTimer(ObjBindMethod(this, "_RecoverWindow"), -100)
+            return
+        }
         try {
             ; 只重建失效窗口；健康/繁忙窗口保留原样，绝不强杀共享引擎。
             if (IsObject(this.ui) && this.ui.wpfHwnd && DllCall("user32\IsWindow", "Ptr", this.ui.wpfHwnd, "Int")) {
@@ -164,13 +170,15 @@ class MainWin {
                 this._FinishWindowRecovery(this.ui)
                 return
             }
-            XamlUiDiag("rebuilding missing main window", "MainWin")
+            RmtLogMainWindow("开始重建主窗")
             this._windowRecoveryFailed := false
             ; 重建跳过旧窗口的 Closing，先释放所有按旧句柄注册的快捷键。
             this._UnbindWindowHotkeys()
             this._StopStatusBar()
             if (IsObject(this.ui)) {
                 oldUi := this.ui
+                CancelMainWindowShow(oldUi)
+                try oldUi._StopCrashCheck()
                 try oldUi._ReleaseAsyncUpdSlot()
                 try oldUi._ReleaseCreateMap()
                 ; 丢弃旧窗口的迟到事件，避免其 Closing 清空新窗口。
@@ -210,7 +218,7 @@ class MainWin {
         } catch as e {
             this._windowRecoveryPending := false
             this._windowRecoveryFailed := true
-            XamlUiDiag("main recovery failed: " e.Message, "MainWin")
+            RmtLogMainWindow("主窗恢复失败 " e.Message " @ " e.File ":" e.Line, RMT_LV_ERROR)
             throw e
         }
     }
@@ -219,17 +227,15 @@ class MainWin {
         this._windowRecoveryPending := false
         if (this.ui != ui || !MainWinHwndReady()) {
             this._windowRecoveryFailed := true
-            XamlUiDiag("main recovery timed out", "MainWin")
+            RmtLogMainWindow("主窗恢复超时", RMT_LV_WARN)
             return
         }
-        FinishMainWindowInitialization(false)
+        FinishMainWindowInitialization(this._startupPending)
         this._windowRecoveryFailed := false
-        if (!MainSoftData.IsMinStart)
-            RequestMainWindowShow(ui)
         this._RefreshSettingDirtyState()
         if (this._settingDirty.Count)
             try RmtNotifications.Add(GetLang("主界面已恢复，请检查未应用的设置。"), "warning")
-        XamlUiDiag("main recovery complete hwnd=" ui.wpfHwnd, "MainWin")
+        RmtLogMainWindow("主窗恢复完成")
     }
 
     BuildAndShow(windowPos := unset, maximized := false, initialTab := 0) {
@@ -1001,6 +1007,7 @@ class MainWin {
 
     OnWindowLoad(state, ctrl, event) {
         RevealStartupTray()
+        RmtLogMainWindow("收到主窗句柄")
         ; 引擎要等本回调（以及其它 LoadedHwnd 回调）全部返回后才发 InitialUpdateComplete 揭盖。
         ; 最大化必须在揭盖前、且走与点击最大化相同的 Update("WindowState","Maximized")，
         ; 才能进 PrepareMaximizedLayoutConstraints / WM_GETMINMAXINFO。
@@ -1029,6 +1036,7 @@ class MainWin {
         if (this.closed || this.ui != ui || this._revealDone)
             return
         this._revealDone := true
+        RmtLogMainWindow(args.Length ? "首帧就绪" : "补发首帧完成通知")
         this._QueueTabPreload(300)
         try {
             this._AfterHwndReady()
@@ -1110,6 +1118,7 @@ class MainWin {
         ; 放在 WinHide 之前就等于让窗口挂在那儿等。
         CancelMainWindowShow(this.ui)
         try WinHide(this.ui.wpfHwnd)
+        RmtLogMainWindow("关闭到托盘")
         this._AiVoiceStop()
         this._AiPersistAllTabs()
         ; 收到托盘仍可用浮窗调试，真正销毁窗口时由 OnWindowClosing 清理。

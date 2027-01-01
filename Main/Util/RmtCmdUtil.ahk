@@ -128,7 +128,7 @@ EnsureSingleInstance() {
             msg := GetLang("另一个 RMT 实例正在运行，请先从托盘退出后再打开。")
             if (RmtCmdHasAction(A_Args))
                 RmtCmdEmit(msg, 2)
-            MsgBox(msg, "RMT", "Icon!")
+            StandaloneXaml.Message(msg, "RMT", "Icon!")
             return false
         }
         RmtCmdClientFinish(args, !RmtCmdHasAction(A_Args))

@@ -316,6 +316,8 @@ function Receive-CatalogResource {
     $requestedUrl = $Url
     $integrityFailed = $false
     $name = [Uri]::UnescapeDataString(([Uri]$Url).AbsolutePath.Split('/')[-1])
+    # Manual classroom updates must revalidate the live Common index even in the same session.
+    if ($ResourceTag -ceq 'Common' -and $name -ceq 'VideoCatalog.json') { $RefreshCatalog = $true }
     $catalog = Get-ResourceCatalog -Refresh:$RefreshCatalog
     $property = $catalog.assets.PSObject.Properties | Where-Object { $_.Name -ceq $name }
     if (!$property -and $name -ceq 'Index-Translate-2B.Q4_K_M.gguf.zip') {

@@ -608,7 +608,7 @@
             . cmb(GetLang("语言"), "CmbLang", MainSoftData.LangArr, MainSoftData.Lang)
             . cmb(GetLang("首选编辑器"), "CmbPreferredEditor", GetLangArr(["逻辑树", "图形节点"]), MainSoftData.PreferredMacroEditor)
             . tog(GetLang("模态子窗口"), "ChkModalSubGui", MainSoftData.IsModalSubGui, GetLang("打开指令编辑等子窗口时禁用主窗口"))
-            . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载"))
+            . tog(GetLang("在线功能"), "ChkDataReport", MainSoftData.IsDataReport, GetLang("获取版本更新、若小兔、扩展下载。系统允许定位时，桌宠会向 Open-Meteo 发送粗略位置查询天气。"))
             . tog(GetLang("匿名统计"), "ChkEnableStatusReport", MainSoftData.EnableStatusReport, GetLang("启动时上报哈希后的设备标识、版本与语言"))
             . tog(GetLang("命令列指令"), "ChkRegisterCliCommand", MainSoftData.RegisterCliCommand, GetLang("将 rmt 加入当前用户环境变量 PATH")), "0", "", "soft")
         joyOptions := RmtJoyOutputOptions()
@@ -673,16 +673,12 @@
                 . '<TextBlock Text="ms" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSub}"/></StackPanel>'
             return row(label, box, tip)
         }
-        petModes := GetLangArr(["不显示", "Q版"])
-        if PetHost.AnimeVisible
-            petModes.Push(GetLang("动漫"))
+        petModes := GetLangArr(["不显示", "Q版", "怪猎", "显示全部"])
         petCore := card(GetLang("桌宠"), "桌宠"
             , cmb(GetLang("显示桌宠"), "CmbPetMode", petModes, PetHost.DisplayMode, true)
             . sld(GetLang("桌宠大小"), "PetScaleCon", "EditPetScale", MainSoftData.PetScale, 40, 150, 1, GetLang("百分比，40~150；改完立即按新尺寸重开桌宠。"))
             . sld(GetLang("动画频率"), "PetAnimationFrequencyCon", "EditPetAnimationFrequency", MainSoftData.PetAnimationFrequency, 0, 10, 1
                 , GetLang("0 只播放待机动画。默认 1，数值越大，空闲时播放动作越频繁，10 连续播放。"))
-            . txtRow(GetLang("天气城市"), "EditPetWeatherCity", MainSoftData.PetWeatherCity
-                , GetLang("留空关闭。查询天气需开启“在线功能”。填写的城市名（2～100 个字符）会发送至 Open-Meteo，不会自动定位。"), 100)
             . tog(GetLang("全屏隐藏"), "ChkPetFullscreen", MainSoftData.PetHideFullscreen, GetLang("其他应用全屏时隐藏桌宠，退出全屏后自动恢复。"))
             . tog(GetLang("显示按钮条"), "ChkPetButtons", MainSoftData.PetShowButtons, GetLang("右键点击桌宠展开或收起侧边按钮"))
             . tog(GetLang("宏起止说话"), "ChkPetSayKind", MainSoftData.PetSayKind, GetLang("宏开始与结束时让她说一句话"))
@@ -1252,7 +1248,6 @@
         this._Bind("ChkPeripheralShowPet", "Click", ObjBindMethod(this, "OnCheckEdit", "PeripheralShowPet"))
         this._Bind("CmbPeripheralKeyType", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralKeyType"))
         this._Bind("CmbPeripheralMode", "SelectionChanged", ObjBindMethod(this, "OnComboIndex", "PeripheralDisplayType"))
-        this._Bind("EditPetWeatherCity", "LostFocus", ObjBindMethod(this, "_CommitPetWeatherCity"))
         this._Bind("ChkPetFullscreen", "Click", ObjBindMethod(this, "OnCheckEdit", "PetHideFullscreen"))
         this._Bind("ChkPetButtons", "Click", ObjBindMethod(this, "OnCheckEdit", "PetShowButtons"))
         this._Bind("ChkPetSayKind", "Click", ObjBindMethod(this, "OnCheckEdit", "PetSayKind"))

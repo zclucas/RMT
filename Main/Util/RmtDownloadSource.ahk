@@ -15,8 +15,14 @@ class RmtDownloadSource {
             labels.Push(label (used[name] > 1 ? " (" used[name] ")" : ""))
         }
         labels.Push(native ? "取消" : GetLang("取消"))
-        index := native ? this.NativeChoose(message, title, labels, urls)
-            : RmtDialog.Choose(message, title, labels, owner, urls, 0, clickPoint)
+        if (native) {
+            try index := StandaloneXaml.Choose(message, title, labels)
+            catch as err {
+                RuntimeXamlFailure(err)
+                index := this.NativeChoose(message, title, labels, urls)
+            }
+        } else
+            index := RmtDialog.Choose(message, title, labels, owner, urls, 0, clickPoint)
         return index > 0 && index <= urls.Length ? urls[index] : ""
     }
 
@@ -44,6 +50,8 @@ class RmtDownloadSource {
     ; 运行环境尚未就绪时不能加载 XAML，保留同样的来源按钮与取消操作。
     static NativeChoose(message, title, labels, sourceUrls := 0) {
         window := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", title)
+        RuntimeSetIcon(window)
+        RuntimePromptLog(RMT_LV_WARN, "WPF 不可用，显示 AHK 提示窗 " title)
         window.SetFont("s10", "Microsoft YaHei")
         window.MarginX := 18, window.MarginY := 16
         window.AddText("w460", message)
@@ -70,6 +78,7 @@ class RmtDownloadSource {
         try {
             while (!result.done)
                 Sleep(30)
+            RuntimePromptLog(RMT_LV_INFO, title " 用户选择 " (result.index ? labels[result.index] : "关闭"))
             return result.index
         } finally {
             window.Destroy()

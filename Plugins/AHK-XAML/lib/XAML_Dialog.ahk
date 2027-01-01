@@ -113,7 +113,10 @@ class XDialog {
         }
 
         ; Content Body
-        body := main.Add("StackPanel").Grid_Row(1).Margin("20,10,20,20")
+        display := XAMLHost.EditorDisplay(owner)
+        width := Min(width, Floor(display.WorkWidth - 54))
+        body := main.Add("ScrollViewer").Grid_Row(1).VerticalScrollBarVisibility("Auto").HorizontalScrollBarVisibility("Disabled")
+            .Add("StackPanel").Margin("20,10,20,20")
 
         ; Message & Icon row
         shortMsg := (detail == "" && inputText == "" && !hasProgress && StrLen(msg) <= 40 && !InStr(msg, "`n"))
@@ -168,7 +171,7 @@ class XDialog {
         ; Buttons Footer
         footerBg := XDialog.Opt(options, "FooterBackground", "{DynamicResource ControlBg}")
         footer := main.Add("Border").Grid_Row(2).Background(footerBg).Padding("15").CornerRadius("0,0,10,10")
-        btnSp := footer.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center")
+        btnSp := footer.Add("WrapPanel").HorizontalAlignment("Center")
 
         ; Inject default button styles if not already provided in resources
         if (!InStr(dialogResources, 'x:Key="DialogBtn"')) {
@@ -179,12 +182,13 @@ class XDialog {
             isPrimary := (btnText == "OK" || btnText == "Confirm" || btnText == "Allow Execution" || btnText == "Yes" || btnText == "Save" || btnText == "Awesome" || btnText == "确定" || btnText == "是" || btnText == "确认")
             isCancel := (btnText == "Cancel" || btnText == "Close" || btnText == "Abort" || btnText == "取消" || btnText == "关闭")
 
-            btnEl := btnSp.Add("Button").Name("Btn" index).Content(btnText).Width(XDialog.Opt(options, "ButtonWidth", 100)).Margin("6,0").Cursor("Hand")
+            btnEl := btnSp.Add("Button").Name("Btn" index).Tag("RmtDialogChoice").MinWidth(Min(width - 48, XDialog.Opt(options, "ButtonWidth", 100))).Margin("6,3").Cursor("Hand")
+            btnEl.Add("TextBlock").Text(btnText).TextWrapping("Wrap").TextAlignment("Center")
             btnH := XDialog.Opt(options, "ButtonHeight", "")
             if (btnH != "") {
                 btnEl.Height(btnH).MinHeight(btnH)
             } else {
-                btnEl.Height(26).MinHeight(26)
+                btnEl.MinHeight(26)
             }
 
             uniformBtns := XDialog.Opt(options, "UniformButtons", false)
@@ -228,12 +232,14 @@ class XDialog {
             (
                 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:sys="clr-namespace:System;assembly=mscorlib"
                         Width="940" Height="700"
                         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
                         ShowInTaskbar="False"
                         WindowStartupLocation="%startupLoc%"
                         TextElement.Foreground="{DynamicResource TextMain}">
                     <Window.Resources>
+                        <sys:Boolean x:Key="RmtXamlCaptionOnly">True</sys:Boolean>
                         <CornerRadius x:Key="WindowRadius">12</CornerRadius>
                         <CornerRadius x:Key="CloseBtnRadius">0,8,0,0</CornerRadius>
                         %dialogRes%
@@ -269,9 +275,9 @@ class XDialog {
         safeTitle := StrReplace(safeTitle, '"', "&quot;")
 
         hIcon := ""
-        try hIcon := LoadPicture("shell32.dll", "Icon26", &ImageType := 1)
+        ui.disposeOnClose := true
 
-        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" Width="' (width + 30) '" ' heightAttr ' ' resizeAttr (alwaysOnTop ? ' Topmost="True"' : ''))
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" Width="' (width + 30) '" MaxHeight="' Floor(display.WorkHeight - 24) '" ' heightAttr ' ' resizeAttr (alwaysOnTop ? ' Topmost="True"' : ''))
         dlgFont := XDialog.Opt(options, "FontFamily", "")
         if (dlgFont != "") {
             ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' dlgFont '"')
@@ -302,7 +308,10 @@ class XDialog {
         if (IsSet(XamlWin)) {
             if (modal || waitForResponse)
                 ui._holdZOrder := true
-            XamlWin.Open(ui, "", actualOwner)
+            if (!XamlWin.OpenDialog(ui, actualOwner, 5000)) {
+                try ui.Update("Window", "Close", "")
+                throw Error("Dialog window failed to open")
+            }
         }
         else
             ui.Show()
@@ -311,7 +320,7 @@ class XDialog {
         if (waitForResponse) {
             waitStart := A_TickCount
             lastBeat := 0
-            while (resultObj.Button == "" && (ui.wpfHwnd == 0 || WinExist("ahk_id " ui.wpfHwnd))) {
+            while (resultObj.Button == "" && (ui.wpfHwnd ? DllCall("user32\IsWindow", "Ptr", ui.wpfHwnd) : !ui._lastLoadedHwnd)) {
                 if (ui.wpfHwnd && modal && owner && !ownerDisabled) {
                     try WinSetEnabled(0, "ahk_id " owner)
                     ownerDisabled := true
@@ -410,6 +419,8 @@ class XDialog {
     }
 
     static OnButtonClick(ui, resultObj, btnText, owner, modal, state, ctrl, event) {
+        if (resultObj.Button != "")
+            return
         resultObj.Button := btnText
         if state.Has("DialogInput") {
             resultObj.Input := state["DialogInput"]

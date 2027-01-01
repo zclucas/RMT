@@ -247,7 +247,7 @@ LoadMainSetting() {
     MySoftData.CMDTip := CfgRead(SettingFile, SettingSection, "CMDTip", false)
     ; 沿用 ShowPet 原有 0/1 编号，保留旧配置显式关闭的选择。
     raw := CfgRead(SettingFile, SettingSection, "ShowPet", 1)
-    MainSoftData.ShowPet := IsInteger(raw) && raw >= 0 && raw <= 2 ? Integer(raw) : 1
+    MainSoftData.ShowPet := IsInteger(raw) && raw >= 0 && raw <= 4 ? Integer(raw) : 1
     for key, fallback in Map("PetShowButtons", true
         , "PetHideFullscreen", false, "PetSayKind", true, "PeripheralShowPet", true)
         MainSoftData.%key% := !!CfgRead(SettingFile, SettingSection, key, fallback)
@@ -257,9 +257,6 @@ LoadMainSetting() {
         raw := CfgRead(SettingFile, SettingSection, key, spec[1])
         MainSoftData.%key% := IsInteger(raw) ? Max(spec[2], Min(spec[3], Integer(raw))) : spec[1]
     }
-    raw := CfgRead(SettingFile, SettingSection, "PetWeatherCity", "")
-    MainSoftData.PetWeatherCity := Type(raw) == "String" && StrLen(raw) <= 100 && !RegExMatch(raw, "[[:cntrl:]]")
-        ? Trim(raw, " `t　") : ""
     ; 桌宠：唤醒、断句与语速。范围在这里钳一次，旧配置手改坏了也能起来。
     MainSoftData.PetWake := !!CfgRead(SettingFile, SettingSection, "PetWake", true)
     MainSoftData.PetWakeWords := Trim(CfgRead(SettingFile, SettingSection, "PetWakeWords", "小兔小兔,若小兔"))

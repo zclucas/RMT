@@ -158,7 +158,7 @@ class HttpRequestGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         for name in ["Headers", "Body"]
             this.ui.OnEvent("BtnEdit" name, "Click", ObjBindMethod(this, "_QueueTextEditor", name))
-        BindCmdEditorChrome(this.ui, "#指令手册/网络请求", XamlWin.BindCurrent(this, "TriggerMacro"))
+        BindCmdEditorChrome(this.ui, 10016, "#指令手册/网络请求", XamlWin.BindCurrent(this, "TriggerMacro"))
     }
 
     _Row(body, label, tip := "") {

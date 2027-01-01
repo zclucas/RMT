@@ -68,6 +68,7 @@
         softwareBody := uniformBody(toolBtn("BtnFileCheck", "&#xE8B7;", GetLang("文件校验"), OnClickFileCheckHelpBtn(), 100)
             . toolBtn("BtnToolUpdate", "&#xE895;", GetLang("检查更新"), GetLang("检查新版本并按提示下载更新。"), 100)
             . rollbackTile
+            . toolBtn("BtnClassroom", "&#xE714;", GetLang("若梦课堂"), "", 100)
             . toolBtn("BtnToolShareRepo", "&#xE753;", GetLang("共享仓库"), GetLang("浏览和下载社区分享的宏配置。"), 100)
             . toolBtn("BtnToolBugFeedback", "&#xE7BA;", GetLang("Bug 反馈"), GetLang("提交软件问题，支持附带截图和日志。"), 100)
             . toolBtn("BtnToolFeatureRequest", "&#xE8F2;", GetLang("需求建议"), GetLang("提交功能需求和改进建议。"), 100), 108, 3)
@@ -145,6 +146,7 @@
             this._Bind("BtnToolRollback", "Click", (*) => RmtUpdate.Rollback(previous, this.ui.wpfHwnd))
         this._Bind("BtnToolBugFeedback", "Click", (*) => FeedbackGui.ShowGui("bug"))
         this._Bind("BtnToolFeatureRequest", "Click", (*) => FeedbackGui.ShowGui("idea"))
+        this._Bind("BtnClassroom", "Click", (*) => ClassroomGui.ShowGui())
         this._Bind("BtnToolShareRepo", "Click", (*) => Run("https://forum.ruomengtu.com/c/share/61"))
         this._Bind("BtnTextShot", "Click", OnToolTextFilterScreenShot)
         this._Bind("BtnTextImage", "Click", OnToolTextFilterSelectImage)

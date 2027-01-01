@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 #Include ..\Main\Shared\Paths.ahk
+#Include ..\Main\Shared\StandaloneXaml.ahk
 #SingleInstance Off
 #NoTrayIcon
 #Warn All, Off
@@ -89,6 +90,8 @@ try {
         if (job.engine)
             engine := DllCall("OpenProcess", "UInt", 0x100000, "Int", false, "UInt", job.engine, "Ptr")
     }
+    StandaloneXaml.Labels := [UpdateText(job, "是"), UpdateText(job, "否"), UpdateText(job, "确定")]
+    StandaloneXaml.Icon := RmtPaths.Join(job.root, "Images\Soft\rabbit.ico")
     title := UpdateText(job, "软件更新")
     phase := recovering ? "正在恢复原程序…" : replacing ? "等待 RMT 退出…" : "正在下载更新包…"
     progress := RmtProgress(title, UpdateText(job, phase), , , true)
@@ -130,16 +133,16 @@ try {
         launcher := recovering ? job.original : RmtPaths.Join(job.root, job.mode == "rollback" ? job.launcher : "RMT.exe")
         try UpdateStartRmt(launcher, job.root)
         catch as err
-            MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
+            StandaloneXaml.Message(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
     } else if (job.HasProp("portable") && job.portable) {
         installed := FileRead(RmtPaths.Join(stage, "installed-path.txt"), "UTF-8")
-        if (MsgBox(UpdateText(job, "下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。") "`n" installed, title, "YesNo Icon? Default1") == "Yes") {
+        if (StandaloneXaml.Message(UpdateText(job, "下载完成，是否启动新版本？选择是将关闭当前软件并打开新版本。") "`n" installed, title, "YesNo Icon? Default1") == "Yes") {
             try UpdateLaunchPortable(stage, installed, parent, engine)
             catch as err
-                MsgBox(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
+                StandaloneXaml.Message(UpdateText(job, "更新已完成，无法自动启动 RMT。") "`n" err.Message, title, 48)
         }
     } else
-        MsgBox(UpdateText(job, "更新包已保存。") "`n" job.path, title, 64)
+        StandaloneXaml.Message(UpdateText(job, "更新包已保存。") "`n" job.path, title, 64)
 } catch as err {
     if (IsObject(progress))
         progress.Close()
@@ -147,7 +150,7 @@ try {
         DllCall("CloseHandle", "Ptr", mutex)
         mutex := 0
     }
-    MsgBox(UpdateText(job, "更新失败。") "`n" err.Message, UpdateText(job, "软件更新"), 16)
+    StandaloneXaml.Message(UpdateText(job, "更新失败。") "`n" err.Message, UpdateText(job, "软件更新"), 16)
     if (closedParent && !FileExist(RmtPaths.Join(stage, "rollback-failed")) && FileExist(job.original))
         try UpdateStartRmt(job.original, job.root)
 } finally {

@@ -1,7 +1,71 @@
 ﻿#Requires AutoHotkey v2.0
+
+; 早期测试版的 ConfigVersion 是配置格式号。正式版使用 VersionKind=AppVersion。
+Compat13_PreviewMarker(version, app) {
+    static formats := Map("1.3", [1, 2], "1.3.4", [3], "1.3.11", [4, 5, 6], "1.3.12", [7])
+    if !formats.Has(version)
+        return ""
+    ; 安装方案可能只有格式号。同一格式共享转换步骤，缺少软件版本时按最早一版处理。
+    for number in formats[version] {
+        if app == "" || app == "1.3F" number
+            return "1.3F" number
+    }
+    return ""
+}
+
+; 早期安装只在方案中写版本。仅从带宏表的实际方案推断全局设置来源。
+Compat13_PreviewRoot(dir) {
+    if !FileExist(RmtPaths.Join(dir, "MainSettings.toml")) || FileExist(RmtPaths.Join(dir, "MacroFile.toml"))
+        return ""
+    loop files, RmtPaths.Join(dir, "*"), "D" {
+        profile := A_LoopFileFullPath
+        if InStr(A_LoopFileAttrib, "L") || !FileExist(RmtPaths.Join(profile, "MacroFile.toml"))
+            continue
+        path := Compat_VersionFile(profile)
+        if !FileExist(path) || InStr(FileGetAttrib(path), "L") || Compat_UsesAppVersion(profile)
+            continue
+        marker := Compat13_PreviewMarker(Compat_ReadVersion(profile), CfgRead(path, "RMT", "AppVersion", ""))
+        if marker != ""
+            return marker
+    }
+    return ""
+}
+
+Compat13_NormalizeMacroRef(data) {
+    ; 旧 INI 的目标以页签编号和 MacroSerial 表示，必须在分配新 ID 前还原。
+    data.MacroType := CmdEnumNum(data.MacroType, ["当前宏", "按键宏", "字串宏", "菜单宏", "定时宏", "宏"])
+    if (!data.HasOwnProp("Serial") && data.HasOwnProp("MacroSerial"))
+        data.Serial := data.MacroSerial
+}
+
+; 在迁移副本中合并旧页签，不能覆盖正在运行的方案和表索引。
+Compat13_UpgradeSplitTables(dir) {
+    global MySoftData, MacroFile, TimingFile
+    path := RmtPaths.Join(dir, "MacroFile.toml")
+    if !FileExist(path)
+        return
+    Compat_CheckMacroOrder(path)
+    previous := A_IsCritical
+    oldData := MySoftData
+    oldMacro := IsSet(MacroFile) ? MacroFile : ""
+    oldTiming := IsSet(TimingFile) ? TimingFile : ""
+    Critical("On")
+    try {
+        MySoftData := SoftData()
+        MacroFile := path
+        TimingFile := RmtPaths.Join(dir, "TimingFile.toml")
+        LoadCurMacroSetting()
+        Compat_FlushProfile(dir)
+        Compat_CheckMacroOrder(path)
+    } finally {
+        MySoftData := oldData, MacroFile := oldMacro, TimingFile := oldTiming
+        Critical(previous)
+    }
+}
+
 ; 1.2.2 -> 1.3：按指令语义迁移，不按字符串全文替换。
 ; 迁移只读写给定目录；不借用当前配置的资源序号或软件偏好。
-; 拆分「运行 / 游戏视角」仍看 1.2.2 的数字；拆完再把指令枚举写成中文。
+; 拆分游戏视角仍看 1.2.2 的数字，拆完再把指令枚举写成中文。
 Compat13_Schemas() {
     return Map("SearchFile", SearchData, "SearchProFile", SearchData,
         "MMProFile", MMProData, "RunFile", RunData, "FileIOFile", FileIOData,
@@ -30,13 +94,43 @@ Compat13_Drop(data, names) {
     }
 }
 
-; 1.2.2 普通「运行」：Mode 1 = 不等待，Option 1 = 默认（0 起）。缺字段按这两个默认值看，避免新类的中文默认值把全部运行改成运行Pro。
-Compat13_IsPlainRun(data) {
-    mode := data.HasOwnProp("Mode") ? data.Mode : 1
-    opt := data.HasOwnProp("Option") ? data.Option : 1
-    plainMode := mode == 1 || mode == "1" || mode == "不等待"
-    plainOpt := opt == 1 || opt == "1" || opt == "默认"
-    return plainMode && plainOpt
+; 旧运行和运行 Pro 共用文件，但序号独立。先保存新序号和映射，再重写宏及分支。
+Compat13_UpgradeRuns(dir) {
+    path := RmtPaths.Join(dir, "RunFile.toml")
+    if !FileExist(path)
+        return false
+    static prefixes := Map("运行Pro", 1, "Run+", 1, "執行Pro", 1, "Lauf +", 1,
+        "Corre+", 1, "Çalıştır Pro", 1, "Exécuter +", 1, "Correre+", 1)
+    root := Cfg_Load(path, true).Clone()
+    section := IniImport_Section()
+    values := root[section] := Cfg_Seg(root, section).Clone()
+    renames := Cfg_Seg(root, "RunMigration").Clone()
+    for key, raw in values.Clone() {
+        if !RegExMatch(key, "^(.+?)(\d+)$", &m) || !prefixes.Has(m[1])
+            continue
+        data := TryParseCommandData(raw)
+        if !IsObject(data)
+            throw Error(GetLang("读取失败：") path " " key)
+        CompatEnsureRunData(data)
+        CmdEnumNorm("运行", data)
+        values[key] := JSON.stringify(data, 0)
+        target := Compat13_Rename(values, key, "运行", renames)
+        for prefix in prefixes {
+            alias := prefix m[2]
+            if !renames.Has(alias)
+                renames[alias] := target
+        }
+    }
+    if !renames.Count
+        return false
+    root["RunMigration"] := renames
+    Cfg_WriteRoot(root, path)
+    rewrite := (macro) => Compat13_RewriteCommandRenames(macro, renames)
+    Compat_RewriteMacroFiles(dir, rewrite, Compat13_RewriteAllBranches, , , , rewrite)
+    root := Cfg_Load(path, true).Clone()
+    root.Delete("RunMigration")
+    Cfg_WriteRoot(root, path)
+    return true
 }
 
 Compat13_IsGameView(data) {
@@ -45,7 +139,7 @@ Compat13_IsGameView(data) {
         || (data.HasOwnProp("IsGameView") && ParseBoolInt(data.IsGameView))
 }
 
-; 序列码前缀即指令键。须在运行/游戏视角拆分之后调用，否则数字比较会失效。
+; 序列码前缀即指令键。须在游戏视角拆分之后调用，否则数字比较会失效。
 Compat13_ApplyEnums(data, key) {
     if (!IsObject(data))
         return
@@ -261,8 +355,10 @@ Compat13_UpgradeIniSerials(dir) {
     }
 }
 
-Compat13_UpgradeDir(dir) {
-    Compat13_UpgradeIniSerials(dir)
+Compat13_UpgradeDir(dir, fromIni := true) {
+    ; 测试版 TOML 的英文序列键直接用于宏，不能按 INI 的「指令_资源键」转换。
+    if fromIni
+        Compat13_UpgradeIniSerials(dir)
     journals := []
     sec := IniImport_Section()
     renames := Map()
@@ -289,10 +385,6 @@ Compat13_UpgradeDir(dir) {
             if (stem == "FileIOFile" && RegExMatch(key, "^文件读写\d+$") && FileIOIsExcelType(data.OperType)) {
                 Compat13_Store(values, key, data)
                 Compat13_Rename(values, key, "Excel", renames)
-            }
-            else if (stem == "RunFile" && RegExMatch(key, "^运行\d+$") && !Compat13_IsPlainRun(data)) {
-                Compat13_Store(values, key, data)
-                Compat13_Rename(values, key, "运行Pro", renames)
             }
             else if (stem == "MMProFile" && RegExMatch(key, "^(鼠标|移动Pro|鼠标移动Pro)\d+$")) {
                 if (Compat13_IsGameView(data)) {
@@ -584,8 +676,8 @@ Compat13_Settings(sections) {
     return sections
 }
 
-Compat13_UpgradeProfile(dir) {
-    Compat13_UpgradeDir(dir)
+Compat13_UpgradeProfile(dir, fromIni := true) {
+    Compat13_UpgradeDir(dir, fromIni)
     Compat13_UpgradeBuiltinVariables(dir)
     Compat13_UpgradeWindowBindings(dir)
     Compat13_UpgradePrompts(dir)

@@ -638,7 +638,10 @@ IniImport_MigrateMacroRefs(settingDir, tables, legacyKv) {
     for key, val in root[sec] {
         source := original.Get(key, val)
         data := TryParseCommandData(source)
-        if (!IsObject(data) || !data.HasOwnProp("MacroType") || data.MacroType == "当前宏")
+        if (!IsObject(data) || !data.HasOwnProp("MacroType"))
+            continue
+        Compat13_NormalizeMacroRef(data)
+        if (data.MacroType == "当前宏")
             continue
         symbol := MacroTypeSymbol(data.MacroType)
         idx := 0

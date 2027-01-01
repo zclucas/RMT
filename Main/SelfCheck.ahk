@@ -13,7 +13,7 @@ CheckStartupDirectory(rootDir) {
             continue
         if (CanCreateStartupFiles(dir))
             continue
-        MsgBox("RMT 需要在软件目录中创建文件夹和配置文件，但以下目录无法正常读写："
+        StandaloneXaml.Message("RMT 需要在软件目录中创建文件夹和配置文件，但以下目录无法正常读写："
             . "`n`n" dir "`n`n请将整个 RMT 软件文件夹移到有读写权限的位置，再重新运行。"
             , "RMT 目录权限", "Icon!")
         return false
@@ -45,12 +45,12 @@ CanCreateStartupFiles(dir) {
 }
 
 ; =============================================================================
-; 启动前环境预检（原生界面，必须先于 XAML 引擎）
+; 启动前环境预检（独立界面，必须先于主引擎）
 ;
 ; 位置：RMT.ahk 里 XAMLHost.Prewarm() 之前。原因很直接——XAML 引擎本身是托管
 ; 程序集（ahk-xaml-wv2.dll 的导入表只有 mscoree!_CorExeMain），靠 .NET Framework 4
 ; 承载。.NET 缺失时引擎起不来，主窗和所有 RmtDialog / RmtProgress 都画不出来，
-; 用户看到的就是「只有托盘、点了没反应」。所以这一段只能用 MsgBox 和原生进度窗。
+; 优先用独立 WPF 载入 XAML，无法加载时才显示带软件图标的 AHK 提示。
 ;
 ; 顺序由依赖决定，不能调换：
 ;   KB4474419（SHA-2 签名）→ .NET Framework 4.8 →（引擎起来后）VC++ → DirectX
@@ -85,7 +85,7 @@ RuntimePrecheck() {
             msg := "本机是 Windows 7，但没有安装 Service Pack 1。`n`n"
                 . "RMT 依赖的 .NET Framework 4.8 无法在 RTM 版本上安装。`n"
                 . "请先把系统升级到 SP1，再重新运行 RMT。"
-            MsgBox(msg, "RMT 运行环境", "Icon!")
+            StandaloneXaml.Message(msg, "RMT 运行环境", "Icon!")
             return false
         }
 
@@ -94,7 +94,7 @@ RuntimePrecheck() {
         if (!Sha2PatchInstalled()) {
             if (!Sha2PatchEnsureInstalled())
                 return false
-            MsgBox("KB4474419 已安装，必须重启计算机后才能继续。`n`n"
+            StandaloneXaml.Message("KB4474419 已安装，必须重启计算机后才能继续。`n`n"
                 . "重启后请重新运行 RMT，程序会接着检查并安装 .NET Framework 4.8。"
                 , "RMT 运行环境", "Icon!")
             return false
@@ -105,7 +105,7 @@ RuntimePrecheck() {
             if (!D3DCompilerEnsureInstalled())
                 return false
             if (!D3DCompilerReady()) {
-                MsgBox("KB4019990 已安装，但 d3dcompiler_47.dll 还没生效。`n`n"
+                StandaloneXaml.Message("KB4019990 已安装，但 d3dcompiler_47.dll 还没生效。`n`n"
                     . "请重启计算机后重新运行 RMT。", "RMT 运行环境", "Icon!")
                 return false
             }
@@ -175,7 +175,7 @@ Sha2PatchEnsureInstalled() {
         . "微软的 .NET Framework 4.8 和 VC++ 运行库安装包都用 SHA-2 签名，"
         . "缺少它时会报「不是有效的 Win32 应用程序」，或者装到一半静默回滚。`n`n"
         . "是否现在自动安装？（约 55 MB，需要管理员权限）"
-    if (MsgBox(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
+    if (StandaloneXaml.Message(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
         return false
     return Sha2PatchInstall()
 }
@@ -203,7 +203,7 @@ Sha2PatchInstall() {
     tip := "安装 KB4474419 未能完成（退出码 " exitCode "）。`n`n"
         . "常见原因：取消了管理员授权、系统是精简版、或已装更高版本的同类补丁。`n`n"
         . "可手动下载安装：`nhttps://www.catalog.update.microsoft.com/Search.aspx?q=KB4474419"
-    MsgBox(tip, "RMT 运行环境", "Icon!")
+    StandaloneXaml.Message(tip, "RMT 运行环境", "Icon!")
     return false
 }
 
@@ -226,7 +226,7 @@ D3DCompilerEnsureInstalled() {
         . ".NET Framework 4.7 及以后的安装器在 Windows 7 上会先检查它，"
         . "缺少时会把系统判为「不支持」并回滚安装。`n`n"
         . "是否现在自动安装？（约 1.5 MB，需要管理员权限）"
-    if (MsgBox(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
+    if (StandaloneXaml.Message(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
         return false
     return D3DCompilerInstall()
 }
@@ -251,7 +251,7 @@ D3DCompilerInstall() {
     tip := "安装 KB4019990 未能完成（退出码 " exitCode "）。`n`n"
         . "常见原因：取消了管理员授权、系统是精简版。`n`n"
         . "可手动下载安装：`nhttps://www.catalog.update.microsoft.com/Search.aspx?q=KB4019990"
-    MsgBox(tip, "RMT 运行环境", "Icon!")
+    StandaloneXaml.Message(tip, "RMT 运行环境", "Icon!")
     return false
 }
 
@@ -307,7 +307,7 @@ NetFxEnsureInstalled() {
         . "RMT 的主界面和全部提示窗口都由 .NET 承载，缺少它时程序只能待在托盘里，"
         . "点开也没有任何界面。`n`n"
         . "是否现在自动安装 .NET Framework 4.8？（约 121 MB，需要管理员权限）"
-    if (MsgBox(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
+    if (StandaloneXaml.Message(msg, "RMT 运行环境", "YesNo Icon?") != "Yes")
         return false
     return NetFxInstall()
 }
@@ -328,7 +328,7 @@ NetFxInstall() {
     if (exitCode = 0 || exitCode = 3010 || exitCode = 1641 || exitCode = 5100) {
         if (NetFxReady())
             return true
-        MsgBox("安装程序已完成，但系统需要重启后才生效。`n`n请重启计算机后重新运行 RMT。"
+        StandaloneXaml.Message("安装程序已完成，但系统需要重启后才生效。`n`n请重启计算机后重新运行 RMT。"
             , "RMT 运行环境", "Icon!")
         return false
     }
@@ -340,7 +340,7 @@ NetFxInstall() {
         . "  · 缺少 KB4490628（Win7 服务堆栈更新），表现是装到一半 0x80070643 回滚；`n"
         . "  · 缺少 KB4019990（d3dcompiler_47），表现是提示系统不受支持。`n`n"
         . "可手动下载离线包安装：`nhttps://dotnet.microsoft.com/download/dotnet-framework/net48"
-    MsgBox(tip, "RMT 运行环境", "Icon!")
+    StandaloneXaml.Message(tip, "RMT 运行环境", "Icon!")
     return false
 }
 
@@ -389,7 +389,7 @@ RuntimeOfflinePrompt(name := "") {
         . "中途需要重启就重启后把脚本再跑一次。装完再启动 RMT 即可。"
     if (name != "")
         msg .= "`n`n当前还缺文件：" name
-    MsgBox(msg, "RMT 运行环境", "Icon!")
+    StandaloneXaml.Message(msg, "RMT 运行环境", "Icon!")
 }
 
 ; 返回本地安装包路径；失败返回 ""。
@@ -421,8 +421,7 @@ RuntimePrepareAsset(name, hint, expectSize := 0) {
     url := RmtDownloadSource.Choose(hint, "RMT 运行环境", RmtAssetsBaseUrl("Patch") name, 0, true)
     if (url == "")
         return ""
-    pg := NativeProgress("RMT 运行环境", hint)
-    pg.Show()
+    pg := RuntimeProgress("RMT 运行环境", hint)
     result := ""
     try {
         result := DownloadResourceWithRetry(url, path, 3600, pg)
@@ -435,12 +434,49 @@ RuntimePrepareAsset(name, hint, expectSize := 0) {
     msg := "下载失败：" hint "`n`n"
         . "可能是网络不通、代理不可用，或系统缺少 TLS 1.2 支持。`n`n"
         . "可以把安装包手动下载后放到：`n" RmtPaths.Script("Runtime\" name)
-    MsgBox(msg, "RMT 运行环境", "Icon!")
+    StandaloneXaml.Message(msg, "RMT 运行环境", "Icon!")
     return ""
 }
 
-; 原生进度窗：.NET / XAML 都还没就绪时唯一可用的进度提示。
-; 下载进度接口与 RmtProgress 对齐。
+RuntimeXamlFailure(err) {
+    RuntimePromptLog(RMT_LV_ERROR, "独立 XAML 窗口不可用：" err.Message " " err.Extra)
+}
+
+; 自检已经负责显示提示，不能在记录失败时再触发告警弹窗。
+RuntimePromptLog(level, message) {
+    global RMTLogSuppressNotify
+    previous := IsSet(RMTLogSuppressNotify) && RMTLogSuppressNotify
+    RMTLogSuppressNotify := true
+    try {
+        try RMTLogNow(level, "system", "Startup", message, true)
+    } finally RMTLogSuppressNotify := previous
+}
+
+; 仅在启动自检无法加载 WPF 时使用。LR_SHARED 图标由系统管理。
+RuntimeSetIcon(window) {
+    path := RmtPaths.Image("Soft\rabbit.ico")
+    for index, size in [16, 32] {
+        icon := DllCall("LoadImageW", "Ptr", 0, "Str", path, "UInt", 1, "Int", size, "Int", size, "UInt", 0x8010, "Ptr")
+        if (icon)
+            DllCall("SendMessageW", "Ptr", window.Hwnd, "UInt", 0x80, "Ptr", index - 1, "Ptr", icon)
+    }
+}
+
+RuntimeAhkPrompt(message, title, options) {
+    question := InStr(options, "YesNo")
+    labels := question ? ["是", "否"] : ["确定"]
+    index := RmtDownloadSource.NativeChoose(message, title, labels)
+    return question ? (index == 1 ? "Yes" : "No") : "OK"
+}
+
+RuntimeProgress(title, text) {
+    progress := StandaloneXaml(title, text, true)
+    if (progress.window)
+        return progress
+    RuntimePromptLog(RMT_LV_WARN, "WPF 不可用，显示 AHK 进度窗 " title)
+    return NativeProgress(title, text)
+}
+
 class NativeProgress {
     percent := 0
     Cancelled := false
@@ -448,6 +484,7 @@ class NativeProgress {
 
     __New(title, text) {
         g := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", title)
+        RuntimeSetIcon(g)
         g.MarginX := 16, g.MarginY := 14
         g.SetFont("s9", "Microsoft YaHei")
         this.txt := g.Add("Text", "w400", text)
@@ -457,11 +494,8 @@ class NativeProgress {
         g.Show("AutoSize Center")
         this.gui := g
         this.startTick := A_TickCount
-        SetTimer(ObjBindMethod(this, "Tick"), 500)
-    }
-
-    ; 构造时已经显示；保留同名方法是为了和 RmtProgress 的调用习惯一致（调用方无需分支）
-    Show() {
+        this.timer := ObjBindMethod(this, "Tick")
+        SetTimer(this.timer, 500)
     }
 
     Report(msg, pct) {
@@ -482,7 +516,9 @@ class NativeProgress {
     }
 
     Close() {
-        SetTimer(ObjBindMethod(this, "Tick"), 0)
+        SetTimer(this.timer, 0)
+        this.timer := 0
+        RuntimePromptLog(RMT_LV_INFO, "AHK 进度窗关闭，取消=" this.Cancelled)
         try this.gui.Destroy()
         this.gui := 0
     }
@@ -1244,13 +1280,12 @@ IconFontStartupCheck() {
             if (IconFontRegister(cache))
                 return true
         }
-        ; Win7 也尝试在线修复；原生进度窗不依赖 XAML，允许取消。
+        ; Win7 也尝试在线修复；独立进度窗不依赖主引擎，允许取消。
         ; 下载到临时文件，验证注册成功后才替换缓存，避免复用半成品。
         url := RmtDownloadSource.Choose("图标字体缺失，请选择下载源。", "RMT 图标字体", IconFontAssetUrl(), 0, true)
         if (url == "")
             return false
-        pg := NativeProgress("RMT 图标字体", "正在补齐图标字体…")
-        pg.Show()
+        pg := RuntimeProgress("RMT 图标字体", "正在补齐图标字体…")
         try {
             result := DownloadResourceWithRetry(url, cache ".download", 20, pg)
         } finally pg.Close()
@@ -1273,7 +1308,7 @@ IconFontStartupCheck() {
         folderHint := "无法创建 Runtime 文件夹，请将软件移至可写目录，再重新运行或手动创建该文件夹。"
         try RMTLogDiag("自检", "创建字体离线目录失败: " e.Message)
     }
-    MsgBox("未能补齐 Segoe MDL2 Assets 图标字体，按钮图标可能显示为方框。`n`n"
+    StandaloneXaml.Message("未能补齐 Segoe MDL2 Assets 图标字体，按钮图标可能显示为方框。`n`n"
         . folderHint "`n请下载以下字体，放入软件目录 Runtime 文件夹后重新运行 RMT：`n"
         . IconFontAssetUrl() "`nGitHub 下载地址：`n" RmtDownloadDirectUrl(IconFontAssetUrl())
         . "`n`n目标位置：`n" RmtPaths.Join(runtimeDir, IconFontFileName())

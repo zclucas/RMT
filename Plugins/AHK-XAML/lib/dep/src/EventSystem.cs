@@ -1171,6 +1171,8 @@ public partial class AhkWpfEngine
 
     private System.Collections.Generic.Dictionary<string, DateTime> lastEventSendTimes = new System.Collections.Generic.Dictionary<string, DateTime>();
 
+    private System.Windows.Threading.DispatcherTimer dialogChoiceRetry;
+
     private void DumpState(string cName, string eName)
     {
         var ctrl = FindControlByPath(cName) as FrameworkElement;
@@ -1225,7 +1227,17 @@ public partial class AhkWpfEngine
             if (ctrl is TabControl && eName == "SelectionChanged" && !tracked.Contains(cName))
                 sb.Append(cName + "=" + BridgeUtil.LengthPrefix(((TabControl)ctrl).SelectedIndex.ToString()) + "\n");
         }
-        SendToAhkAsync(sb.ToString());
+        string payload = sb.ToString();
+        if (eName == "Click" && ctrl is Button && "RmtDialogChoice".Equals(ctrl.Tag))
+        {
+            // 仅用于收到选择就关窗的弹窗。保留第一次点击，直到宿主关窗，避免启动时丢失通知。
+            if (dialogChoiceRetry != null) return;
+            dialogChoiceRetry = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            dialogChoiceRetry.Tick += delegate { SendToAhkAsync(payload); };
+            win.Closed += delegate { dialogChoiceRetry.Stop(); };
+            dialogChoiceRetry.Start();
+        }
+        SendToAhkAsync(payload);
     }
 
     private void SendToAhkAsync(string text) { senderQueue.Post(text); }

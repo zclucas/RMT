@@ -93,7 +93,7 @@ CLR_GetDefaultDomain()
 	return defaultDomain
 }
 
-CLR_CompileAssembly(Code, References, ProviderAssembly, ProviderType, AppDomain:=0, FileName:="", CompilerOptions:="")
+CLR_CompileAssembly(Code, References, ProviderAssembly, ProviderType, AppDomain:=0, FileName:="", CompilerOptions:="", TempDir:="")
 {
 	if !AppDomain
 		AppDomain := CLR_GetDefaultDomain()
@@ -118,6 +118,8 @@ CLR_CompileAssembly(Code, References, ProviderAssembly, ProviderType, AppDomain:
 	, prms.CompilerOptions         := CompilerOptions
 	, prms.IncludeDebugInformation := true
 	
+	if TempDir
+		prms.TempFiles := CLR_CreateObject(asmSystem, "System.CodeDom.Compiler.TempFileCollection", TempDir)
 	; Compile!
 	compilerRes := codeCompiler.CompileAssemblyFromSource(prms, Code)
 	

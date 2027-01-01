@@ -45,12 +45,12 @@ class RmtRelease {
             bytes: IsInteger(bytes) && bytes > 0 ? Integer(bytes) : 0}
     }
 
-    ; 按版本计时。任一站点发布超过一小时，同版本已同步的附件都可选。
+    ; 按版本计时。任一站点发布超过两小时，同版本已同步的附件都可选。
     static Ready(assets, now := A_NowUTC) {
         versions := Map(), ready := []
         for asset in assets {
             if (asset.HasOwnProp("publishedUtc") && IsTime(asset.publishedUtc)
-                && DateDiff(now, asset.publishedUtc, "Seconds") > 3600)
+                && DateDiff(now, asset.publishedUtc, "Seconds") > 7200)
                 versions[asset.version.label] := true
         }
         for asset in assets {
@@ -126,7 +126,7 @@ RmtUpdateRecoverAtStartup() {
         runner := RmtPaths.Join(A_LoopFileFullPath, "Update.exe")
         try Run('"' runner '" --recover', A_LoopFileFullPath)
         catch
-            MsgBox("无法恢复中断的 RMT 更新。`n" A_LoopFileFullPath, "RMT", 16)
+            StandaloneXaml.Message("无法恢复中断的 RMT 更新。`n" A_LoopFileFullPath, "RMT", 16)
         return true
     }
     return false

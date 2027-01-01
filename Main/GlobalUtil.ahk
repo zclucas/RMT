@@ -125,6 +125,7 @@ global MyHotReloadBus := HotReloadBus()
 #Include ..\Gui\VoiceGui.ahk
 #Include ..\Gui\SttGui.ahk
 #Include ..\Gui\TextToolsGui.ahk
+#Include ..\Gui\ClassroomGui.ahk
 #Include ..\Gui\QrToolsGui.ahk
 #Include ..\Gui\FileToolsGui.ahk
 #Include ..\Gui\ImageToolsGui.ahk

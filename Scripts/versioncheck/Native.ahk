@@ -106,6 +106,11 @@ try {
     }
     FileAppend(JSON.stringify(Map("choices",choices,"modes",modes),0), A_Args[1] "\native-" (A_PtrSize * 8) ".json","UTF-8-RAW")
     CheckF8Compatibility()
+    for old, current in Map("打开浮窗界面","打开浮窗","Close UI Window","关闭浮窗","Screenshot","截图","截图提取文本","截图提取文本")
+        if (RmtCommandActionKey(old) != current)
+            throw Error("RMT action alias " old)
+    if (RMTCMDData().CmdStr != "启用鼠标")
+        throw Error("new RMT command default")
     CheckCommandLineTargets()
     CheckToggleTargets()
     CheckReleaseSelection()
@@ -177,20 +182,20 @@ CheckReleaseSelection() {
     if (pair[2].publishedUtc != "20261231004500" || RmtReleaseScan.ParseApi(gc)[1].publishedUtc != ""
         || RmtReleaseScan.PublishedUtc("2026-13-31T00:00:00Z") != "")
         throw Error("release date parsing")
-    for time in ["20261231005959", "20261231010000"] {
+    for time in ["20261231010001", "20261231015959", "20261231020000"] {
         if RmtRelease.Ready(pair, time).Length
             throw Error("release delay boundary")
     }
     for first in [1, 2] {
         pair[first].publishedUtc := "20261231000000"
         pair[3-first].publishedUtc := "20261231004500"
-        if (RmtRelease.Ready(pair, "20261231010001").Length != 2
-            || RmtRelease.Ready([pair[first]], "20261231010001").Length != 1)
+        if (RmtRelease.Ready(pair, "20261231020001").Length != 2
+            || RmtRelease.Ready([pair[first]], "20261231020001").Length != 1)
             throw Error("either source can unlock the release")
     }
     pair[1].publishedUtc := ""
     pair[2].publishedUtc := "20270101000000"
-    if RmtRelease.Ready(pair, "20261231010001").Length
+    if RmtRelease.Ready(pair, "20261231020001").Length
         throw Error("unknown or future release time")
     RmtUpdate.SetCheckResult("", "", true)
     if (RmtUpdate.CheckResult != "pending" || IsObject(RmtUpdate.Available))
@@ -281,23 +286,23 @@ CheckCommandLineTargets() {
         MySoftData.TableInfo := [{Symbol:"Normal", Items:items, Folds:[
             {ID:"f1",GroupID:"a"}, {ID:"f2",GroupID:"b"}, {ID:"f3",GroupID:"b"}]}, {Symbol:"Settings"}]
         for location, expected in Map("1-1-1",2,"1-1-2",4,"1-2-1",3,"2-1-1",1) {
-            if (RmtCmdMacroOp("--disable", ["--disable",location]).code)
+            if (RmtCmdMacroDispatch(["macro","disable",location]).code)
                 throw Error("failed to resolve " location)
             for i, row in items
                 if (row.Forbid != (i == expected))
                     throw Error("wrong macro " location " expected " expected " index " i)
-            if (RmtCmdMacroOp("--enable", ["--enable",location]).code || items[expected].Forbid)
+            if (RmtCmdMacroDispatch(["macro","enable",location]).code || items[expected].Forbid)
                 throw Error("failed to enable " location)
         }
         for invalid in ["0-1-1","1-0-1","1-1-0","1-1-3","1-2-2","2-2-1","3-1-1","1-1","1-a-2"]
-            if (!RmtCmdMacroOp("--disable", ["--disable",invalid]).code)
+            if (!RmtCmdMacroDispatch(["macro","disable",invalid]).code)
                 throw Error("accepted invalid location " invalid)
-        for flag in ["-min","--min","-admin","--admin"]
-            if (RmtCmdHasAction([flag]) || !RmtCmdHasAction([flag,"--status","1-1-1"]))
+        for flag in ["--min","--admin"]
+            if (RmtCmdHasAction([flag]) || !RmtCmdHasAction([flag,"macro","status","1-1-1"]))
                 throw Error("launch flag " flag)
         for flag in ["--show"] {
             showArgs := RmtCmdClientArgs([flag])
-            if (showArgs.Length != 1 || showArgs[1] != "--show" || RmtCmdClientArgs(["--set", "v", flag])[3] != flag)
+            if (showArgs.Length != 1 || showArgs[1] != "--show" || RmtCmdClientArgs(["var", "set", "v", flag])[4] != flag)
                 throw Error("show compatibility " flag)
         }
         ; 使用进程专属事件，避免唤醒用户正在运行的实例。
@@ -306,16 +311,16 @@ CheckCommandLineTargets() {
         try {
             if (!RMT_ShowEvent || RmtCmdConsumeShow() || !RmtCmdSignalShow() || !RmtCmdConsumeShow() || RmtCmdConsumeShow())
                 throw Error("show request must be consumed exactly once")
-            if (RmtCmdClientArgs(["--min"])[1] != "--min" || RmtCmdClientArgs(["--min","--show"])[1] != "--show")
+            if (RmtCmdClientArgs(["--min"])[1] != "--min" || !RmtCmdHasMutuallyExclusiveWindowFlags(["--min","--show"]))
                 throw Error("background launch and explicit show")
         } finally {
             if RMT_ShowEvent
                 DllCall("CloseHandle", "Ptr", RMT_ShowEvent)
             RMT_ShowEvent := 0
         }
-        args := RmtCmdClientArgs(["--min","--set","v","--min"])
-        if (args.Length != 3 || args[3] != "--min")
-            throw Error("lost value after --set")
+        args := RmtCmdClientArgs(["--min","var","set","v","--min"])
+        if (args.Length != 5 || args[5] != "--min" || args[1] != "--min")
+            throw Error("lost value after var set")
         FileAppend("PASS command line groups, modules, macro positions and flags" Chr(10), "*")
     } finally {
         MySoftData.TableInfo := previous
@@ -344,7 +349,9 @@ CheckF8Compatibility() {
             if (data.MacroType != "其他宏")
                 throw Error("MacroType " name)
         }
-        if (SubMacroGui.CallKeys().Length != 7 || SubMacroGui.CanonicalMacroType("宏", "触发") != "触发宏")
+        if (SubMacroGui.CallKeys().Length != 7 || SubMacroGui.CanonicalMacroType("宏", "触发") != "宏"
+            || (SubMacroGui.MacroTypes("触发").Length != 2 || SubMacroGui.MacroTypes("触发")[2] != "模块")
+            || (SubMacroGui.MacroTypes("插入到当前宏").Length != 2 || SubMacroGui.MacroTypes("插入到当前宏")[2] != "宏"))
             throw Error("new actions or legacy table")
         for action in ["启用", "禁用"] {
             if (SubMacroGui.CanonicalMacroType("宏", action) != "宏" || SubMacroGui.CanonicalMacroType("模块", action) != "模块")

@@ -33,6 +33,42 @@ global RmtWinReadyDeadline := 0
 global RmtWinNextLookup := 0
 global RmtWinReadyTimerOn := false
 
+; 仅记录主窗状态变化，避免轮询刷屏。与启动诊断一样，关闭软件日志时不写入。
+RmtLogMainWindow(stage, level := "info", begin := false) {
+    static started := 0
+    try {
+        if (begin)
+            started := A_TickCount
+        msg := "+" ((A_TickCount - started) & 0xFFFFFFFF) "ms " stage " 后台=" MainSoftData.IsMinStart
+        if (begin)
+            msg .= " RMT=" RMT_VERSION_DISPLAY " Windows=" A_OSVersion " DPI=" A_ScreenDPI " 屏幕数=" MonitorGetCount()
+        ui := MyMainWin.ui
+        hwnd := IsObject(ui) && ui.HasProp("wpfHwnd") ? ui.wpfHwnd : 0
+        msg .= " hwnd=" hwnd
+        if (IsObject(ui) && ui.HasProp("id"))
+            msg .= " id=" ui.id
+        if (hwnd && DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
+            msg .= " visible=" DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int")
+                . " minimized=" DllCall("user32\IsIconic", "Ptr", hwnd, "Int")
+                . " maximized=" DllCall("user32\IsZoomed", "Ptr", hwnd, "Int")
+                . " cloak=" XamlWin._CloakFlags(hwnd)
+                . " foreground=" (DllCall("user32\GetForegroundWindow", "Ptr") == hwnd)
+            rc := Buffer(16)
+            if (DllCall("user32\GetWindowRect", "Ptr", hwnd, "Ptr", rc, "Int"))
+                msg .= Format(" rect=({},{},{},{})", NumGet(rc, 0, "Int"), NumGet(rc, 4, "Int"), NumGet(rc, 8, "Int"), NumGet(rc, 12, "Int"))
+        } else if (hwnd)
+            msg .= " invalid=1"
+        if (level != RMT_LV_INFO) {
+            try msg .= " daemon=" XAMLHost.IsDaemonAlive()
+            try msg .= " queued=" ui._asyncQ.Length
+        }
+        if (begin || level != RMT_LV_INFO)
+            RMTLogNow(level, "system", "界面:主窗口", msg, true)
+        else
+            RMTLog(level, "system", "界面:主窗口", msg, true)
+    }
+}
+
 ; LoadedHwnd 只表示句柄已到。等 MainWindowReady（或旧引擎的 _AfterReveal 兜底）再执行同步 UI 操作。
 ; 多个回调按注册顺序在同一轮触发，先注册的 UI 收尾一定排在后面的启动命令之前。
 ; 超时仍未拿到句柄时照样回调，避免引擎异常导致启动链永久挂起（与旧行为一致）。
@@ -57,7 +93,8 @@ MainWinHwndReady() {
     ; 与项目其它处一致用真值判断：句柄未回传时是 0，不是空串
     return IsObject(MyMainWin) && IsObject(MyMainWin.ui)
         && MyMainWin.ui.HasProp("wpfHwnd") && MyMainWin.ui.wpfHwnd
-        && MyMainWin._revealDone
+        && MyMainWin._revealDone && !MyMainWin.closed
+        && DllCall("user32\IsWindow", "Ptr", MyMainWin.ui.wpfHwnd, "Int")
 }
 
 MainWinReadyTick() {
@@ -72,19 +109,22 @@ MainWinReadyTick() {
     if (!ready && A_TickCount <= RmtWinReadyDeadline)
         return
     SetTimer(MainWinReadyTick, 0)
-    msg := ready ? ("MainWin ready hwnd=" MyMainWin.ui.wpfHwnd) : "MainWin 首帧超时，仍继续 UI 收尾"
-    try XamlUiDiag(msg, "MainWin", RMT_LV_INFO)
+    if (!ready)
+        RmtLogMainWindow("首帧等待超时", RMT_LV_WARN)
     ; 回调执行期间新注册的任务继续排队，避免启动命令越过尚未完成的 UI 初始化。
     try {
         while (RmtWinReadyCbs.Length) {
             fn := RmtWinReadyCbs.RemoveAt(1)
             try fn()
+            catch as e
+                RMTLogUi("主窗口", "就绪回调失败: " e.Message " @ " e.File ":" e.Line, RMT_LV_ERROR)
         }
     } finally RmtWinReadyTimerOn := false
 }
 
 ;窗口&UI刷新
 InitUI() {
+    RmtLogMainWindow("开始初始化界面", RMT_LV_INFO, true)
     CmdEditorForm.InitVariableComboIcons()
     ; 首次启动：先同意免责声明，再显示主界面
     if (!MainSoftData.AgreeAgreement) {
@@ -96,11 +136,13 @@ InitUI() {
     if (!MainSoftData.StatusReportPrompted) {
         allow := RmtDialog.StartupConfirm(GetLang("是否愿意帮助 RMT 改进，在启动时上报哈希后的设备标识、版本与语言？") "`n"
             . GetLang("拒绝不会影响任何功能，之后可在设置中随时更改。"), GetLang("匿名统计"), 1)
-        MainSoftData.EnableStatusReport := allow
-        MainSoftData.StatusReportPrompted := true
-        CfgWrite(allow ? 1 : 0, SettingFile, SettingSection, "EnableStatusReport")
-        CfgWrite(1, SettingFile, SettingSection, "StatusReportPrompted")
-        Cfg_FlushFile(SettingFile)
+        if (allow != "") {
+            MainSoftData.EnableStatusReport := allow
+            MainSoftData.StatusReportPrompted := true
+            CfgWrite(allow ? 1 : 0, SettingFile, SettingSection, "EnableStatusReport")
+            CfgWrite(1, SettingFile, SettingSection, "StatusReportPrompted")
+            Cfg_FlushFile(SettingFile)
+        }
     }
 
     ; 建窗走引擎异步通道，Show() 立即返回、这里不再 Sleep 轮询句柄。
@@ -112,46 +154,53 @@ InitUI() {
     ; 启动只构建当前页和正在采集鼠标信息的工具页。
     if (SupportReminder.TestMode)
         MainSoftData.IsMinStart := false
-    try RMTLogUi("启动", "创建主窗，后台启动=" MainSoftData.IsMinStart, RMT_LV_INFO)
-    MyMainWin.BuildAndShow()
+    RmtLogMainWindow("开始创建主窗")
+    try MyMainWin.BuildAndShow()
+    catch as e {
+        RmtLogMainWindow("创建主窗失败 " e.Message " @ " e.File ":" e.Line, RMT_LV_ERROR)
+        throw e
+    }
     WaitMainWinReady(FinishMainWindowInitialization)
 }
 
-; 引擎可能已建窗，但启动高峰期间 LoadedHwnd 未送达，窗口会一直被 DWM 遮住。
+; 启动高峰期间 LoadedHwnd 未送达时，补回主窗句柄并完成初始化。
 RecoverStartupWindow(ui) {
     if (!IsObject(ui) || MyMainWin.ui != ui || MyMainWin.closed || ui.wpfHwnd)
         return
+    previous := A_DetectHiddenWindows
     try {
-        if (XAMLHost.IsDaemonAlive()) {
-            pid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
-            matches := []
-            for hwnd in WinGetList("ahk_pid " pid) {
-                target := "ahk_id " hwnd
-                if (WinGetTitle(target) != "RMTv" RMT_VERSION || InStr(WinGetClass(target), "HwndWrapper[") != 1
-                    || !DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int"))
-                    continue
-                ; 只接管本引擎中由应用主动遮住的主窗，不干预虚拟桌面隐藏的窗口。
-                flags := 0
-                if (DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14,
-                    "UInt*", &flags, "UInt", 4, "Int") == 0 && (flags & 1))
-                    matches.Push(hwnd)
-            }
-            if (matches.Length == 1 && MyMainWin.ui == ui && !MyMainWin.closed
-                && ui.RecoverLoadedHwnd(matches[1])) {
-                RMTLogUi("主窗口", "已补发主窗句柄通知 hwnd=" matches[1], RMT_LV_WARN)
-                return
-            }
+        if (!XAMLHost.IsDaemonAlive())
+            return
+        ; 仅认本次建窗的 Loaded 标记。后台启动的主窗已隐藏，前台主窗也不再加遮罩。
+        DetectHiddenWindows(true)
+        pid := WinGetPID("ahk_id " XAMLHost.daemonHwnd)
+        for hwnd in WinGetList("ahk_pid " pid) {
+            if (!DllCall("user32\GetPropW", "Ptr", hwnd, "Str", "RMT.Loaded." ui.id, "Ptr"))
+                continue
+            DetectHiddenWindows(previous)
+            if (MyMainWin.ui == ui && !MyMainWin.closed && ui.RecoverLoadedHwnd(hwnd))
+                RMTLogUi("主窗口", "已补发主窗句柄通知 hwnd=" hwnd, RMT_LV_WARN)
+            return
         }
     } catch as e {
         RMTLogUi("主窗口", "检查启动窗口失败: " e.Message, RMT_LV_WARN)
-    }
+    } finally DetectHiddenWindows(previous)
 }
 
 ; 主窗句柄就绪后的 UI 收尾。必须跑在句柄回传之后，
 ; 否则适配器按名字取控件会全部落空，随后的保存/切页都会失效。
 FinishMainWindowInitialization(startup := true) {
+    ; 首次等待超时只触发一次恢复。重建仍失败时保留托盘入口，避免反复建窗。
+    if (startup && !MainWinHwndReady()) {
+        MyMainWin._startupPending := true
+        MyMainWin.QueueWindowRecovery()
+        return
+    }
+    MyMainWin._startupPending := false
     MainSoftData.MyGui := GuiAdapter(MyMainWin.ui)
-    MainSoftData.MyGui.Title := "RMTv" RMT_VERSION_DISPLAY
+    try MainSoftData.MyGui.Title := "RMTv" RMT_VERSION_DISPLAY
+    catch as e
+        RMTLogUi("主窗口", "更新标题失败: " e.Message, RMT_LV_WARN)
     MainSoftData.TabCtrl := TabAdapter(MyMainWin.ui, MyMainWin)
     MainSoftData.TabCtrl._value := MainSoftData.TableIndex
     MainSoftData.BtnSave := CtrlAdapter("BtnSave", MyMainWin.ui, "Text")
@@ -165,19 +214,27 @@ FinishMainWindowInitialization(startup := true) {
         background := MainSoftData.IsMinStart
         OnOpen()
         SetTimer(ObjBindMethod(SupportReminder, "OnStartup", background), -100)
-    } else
-        RefreshListenVarGui()
+    } else if (!MainSoftData.IsMinStart)
+        RequestMainWindowShow(MyMainWin.ui)
+
+    ; 辅助窗口或托盘刷新失败不能阻断主窗显示与重建。
+    if (startup) {
+        try SetCMDTipValue(MySoftData.CMDTip)
+        catch as e
+            RMTLogUi("主窗口", "刷新命令提示失败: " e.Message, RMT_LV_WARN)
+    }
+    try RefreshListenVarGui()
+    catch as e
+        RMTLogUi("主窗口", "刷新变量监视器失败: " e.Message, RMT_LV_WARN)
 }
 
 OnOpen() {
-    global MySoftData
-    SetCMDTipValue(MySoftData.CMDTip)
-    RefreshListenVarGui()
     if (MainSoftData.IsMinStart) {
         ; 保留后台状态直到用户主动显示，启动自检重启时仍需沿用。
         ; 新引擎在发首帧通知前已经隐藏窗口，旧引擎仍可在此补藏。
         if (DllCall("user32\IsWindowVisible", "Ptr", MainSoftData.MyGui.Hwnd, "Int"))
             MainSoftData.MyGui.Hide()
+        RmtLogMainWindow("后台启动收起主窗")
         return
     }
 
@@ -211,6 +268,7 @@ ShowMainWindowAfterFirstFrame(ui, deadline) {
     hwnd := ui.wpfHwnd
     if (!hwnd || !DllCall("user32\IsWindow", "Ptr", hwnd, "Int")) {
         CancelMainWindowShow(ui)
+        RmtLogMainWindow("显示时句柄失效", RMT_LV_WARN)
         MyMainWin.QueueWindowRecovery()
         return
     }
@@ -235,12 +293,20 @@ ShowMainWindowAfterFirstFrame(ui, deadline) {
         return
     }
     CancelMainWindowShow(ui)
-    if (!shown)
-        RMTLogUi("主窗口", "等待主窗显示超时 hwnd=" hwnd " cloak=" flags
-            . " visible=" DllCall("user32\IsWindowVisible", "Ptr", hwnd, "Int")
-            . " minimized=" DllCall("user32\IsIconic", "Ptr", hwnd, "Int"), RMT_LV_WARN)
-    else if (!DllCall("user32\MonitorFromWindow", "Ptr", hwnd, "UInt", 0, "Ptr"))
-        XamlWin.NudgeIfOff(ui)
+    if (!shown) {
+        RmtLogMainWindow("等待主窗显示超时", RMT_LV_WARN)
+        return
+    }
+    if (!DllCall("user32\IsZoomed", "Ptr", hwnd, "Int")) {
+        ; 显示器布局可能在启动或收起到托盘后改变，按实际窗口位置复查。
+        rc := Buffer(16)
+        if (DllCall("user32\GetWindowRect", "Ptr", hwnd, "Ptr", rc, "Int")
+            && !RmtMainTitleOnScreen(NumGet(rc, 0, "Int"), NumGet(rc, 4, "Int"), NumGet(rc, 8, "Int"))) {
+            RmtLogMainWindow("标题栏超出工作区，重新定位")
+            XamlWin.NudgeIfOff(ui, 0, 0, true)
+        }
+    }
+    RmtLogMainWindow("主窗显示完成")
 }
 
 ; 主窗口开始进入任务栏时才展示托盘，启动期间的状态刷新只换图标，不提前显示。
@@ -354,7 +420,7 @@ GetLastWinPosFromParts(WinPosArr) {
 
 RefreshGui() {
     MainSoftData.IsMinStart := false
-    try RMTLogUi("主窗口", "收到显示请求", RMT_LV_INFO)
+    RmtLogMainWindow("收到显示请求")
     try CfgWrite(false, SettingFile, SettingSection, "IsReload")
 
     if (MyMainWin.closed || !IsObject(MyMainWin.ui)
@@ -663,10 +729,10 @@ CmdEditorPlayTip(hotkey := "!l") {
     return disp == "" ? act : disp "：" act
 }
 
-; 指令编辑器标题栏：手册跳转对应章节，视频暂为占位提示
+; 指令编辑器标题栏：手册跳转对应章节，视频按永久主题编号匹配
 ; playAction 非空时显示执行钮；targeterAction 显示定位取色器；f1Action 显示 F1 定位
 ; 标题栏动作不需要 XAML Click 传入的 state、控件名和事件名，统一无参调用。
-BindCmdEditorChrome(ui, helpRoute := "", playAction := "", playHotkey := "!l", targeterAction := "", f1Action := "", f2Action := "", f3Action := "") {
+BindCmdEditorChrome(ui, topic, helpRoute := "", playAction := "", playHotkey := "!l", targeterAction := "", f1Action := "", f2Action := "", f3Action := "") {
     if (!IsObject(ui))
         return
     ; 所有指令编辑器（含动态卡片）的类型切换共用事件级刷新合并。
@@ -678,7 +744,7 @@ BindCmdEditorChrome(ui, helpRoute := "", playAction := "", playHotkey := "!l", t
     if (helpRoute != "")
         hash := (SubStr(helpRoute, 1, 1) == "#") ? helpRoute : "#" helpRoute
     ui.OnEvent("BtnCmdHelp", "Click", (*) => OnOpenRmtDoc(hash))
-    ui.OnEvent("BtnCmdVideo", "Click", (*) => ShowCmdVideoNotice(ui))
+    Classroom.Bind(ui, topic)
     if (playAction != "") {
         try ui.Update("BtnCmdPlay", "Visibility", "Visible")
         disp := CmdEditorPlayTip(playHotkey)
@@ -741,11 +807,6 @@ CmdEditorF1Updates(mode) {
         {ControlName: "BtnCmdF1RangeGlyph", PropertyName: "Visibility", Value: isRange ? "Visible" : "Collapsed"},
         {ControlName: "BtnCmdF1", PropertyName: "ToolTip", Value: tip},
         {ControlName: "BtnCmdF1", PropertyName: "Visibility", Value: mode == "" ? "Collapsed" : "Visible"}]
-}
-
-ShowCmdVideoNotice(ui) {
-    if (IsObject(ui) && ui.wpfHwnd)
-        RmtDialog.Info(GetLang("指令介绍视频制作中，敬请期待。"), , ui.wpfHwnd)
 }
 
 ; 标题去掉「编辑器」后缀：宏指令-移动编辑器 → 宏指令-移动
@@ -2247,7 +2308,7 @@ class RmtFormLabel extends XAMLElement {
             [0xE024, "变量|变量名|使用变量"], ; Fluent Braces Variable
             [0xEA37, "候选选项|列表|写入数组|变量数组|句柄数组|句柄数组变量|Header|请求头|源文本列表"], ; List
             [0xE8EC, "句柄|句柄 Id|进程 PID|窗口类|进程ID|PID|标签页ID|类名|状态码|句柄ID"], ; Tag
-            [0xE81D, "天气城市|位置|位置模式|坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|客户区坐标|窗口位置|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|展开位置|出现位置|锚点"], ; Location
+            [0xE81D, "位置|位置模式|坐标位置|偏移值|坐标X|坐标Y|坐标值|坐标数据|坐标位置X|坐标位置Y|坐标偏移X|坐标偏移Y|屏幕 X|屏幕 Y|中心 X|中心 Y|屏幕坐标|客户区坐标|窗口位置|屏幕坐标X|屏幕坐标Y|窗口坐标|窗口坐标X|窗口坐标Y|滚轮偏移X|滚轮偏移Y|目标坐标|目标点|起始点|终止点|目标点X|目标点Y|终点坐标X|终点坐标Y|终止坐标|起始坐标|显示位置|显示位置X|显示位置Y|偏移值X|偏移值Y|位置偏移X|位置偏移Y|展开位置|出现位置|锚点"], ; Location
             [0xE81D, "基准点|顶点"], ; Location：图像特征的基准采样位置
             [0xE023, "色差"], ; 对比色环
             [0xE9E9, "容差|密集度|相似度|相似度(%)"], ; Filter：匹配色差与选点密度

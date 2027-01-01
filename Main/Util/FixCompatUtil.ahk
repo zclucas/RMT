@@ -101,11 +101,12 @@ Compat_SupportedVersion(marker) {
     if (!IsObject(source) || source.label != marker || RmtRelease.Compare(source, current) > 0
         || RmtRelease.Compare(source, RmtRelease.Version("1.0.8")) <= 0)
         return false
-    ; 仅 F9 允许从 F7 跨过 F8 升级。后续预览版仍只接收上一版。
-    if (source.preview && marker != RMT_VERSION && !(RMT_VERSION == "1.3F9" && marker == "1.3F7")
-        && !(current.preview && source.number == current.number - 1
-            && RegExReplace(marker, "F\d+$") == RegExReplace(RMT_VERSION, "F\d+$")))
-        return false
+    ; 同系列测试版可跨版升级至后续测试版或正式版。序号从 F1 开始。
+    if (source.preview) {
+        series := RegExReplace(current.label, "F\d+$")
+        if (RegExReplace(source.label, "F\d+$") != series || source.number < 1)
+            return false
+    }
     return source
 }
 
@@ -113,12 +114,18 @@ Compat_SupportedVersion(marker) {
 Compat_CheckVersion(dir, quiet := false, fallback := "") {
     version := Compat_ReadVersion(dir)
     appVersion := Compat_UsesAppVersion(dir)
-    ; 1.3F7 使用独立格式号 1.3.12。缺少配置版本时也要检查软件版本。
-    marker := version == "" ? CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", "") : version
-    if (!appVersion && version == "1.3.12")
-        marker := "1.3F7"
-    if (marker == "")
-        marker := fallback
+    app := CfgRead(Compat_VersionFile(dir), "RMT", "AppVersion", "")
+    marker := version == "" ? app : version
+    if (!appVersion && RegExMatch(version, "^1\.3(?:\.(?:[1-9]|1[0-2]))?$")) {
+        marker := Compat13_PreviewMarker(version, app)
+        if marker == "" {
+            if quiet
+                return false
+            Compat_RejectVersion(dir, version)
+        }
+    }
+    if marker == ""
+        marker := fallback != "" ? fallback : Compat13_PreviewRoot(dir)
     fromIni := false
     if (marker != "" || appVersion) {
         source := Compat_SupportedVersion(marker)
@@ -141,6 +148,9 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
             Compat_RequireReadableToml(RmtPaths.Join(dir, core))
     }
     check := Compat_CheckVersion(dir)
+    ; F1～F3 保留旧指令字段和条件语义，F4～F6 仍使用独立后台按键库。
+    early := RegExMatch(check.Marker, "^1\.3F[1-3]$")
+    legacyKeys := RegExMatch(check.Marker, "^1\.3F[1-6]$")
     fromIni := check.FromIni
     appVersion := check.AppVersion
     rewriteVersion := check.Rewrite
@@ -164,8 +174,11 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
         ; 1.2 已使用自增宏序号；遗留时间戳在 1.2.2 来源阶段消歧并重绑。
         ; 先建立唯一宏身份，再进行 1.3 指令语义迁移。
         IniImport_ExpandFlatMacroFile(dir)
-        Compat13_UpgradeProfile(dir)
     }
+    if (fromIni || early)
+        Compat13_UpgradeProfile(dir, fromIni)
+    if (rewriteVersion)
+        changed := Compat13_UpgradeRuns(dir) || changed
     changed := Compat13_UpgradeWindowCommands(dir) || changed
     ; 同版本预览配置也可能保留旧内置名称；替换幂等，不改变普通文字。
     skip := ""
@@ -177,10 +190,10 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     }
     changed := Compat13_UpgradeBuiltinVariables(dir, skip) || changed
     changed := Compat13_UpgradeWindowBindings(dir, skip) || changed
-    if (fromIni)
+    if (fromIni || early)
         changed := Compat13_UpgradeConditionOperands(dir) || changed
     changed := Compat13_UpgradeVariableAssignments(dir) || changed
-    if (fromIni)
+    if (fromIni || legacyKeys)
         changed := Compat13_UpgradeTargetWindowKeys(dir) || changed
     changed := Compat13_UpgradeSearchCommands(dir, changed ? "" : skip) || changed
     changed := Compat_RepairImagePaths(dir, imagePaths?, startup) || changed
@@ -188,6 +201,8 @@ Compat_UpgradeDir(dir, installed := false, imagePaths := unset, startup := false
     if (IsObject(skip) && !changed && skip.Count != snapshot["Files"].Count) {
         try Cfg_WriteRoot(snapshot, cache)
     }
+    if ((fromIni || RegExMatch(check.Marker, "^1\.3F[1-4]$")) && !installed)
+        Compat13_UpgradeSplitTables(dir)
     ; 转换与写盘完成后才更新版本，失败时可重新执行。
     if (rewriteVersion) {
         Compat_WriteVersion(dir, Compat_CurrentVersion())

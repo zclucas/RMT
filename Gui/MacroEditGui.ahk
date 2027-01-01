@@ -261,13 +261,9 @@ class MacroEditGui {
         OnOpenRmtDoc("#指令手册")
     }
 
-    ; §8 视频按钮：占位（指令详细介绍视频制作中）
-    OnCmdVideoClick(state, ctrl, event) {
-        ShowCmdVideoNotice(this.ui)
-    }
-
     ; 独立窗口每次重新建树。关闭后保留适配器给收尾回调，释放它引用的大宏和历史。
     _ReleaseEditorData() {
+        TreeTargetPreview.Stop(this)
         if this._sideMode || !IsObject(this.MacroTreeViewCon)
             return
         tree := this.MacroTreeViewCon
@@ -551,6 +547,7 @@ class MacroEditGui {
         ; 长文本查询失败时保留当前视图和正文，允许再次切换。
         previous := this._appliedEditMode
         this._appliedEditMode := mode
+        TreeTargetPreview.Stop(this)
         try MacroStr := this.GetMacroStr()
         catch as err {
             this._appliedEditMode := previous
@@ -705,6 +702,211 @@ class MacroEditGui {
 #Include MacroEditor\CommandStorage.ahk
 #Include MacroEditor\TreeDrag.ahk
 }
+
+; 只复用穿透式绘图层，独立持有窗口，不接管指令编辑器的拖动手柄和写回逻辑。
+class TreeTargetPreview extends MouseMovePreview {
+    static Overlay := ""
+    static Active := ""
+    static Tick := ObjBindMethod(TreeTargetPreview, "_Update")
+
+    static Stop(editor) {
+        if (!IsObject(this.Active) || this.Active.Editor != editor)
+            return
+        SetTimer(this.Tick, 0)
+        this.Active := ""
+        this.HideOverlay()
+    }
+
+    static SelectNode(editor, id) {
+        this.Stop(editor)
+        if (!id || editor.MultiSelectItems.Count != 1 || !editor.MultiSelectItems.Has(id)
+            || editor._closed || editor._appliedEditMode != 1 || !editor._sideActive)
+            return
+        node := editor.MacroTreeViewCon.nodes[id]
+        args := StrSplit(GetCmdStr(CmdStripCurPos(node.text)), "_", , 6)
+        if (!args.Length)
+            return
+        SplitSerialTextAndNumbers(args[1], &name, &number)
+        cmd := GetCommandKey(name)
+        switch cmd {
+            case "移动", "增量移动":
+                if (number == "" && args.Length < 3)
+                    return
+            case "鼠标", "后台鼠标", "搜索", "搜索Combo", "搜索All", "搜索Pro", "抓图", "变量提取", "YOLO", "AI判断", "等待", "提示":
+                if (number == "")
+                    return
+            default:
+                return
+        }
+        if IsObject(this.Active)
+            this.Stop(this.Active.Editor)
+        CoordMode("Mouse", "Screen")
+        MouseGetPos(&cx, &cy)
+        this.Active := {Editor:editor, Id:id, Node:node, Text:node.text, Cmd:cmd, Args:args,
+            Serial:number == "" ? "" : args[1], X:cx, Y:cy, Frame:"", Follow:false}
+        ; 合并连续选中，避免 Shift 框选中途绘制首项。
+        SetTimer(this.Tick, -35)
+    }
+
+    static _Update() {
+        s := this.Active
+        if !IsObject(s)
+            return
+        ed := s.Editor
+        try {
+            if (ed._closed || ed._appliedEditMode != 1 || !ed._sideActive
+                || !ed.Hwnd() || !WinActive("ahk_id " ed.Hwnd())
+                || (ed._sideMode && (!MyMainWin.aiAssistOpen || MyMainWin.sidePanelMode != "逻辑树"))
+                || ed.MultiSelectItems.Count != 1 || !ed.MultiSelectItems.Has(s.Id)
+                || ed.MacroTreeViewCon.nodes.Get(s.Id, "") != s.Node || s.Node.text != s.Text
+                || !ed.MacroTreeViewCon._IsVisible(s.Node))
+                return this.Stop(ed)
+            if (s.Frame != "" && !s.Follow)
+                return
+            if !s.HasOwnProp("Data") {
+                s.Data := s.Serial == "" ? "" : GetMacroCMDData(s.Serial)
+                if (s.Cmd == "后台鼠标")
+                    s.Data := MouseFromLegacyBG(s.Data)
+            }
+            p := this._Target(s)
+            if (this.Active != s)
+                return
+            if !IsObject(p)
+                return this.Stop(ed)
+            frame := ""
+            if p.HasOwnProp("Areas") {
+                for r in p.Areas
+                    frame .= r[1] "," r[2] "," r[3] "," r[4] "|"
+            } else
+                frame := p.X1 "," p.Y1 "," p.X2 "," p.Y2
+            if (frame == s.Frame)
+                return
+            Critical("On")
+            if (this.Active != s)
+                return
+            this.Show(p)
+            s.Frame := frame
+            SetTimer(this.Tick, 120)
+        } catch {
+            ; 缺失的窗口、未解析变量或不完整配置不弹窗，也不保留旧位置。
+            if (this.Active == s)
+                this.Stop(ed)
+        }
+    }
+
+    static _Origin(s, data, client := true) {
+        s.Follow := true
+        info := ResolveEditorBindWindow(s.Editor.WindowBindingContext, data.WinInfo)
+        hwnd := GetHwndList(info, false)[1]
+        if (WinGetMinMax(hwnd) == -1)
+            throw TargetError()
+        if client
+            WinGetClientPos(&x, &y, &w, &h, hwnd)
+        else
+            WinGetPos(&x, &y, &w, &h, hwnd)
+        return {X:x, Y:y, W:w, H:h}
+    }
+
+    static _Target(s) {
+        d := s.Data, a := s.Args, origin := {X:0, Y:0}
+        action := "移动", endX := endY := 0
+        switch s.Cmd {
+            case "移动":
+                x := d ? d.PosX : a[2], y := d ? d.PosY : a[3]
+                mode := CmdEnumMoveMode(d ? d.MoveMode : a.Length >= 5 ? a[5] : "绝对移动")
+            case "增量移动":
+                count := d ? d.Count : a.Length >= 4 ? a[4] : 1
+                count := Max(1, Integer(count))
+                x := Integer(d ? d.DeltaX : a[2]) * count
+                y := Integer(d ? d.DeltaY : a[3]) * count
+                mode := "相对移动"
+            case "提示":
+                if (d.Type == "区域高亮" && d.RegionMode == "显示") {
+                    x := PromptRangeAxis(d.PosX, d.EndPosX, v => v)
+                    y := PromptRangeAxis(d.PosY, d.EndPosY, v => v)
+                    return {Areas:[[x[1], y[1], x[2], y[2]]]}
+                }
+                if (!(d.Type == "倒计时" && CountDownShows(d.CountDownMode))
+                    && !(d.Type == "自由贴" && (d.PasteMode == "文本" || d.PasteMode == "图片") && d.PastePosition == "固定位置"))
+                    return ""
+                x := d.PosX, y := d.PosY, mode := "绝对移动"
+            case "鼠标", "后台鼠标":
+                mode := CmdEnumMoveMode(d.MouseMoveMode)
+                operation := MouseOperationType(d)
+                if (mode == "不移动" || (operation == "后台窗口" && mode == "相对移动"))
+                    return ""
+                action := MMProExecuteAction(d)
+                x := d.PosVarX, y := d.PosVarY
+                if (mode == "绝对移动") {
+                    if (operation != "屏幕")
+                        origin := this._Origin(s, d, operation == "后台窗口" || MouseUsesClient(d))
+                    if (action == "A到B拖拽")
+                        endX := d.EndPosVarX, endY := d.EndPosVarY
+                }
+            default:
+                return this._Areas(s)
+        }
+        if (mode != "绝对移动" && mode != "相对移动")
+            return ""
+        for value in [x, y, endX, endY]
+            if !IsNumber(value)
+                return ""
+        p := MousePreviewPoints("pro", x, y, s.X, s.Y, mode, action, endX, endY, 1, origin.X, origin.Y)
+        ; 固定落点不从逻辑树连线，仅位移和拖拽显示方向。
+        if (mode == "绝对移动" && action != "A到B拖拽" && action != "拖拽")
+            p.X1 := p.X2, p.Y1 := p.Y2
+        return p
+    }
+
+    static _Areas(s) {
+        data := s.Data, areas := []
+        targets := data.HasOwnProp("SearchTargetArr") ? GetSearchTargetArr(data) : [data]
+        for d in targets {
+            switch s.Cmd {
+                case "等待":
+                    if (CmdEnumWait(d.WaitType) != "等待屏幕变化")
+                        return ""
+                    source := "屏幕"
+                case "AI判断":
+                    source := AiDecision.SourceName(d.Source)
+                    if !AiDecision.UsesRegion(source)
+                        return ""
+                case "抓图":
+                    source := CmdEnumZh(d.ScreenShotType, CmdEnumShotNames())
+                    if (source == "自定义截图")
+                        return ""
+                case "变量提取":
+                    source := CmdEnumZh(d.ExtractType, CmdEnumExtractNames())
+                    if (source == "剪切板")
+                        return ""
+                case "YOLO":
+                    source := CurrentCommandChoice(d.Source, Yolo.Sources)
+                    if (source == "图片文件")
+                        return ""
+                default:
+                    source := CmdEnumSearch(d.SearchType)
+            }
+            window := InStr(source, "窗口") == 1
+            origin := window ? this._Origin(s, d) : {X:0, Y:0}
+            if (s.Cmd == "AI判断") {
+                r := AiDecision.ParseRegion(window ? d.WindowRegion : d.Region, window)
+                if window
+                    AiDecision.CheckWindowRegion(r, origin.W, origin.H)
+            } else if (s.Cmd == "YOLO")
+                r := window ? Yolo.ParseRegion(d.Region, origin.W, origin.H) : Yolo.ParseRegion(d.Region)
+            else
+                r := [d.StartPosX, d.StartPosY, d.EndPosX, d.EndPosY]
+            for v in r
+                if !IsNumber(v)
+                    return ""
+            w := Abs(r[3]-r[1]), h := Abs(r[4]-r[2])
+            if (w && h)
+                areas.Push([Min(r[1],r[3])+origin.X, Min(r[2],r[4])+origin.Y, w, h])
+        }
+        return areas.Length ? {Areas:areas} : ""
+    }
+}
+
 #Include MacroEditor\DebugToolbar.ahk
 #Include MacroEditor\SidePanelAdapters.ahk
 ; 单独打开本文件时，后面的主窗代码仍可能引用尚未加载的名字。主程序引入后会重新打开警告。

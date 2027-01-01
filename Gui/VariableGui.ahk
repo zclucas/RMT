@@ -139,7 +139,7 @@ class VariableGui {
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
         this.ui.OnEvent("BtnSystemVarHelp", "Click", XamlWin.BindCurrent(this, "OnSystemVarHelp"))
-        BindCmdEditorChrome(this.ui, "#指令手册/变量", XamlWin.BindCurrent(this, "TriggerMacro"), "!l")
+        BindCmdEditorChrome(this.ui, 10004, "#指令手册/变量", XamlWin.BindCurrent(this, "TriggerMacro"), "!l")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent("BtnAddVar", "Click", XamlWin.BindCurrent(this, "OnAddVarRow"))
         ; 行内 OpType/EditChar/DelRow 在 _RebuildRows / 增量追加时绑定

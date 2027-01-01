@@ -508,6 +508,8 @@
             this.ToggleMultiSelection(itemID)
         else if (!this.MultiSelectItems.Has(itemID) || this.MultiSelectItems.Count > 1)
             this.SetSingleMultiSelection(itemID)
+        else
+            TreeTargetPreview.SelectNode(this, itemID)
         this.CurItemID := this.MultiSelectItems.Has(itemID) ? itemID : 0
         this.MacroTreeViewCon.Modify(itemID, "Select")
         this._TimelineSelect(this.CurItemID)
@@ -621,6 +623,8 @@
         }
         if (!this.MultiSelectItems.Has(itemID))
             this.SetSingleMultiSelection(itemID)
+        else
+            TreeTargetPreview.SelectNode(this, itemID)
         this.CurItemID := itemID
         this.MacroTreeViewCon.Modify(itemID, "Select")
         this._TimelineSelect(itemID)

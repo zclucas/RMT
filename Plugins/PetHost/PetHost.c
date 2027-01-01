@@ -27,6 +27,7 @@ static const wchar_t *PET_POS = L"PetHost.pos";
 static const wchar_t *PIPE_NAME = L"\\\\.\\pipe\\RMT_PetHost";
 void desk_peripheral(void);
 void desk_anime(void);
+void desk_hunt(int all);
 void desk_macro_input(WPARAM code, LPARAM value);
 void desk_attention(HWND hwnd, int busy, float dt);
 int desk_init(const wchar_t *dir, BYTE *pixels, int size, int pad);
@@ -1184,6 +1185,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
         desk_peripheral();
     } else if (cmd && wcsstr(cmd, L"/anime")) {
         desk_anime();
+    } else if (cmd && wcsstr(cmd, L"/hunt")) {
+        desk_hunt(0);
+    } else if (cmd && wcsstr(cmd, L"/allpets")) {
+        desk_hunt(1);
     }
     if (handoff_existing(g_parent_pid))
         return 0;

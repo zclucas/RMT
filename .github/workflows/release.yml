@@ -23,6 +23,7 @@ on:
           - release-notes
           - shared-url
           - pet-common
+          - classroom-common
           - consolidate-common
           - complete-catalogs
           - presentation
@@ -263,7 +264,7 @@ jobs:
             Where-Object Name -ne '图片资源.md' | ForEach-Object { 'Manual/' + $_.Name })
           $expected += 'Manual/README.md'
           $petImages = (Get-Content -LiteralPath 'Scripts/ResourceLayout.json' -Raw -Encoding UTF8 | ConvertFrom-Json).pet_builtins
-          if ($petImages.Count -ne 9) { throw '内置桌宠清单应包含 9 张图集' }
+          if ($petImages.Count -ne 11) { throw '内置桌宠清单应包含 11 张图集' }
 
           function Assert-RmtPackage($zipPath, $updater) {
             $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -740,7 +741,7 @@ jobs:
       contents: write
       actions: read
     name: 资源管理
-    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'pet-common' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
+    runs-on: ${{ inputs.resource_runner || ((inputs.operation == 'inspect' || inputs.operation == 'release-notes' || inputs.operation == 'shared-url' || inputs.operation == 'pet-common' || inputs.operation == 'classroom-common' || inputs.operation == 'sponsor-cleanup' || inputs.operation == 'prerelease-cleanup') && 'ubuntu-latest' || 'macos-latest') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -785,6 +786,14 @@ jobs:
             'sponsor-cleanup' {
               & $pythonCommand -u .github/scripts/sync_gitcode_assets.py sponsor-cleanup
             }
+            'classroom-common' {
+              & $pythonCommand -B Scripts/CheckVideoCatalog.py
+              if ($LASTEXITCODE -ne 0) { throw '若梦课堂清单校验失败。' }
+              $videoDir = Join-Path $env:RUNNER_TEMP 'classroom-common'
+              New-Item -ItemType Directory -Path $videoDir -Force | Out-Null
+              Copy-Item -LiteralPath Common/VideoCatalog.json -Destination $videoDir
+              & $pythonCommand -u .github/scripts/resource_layout.py shared --scope Common --directory $videoDir
+            }
             'pet-common' {
               $petDir = Join-Path $env:RUNNER_TEMP 'pet-common'
               & $pythonCommand -B -X utf8 Scripts/SyncPetActions.py --check --output $petDir
@@ -828,7 +837,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GITCODE_TOKEN: ${{ secrets.GITCODE_RELEASE }}
       GIT_TERMINAL_PROMPT: '0'
-      SYNC_OPERATION: ${{ needs.cleanup.result == 'success' && 'mirror-all' || inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'pet-common' && 'pet-common' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
+      SYNC_OPERATION: ${{ needs.cleanup.result == 'success' && 'mirror-all' || inputs.operation == 'release-notes' && 'metadata' || inputs.operation == 'pet-common' && 'pet-common' || inputs.operation == 'classroom-common' && 'classroom-common' || inputs.operation == 'shared-url' && 'sync' || inputs.operation == 'consolidate-common' && 'consolidate-common' || 'mirror-all' }}
     steps:
       - name: 检出同步脚本
         uses: actions/checkout@v6
@@ -860,7 +869,12 @@ jobs:
           ASSET_NAME: ${{ inputs.asset_name }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:SYNC_OPERATION -eq 'pet-common') {
+          if ($env:SYNC_OPERATION -eq 'classroom-common') {
+            foreach ($item in 'VideoCatalog.json', 'A-Assets.json') {
+              python3 -u .github/scripts/sync_gitcode_assets.py sync --repo RMTAssets --workers 2 --tag Common --asset-name $item
+              if ($LASTEXITCODE -ne 0) { throw "同步 $item 失败。" }
+            }
+          } elseif ($env:SYNC_OPERATION -eq 'pet-common') {
             python3 -u .github/scripts/sync_gitcode_assets.py pet-common --repo RMTAssets --workers 2 --output "$env:RUNNER_TEMP/gitcode-common.json"
           } elseif ($env:SYNC_OPERATION -eq 'sync') {
             if (-not $env:RELEASE_TAG -or -not $env:ASSET_NAME) { throw '定向同步必须提供标签和附件名。' }

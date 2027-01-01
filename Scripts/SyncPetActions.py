@@ -19,12 +19,13 @@ THEMES = {
     11: "主角登场", 12: "兵器对决", 13: "极限挑战", 14: "迷宫寻宝", 15: "星际远征",
     16: "奇幻职业", 17: "游乐街机", 18: "童话舞台", 19: "海岛奇遇", 20: "机关工坊",
     26: "近战对决", 27: "异能战技", 28: "疾速挑战", 29: "赛场绝技", 30: "街机闯关",
-    31: "桌面互动", 32: "相伴时光", 33: "悠闲日常",
+    31: "桌面互动", 32: "相伴时光", 33: "悠闲日常", 34: "怪猎",
+    35: "手作生活", 36: "体能挑战", 37: "秘境探索", 38: "猎装互动",
 }
-SCENE_THEMES = {31, 32, 33}
+SCENE_THEMES = {31, 32, 33, 35, 36, 37, 38}
 THEME_GROUPS = {
     "主题": range(1, 21),
-    "Q版/主题": range(26, 34),
+    "Q版/主题": range(26, 39),
 }
 # 旧版先按 20 个混合主题分发，后来按画风分为两包。保留两种目录供升级和卸载。
 LEGACY_THEME_COUNT = 20
@@ -34,9 +35,11 @@ LEGACY_FIRST_COMPANIONS = {f"{scene}{part}" for scene in ("Study", "Listen", "Ci
                            for part in range(1, 4)}
 CHIBI_PACKS = {
     "ChibiTouch": ("桌面互动", {2, 3, 31, 32}),
-    "ChibiLife": ("休闲生活", {5, 7, 8, 9, 33}),
-    "ChibiSport": ("运动竞技", {1, 17, 26, 27, 28, 29, 30}),
-    "ChibiQuest": ("奇幻冒险", {6, 10, 14, 15, 16, 18, 19, 20}),
+    "ChibiLife": ("休闲生活", {5, 7, 8, 9, 33, 35}),
+    "ChibiSport": ("运动竞技", {1, 17, 26, 27, 28, 29, 30, 36}),
+    "ChibiQuest": ("奇幻冒险", {6, 10, 14, 15, 16, 18, 19, 20, 37}),
+    "ChibiHunt": ("怪猎·动作", {34}),
+    "ChibiHuntTouch": ("怪猎·交互", {38}),
 }
 # 设备只决定素材来源及允许的触发标签。所有外设共用 Mini 扩展和一张帧表。
 MINI_TAGS = {
@@ -64,6 +67,8 @@ EXTRAS = {
     "ChibiLife": (2, "Sleep", "Chibi2", ("Doze/RMT_Doze_Loop.webp", "Sleep/RMT_Sleep_Loop.webp")),
     "ChibiSport": (0, "", "", ()),
     "ChibiQuest": (0, "", "", ()),
+    "ChibiHunt": (0, "", "", ()),
+    "ChibiHuntTouch": (0, "", "", ()),
     "Anime1": (1, "Soccer", "", ("Soccer/RMT_Run_Loop.webp", "Soccer/RMT_Shoot.webp")),
     "Anime2": (1, "Iaido", "", ("Iaido/RMT_Iaido_Loop.webp",)),
     "Mini": (0, "", "", ()),
@@ -197,6 +202,8 @@ DAILY_TAGS = {"General", "Meal", "Lunch", "Night"}
 ONCE_TAGS = {"Touch1", "Touch2", "Touch3", "Touch4", "Double1", "Double2", "Double3", "Double4",
              "Alert1", "Alert2", "Alert3"}
 CONTEXT_TAGS = {"Rain", "Snow", "Sunny", "Cold", "Hot", "Sick", "Hungry", "CpuBusy", "GpuBusy"}
+DIALOGUE_TAGS = {"SaluteHi", "HomeAgain", "Farewell", "Grateful", "Compliment",
+                 "RootFor", "BlueMood", "BirthdayWish", "Thirsty", "SleepWell"}
 HOLD_TAGS = {"Wake", "Think", "Follow"}
 FINISH_TAGS = {"Drag", "Cmd", "Task", "Chat", "Hear", "Speak"}
 
@@ -210,7 +217,7 @@ def read_programs(manifest, action_themes, scenes):
     daily = {key: key for key in independent}
     interactive = {}
     for theme, key, _, stems in scenes:
-        if theme == THEMES[31]:
+        if theme in (THEMES[31], THEMES[38]):
             interactive.update((stem, stems) for stem in stems)
             continue
         if key in action_themes or key in ("Read", "Doze"):
@@ -244,10 +251,23 @@ def read_programs(manifest, action_themes, scenes):
         if len(tags) != len(names):
             raise ValueError(f"{location} 同一入口标签重复 {labels}")
         end = ""
-        if tags & CONTEXT_TAGS:
-            # 宿主按同名 ID 检查扩展是否已安装，只在对应情景触发时加载。
-            if tags != {key} or key not in interactive or parts:
-                raise ValueError(f"{location} 情景提示须绑定同名桌面互动动作 {key}")
+        if tags & DIALOGUE_TAGS:
+            if len(names) != 1 or key not in interactive or parts or not any(
+                    scene == ("Ranger" if theme == THEMES[38] else "") + names[0] and key in ids
+                    for theme, scene, _, ids in scenes):
+                raise ValueError(f"{location} 对话回应必须属于同名场景 {key}")
+            steps = key
+        elif tags & CONTEXT_TAGS:
+            # 情景可以有多个回应，但必须属于同一互动场景。
+            if action_themes.get(key) == THEMES[38]:
+                signals = {"RangerWeather": {"Rain", "Snow", "Sunny"},
+                           "RangerComfort": {"Cold", "Hot", "Sick"},
+                           "RangerEnergy": {"Hungry", "CpuBusy", "GpuBusy"}}
+                valid = any(key in ids and tags <= signals.get(scene, set()) for _, scene, _, ids in scenes)
+            else:
+                valid = tags == {{"RainBoot": "Rain", "WarmHands": "Cold", "EmptyBowl": "Hungry"}.get(key, key)}
+            if not valid or key not in interactive or parts:
+                raise ValueError(f"{location} 情景提示未绑定对应的桌面互动动作 {key}")
             steps = key
         elif tags <= DAILY_TAGS:
             if parts or key not in daily:
@@ -366,8 +386,8 @@ def sync(update=False, output=None, packs=None):
     pet = ROOT / "Pet"
     layout = json.loads(policy.read_bytes())
     builtins = layout["pet_builtins"]
-    if len(builtins) != 9 or len({path.lower() for path in builtins}) != 9:
-        raise ValueError("主桌宠和外设动画共需 9 张互不重复的内置图集")
+    if len(builtins) != 11 or len({path.lower() for path in builtins}) != 11:
+        raise ValueError("主桌宠和外设动画共需 11 张互不重复的内置图集")
     for path in builtins:
         if (not re.fullmatch(r"Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp", path)
                 or webp_size((ROOT / path).read_bytes()) is None):
@@ -390,7 +410,7 @@ def sync(update=False, output=None, packs=None):
             previous = style.title() + ("1" if first else "2")
             actions.append((THEMES[index], row, action, style, previous))
             path = pet / action[2]
-            if style == "chibi":
+            if style == "chibi" and index < 34:
                 old_chibi[path.name] = previous
             # 旧混合包装在 Extensions/ActionsXX，卸载清单必须保留历史目录名。
             legacy[path.name] = f"Actions{index:02d}" if index <= LEGACY_THEME_COUNT else ""
@@ -456,7 +476,7 @@ def sync(update=False, output=None, packs=None):
         if folder == "Mini":
             label = "外设动画"
         elif folder in CHIBI_PACKS:
-            label = "主桌宠 · Q版" + CHIBI_PACKS[folder][0]
+            label = ("主桌宠 · " if folder.startswith("ChibiHunt") else "主桌宠 · Q版") + CHIBI_PACKS[folder][0]
         else:
             label = "主桌宠 · 动漫扩展 " + folder[-1]
         total = 0
@@ -487,6 +507,11 @@ def sync(update=False, output=None, packs=None):
     script = preview_array("petActions", preview)
     if scenes:
         script += preview_array("petScenes", scenes)
+    # 新作的三轮审片与宿主一次性事件的实际轮数分开。
+    review = [stem for theme, scene, _, stems in scenes
+              if scene in DIALOGUE_TAGS or theme in (THEMES[35], THEMES[36], THEMES[37], THEMES[38])
+              for stem in stems]
+    script += preview_array("petReviewCycles", ["Touch5", "Mood4", "Alert4", *review])
     script += preview_array("petMiniActions", mini_preview)
     sync_file(pet / "actions.js", script, update)
     if output:

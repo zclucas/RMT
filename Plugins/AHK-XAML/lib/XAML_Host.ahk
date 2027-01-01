@@ -1,93 +1,7 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 #Include "XAML_Config.ahk"
-
-
-class CodeBox {
-    static Init() {
-        if !DllCall("GetModuleHandle", "Str", "msftedit.dll", "Ptr")
-            DllCall("LoadLibrary", "Str", "msftedit.dll", "Ptr")
-    }
-
-    static Add(guiObj, options, text := "", fgColor := 0xE0E0E0) {
-        this.Init()
-
-        ; Extract background option to handle natively for RichEdit
-        bkgColor := 0x1E1E1E
-        if RegExMatch(options, "i)Background([0-9a-fA-F]{6})", &m) {
-            bkgColor := Integer("0x" m[1])
-            options := RegExReplace(options, "i)Background[0-9a-fA-F]{6}", "")
-        }
-
-        ; Normalize newlines to CR for perfectly accurate regex index mapping
-        text := StrReplace(StrReplace(text, "`r`n", "`n"), "`n", "`r")
-
-        ; Base RichEdit properties: WS_VSCROLL | WS_HSCROLL | ES_READONLY | ES_NOHIDESEL | ES_AUTOHSCROLL | ES_AUTOVSCROLL | ES_MULTILINE
-        ctrl := guiObj.Add("Custom", "ClassRichEdit50W +0x003009C4 " options, "")
-
-        bgrBkg := ((bkgColor & 0xFF0000) >> 16) | (bkgColor & 0x00FF00) | ((bkgColor & 0x0000FF) << 16)
-        SendMessage(0x0443, 0, bgrBkg, ctrl.Hwnd) ; EM_SETBKGNDCOLOR
-
-        SendMessage(0x000C, 0, StrPtr(text), ctrl.Hwnd) ; WM_SETTEXT
-
-        this.SetFormat(ctrl.Hwnd, fgColor, true, false)
-        this.Highlight(ctrl.Hwnd, text)
-
-        return ctrl
-    }
-
-    static Highlight(hwnd, text) {
-        SendMessage(0x000B, 0, 0, hwnd) ; Disable redraw during syntax highlighting
-
-        colors := Map(
-            "Comment", 0x6A9955, "String", 0xCE9178, "Keyword", 0x569CD6,
-            "Type", 0x4EC9B0, "Number", 0xB5CEA8, "Punctuation", 0x8F8F8F,
-            "XMLTag", 0x569CD6, "Error", 0xF44747, "LogAt", 0xC586C0
-        )
-
-        ; Rule priority order is essential (later items overwrite earlier matches)
-        rules := [{ p: "[\{\}\(\)\[\]<>]", c: colors["Punctuation"], b: false }, { p: "\b\d+(\.\d+)?\b", c: colors["Number"], b: false }, { p: "\b(string|int|bool|var|object|double|float|long|Exception)\b", c: colors["Type"], b: true }, { p: "\b(if|else|while|for|foreach|return|class|static|void|public|private|protected|async|await|try|catch|using|namespace|new)\b", c: colors["Keyword"], b: true }, { p: "\b(true|false|null)\b", c: colors["Keyword"], b: true }, { p: "\b(Error|Exception|Fail|Failed|Critical|FATAL|ERROR)\b", c: colors["Error"], b: true }, { p: "\b(at|in|line)\b", c: colors["LogAt"], b: false }, { p: "<\/?[\w:-]+>?", c: colors["XMLTag"], b: true }, { p: '(?m)".*?"', c: colors["String"], b: false }, { p: "(?m)'.*?'", c: colors["String"], b: false }, { p: "(?m)//.*", c: colors["Comment"], b: false }, { p: "(?s)<!--.*?-->", c: colors["Comment"], b: false }, { p: "(?s)/\*.*?\*/", c: colors["Comment"], b: false }
-        ]
-
-        for rule in rules {
-            pos := 1
-            while (match := RegExMatch(text, rule.p, &m, pos)) {
-                this.SetSel(hwnd, match - 1, match - 1 + m.Len[0])
-                this.SetFormat(hwnd, rule.c, false, rule.b)
-                pos := match + m.Len[0]
-            }
-        }
-
-        this.SetSel(hwnd, 0, 0)
-        SendMessage(0x000B, 1, 0, hwnd) ; Re-enable redraw
-        DllCall("InvalidateRect", "Ptr", hwnd, "Ptr", 0, "Int", 1)
-    }
-
-    static SetSel(hwnd, start, end) {
-        cr := Buffer(8, 0)
-        NumPut("Int", start, cr, 0)
-        NumPut("Int", end, cr, 4)
-        SendMessage(0x0437, 0, cr.Ptr, hwnd) ; EM_EXSETSEL
-    }
-
-    static SetFormat(hwnd, colorRGB, isDefault := false, bold := false) {
-        bgr := ((colorRGB & 0xFF0000) >> 16) | (colorRGB & 0x00FF00) | ((colorRGB & 0x0000FF) << 16)
-        cf2 := Buffer(116, 0)
-        NumPut("UInt", 116, cf2, 0)
-
-        mask := 0x40000000 ; CFM_COLOR
-        effects := 0
-        if (bold) {
-            mask |= 0x00000001 ; CFM_BOLD
-            effects |= 0x00000001 ; CFE_BOLD
-        }
-
-        NumPut("UInt", mask, cf2, 4)
-        NumPut("UInt", effects, cf2, 8)
-        NumPut("UInt", bgr, cf2, 20)
-        SendMessage(0x0444, isDefault ? 4 : 1, cf2.Ptr, hwnd) ; EM_SETCHARFORMAT
-    }
-}
+#Include ..\..\..\Main\Shared\StandaloneXaml.ahk
 
 class XAMLHost {
     ; 可选下拉项转换器，由宿主应用注册；通用库不依赖业务变量。
@@ -1310,7 +1224,7 @@ class XAMLHost {
             videoTip := GetLang("视频")
         }
         chrome.Help.ToolTip(helpTip)
-        chrome.Video.ToolTip(videoTip)
+        chrome.Video.ToolTip(videoTip).ToolTipService_ShowOnDisabled("True")
         chrome.Minimize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMinimize", titleHeight, Chr(0xE921), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
         chrome.Maximize := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnMaximize", titleHeight, Chr(0xE922), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
         chrome.Pin := XAMLHost.AddTitleChromeBtn(chrome.Btns, "BtnPin", titleHeight, Chr(0xE840), "Collapsed", "{StaticResource TitleBarChromeButton}", "46", glyphSize)
@@ -2235,197 +2149,40 @@ class XAMLHost {
         details := StrReplace(details, "`n", "`r`n")
         details := StrReplace(details, "`r`n   at ", "`r`n`r`n   at ", , &_, 1)
 
-        errGui := Gui("+Resize +MinSize800x600", displayTitle)
-        errGui.BackColor := "White"
-        errGui.MarginX := 20
-        errGui.MarginY := 20
-
-        errGui.SetFont("s13 bold cD00000", "Segoe UI")
-        headerText := errGui.Add("Text", "w860", header)
-
-        if (reason != "") {
-            errGui.SetFont("s11 bold c003366", "Segoe UI")
-            reasonLbl := errGui.Add("Text", "y+15", XAMLHost.ErrorText("错误原因："))
-            errGui.SetFont("s10 bold cWhite", "Consolas")
-            reasonEdit := CodeBox.Add(errGui, "y+5 w860 ReadOnly -Wrap -E0x200 Background1E1E1E", "`r`n  " reason "`r`n", 0xFFFFFF)
-        } else {
-            reasonLbl := ""
-            reasonEdit := ""
-        }
-
-        exceptionMsg := ""
-        stackTrace := ""
-        ; 仅在下方单独显示堆栈时，才需要额外显示异常消息。
-        if (!isCompileError && (pos := InStr(details, "   at ")) > 0) {
-            exceptionMsg := Trim(SubStr(details, 1, pos - 1), "`r`n ")
-            stackTrace := Trim(SubStr(details, pos), "`r`n ")
-        }
-
-        excEdit := ""
-        if (exceptionMsg != "") {
-            ; Use regex to add spacing and indentation
-            exceptionMsg := RegExReplace(exceptionMsg, "m)^([\w\.]+Exception):\s*(.*)", "$1:`r`n    $2")
-            exceptionMsg := RegExReplace(exceptionMsg, "m)^(--->\s*[\w\.]+Exception):\s*(.*)", "`r`n$1:`r`n    $2")
-
-            ; Add empty lines at the top and bottom to create pseudo-padding inside the edit control
-            exceptionMsg := "`r`n" exceptionMsg "`r`n"
-
-            errGui.SetFont("s10 bold cWhite", "Consolas")
-            excEdit := CodeBox.Add(errGui, "y+15 w860 ReadOnly -Wrap -E0x200 Background1E1E1E", exceptionMsg, 0xFFFFFF)
-            lineCount := StrSplit(exceptionMsg, "`n").Length
-            h := Min(200, Max(40, lineCount * 17 + 8))
-            excEdit.Move(, , , h)
-        }
-
-        snipLbl := "", snipEdit := ""
-        if (snippet != "") {
-            errGui.SetFont("s11 bold c003366", "Segoe UI")
-            snipLbl := errGui.Add("Text", "y+15", XAMLHost.ErrorText(isCompileError ? "代码片段：" : "生成的 XAML 片段："))
-            errGui.SetFont("s9 norm cE0E0E0", "Consolas")
-            snipEdit := CodeBox.Add(errGui, "y+5 w860 h150 ReadOnly +VScroll +HScroll -Wrap Background1E1E1E", "`r`n" snippet, 0xE0E0E0)
-
-            ; Auto scroll to the '>>' marker
-            lines := StrSplit(snippet, "`n", "`r")
-            targetLine := 0
-            for index, line in lines {
-                if InStr(line, ">>") {
-                    targetLine := index
-                    break
-                }
+        content := header "`r`n`r`n"
+        if (reason != "")
+            content .= XAMLHost.ErrorText("错误原因：") "`r`n" reason "`r`n`r`n"
+        if (snippet != "")
+            content .= XAMLHost.ErrorText(isCompileError ? "代码片段：" : "生成的 XAML 片段：") "`r`n" snippet "`r`n`r`n"
+        content .= XAMLHost.ErrorText(InStr(details, "   at ") ? "完整异常堆栈：" : "详细信息：") "`r`n" details
+        buttons := [XAMLHost.ErrorText("复制到剪切板"), XAMLHost.ErrorText("导出到文件")]
+        if (hasRetryOptions)
+            buttons.Push(XAMLHost.ErrorText("跳过属性"), XAMLHost.ErrorText("跳过控件"))
+        buttons.Push(XAMLHost.ErrorText(hasRetryOptions ? "终止" : "关闭"))
+        loop {
+            try index := StandaloneXaml.Choose(content, displayTitle, buttons, buttons.Length)
+            catch as err {
+                try RMTLogSys(RMT_LV_ERROR, "XAML", err.Message " " details)
+                return "abort"
             }
-            if (targetLine > 0) {
-                SendMessage(0xB6, 0, targetLine > 3 ? targetLine - 3 : targetLine, snipEdit.Hwnd)
+            if (index == 1) {
+                buttons[1] := XAMLHost.ErrorText(XAMLHost.CopyErrorDetails(content) ? "已复制" : "复制失败，请重试")
+                continue
+            }
+            if (index != 2)
+                return !hasRetryOptions ? "close" : index == 3 ? "skip_property" : index == 4 ? "skip_element" : "abort"
+            fileSavePath := FileSelect("S16", "AhkEngineCrash_" A_Now ".log", XAMLHost.ErrorText("保存错误日志"), "*.log")
+            if (fileSavePath == "")
+                continue
+            try {
+                file := FileOpen(fileSavePath, "w", "UTF-8")
+                try file.Write("TIME: " A_Now "`r`n" content)
+                finally file.Close()
+                StandaloneXaml.Message(XAMLHost.ErrorText("错误日志已保存。"), XAMLHost.ErrorText("导出完成"))
+            } catch as err {
+                StandaloneXaml.Message(XAMLHost.ErrorText("保存错误日志失败：") err.Message, XAMLHost.ErrorText("导出失败"))
             }
         }
-
-        errGui.SetFont("s11 bold c003366", "Segoe UI")
-        traceLbl := errGui.Add("Text", "y+15", XAMLHost.ErrorText(stackTrace != "" ? "完整异常堆栈：" : "详细信息："))
-        errGui.SetFont("s9 norm cE0E0E0", "Consolas")
-        traceEdit := CodeBox.Add(errGui, "y+5 w860 h250 ReadOnly +VScroll +HScroll -Wrap Background1E1E1E", "`r`n" (stackTrace != "" ? stackTrace : details), 0xE0E0E0)
-
-        userAction := "abort"
-
-        errGui.SetFont("s10 norm cBlack", "Segoe UI")
-        btnCopy := errGui.Add("Button", "w150 x20 y+20", XAMLHost.ErrorText("复制到剪切板"))
-        btnExport := errGui.Add("Button", "w150 x+10", XAMLHost.ErrorText("导出到文件"))
-
-        btnSkipProp := ""
-        btnSkipElem := ""
-        if (hasRetryOptions) {
-            btnSkipProp := errGui.Add("Button", "w150 x+10", XAMLHost.ErrorText("跳过属性"))
-            btnSkipElem := errGui.Add("Button", "w150 x+10", XAMLHost.ErrorText("跳过控件"))
-            btnClose := errGui.Add("Button", "w120 x+10 Default", XAMLHost.ErrorText("终止"))
-        } else {
-            btnClose := errGui.Add("Button", "w120 x+340 Default", XAMLHost.ErrorText("关闭"))
-        }
-
-        btnCopy.OnEvent("Click", (*) => CopyToClipboard())
-        CopyToClipboard() {
-            content := header "`r`n`r`n"
-            if (reason != "")
-                content .= XAMLHost.ErrorText("错误原因：") "`r`n" reason "`r`n`r`n"
-            if (snippet != "")
-                content .= XAMLHost.ErrorText("生成的 XAML 片段：") "`r`n" snippet "`r`n`r`n"
-            content .= XAMLHost.ErrorText("详细信息：") "`r`n" details
-            btnCopy.Text := XAMLHost.ErrorText(XAMLHost.CopyErrorDetails(content) ? "已复制" : "复制失败，请重试")
-        }
-
-        btnExport.OnEvent("Click", (*) => ExportLog())
-        ExportLog() {
-            fileSavePath := FileSelect("S", "AhkEngineCrash_" A_Now ".log", XAMLHost.ErrorText("保存错误日志"), "*.log")
-            if (fileSavePath != "") {
-                try {
-                    if FileExist(fileSavePath)
-                        FileDelete(fileSavePath)
-                    content := "TIME: " A_Now "`r`n"
-                    content .= "HEADER: " header "`r`n`r`n"
-                    if (snippet)
-                        content .= "XAML SNIPPET:`r`n" snippet "`r`n`r`n"
-                    content .= "EXCEPTION DETAILS:`r`n" details
-                    FileAppend(content, fileSavePath)
-                    MsgBox(XAMLHost.ErrorText("错误日志已保存。"), XAMLHost.ErrorText("导出完成"), "Iconi Owner" errGui.Hwnd)
-                } catch as err {
-                    MsgBox(XAMLHost.ErrorText("保存错误日志失败：") err.Message, XAMLHost.ErrorText("导出失败"), "Iconx Owner" errGui.Hwnd)
-                }
-            }
-        }
-
-        if (hasRetryOptions) {
-            btnSkipProp.OnEvent("Click", (*) => (userAction := "skip_property", errGui.Destroy()))
-            btnSkipElem.OnEvent("Click", (*) => (userAction := "skip_element", errGui.Destroy()))
-            btnClose.OnEvent("Click", (*) => (userAction := "abort", errGui.Destroy()))
-        } else {
-            btnClose.OnEvent("Click", (*) => (userAction := "close", errGui.Destroy()))
-        }
-        errGui.OnEvent("Close", (*) => (userAction := "abort"))
-
-        errGui.OnEvent("Size", Gui_Size)
-
-        Gui_Size(guiObj, minMax, width, height) {
-            if (minMax = -1)
-                return
-            marg := 20
-            availW := width - marg * 2
-
-            headerText.GetPos(&tx, &ty, &tw, &th)
-            headerText.Move(, , availW)
-            currentY := ty + th + 10
-
-            if (reasonLbl != "") {
-                reasonLbl.GetPos(&rx, &ry, &rw, &rh)
-                reasonLbl.Move(, currentY)
-                currentY += rh + 5
-            }
-
-            if (reasonEdit != "") {
-                reasonEdit.GetPos(&rex, &rey, &rew, &reh)
-                reasonEdit.Move(, currentY, availW)
-                currentY += reh + 15
-            }
-
-            if (excEdit != "") {
-                excEdit.GetPos(&ex, &ey, &ew, &eh)
-                excEdit.Move(, currentY, availW)
-                currentY += eh + 15
-            }
-
-            btnClose.GetPos(&bx, &by, &bw, &bh)
-            btnY := height - marg - bh
-            btnCopy.Move(, btnY)
-            btnExport.Move(, btnY)
-            if (hasRetryOptions) {
-                btnClose.Move(width - marg - bw, btnY)
-                btnSkipElem.Move(width - marg - bw - 10 - 150, btnY, 150)
-                btnSkipProp.Move(width - marg - bw - 10 - 150 - 10 - 150, btnY, 150)
-            } else {
-                btnClose.Move(width - marg - bw, btnY)
-            }
-
-            availH := btnY - 15 - currentY
-
-            if (snipEdit != "") {
-                snipLbl.GetPos(&slx, &sly, &slw, &slh)
-                snipLbl.Move(, currentY)
-                currentY += slh + 5
-
-                snipH := Max(60, availH * 0.35)
-                snipEdit.Move(, currentY, availW, snipH)
-                currentY += snipH + 15
-                availH := btnY - 15 - currentY
-            }
-
-            traceLbl.GetPos(&tlx, &tly, &tlw, &tlh)
-            traceLbl.Move(, currentY)
-            currentY += tlh + 5
-
-            traceH := Max(60, btnY - 15 - currentY)
-            traceEdit.Move(, currentY, availW, traceH)
-        }
-        btnClose.Focus()
-
-        errGui.Show()
-        WinWaitClose(errGui)
-        return userAction
     }
 
     static ErrorText(key) {
@@ -2481,7 +2238,7 @@ class XAMLHost {
         }
 
         if !FileExist(targetExe) {
-            MsgBox("Fatal Error: Could not locate " baseDllName " to perform compilation.", "AHK-XAML", "Iconx")
+            StandaloneXaml.Message("Fatal Error: Could not locate " baseDllName " to perform compilation.", "AHK-XAML", "Iconx")
             return
         }
 
@@ -2504,7 +2261,7 @@ class XAMLHost {
     static CompileEngine(libDir, sharedExe, extraResources := [], embedDeps := false) {
         global XAML_ENABLE_WEBVIEW, XAML_ENABLE_AVALONEDIT, XAML_ENABLE_DOCUMENT, XAML_ENABLE_SHADERS
         if (A_IsCompiled) {
-            MsgBox("AHK-XAML: Dynamic compilation is not available when the script is compiled. Please compile the engine separately.")
+            StandaloneXaml.Message("AHK-XAML: Dynamic compilation is not available when the script is compiled. Please compile the engine separately.")
             return
         }
 
@@ -2518,7 +2275,7 @@ class XAMLHost {
         ; 桥接源码已拆分为 lib\dep\src\*.cs（单文件不超 1500 行），全部参与编译
         srcDir := RmtPaths.Join(libDir, "dep\src")
         if !DirExist(srcDir) {
-            MsgBox("C# bridge sources not found in lib\dep\src directory!`nCannot compile shared engine.", "AHK-XAML", "Iconx")
+            StandaloneXaml.Message("C# bridge sources not found in lib\dep\src directory!`nCannot compile shared engine.", "AHK-XAML", "Iconx")
             return false
         }
         SplitPath(sharedExe, , &outDir)
@@ -2650,7 +2407,7 @@ class XAMLHost {
         }
         if FileExist(sharedExe) {
             SplitPath(sharedExe, &sharedName)
-            MsgBox("Error: The target DLL '" sharedName "' is locked by a running process.`n`nPlease close all running instances of your application and try compiling again.", "Build Error", "Iconx")
+            StandaloneXaml.Message("Error: The target DLL '" sharedName "' is locked by a running process.`n`nPlease close all running instances of your application and try compiling again.", "Build Error", "Iconx")
             return false
         }
 
@@ -2748,7 +2505,7 @@ class XAMLHost {
 
     BundleCustomEngine(targetExe) {
         if (A_IsCompiled) {
-            MsgBox("AHK-XAML: Dynamic compilation is not available when the script is compiled. Please compile the engine separately.")
+            StandaloneXaml.Message("AHK-XAML: Dynamic compilation is not available when the script is compiled. Please compile the engine separately.")
             return
         }
         ; If running in /build mode, write AXML metadata directly to the source script for standalone compiled execution
@@ -2837,7 +2594,7 @@ class XAMLHost {
             if FileExist(tempXaml) {
                 resList.Push(tempXaml)
             } else {
-                MsgBox("Failed to bundle custom engine: XAML payload file not found.", "AHK-XAML", "Iconx")
+                StandaloneXaml.Message("Failed to bundle custom engine: XAML payload file not found.", "AHK-XAML", "Iconx")
                 return false
             }
         }
@@ -2861,7 +2618,7 @@ class XAMLHost {
         }
         try FileDelete(targetExe)
         if FileExist(targetExe) {
-            MsgBox("Error: The target DLL '" targetName "' is locked by a running process.`n`nPlease close all running instances of your application and try building again.", "Build Error", "Iconx")
+            StandaloneXaml.Message("Error: The target DLL '" targetName "' is locked by a running process.`n`nPlease close all running instances of your application and try building again.", "Build Error", "Iconx")
             return false
         }
 
@@ -2958,7 +2715,7 @@ class XAMLHost {
             }
 
             if (this.exePath != "" && !FileExist(targetExe)) {
-                MsgBox("Custom Engine DLL not found: " targetExe, "AHK-XAML", "Iconx")
+                StandaloneXaml.Message("Custom Engine DLL not found: " targetExe, "AHK-XAML", "Iconx")
                 return ""
             }
 
@@ -3564,7 +3321,7 @@ class XAMLHost {
                 try DllCall("user32\PostMessageW", "Ptr", instance.wpfHwnd, "UInt", 0x0010, "Ptr", 0, "Ptr", 0)
                 return 1
             }
-            ; 引擎在 HWND 显示前遮住首帧，等初始化完成和 WPF 绘制完成后才显示。
+            ; 窗口已显示，初值发送完成后通知引擎完成布局。
             ; skipQueueFlush：调用方接管这批更新（并入自身的 collect 一并投递），
             ; 此处不执行同步发送。指令窗口即采用该方式（有独立的补主题流程）。
             if (instance.HasOwnProp("_updateQueue")
@@ -3748,17 +3505,24 @@ class XAMLHost {
     }
 
     _RunLoadedCallback(callback, state) {
+        hwnd := this.wpfHwnd
+        alive := () => hwnd && this.wpfHwnd == hwnd && !this._closeRequested && DllCall("user32\IsWindow", "Ptr", hwnd, "Int")
         try {
-            if (this.wpfHwnd && !this._closeRequested)
+            if (alive())
                 callback.Call(state, "Window", "LoadedHwnd")
         } catch as err {
-            if ((this.wpfHwnd && !this._closeRequested)
-                || (err.What != "XAMLHost.SendCopyData" && err.What != "XAMLHost.Query"))
+            if (alive() || (err.What != "XAMLHost.SendCopyData" && err.What != "XAMLHost.Query"))
                 throw
         } finally {
             this._pendingLoadedCallbacks -= 1
-            if (!this._pendingLoadedCallbacks && this.wpfHwnd && !this._closeRequested)
-                this.Update("Window", "InitialUpdateComplete", "")
+            ; 用户可能已经关窗，而异步 Closed 通知还在路上。
+            if (!this._pendingLoadedCallbacks && alive()) {
+                try this.Update("Window", "InitialUpdateComplete", "")
+                catch as err {
+                    if (alive() || err.What != "XAMLHost.SendCopyData")
+                        throw
+                }
+            }
         }
     }
 
@@ -4054,25 +3818,25 @@ class XAMLHost {
 
     SkipPropertyAndRetry(errorMsg, lineNum, colNum) {
         if (lineNum <= 0 || colNum <= 0) {
-            MsgBox("Could not locate the exact error position to skip the property.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Could not locate the exact error position to skip the property.", "Skip Failed", "Iconx")
             return false
         }
 
         charIndex := this.GetCharIndex(this.xaml, lineNum, colNum)
         if (charIndex <= 0) {
-            MsgBox("Error position out of bounds.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Error position out of bounds.", "Skip Failed", "Iconx")
             return false
         }
 
         elem := this.FindElementBoundaries(this.xaml, charIndex)
         if (!elem) {
-            MsgBox("Could not find the element at the error line.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Could not find the element at the error line.", "Skip Failed", "Iconx")
             return false
         }
 
         openingTagEnd := InStr(this.xaml, ">", , elem.start)
         if (!openingTagEnd || openingTagEnd > elem.end) {
-            MsgBox("Malformed element opening tag.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Malformed element opening tag.", "Skip Failed", "Iconx")
             return false
         }
         openingTag := SubStr(this.xaml, elem.start, openingTagEnd - elem.start + 1)
@@ -4093,7 +3857,7 @@ class XAMLHost {
         }
 
         if (!removed) {
-            MsgBox("Could not automatically identify the property to skip from error: " errorMsg, "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Could not automatically identify the property to skip from error: " errorMsg, "Skip Failed", "Iconx")
             return false
         }
 
@@ -4108,19 +3872,19 @@ class XAMLHost {
 
     SkipElementAndRetry(errorMsg, lineNum, colNum) {
         if (lineNum <= 0 || colNum <= 0) {
-            MsgBox("Could not locate the exact error position to skip the element.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Could not locate the exact error position to skip the element.", "Skip Failed", "Iconx")
             return false
         }
 
         charIndex := this.GetCharIndex(this.xaml, lineNum, colNum)
         if (charIndex <= 0) {
-            MsgBox("Error position out of bounds.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Error position out of bounds.", "Skip Failed", "Iconx")
             return false
         }
 
         elem := this.FindElementBoundaries(this.xaml, charIndex)
         if (!elem) {
-            MsgBox("Could not find the element to skip at the error line.", "Skip Failed", "Iconx")
+            StandaloneXaml.Message("Could not find the element to skip at the error line.", "Skip Failed", "Iconx")
             return false
         }
 
@@ -4212,19 +3976,7 @@ class XAMLHost {
 
     ; Shared non-blocking rich GUI downloader helper
     static Downloader(packageName, version, url, installDir, targetDlls, extractCommands) {
-        ; Create modern dark GUI
-        pg := Gui("+AlwaysOnTop -MinimizeBox -SysMenu +ToolWindow", "AHK-XAML — Bootstrap Downloader")
-        pg.SetFont("s10 bold", "Segoe UI")
-        pg.BackColor := "0x11111b"
-
-        pg.Add("Text", "x15 y12 w270 c89B4FA", "📦 Restoring Dependency")
-        pg.SetFont("s9 norm", "Segoe UI")
-        statusText := pg.Add("Text", "x15 y35 w270 h18 cCDD6F4", "Downloading " packageName " " version "...")
-        progressBar := pg.Add("Progress", "x15 y58 w270 h6 c89B4FA Background313244 -Smooth +0x8", 50)
-        pg.Show("w300 h78 NoActivate")
-
-        ; Enable continuous marquee style (PBM_SETMARQUEE)
-        SendMessage(0x040A, 1, 30, progressBar.Hwnd)
+        pg := StandaloneXaml("AHK-XAML — Bootstrap Downloader", "Downloading " packageName " " version "...")
 
         tmpDir := RmtPaths.App("Cache\AhkWpf\nuget_" StrReplace(packageName, ".", "_"))
         nupkg := RmtPaths.Join(tmpDir, "package.nupkg.zip")
@@ -4263,7 +4015,7 @@ class XAMLHost {
                     dots .= "."
                     if (StrLen(dots) > 3)
                         dots := ""
-                    statusText.Value := "Downloading and extracting " dots
+                    pg.Report("Downloading and extracting " dots)
                 }
                 Sleep(50)
             }
@@ -4281,21 +4033,17 @@ class XAMLHost {
             }
 
             success := true
-            statusText.Value := "✓ Installed successfully!"
-            progressBar.Opt("cA6E3A1") ; premium success green
-            progressBar.Value := 100
+            pg.Report("✓ Installed successfully!", 100)
             Sleep(800)
         } catch as e {
             success := false
-            statusText.Value := "✗ Failed!"
-            progressBar.Opt("cF38BA8") ; premium error red
-            progressBar.Value := 100
+            pg.Report("✗ Failed!", 100)
 
             ; Show standard error dialog or tooltip
-            MsgBox("Failed to restore " packageName " " version ":`n`n" e.Message, "Bootstrap Restore Error", "Iconx AlwaysOnTop")
+            StandaloneXaml.Message("Failed to restore " packageName " " version ":`n`n" e.Message, "Bootstrap Restore Error", "Iconx AlwaysOnTop")
         }
 
-        pg.Destroy()
+        pg.Close()
         try DirDelete(tmpDir, true)
         return success
     }

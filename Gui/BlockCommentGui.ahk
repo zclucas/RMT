@@ -129,7 +129,7 @@ class BlockCommentGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/区块")
+        BindCmdEditorChrome(this.ui, 10007, "#指令手册/区块")
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         for idx, hex in this._colors {
             this.ui.OnEvent("ColorBtn_" idx, "Click", XamlWin.BindCurrent(this, "OnColorClick", hex))

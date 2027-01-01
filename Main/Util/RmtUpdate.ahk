@@ -431,7 +431,8 @@ class RmtUpdate {
         stage := this.NewStage()
         pid := 0
         try {
-            texts := Map("软件更新", GetLang("软件更新"), "等待 RMT 退出…", GetLang("等待 RMT 退出…"),
+            texts := Map("是", GetLang("是"), "否", GetLang("否"), "确定", GetLang("确定"),
+                "软件更新", GetLang("软件更新"), "等待 RMT 退出…", GetLang("等待 RMT 退出…"),
                 "正在下载更新包…", GetLang("正在下载更新包…"),
                 "正在验证更新包…", GetLang("正在验证更新包…"),
                 "正在解压更新包…", GetLang("正在解压更新包…"), "正在替换程序文件…", GetLang("正在替换程序文件…"),

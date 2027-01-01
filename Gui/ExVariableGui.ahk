@@ -206,7 +206,7 @@ class ExVariableGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/变量提取", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", "", XamlWin.BindCurrent(this, "OnF1"))
+        BindCmdEditorChrome(this.ui, 10012, "#指令手册/变量提取", XamlWin.BindCurrent(this, "TriggerMacro"), "!l", "", XamlWin.BindCurrent(this, "OnF1"))
         this.ui.OnEvent("ExtractTypeCombo", "SelectionChanged", XamlWin.BindCurrent(this, "OnExtractSourceChange"))
         this.ui.OnEvent("BtnWinEdit", "Click", XamlWin.BindCurrent(this, "OnClickWinEditBtn"))
         this.ui.OnEvent("BtnExtractEdit", "Click", XamlWin.BindCurrent(this, "OnClickExtractBtn"))

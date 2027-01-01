@@ -73,7 +73,7 @@ class FlowControlGui {
         this.ui.OnEvent("Window", "Closing", XamlWin.BindCurrent(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", XamlWin.BindCurrent(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", XamlWin.BindCurrent(this, "OnCancelClick"))
-        BindCmdEditorChrome(this.ui, "#指令手册/流程控制")
+        BindCmdEditorChrome(this.ui, 10015, "#指令手册/流程控制")
         this.ui.OnEvent("ActionCon", "SelectionChanged", XamlWin.BindCurrent(this, "OnActionChanged"))
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
 

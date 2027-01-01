@@ -453,7 +453,7 @@ class XAML_GUI {
         SplitPath(A_LineFile, , &_thisDir)
         toolPath := RmtPaths.Join(_thisDir, "..\tools\compile_baml.ps1")
         if !FileExist(toolPath) {
-            MsgBox("compile_baml.ps1 not found at:`n" toolPath "`n`nEnsure tools/ directory exists.", "AHK-XAML BAML", "Iconx")
+            StandaloneXaml.Message("compile_baml.ps1 not found at:`n" toolPath "`n`nEnsure tools/ directory exists.", "AHK-XAML BAML", "Iconx")
             return false
         }
 
@@ -484,7 +484,7 @@ class XAML_GUI {
                 errMsg .= "Try running manually:`n"
                 errMsg .= '  powershell -ExecutionPolicy Bypass -File "' toolPath '" -InputXaml "' tempXaml '"'
             }
-            MsgBox(errMsg, "AHK-XAML BAML Export", "Iconx")
+            StandaloneXaml.Message(errMsg, "AHK-XAML BAML Export", "Iconx")
             return false
         }
 
@@ -515,7 +515,7 @@ class XAML_GUI {
         ;try FileDelete(A_ScriptDir "\export_bundle.log")
         ;try FileAppend("ExportBundle called. dllName=" dllName " HasProp(host)=" (this.HasProp("host") ? "true" : "false") "`n", A_ScriptDir "\export_bundle.log", "UTF-8")
         if (!this.HasProp("host")) {
-            MsgBox("Error: You must call app.Compile() before app.ExportBundle().", "AHK-XAML", "Iconx")
+            StandaloneXaml.Message("Error: You must call app.Compile() before app.ExportBundle().", "AHK-XAML", "Iconx")
             return false
         }
 

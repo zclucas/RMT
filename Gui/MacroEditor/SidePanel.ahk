@@ -87,8 +87,10 @@
 
     SetSideActive(active) {
         this._sideActive := !!active
-        if (!active)
+        if (!active) {
+            TreeTargetPreview.Stop(this)
             this._DragEndReset()
+        }
     }
 
     _SameSideMacro(context) {

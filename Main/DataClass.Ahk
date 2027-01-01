@@ -354,7 +354,7 @@ class MainConfig {
         this.CMDFontSize := "12"        ; CMD 字体大小
         this.CMDFontColor := "5C3317"   ; CMD 字体颜色 (由主题同步)
         this.LogDir := ""               ; 日志目录（空=软件所在目录\Log，相对路径，换文件夹后自动跟着走）
-        this.ShowPet := 1              ; 0 不显示，1 Q版，2 动漫
+        this.ShowPet := 1              ; 0 不显示，1 Q版，2 保留，3 怪猎，4 显示全部
         this.PetHotkey := ""
         this.PeripheralDisplayType := 1
         this.PeripheralKeyType := 1
@@ -362,7 +362,6 @@ class MainConfig {
         this.PeripheralShowPet := true
         this.PetScale := 100
         this.PetAnimationFrequency := 1
-        this.PetWeatherCity := ""
         this.PetHideFullscreen := false
         this.PetShowButtons := true
         this.PetSayKind := true
@@ -1474,7 +1473,7 @@ class RMTCMDData {
     __New() {
         this.SerialStr := ""
         this.Category := "全部"   ; 指令类别（全部/键鼠/菜单等）
-        this.CmdStr := "截图"     ; 具体指令（截图/自由贴/显示轮盘等）
+        this.CmdStr := "启用鼠标" ; 与新建指令的默认选项一致
         this.MenuIndex := 1       ; 显示轮盘时的菜单序号
         ; §2 禁用模块/取消禁用模块 参数：目标表符号 + 目标模块路径身份（FoldID，如 Normal.Module1）
         this.TableSymbol := ""    ; 目标表符号（Normal/String/Menu/UI/Voice/Timing/SubMacro/Replace）

@@ -2,21 +2,23 @@
 
 [制作手册](Agent.md) · [角色设定集](桌宠-若梦兔角色设定集.png) · [动作预览](index.html) · [场景表](scenes.tsv) · [播放标签](tags.tsv)
 
-「设置 → 桌宠 → 显示桌宠」目前仅提供不显示和 Q 版，默认 Q 版。暂时隐藏动漫选项，原先选择动漫的配置保留编号 2，运行时使用 Q 版。主桌宠使用 300 × 300 画格，外设独立使用 80 × 80 的 Q 版。两种风格共用内置的 Q 版待机呼吸和眨眼。加上外设用的[待机](Mini/Idle/)、[坐姿休息](Mini/Sit/)和[左右走动](Mini/WalkLeft/)，共 9 张 WebP。
+「设置 → 桌宠 → 显示桌宠」可选不显示、Q 版、怪猎或显示全部，默认 Q 版。暂时隐藏动漫选项，原先选择动漫的配置保留编号 2，运行时使用 Q 版。主桌宠使用 300 × 300 画格，外设独立使用 80 × 80 的 Q 版。怪猎模式内置[赤巾巡林](index.html#GuildIdle/all)和[霜鳞守望](index.html#FrostIdle/all)，无需安装扩展。显示全部时在普通和猎装待机之间轮换。加上外设用的[待机](Mini/Idle/)、[坐姿休息](Mini/Sit/)和[左右走动](Mini/WalkLeft/)，共 11 张 WebP。
 
 ## 扩展与播放
 
 主桌宠和外设动画共用 RMTAssets 的 `Common` 清单，不区分版本或架构。每个 ZIP 限 200,000,000 字节，超出后按完整图集拆卷。下载器逐卷校验，再合并安装。
 单独发布时，在默认分支运行「Github资源管理」的 `pet-common` 操作。它会校验并打包动画，先更新 GitHub 的附件和清单，再同步到 GitCode。无需发布主程序。
 
-「扩展与下载 → 桌宠」提供四个主桌宠扩展和一个外设动画扩展。各包可以独立安装、卸载。内置动画随程序提供，不占下载列表。两个动漫扩展暂时从「桌宠」和「已下载」隐藏，保留已安装的文件。下表列出全部资源包。
+「扩展与下载 → 桌宠」提供六个主桌宠扩展和一个外设动画扩展。各包可以独立安装、卸载。内置动画随程序提供，不占下载列表。两个动漫扩展暂时从「桌宠」和「已下载」隐藏，保留已安装的文件。下表列出全部资源包。
 
 | 扩展 | 安装目录 | 主题动作 | 专用动作 | 合计 | 发布卷数 |
 | --- | --- | ---: | --- | ---: | ---: |
-| Q版 · 桌面互动 | `ChibiTouch` | 96 | 晕头转向、趴着看书 | 98 | 2 |
-| Q版 · 休闲生活 | `ChibiLife` | 74 | 抱膝打瞌睡、呼呼睡觉 | 76 | 2 |
-| Q版 · 运动竞技 | `ChibiSport` | 53 | — | 53 | 1 |
-| Q版 · 奇幻冒险 | `ChibiQuest` | 69 | — | 69 | 2 |
+| Q版 · 桌面互动 | `ChibiTouch` | 140 | 晕头转向、趴着看书 | 142 | 3 |
+| Q版 · 休闲生活 | `ChibiLife` | 84 | 抱膝打瞌睡、呼呼睡觉 | 86 | 2 |
+| Q版 · 运动竞技 | `ChibiSport` | 63 | — | 63 | 1 |
+| Q版 · 奇幻冒险 | `ChibiQuest` | 79 | — | 79 | 2 |
+| 怪猎 · 交互 | `ChibiHuntTouch` | 48 | — | 48 | 1 |
+| 怪猎 · 动作 | `ChibiHunt` | 100 | — | 100 | 2 |
 | [外设动画](#外设动画) | `Mini` | 20 | — | 20 | 1 |
 | 动漫 · 扩展 1 | `Anime1` | 18 | 足球射门 | 19 | 1 |
 | 动漫 · 扩展 2 | `Anime2` | 30 | 居合斩 | 31 | 1 |
@@ -29,7 +31,8 @@
 
 | 目录 | 动作 | 本体 | 附加素材 | 一次播放 |
 | --- | --- | --- | --- | --- |
-| [Idle](Idle/) | 待机呼吸（两种风格共用） | 18 帧 | 3 帧眨眼替换 | 每轮 1.5 秒，每三轮眨眼一次 |
+| [Idle](Idle/) | 赤巾巡林、霜鳞守望 | 各 36 帧 | 无 | 各 3 秒 |
+| [Idle](Idle/) | 待机呼吸（普通） | 18 帧 | 3 帧眨眼替换 | 每轮 1.5 秒，每三轮眨眼一次 |
 | [Idle](Idle/) | 晕头转向 | 32 帧播放两轮 | 起止复用待机眨眼 | 3 秒 |
 | [Read](Read/) | 趴着看书 | 72 帧 | 已包含眨眼，无过渡 | 3 秒循环 |
 | [Iaido](Iaido/) | 居合斩 | 96 帧 | 含怪物攻防，无过渡 | 4 秒循环 |
@@ -55,18 +58,20 @@
 
 ## 主题动作
 
-源码按 28 个主题组织 340 个动作，其中 292 个为 Q 版，48 个为动漫。画格为 300 × 300 像素，按 24 FPS 播放，停顿画面可占多个播放帧。
+源码按 33 个主题组织 562 个动作，其中 514 个为 Q 版，48 个为动漫。画格为 300 × 300 像素，按 24 FPS 播放，停顿画面可占多个播放帧。
 
 打开对应分类下的主题目录即可找到 `actions.tsv` 和同组图集。主题编号用于固定预览顺序、分包和旧版升级。预览链接使用英文动作标识，例如 [赤拳连击](index.html#PawDrive/all) 对应 [Q版/主题/近战对决](Q版/主题/近战对决/) 中的 `RMT_PawDrive.webp`。
 
-[主题](主题/)包含 01～20，[Q版/主题](Q版/主题/)包含 26～33。先按画风筛出动漫动作，再按下表分配 Q 版动作。场景成员随所属场景分包，优先于原主题。
+[主题](主题/)包含 01～20，[Q版/主题](Q版/主题/)包含 26～38。先按画风筛出动漫动作，再按下表分配 Q 版动作。场景成员随所属场景分包，优先于原主题。
 
 | Q 版分类 | 默认主题编号 | 跟随场景的例外 |
 | --- | --- | --- |
 | 桌面互动 | 02、03、31、32 | 「奶泡小胡子」接到「一起喝茶」 |
-| 休闲生活 | 05、07～09、33 | 「侧腰拉伸」「回旋纸飞机」「发条小伙伴」「疾跑滑铲」随各自场景分发 |
-| 运动竞技 | 01、17、26～30 | 「疾跑滑铲」随「桌边跑酷」移至休闲生活 |
-| 奇幻冒险 | 06、10、14～16、18～20 | 「发条小伙伴」随「修理工坊」移至休闲生活 |
+| 休闲生活 | 05、07～09、33、35 | 「侧腰拉伸」「回旋纸飞机」「发条小伙伴」「疾跑滑铲」随各自场景分发 |
+| 运动竞技 | 01、17、26～30、36 | 「疾跑滑铲」随「桌边跑酷」移至休闲生活 |
+| 奇幻冒险 | 06、10、14～16、18～20、37 | 「发条小伙伴」随「修理工坊」移至休闲生活 |
+| 怪猎 · 动作 | 34 | — |
+| 怪猎 · 交互 | 38 | — |
 
 | 主题 | 动作示例 | 主题 | 动作示例 |
 | --- | --- | --- | --- |
@@ -88,16 +93,19 @@
 | 28 · 疾速挑战 | [卡丁车漂移](index.html#KartSlide/all)、[皮艇竞速](index.html#PaddleSprint/all) | Q版 · 运动竞技 |
 | 29 · 赛场绝技 | [排球拦网](index.html#NetBlock/all)、[战绳双甩](index.html#RopeSlam/all) | Q版 · 运动竞技 |
 | 30 · 街机闯关 | [跃取金币](index.html#CoinReach/all)、[蹬墙反跳](index.html#WallRebound/all) | Q版 · 运动竞技 |
+| 34 · 怪猎 | [居合升刃·岩冠飞龙](index.html#HuntDraw/all)、[登龙兜割·赤鬃牙兽](index.html#HuntHelm/all) | 怪猎 · 动作 |
 
 第 11 个主题还可直接预览[见切开刃](index.html#BladeCounter/all)、[遗迹日盾](index.html#SunBuckler/all)、[掩体换能](index.html#CoverReload/all)、[街机三连击](index.html#ArcadeCombo/all)、[太极云手](index.html#CloudHands/all)、[忍影飞星](index.html#ShadowStars/all)、[裂隙穿梭](index.html#RiftDive/all)、[日轮装甲变身](index.html#SolarKnight/all)。
 
-从[开合跳](index.html#StarJump/all)开始，可在预览页按主题选动作，再选完整播放、进入、循环或收尾。原有主题按帧表播放进入、指定次数的循环和收尾。场景新作的预览默认播放三轮本体。纯循环只播放本体。打开「全帧」可按图集顺序查看带编号的每一帧，点缩略图定位。手动切换按分包和清单行序播放，只加载当前图集，跳过缺失或无法解码的动作。卸载当前包后回到待机。
+从[开合跳](index.html#StarJump/all)开始，可在预览页按主题选动作，再选完整播放、进入、循环或收尾。原有主题按帧表播放进入、指定次数的循环和收尾。场景新作按帧表区分单次与循环。单次动作完整播放一遍，可循环的中段默认预览三轮。怪猎仍预览三轮。纯循环只播放本体。打开「全帧」可按图集顺序查看带编号的每一帧，点缩略图定位。手动切换按分包和清单行序播放，只加载当前图集，跳过缺失或无法解码的动作。卸载当前包后回到待机。
 
 构建时合并各包的图集和帧表。上表中的安装目录均位于 `Pet/Extensions/`。每卷不超过 200 MB。下载器按版本清单逐卷校验并合并，在所有图集通过 SHA-256 核对后写入帧表。
 
-当前开发版的桌宠扩展在启动宿主或打开扩展列表时迁入 `Pet/Extensions/`。已存在的同名文件不会被覆盖。遇到文件占用或帧表版本冲突，原文件留在原处。主程序安装和更新只携带 9 张内置图集。
+当前开发版的桌宠扩展在启动宿主或打开扩展列表时迁入 `Pet/Extensions/`。已存在的同名文件不会被覆盖。遇到文件占用或帧表版本冲突，原文件留在原处。主程序安装和更新只携带 11 张内置图集。
 
 已安装的 `Chibi1`、`Chibi2`、混装主题 `Actions01`～`Actions20` 和旧专用目录保留兼容，无需手工改名。宿主优先读取已安装的新包，过滤重复与已下架的动作。按类别升级或卸载只清理归属该类的旧图集，其他类仍要使用的图集和帧表会保留。导出时优先使用已完整安装的新包。
+
+循环须按[接缝验收规则](Agent.md#6-验收与重画)检查中段首尾的耳位、重心和道具。无法自然接回时，次数填 1，并移出 `@loop` 和持续等待段。
 
 各主题与扩展包的 `actions.tsv` 用 UTF-8 无 BOM、LF 换行，按制表符分九列。依次填写英文标识、列数、帧率、进入帧数、循环帧数、循环次数、收尾帧数、按屏幕位置镜像（0 或 1）和中文名。标识在各包间唯一，文件名为 `RMT_英文标识.webp`。各段顺序排列，末行空位透明，停顿由原画占用多个播放帧表示。原画和清单修改后在仓库根目录执行下列命令。
 
@@ -107,6 +115,37 @@ python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
 ```
 
 场景清单 [scenes.tsv](scenes.tsv) 每行四列，分别为主题名、场景标识、场景名及用逗号分隔的动作标识。第一条命令同步离线预览索引 `actions.js`、下载清单 `Main/Util/PetActionPacks.ahk`、宿主动作及场景表 `Plugins/PetHost/LegacyActions.h` 和分发资源表。变更动作标识或场景顺序后运行 `Plugins/PetHost/build.bat` 重建宿主。第二条检查图集规格与登记内容并在本地生成 ZIP。只打包外设动画时，在第二条命令末尾加 `--packs Mini`。发布脚本使用相同的打包方式。
+
+## 怪猎
+
+[怪猎·交互](Q版/主题/猎装互动/actions.tsv)和怪猎·动作可独立安装。交互包包含 24 组场景，每组 2 个动作。语音、拖动等持续操作按开始和结束衔接，问候等对话从两个动作中选择。Q 版模式只读取普通扩展，怪猎模式只读取猎装互动和狩猎动作，显示全部时两个系列均可参与。
+
+[怪猎动作表](Q版/主题/怪猎/actions.tsv)收录 100 个独立短片。每条都让若梦兔与一只原创怪物同场，起手、接触和双方反应在同一图集内完成。比如[居合升刃](index.html#HuntDraw/all)先纳刀等岩冠飞龙冲来，迎击穿身后才亮红刃。桌面保持透明，环境通过怪物、道具和地形局部表现。
+
+| 武器 | 招式预览 |
+| --- | --- |
+| 太刀 | [居合升刃](index.html#HuntDraw/all)、[登龙兜割](index.html#HuntHelm/all)、[樱花铁虫气刃斩](index.html#HuntSakura/all)、[神威居合](index.html#HuntSacred/all)、[见切回斩](index.html#HuntForesight/all)、[水月架势](index.html#HuntMoon/all) |
+| 大剑 | [真蓄力斩](index.html#HuntTrue/all)、[大剑肩撞](index.html#HuntTackle/all)、[大剑防御](index.html#HuntGuard/all)、[角力推返](index.html#HuntClash/all)、[相杀上捞](index.html#HuntOffset/all) |
+| 片手剑 | [下坠盾击](index.html#HuntBash/all)、[灭·昇龙击](index.html#HuntUpper/all)、[滑行斩](index.html#HuntSlide/all)、[盾击三连](index.html#HuntKnock/all) |
+| 双刀 | [双刀乱舞](index.html#HuntTwin/all)、[铁虫斩丝](index.html#HuntSpin/all)、[鬼人空舞](index.html#HuntVault/all)、[螺旋斩](index.html#HuntSpiral/all)、[胧翔避爪](index.html#HuntShroud/all) |
+| 大锤 | [蓄力上捞](index.html#HuntLift/all)、[天地大冲撞](index.html#HuntCrater/all)、[水面击](index.html#HuntParry/all)、[铁虫回旋攻击](index.html#HuntMill/all) |
+| 狩猎笛 | [震打回响](index.html#HuntEcho/all)、[旋律拍击](index.html#HuntSlap/all)、[共鸣音珠](index.html#HuntBead/all)、[笛身敲打](index.html#HuntSmash/all) |
+| 长枪 | [防反突刺](index.html#HuntLance/all)、[锚泊蓄能](index.html#HuntAnchor/all)、[盾牌冲锋](index.html#HuntCharge/all)、[精准防御十字扫](index.html#HuntSweep/all)、[流转突刺](index.html#HuntZig/all) |
+| 铳枪 | [全弹发射](index.html#HuntShell/all)、[爆风突进](index.html#HuntJet/all)、[地裂斩](index.html#HuntHeat/all)、[冷却斩](index.html#HuntHail/all)、[防御装填](index.html#HuntReload/all) |
+| 斩斧 | [零距离解放](index.html#HuntZero/all)、[飞翔龙剑](index.html#HuntSoar/all)、[金刚连斧](index.html#HuntGambit/all)、[突进纵斩](index.html#HuntOverhead/all) |
+| 盾斧 | [盾斧超解](index.html#HuntBurst/all)、[完全充能反击](index.html#HuntPhial/all)、[高压属性斩](index.html#HuntSwordBoost/all)、[高压回填斩](index.html#HuntSaw/all)、[击斧跳跃](index.html#HuntHopper/all) |
+| 操虫棍 | [降龙俯冲](index.html#HuntDive/all)、[猎虫采红](index.html#HuntExtract/all)、[突进回旋斩](index.html#HuntRound/all)、[飞圆斩](index.html#HuntTwister/all) |
+| 弓 | [龙之箭](index.html#HuntBow/all)、[闪身箭斩](index.html#HuntDodgebolt/all)、[飞翔瞪射](index.html#HuntAerial/all)、[刚射绝](index.html#HuntStunShot/all) |
+| 轻弩 | [起爆龙弹](index.html#HuntMine/all)、[扇旋跳跃](index.html#HuntFan/all)、[垫步速射](index.html#HuntSidestep/all)、[扇旋移动](index.html#HuntFlank/all) |
+| 重弩 | [机关龙弹](index.html#HuntHeart/all)、[反制射击](index.html#HuntCounterShot/all)、[狙击龙弹](index.html#HuntSnipe/all)、[重弩近身攻击](index.html#HuntHilt/all) |
+
+| 参考作品 | 场景与预览 |
+| --- | --- |
+| 世界 | [林地采蜜](index.html#HuntHoney/all)、[泥沼洗甲](index.html#HuntWater/all)、[洞穴光苔](index.html#HuntLight/all) |
+| 荒野 | [红砂角蜥弱点](index.html#HuntFocus/all)、[钩索摘果](index.html#HuntFruit/all)、[营地遇袭](index.html#HuntTent/all) |
+| 崛起 | [翔虫受身](index.html#HuntFall/all)、[操龙急转](index.html#HuntRein/all)、[团子试吃](index.html#HuntDango/all) |
+| 曙光 | [神威居合](index.html#HuntSacred/all)、[沙地螺旋斩](index.html#HuntSpiral/all)、[铁虫斩丝](index.html#HuntSpin/all) |
+| 冰原 | [飞翔爪上身](index.html#HuntClaw/all)、[全弹撞冰壁](index.html#HuntWall/all)、[暖炉解冻](index.html#HuntThaw/all) |
 
 ## Q 版播放标签
 
@@ -119,33 +158,38 @@ python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
 | 22:00～次日 06:00 | `Night` | 趴着看书、一起观星、打瞌睡 |
 | 其余空闲机会 | `General` | 明确标注通用的独立动作与完整场景 |
 
-[tags.tsv](tags.tsv) 使用 UTF-8 无 BOM、LF 换行，按制表符分列。第一列为入口 ID，第二列为逗号分隔的标签。例如 `Read` 标有 `General,Lunch,Night`，`Mood1` 标有 `Double1,Double3`。日常连播填写 [scenes.tsv](scenes.tsv) 的场景 ID，内部片段不单独抽选。持续互动另填第三列片段顺序、第四列正常收尾，等待时只循环最后一段的中段。`@loop` 列出允许中键持续点播、自动播放可延长的片段。天气、体感和负载标签与动作 ID 相同，按帧表轮数播放，只在对应情景触发。
+[tags.tsv](tags.tsv) 使用 UTF-8 无 BOM、LF 换行，按制表符分列。第一列为入口 ID，第二列为逗号分隔的标签。例如 `Read` 标有 `General,Lunch,Night`，`Mood1` 标有 `Double1,Double3`。日常连播填写 [scenes.tsv](scenes.tsv) 的场景 ID，内部片段不单独抽选。持续互动另填第三列片段顺序、第四列正常收尾，等待时只循环最后一段的中段。`@loop` 列出允许中键持续点播、自动播放可延长的片段。天气、体感和负载标签通常与动作 ID 相同，雨靴踩水和雨滴落掌共用 Rain，按帧表轮数播放，只在对应情景触发。
 
 变更标签后运行 `python -B Scripts/SyncPetActions.py --update` 和 `Plugins/PetHost/build.bat`。标签随宿主编译，现有扩展不必重新下载。触发条件、优先级和恢复规则见[桌宠动画播放设计](../Docs/桌宠动画播放设计.md)。
 
 ## 天气、身体状态与电脑负载
 
-更新「Q版 · 桌面互动」即可使用下列动作。预览和实机使用相同图集，审片时中段固定播放三轮。
+更新「Q版 · 桌面互动」即可使用下列动作。预览和实机使用相同图集，可循环的中段审片时播放三轮。
 
 | 情景 | 触发条件 | 动画 |
 | --- | --- | --- |
-| 下雨、下雪、天晴 | 在桌宠对话中说「外面下雨了」「下雪了」「天晴了」，或启用天气查询 | [雨滴落掌](index.html#Rain/all)、[捧雪轻吹](index.html#Snow/all)、[迎光舒展](index.html#Sunny/all) |
-| 天冷、天热 | 说「今天好冷」「好热啊」，或查询到气温 ≤ 5 °C、≥ 30 °C | [抱肩打颤](index.html#Cold/all)、[西瓜扇消暑](index.html#Hot/all) |
-| 感冒、饥饿 | 说「我感冒了」「肚子好饿」。饭点的饥饿提示还可接开饭或喝茶 | [手帕喷嚏](index.html#Sick/all)、[肚子咕咕](index.html#Hungry/all) |
+| 下雨、下雪、天晴 | 在桌宠对话中说「外面下雨了」「下雪了」「天晴了」，或在开启在线功能并允许定位时自动查询 | [雨靴踩水](index.html#RainBoot/all)、[雨滴落掌](index.html#Rain/all)、[捧雪轻吹](index.html#Snow/all)、[迎光舒展](index.html#Sunny/all) |
+| 天冷、天热 | 说「今天好冷」「好热啊」，或查询到气温 ≤ 5 °C、≥ 30 °C | [搓手哈气](index.html#WarmHands/all)、[抱肩打颤](index.html#Cold/all)、[西瓜扇消暑](index.html#Hot/all) |
+| 感冒、饥饿 | 说「我感冒了」「肚子好饿」。饭点的饥饿提示还可接开饭或喝茶 | [手帕喷嚏](index.html#Sick/all)、[空碗讨饭](index.html#EmptyBowl/all)、[肚子咕咕](index.html#Hungry/all) |
 | CPU、GPU 忙碌 | 系统 CPU 或最忙的 GPU 引擎连续三个 5 秒采样区间占用 ≥ 95%，降到 80% 以下后才可再次触发 | [芯片烫手](index.html#CpuBusy/all)、[显卡大风](index.html#GpuBusy/all) |
 
-「天气城市」默认为空。装好「Q版 · 桌面互动」并开启「在线功能」后，填写城市即可使用 [Open-Meteo](https://open-meteo.com/) 的首个匹配地点查询天气，不自动定位。中文地名无结果时会尝试加上或去掉末尾的「市」。雨雪优先，其次判断冷热，晴天只在白天触发。每 45 分钟更新，同样的天气至少间隔 3 小时。清空城市即可关闭查询。隐藏桌宠或将频率设为 0 时，暂停查询和负载采样。
+开启在线功能且 Windows 允许定位时，桌宠会向 Open-Meteo 发送保留一位小数的经纬度查询天气。关闭定位后仍可通过对话触发天气动作。雨雪优先，其次判断冷热，晴天只在白天触发。每 45 分钟更新，同样的天气至少间隔 3 小时。隐藏桌宠或将频率设为 0 时，暂停查询和负载采样。
 
 ## Q 版互动与连播
 
-[场景新作](index.html#scene-actions/all)收录 109 个新动作。点下表中的场景名可从第一段开始联播，进入一次、本体三轮、收尾一次，最后停在末帧。「全帧」按图集顺序列出画格，点击可定位。旧动作作为前作接入时不重复计数。
+[场景新作](index.html#scene-actions/all)收录 231 个动作。点下表中的场景名可从第一段开始联播，单次片段播一遍，可循环片段进入一次、中段三轮、收尾一次，最后停在末帧。「全帧」按图集顺序列出画格，点击可定位。旧动作作为前作接入时不重复计数。
 
 | 主题 | 场景 | 扩展 |
 | --- | --- | --- |
-| 31 · 桌面互动 | [点击回应](index.html#scene/Touch/all)、[小情绪](index.html#scene/Mood/all)、[处理任务](index.html#scene/Task/all)、[执行指令](index.html#scene/Cmd/all)、[拖拽移动](index.html#scene/Drag/all)、[语音唤醒](index.html#scene/Wake/all)、[语音输入](index.html#scene/Hear/all)、[语音回答](index.html#scene/Speak/all)、[对话回答](index.html#scene/Chat/all)、[思考任务](index.html#scene/Think/all)、[消息通知](index.html#scene/Alert/all)、[晴雨飘雪](index.html#scene/Weather/all)、[冷暖关怀](index.html#scene/Comfort/all)、[能量告急](index.html#scene/Energy/all) | Q版 · 桌面互动 |
+| 31 · 桌面互动 | [点击回应](index.html#scene/Touch/all)、[小情绪](index.html#scene/Mood/all)、[处理任务](index.html#scene/Task/all)、[执行指令](index.html#scene/Cmd/all)、[拖拽移动](index.html#scene/Drag/all)、[语音唤醒](index.html#scene/Wake/all)、[语音输入](index.html#scene/Hear/all)、[语音回答](index.html#scene/Speak/all)、[对话回答](index.html#scene/Chat/all)、[思考任务](index.html#scene/Think/all)、[消息通知](index.html#scene/Alert/all)、[晴雨飘雪](index.html#scene/Weather/all)、[冷暖关怀](index.html#scene/Comfort/all)、[能量告急](index.html#scene/Energy/all)、[早安问候](index.html#scene/SaluteHi/all)、[欢迎回来](index.html#scene/HomeAgain/all)、[出门道别](index.html#scene/Farewell/all)、[收到感谢](index.html#scene/Grateful/all)、[听到夸奖](index.html#scene/Compliment/all)、[鼓劲加油](index.html#scene/RootFor/all)、[低落安慰](index.html#scene/BlueMood/all)、[生日祝福](index.html#scene/BirthdayWish/all)、[口渴补水](index.html#scene/Thirsty/all)、[晚安道别](index.html#scene/SleepWell/all) | Q版 · 桌面互动 |
 | 32 · 相伴时光 | [一起学习](index.html#scene/Study/all)、[一起听音乐](index.html#scene/Listen/all)、[一起看电影](index.html#scene/Cinema/all)、[一起工作](index.html#scene/Work/all)、[一起画画](index.html#scene/Draw/all)、[一起唱歌](index.html#scene/Sing/all)、[一起跳舞](index.html#scene/Dance/all)、[一起喝茶](index.html#scene/Tea/all)、[一起园艺](index.html#scene/Garden/all)、[一起观星](index.html#scene/Stars/all) | Q版 · 桌面互动 |
 | 33 · 悠闲日常 | [读书时光](index.html#scene/ReadTime/all)、[玩游戏](index.html#scene/Game/all)、[桌边跑酷](index.html#scene/Parkour/all)、[开饭啦](index.html#scene/Meal/all)、[日常锻炼](index.html#scene/Fit/all)、[小池垂钓](index.html#scene/Fish/all)、[修理工坊](index.html#scene/Fix/all)、[午后小憩](index.html#scene/Nap/all)、[照顾小狗](index.html#scene/Pup/all)、[折纸冒险](index.html#scene/Origami/all) | Q版 · 休闲生活 |
+| 35 · 手作生活 | [陶艺小铺](index.html#scene/Pottery/all)、[阳光洗衣](index.html#scene/Laundry/all)、[爆米花摊](index.html#scene/PopCorn/all) | Q版 · 休闲生活 |
+| 36 · 体能挑战 | [彩带体操](index.html#scene/RibbonGym/all)、[踏板训练](index.html#scene/BoxStep/all)、[哑铃挑战](index.html#scene/ClubBell/all) | Q版 · 运动竞技 |
+| 37 · 秘境探索 | [雷云祭坛](index.html#scene/RuneDrum/all)、[冰晶花园](index.html#scene/IceSeed/all)、[浮空宝匣](index.html#scene/SkyKey/all) | Q版 · 奇幻冒险 |
+| 38 · 猎装互动 | [点击回应](index.html#scene/RangerTouch/all)、[小情绪](index.html#scene/RangerMood/all)、[处理任务](index.html#scene/RangerTask/all)、[执行指令](index.html#scene/RangerCmd/all)、[拖拽移动](index.html#scene/RangerDrag/all)、[语音唤醒](index.html#scene/RangerWake/all)、[语音输入](index.html#scene/RangerHear/all)、[语音回答](index.html#scene/RangerSpeak/all)、[对话回答](index.html#scene/RangerChat/all)、[思考任务](index.html#scene/RangerThink/all)、[消息通知](index.html#scene/RangerAlert/all)、[晴雨飘雪](index.html#scene/RangerWeather/all)、[冷暖关怀](index.html#scene/RangerComfort/all)、[能量告急](index.html#scene/RangerEnergy/all)、[早安问候](index.html#scene/RangerSaluteHi/all)、[欢迎回来](index.html#scene/RangerHomeAgain/all)、[出门道别](index.html#scene/RangerFarewell/all)、[收到感谢](index.html#scene/RangerGrateful/all)、[听到夸奖](index.html#scene/RangerCompliment/all)、[鼓劲加油](index.html#scene/RangerRootFor/all)、[低落安慰](index.html#scene/RangerBlueMood/all)、[生日祝福](index.html#scene/RangerBirthdayWish/all)、[口渴补水](index.html#scene/RangerThirsty/all)、[晚安道别](index.html#scene/RangerSleepWell/all) | 怪猎 · 交互 |
 
+- 在桌宠对话中说「早安」「我回来了」「我出门了」「谢谢」「你真棒」「加油」「我好难过」「生日快乐」「我渴了」「晚安」，每类随机回应一个动作，每类有三个候选。
 - 安装「Q版 · 桌面互动」后，点击头顶、面颊、手边或脚边会得到不同回应。在回应结束前再点同一处，重复摸头或击掌会开心起跳，重复戳脸会叉腰赌气，重复点脚会眼泪打转。拖动时从提起接到摆腿，松手落地。中键可单独点播各段。
 - 宏连续运行 300 毫秒后接令。任务、对话和语音动画跟随操作阶段，提醒来自警告、倒计时和新活动。进行中的业务每 20 秒同步一次。60 秒未收到更新时退出动画，不影响业务。只有正在前台的动作正常完成时才播对应收尾。
 - 日常动作共用最近 8 个入口的记录，每次连播上限为 75 秒。缺必要片段时排除整组，旧包只有可独播的前作时仍可播放。打断后放弃日常连播，仍在进行的业务恢复最新阶段的中段，持续点播按原进度恢复。
@@ -154,10 +198,10 @@ python -B Scripts/SyncPetActions.py --check --output Test/output/PetActions
 
 双击 [index.html](index.html) 即可在浏览器中预览，无需联网或启动 RMT。请保留网页和各动作目录的相对位置。
 
-预览页共 371 项。七个扩展合计 366 个动作，其中足球射门分为带球奔跑和射门两项预览。另有待机呼吸、坐姿休息、向左走动、向右走动 4 项内置动作。外设动画附加在原有列表末尾，原编号保持不变。
+预览页共 595 项。九个扩展合计 588 个动作，其中足球射门分为带球奔跑和射门两项预览。另有待机呼吸、坐姿休息、向左走动、向右走动、赤巾巡林、霜鳞守望 6 项内置动作。外设动画附加在原有列表末尾，原编号保持不变。
 
 - 「动画筛选」默认只显示未选项目。左右走动分方向查看，带球和射门也可分开查看。Q 版待机可切换外设尺寸，两个尺寸共用一个标记。
-- 在风格下拉框中选「新增 Q 版」，可筛选主题 26～33 的 149 个动作。直接打开[新增 Q 版](index.html#new-chibi)时，优先显示未选项。整批标记完后再打开链接，优先显示待调整项，没有待调整项时显示整批动作。
+- 在风格下拉框中选「新增 Q 版」，可筛选主题 26～38 的 371 个动作。直接打开[新增 Q 版](index.html#new-chibi)时，优先显示未选项。整批标记完后再打开链接，优先显示待调整项，没有待调整项时显示整批动作。
 - 选「重绘动作」可复审[耳机摇摆](index.html#BeatSway/all)和[芭蕾展翅](index.html#Arabesque/all)。
 - 可按风格、扩展包、主题或名称缩小范围。按 ↑ 或 ↓ 切换，按 1、2、3 分别标记 OK、PASS、待调整。标记后自动移出未选列表。可按 Ctrl + Z 撤销，或进入对应分类修改、取消标记。
 - 标记保存在当前浏览器本机，换浏览器或移动网页前可导出 JSON。重绘动作按版本保存标记，旧版标记保留在本机，导入旧 JSON 不会覆盖重绘版评分。标记只用于筛选，不会删图或改变安装包、随机播放范围。

@@ -191,11 +191,14 @@ class RmtExtensionCatalog {
         this.MigratePetRoot()
         root := this.PetRoot()
         categories := Map("ChibiTouch", GetLang("桌面互动"), "ChibiLife", GetLang("休闲生活"),
-            "ChibiSport", GetLang("运动竞技"), "ChibiQuest", GetLang("奇幻冒险"))
+            "ChibiSport", GetLang("运动竞技"), "ChibiQuest", GetLang("奇幻冒险"),
+            "ChibiHuntTouch", GetLang("交互"), "ChibiHunt", GetLang("动作"))
         descriptions := Map("ChibiTouch", GetLang("共 {} 个动作，含点击、拖拽、语音互动和趴读。"),
             "ChibiLife", GetLang("共 {} 个动作，含瞌睡、乐器演奏和动物陪伴。"),
             "ChibiSport", GetLang("共 {} 个动作，含运动训练、对战和街机挑战。"),
             "ChibiQuest", GetLang("共 {} 个动作，含魔法、寻宝和星际冒险。"),
+            "ChibiHuntTouch", GetLang("共 {} 个猎装动作，含点击、拖拽和语音互动。"),
+            "ChibiHunt", GetLang("共 {} 个动作，展现狩猎旅途。"),
             "Mini", GetLang("共 {} 个动作，含跳键、追逐光标和摇杆瞄准。"),
             "Anime1", GetLang("含足球射门，共 {} 个动作。"),
             "Anime2", GetLang("含居合斩，共 {} 个动作。"))
@@ -204,7 +207,7 @@ class RmtExtensionCatalog {
             if peripheral
                 title := GetLang("键盘、鼠标和手柄")
             else if (categories.Has(pack.folder))
-                title := GetLang("Q版") " · " categories[pack.folder]
+                title := (InStr(pack.folder, "ChibiHunt") == 1 ? GetLang("怪猎") : GetLang("Q版")) " · " categories[pack.folder]
             else
                 title := GetLang("动漫") " · " Format(GetLang("扩展 {}"), SubStr(pack.folder, -1))
             description := Format(descriptions[pack.folder], pack.count)

@@ -147,7 +147,7 @@ class ProcessManageGui {
         this.ui.OnEvent("BtnEditProcessWindow", "Click", XamlWin.BindCurrent(this, "_EditWindowBinding"))
         this.ui.OnEvent("MatchBy", "SelectionChanged", XamlWin.BindCurrent(this, "_OnMatchByChanged"))
         this.ui.OnEvent("Action", "SelectionChanged", XamlWin.BindCurrent(this, "_OnActionChanged"))
-        BindCmdEditorChrome(this.ui, "#指令手册/进程", XamlWin.BindCurrent(this, "Preview"))
+        BindCmdEditorChrome(this.ui, 10026, "#指令手册/进程", XamlWin.BindCurrent(this, "Preview"))
     }
 
     _Pair(body) => body.Add("Grid").MinHeight(36).Cols("*", "16", "*")

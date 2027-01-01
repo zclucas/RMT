@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 #Include ..\Shared\OfficialLanguages.ahk
+#Include Compatv1-3F9.ahk
 #Include XamlText.ahk                 ; EscapeXamlXml：本文件第 32 行直接用，不能等 XAML 库
 global MainSoftData                ; 在 GlobalUtil.ahk 中由 MainConfig() 赋值
 LangKeyMap := Map()
@@ -41,7 +42,7 @@ LangCmdKeyArr := [
     "自动（50种语言）", "高精度模型，统一识别50种语言", "均衡模型，统一识别50种语言", "当前模型", "使用模型",
     "自动（49种语言）", "请在 OCR 页下载识别语言包。", "统一识别49种语言，不含日语", "Tesseract 识别语言包", "使用本地已下载的 .traineddata 语言包进行识别，需先在插件中心获取对应语言文件。", "刷新 OCR 引擎和识别语言", "已刷新 OCR 引擎和识别语言", "OCR 组件缺失，请在扩展与下载中检查安装。", "{} 不可用，临时使用 {}。",
     "扩展", "扩展与下载", "全部", "模型", "其他", "驱动", "翻译模型", "视觉推理组件，模型需自行导入", "打开下载缓存", "下载大小", "已占用", "下载大小暂不可用",
-    "获取版本更新、若小兔、扩展下载", "更新、若小兔与扩展下载", "请在“设置”中勾选“在线功能”后使用扩展下载。", "在线功能未开启，是否开启在线功能并下载？",
+    "获取版本更新、若小兔、扩展下载。系统允许定位时，桌宠会向 Open-Meteo 发送粗略位置查询天气。", "更新、若小兔与扩展下载", "请在“设置”中勾选“在线功能”后使用扩展下载。", "在线功能未开启，是否开启在线功能并下载？",
     "共 {} 项扩展，已安装 {} 项", "扩展解压失败，请重试", "语音模型", "核心组件", "键鼠输入", "提示音", "虚拟手柄", "界面引擎", "图像识别与抓图", "OCR（RapidOCR）", "OCR（Tesseract）", "键鼠驱动", "YOLO 视觉检测", "本地翻译组件", "界面图标",
     "翻译超时(ms)", "本地与 AI 通道共用，范围 1000～3600000 毫秒。", "下载管理", "管理下载", "打开下载目录", "打开目录",
     "共 {} 个下载任务，{} 个进行中", "排队中", "下载中", "已完成", "失败", "已取消", "取消", "重试",
@@ -449,6 +450,8 @@ GetCommandKey(name) {
 RmtCommandCategoryKey(value) => GetConfigKey(value, ["全部", "输入控制", "界面显示", "宏控制", "调试", "软件自身"])
 
 RmtCommandActionKey(value) {
+    if (previous := Compat13_RmtAction(value))
+        return previous
     ; 旧版内联指令可能保存当时语言包的显示文本。
     switch Trim(value) {
         case "打开界面窗口", "UI Fenster öffnen", "Open UI Window", "Abrir ventana UI",

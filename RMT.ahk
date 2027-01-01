@@ -5,6 +5,9 @@ global RMT_VERSION := "1.3F10"
 ; 当前版本统计起点为 v1.3F7 最后一次提交（4898b4b0）后一秒，使用 UTC。
 global RMT_VERSION_START_UTC := "20261220094410"
 #Include Main\Util\LogUtil.ahk
+#Include Main\Shared\StandaloneXaml.ahk
+StandaloneXaml.OnError := RuntimeXamlFailure
+StandaloneXaml.Fallback := RuntimeAhkPrompt
 RMTLogStartup("检查目录与更新状态", RMT_VERSION)
 if (RmtUpdateIsRunning() || !CheckStartupDirectory(RmtPaths.Script()) || RmtUpdateRecoverAtStartup()) {
     RMTLogStartup("目录或更新检查要求退出")
@@ -30,7 +33,7 @@ if (!EnsureSingleInstance()) {
     ExitApp()
 }
 
-; 启动前环境预检：KB4474419 / .NET，用原生界面，必须先于引擎加载
+; 启动前环境预检：KB4474419 / .NET，使用独立弹窗，必须先于引擎加载
 RMTLogStartup("检查运行环境与 .NET")
 if (!RuntimePrecheck()) {
     RMTLogStartup("环境预检未通过，退出")
@@ -38,6 +41,7 @@ if (!RuntimePrecheck()) {
 }
 RMTLogStartup("检查图标字体")
 IconFontStartupCheck()      ;缺失时先补齐字体，再启动 WPF，避免首次启动缓存缺字结果
+StandaloneXaml.Fallback := 0
 FeedbackDiagnostics.Init()
 RMTLogStartup("预热 WPF 引擎")
 XAMLHost.Prewarm()

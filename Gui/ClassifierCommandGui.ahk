@@ -106,7 +106,7 @@ class ClassifierCommandGui {
         this.ui.OnEvent("BtnOk", "Click", XamlWin.BindCurrent(this, "OnClickSureBtn"))
         this.ui.OnEvent(this.ChoiceField, "SelectionChanged", XamlWin.BindCurrent(this, "OnChoiceChanged"))
         this._BindFields()
-        BindCmdEditorChrome(this.ui, "#指令手册/" (this.HelpTopic == "" ? this.CmdKey : this.HelpTopic), this._PlayAction())
+        BindCmdEditorChrome(this.ui, this.VideoTopic, "#指令手册/" (this.HelpTopic == "" ? this.CmdKey : this.HelpTopic), this._PlayAction())
     }
 
     _FitToContent() {
@@ -333,6 +333,7 @@ class WindowControlGui extends ClassifierCommandGui {
     _autoRemark := ""
     _pickHotkeys := []
     F1Glyph := Chr(0xE707)
+    VideoTopic := 10041
     CmdKey := "控件操作"
     ChoiceField := "ActionType"
     Choices := WindowControl.Actions
@@ -587,6 +588,7 @@ class ControlInfoGui extends WindowControlGui {
         XamlWin.OpenNoWait(this.ui, "", XamlWin.Owner(this))
     }
 
+    VideoTopic := 10042
     CmdKey := "控件信息"
     Choices := WindowControl.InfoActions
     HasErrorField := false
@@ -1568,6 +1570,7 @@ class WindowControlPickOverlay {
 }
 
 class AiDecisionGui extends ClassifierCommandGui {
+    VideoTopic := 10043
     CmdKey := "AI判断"
     ChoiceField := "Source"
     Choices := AiDecision.Sources

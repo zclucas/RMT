@@ -6,6 +6,17 @@
 ; 窗口骨架与主题配置、快捷键编辑一致：XAML_TEMPLATE + 标题栏 + BgColor 内容区。
 ; =============================================================================
 class RmtDialog {
+    ; 固定大小的弹窗只用 XAML 标题栏。拖动区和客户区由引擎按实际控件位置区分。
+    static WindowTemplate(titleHeight, startup := false, resources := "") {
+        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        tmp := StrReplace(tmp, "%ResizeMode%", "NoResize")
+        tmp := RegExReplace(tmp, "s)<WindowChrome\.WindowChrome>.*?</WindowChrome\.WindowChrome>", "")
+        resources .= '<sys:Boolean x:Key="RmtXamlCaptionOnly">True</sys:Boolean>'
+        if (startup)
+            resources .= '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>'
+        return StrReplace(tmp, "%resources%", resources)
+    }
+
     ; 单按钮提示（确定）
     static Info(msg, title := "", owner := 0) {
         owner := RmtDialog._NormalizeOwner(owner)
@@ -39,8 +50,8 @@ class RmtDialog {
             return this._Show(msg, title, [yes, GetLang("否")], Chr(0xE9CE), "{DynamicResource Accent}",
                 0, "", 0, 0, defaultIdx, 0, true) == yes
         } catch as e {
-            try RMTLogUi("启动", title " 改用系统弹窗 " e.Message, RMT_LV_WARN)
-            return MsgBox(msg, title, "YesNo Icon? Default" defaultIdx) == "Yes"
+            try RMTLogUi("启动", title " 弹窗未能显示 " e.Message, RMT_LV_ERROR)
+            return ""  ; 未显示时没有用户选择，下次启动再询问。
         } finally {
             try RMTLogUi("启动", "结束确认 " title, RMT_LV_INFO)
         }
@@ -81,9 +92,12 @@ class RmtDialog {
         main := XAML_Generator("Grid").Background("{DynamicResource BgColor}").TextElement_FontSize(fs)
         if (ff != "")
             main.TextElement_FontFamily(ff)
-        main.Rows("30", "Auto", "48")
-        XAMLHost.AddTitleBar(main, title, "30", "BtnClosePanel", "DialogTitle", Chr(0xE70F), "{DynamicResource Accent}")
-        body := main.Add("StackPanel").Grid_Row(1).Margin("22,16,22,6")
+        display := XAMLHost.EditorDisplay(owner)
+        winW := Min(Floor(display.WorkWidth - 24), Ceil(420 * Max(1, XAMLHost.GetUiScale())))
+        main.Rows("30", "*", "Auto")
+        XAMLHost.AddTitleBar(main, title, "30", "BtnClose", "DialogTitle", Chr(0xE70F), "{DynamicResource Accent}")
+        body := main.Add("ScrollViewer").Grid_Row(1).HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Auto")
+            .Add("StackPanel").Margin("22,16,22,6")
         body.Add("TextBlock").Text(String(prompt)).Foreground("{DynamicResource TextMain}").TextWrapping("Wrap").Margin("0,0,0,10")
         input := body.Add("TextBox").Name("InputValue").Text(String(defaultValue)).Height(34).MinHeight(34)
             .Padding("6,0,18,0").VerticalContentAlignment("Center")
@@ -96,19 +110,17 @@ class RmtDialog {
             .Add("ScrollViewer").Name("PART_ContentHost").VerticalAlignment("{TemplateBinding VerticalContentAlignment}")
         ; 字段级错误就地显示：窗口是 SizeToContent=Height，出现时自动长高，不需要预先估算高度。
         body.Add("TextBlock").Name("InputError").Foreground("{DynamicResource ErrorColor}")
-            .TextWrapping("Wrap").MaxWidth("376").Margin("0,6,0,0").Visibility("Collapsed")
-        row := main.Add("StackPanel").Grid_Row(2).Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,4,0,10")
-        row.Add("Button").Name("BtnOk").Content(GetLang("确定")).Width(96).Height(34).IsDefault("True")
+            .TextWrapping("Wrap").MaxWidth(winW - 44).Margin("0,6,0,0").Visibility("Collapsed")
+        row := main.Add("WrapPanel").Grid_Row(2).HorizontalAlignment("Center").Margin("0,4,0,10")
+        row.Add("Button").Name("BtnOk").Content(GetLang("确定")).MinWidth(96).MinHeight(34).Margin("7,4,7,0").IsDefault("True")
             .Background("{DynamicResource ActionBg}").Foreground("{DynamicResource ActionText}")
             .BorderBrush("{DynamicResource ActionStroke}").BorderThickness("1").Cursor("Hand")
             .FocusVisualStyle("{DynamicResource GlobalFocusVisual}")
             .InjectResources(RmtDialog._PrimaryButtonStyle())
-        row.Add("Button").Name("BtnCancel").Content(GetLang("取消")).Width(96).Height(34).Margin("14,0,0,0").IsCancel("True").Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").Cursor("Hand")
-        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "30")
+        row.Add("Button").Name("BtnCancel").Content(GetLang("取消")).MinWidth(96).MinHeight(34).Margin("7,4,7,0").IsCancel("True").Background("{DynamicResource ControlBg}").Foreground("{DynamicResource TextMain}").Cursor("Hand")
+        tmp := RmtDialog.WindowTemplate("30")
         ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
-        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' RmtDialog._XmlEsc(title) '" ShowInTaskbar="False" Width="420" SizeToContent="Height"')
-        ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
-        ui.xaml := StrReplace(ui.xaml, "%resources%", "")
+        ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' RmtDialog._XmlEsc(title) '" ShowInTaskbar="False" Width="' winW '" MaxHeight="' Floor(display.WorkHeight - 24) '" SizeToContent="Height"')
         if (ff != "")
             ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' RmtDialog._XmlEsc(ff) '"')
         rec := { Done: false, OK: false, Value: String(defaultValue), HasErr: false }
@@ -123,16 +135,17 @@ class RmtDialog {
             ui.Update("InputValue", "BorderBrush", msg == "" ? "{DynamicResource InputStroke}" : "{DynamicResource ErrorColor}"))
         ui.OnEvent("Window", "Closing", (*) => (rec.Done := true))
         ui.OnEvent("Window", "LoadedHwnd", (*) => (XamlWin.OnLoadTheme(ui), RmtDialog._FocusSelect(ui, "InputValue")))
-        ui.OnEvent("BtnClosePanel", "Click", (*) => finish(false))
         ui.OnEvent("BtnCancel", "Click", (*) => finish(false))
         ; 确定（含 Enter，按钮是 IsDefault）：先校验，失败原地返回而不置 Done，窗口不关。
         ui.OnEvent("BtnOk", "Click", (*) => RmtDialog._AcceptInput(ui, rec, validate, finish, showErr))
         ; 输入变化即清错误态，避免红线挂到下一次提交；本来就没有错误时直接跳过。
         try ui.OnEvent("InputValue", "TextChanged", (*) => rec.HasErr ? showErr("") : "")
         ui._holdZOrder := true
-        if (!XamlWin.Open(ui, "", owner))
+        if (!XamlWin.OpenDialog(ui, owner)) {
+            try ui.Update("Window", "Close", "")
             return { Value: String(defaultValue), Result: "Cancel" }
-        while (!rec.Done && WinExist("ahk_id " ui.wpfHwnd))
+        }
+        while (!rec.Done && DllCall("user32\IsWindow", "Ptr", ui.wpfHwnd, "Int"))
             Sleep(50)
         if (rec.Done && rec.OK)
             return { Value: rec.Value, Result: "OK" }
@@ -298,23 +311,23 @@ class RmtDialog {
         buttonWidth := IsObject(sourceUrls) ? 58 * sourceUrls.Length + Max(64, Round(RmtDialog._LinePx(GetLang("取消"), fs) + 24)) : btnW * buttons.Length
         if (!bodyBuilder)
             winW := Min(640, winW)
-        ; 引擎会缩放按钮宽度，但窗口宽度及 Margin 不随之缩放。
-        ; 按放大后的按钮行兜底，且不受正文宽度上限裁切；缩小时保留原有留白。
-        winW := Max(winW, Ceil(buttonWidth * Max(1, XAMLHost.GetUiScale())) + gapX * Max(0, buttons.Length - 1) + 56)
-
+        display := XAMLHost.EditorDisplay(owner)
+        winW := Max(winW, buttonWidth + gapX * Max(0, buttons.Length - 1) + 56)
+        winW := Min(Floor(display.WorkWidth - 24), Ceil(winW * Max(1, XAMLHost.GetUiScale())))
         main := XAML_Generator("Grid").Name("RmtDialogRoot").Background("{DynamicResource BgColor}")
         if (fontFamily != "")
             main.TextElement_FontFamily(fontFamily)
         main.TextElement_FontSize(fs)
-        main.Rows(titleHeight, "Auto")
+        main.Rows(titleHeight, "*", "Auto")
 
-        XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClosePanel", "DialogTitle", iconChar, iconColor)
+        XAMLHost.AddTitleBar(main, title, titleHeight, "BtnClose", "DialogTitle", iconChar, iconColor)
 
         body := main.Add("Border").Grid_Row(1).Background("{DynamicResource BgColor}")
         ; 正文区给一个下限高度，单行提示也不会扁成一条
         if (!lay.Tall)
             body.MinHeight("96")
-        panel := body.Add("StackPanel").Margin(lay.Tall ? "14,14,14,14" : "22,20,22,18")
+        content := body.Add("ScrollViewer").HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Auto")
+        panel := content.Add("StackPanel").Margin(lay.Tall ? "14,14,14,4" : "20,16,20,4")
 
         if (bodyBuilder) {
             bodyBuilder.Call(panel)
@@ -333,8 +346,8 @@ class RmtDialog {
             msgTb := box.Add("TextBox").Name("DlgMsgText").Text(msg).Foreground("{DynamicResource TextMain}").FontSize(fs)
                 .Background("Transparent").BorderThickness("0").Padding("0")
                 .IsReadOnly("True").IsReadOnlyCaretVisible("True").AcceptsReturn("True")
-                .TextWrapping("Wrap").MaxHeight(440)
-                .HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Auto")
+                .TextWrapping("Wrap")
+                .HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Disabled")
                 .CaretBrush("{DynamicResource TextMain}")
             msgTb.InjectResources(roStyle)
             RmtDialog._AttachReadonlyCtxMenu(msgTb)
@@ -343,7 +356,10 @@ class RmtDialog {
             msgTb.FontFamily(fontFamily)
 
         PrimaryBtnStyle := RmtDialog._PrimaryButtonStyle()
-        btnRow := panel.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Center").Margin("0,18,0,2")
+        ; 自定义消息允许任意数量的按钮，极端情况下仍为正文留出空间。
+        footer := main.Add("ScrollViewer").Grid_Row(2).MaxHeight(Floor((display.WorkHeight - 54) * 0.65))
+            .HorizontalScrollBarVisibility("Disabled").VerticalScrollBarVisibility("Auto")
+        btnRow := footer.Add("WrapPanel").HorizontalAlignment("Center").Margin("8,0,8,14")
         okText := GetLang("确定")
         cancelText := GetLang("取消")
         loop buttons.Length {
@@ -352,14 +368,17 @@ class RmtDialog {
             isLast := (idx == buttons.Length)
             ; 多按钮弹窗统一使用操作按钮配色，最后一项仍保留 Esc 取消行为。
             isCancel := ((buttons.Length > 2) && isLast) || btnText == cancelText
-            gap := isLast ? "0" : ("0,0," gapX ",0")
             btnEl := btnRow.Add("Button").Name("Btn" idx)
                 .Background("{DynamicResource ActionBg}")
                 .Foreground("{DynamicResource ActionText}")
                 .FontWeight("Bold")
                 .BorderBrush("{DynamicResource ActionStroke}")
                 .BorderThickness("1")
-                .FontSize(fs).Cursor("Hand").Width(btnW).Height(34).Margin(gap)
+                .FontSize(fs).Cursor("Hand")
+            btnEl.Margin("8,6,8,0")
+            if !IsObject(sourceUrls)
+                btnEl.MinWidth(Min(btnW, Floor((winW - 36) / Max(1, XAMLHost.GetUiScale())))).MinHeight(34).Padding("12,4")
+            btnEl.Tag("RmtDialogChoice")
             if (btnText == okText || buttons.Length == 1 || (defaultIdx && idx == defaultIdx))
                 btnEl.IsDefault("True")
             if (isCancel)
@@ -374,15 +393,16 @@ class RmtDialog {
                 btnEl.Add("Grid", RmtDownloadSource.ContentXaml(sourceUrls[idx], idx == 1))
                 btnEl.InjectResources(RmtDownloadSource.ButtonStyle())
             } else {
-                btnEl.Content(btnText)
+                btnEl.Add("TextBlock").Text(btnText).TextWrapping("Wrap").TextAlignment("Center")
                 if (IsObject(sourceUrls))
                     btnEl.Width(Max(64, Round(RmtDialog._LinePx(btnText, fs) + 24)))
                 btnEl.InjectResources(PrimaryBtnStyle)
             }
         }
         if (IsObject(options))
-            panel.Add("CheckBox").Name("DialogSkip").Content(options.Checkbox)
+            panel.Add("CheckBox").Name("DialogSkip")
                 .Foreground("{DynamicResource TextMain}").HorizontalAlignment("Left").Margin("0,14,0,0")
+                .Add("TextBlock").Text(options.Checkbox).TextWrapping("Wrap")
 
         ; 落点写进 XAML：引擎揭盖时直接用 Left/Top，不再按「高 600」估，开窗就在正确位置。
         ; 尺寸仍由 SizeToContent 决定，estH 只参与算落点，估偏几像素不影响显示。
@@ -393,9 +413,10 @@ class RmtDialog {
             estH := 30 + 28 + Min(lay.Lines * lineH, 440) + 21 + 20 + 34
         if (IsObject(options))
             estH += 34
-        posAttr := XamlWin.PosAttr(winW, estH, owner)
+        posAttr := (startup ? "" : XamlWin.PosAttr(winW, Min(estH, display.WorkHeight - 24), owner))
+            . ' MaxHeight="' Floor(display.WorkHeight - 24) '"'
 
-        tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", titleHeight)
+        tmp := RmtDialog.WindowTemplate(titleHeight, startup, '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
         ui := XAMLHost(StrReplace(tmp, "%app%", main.ToString()), "", owner)
         ; 走与设置/编辑窗完全一致的管线（字号按 delta 缩放、标题栏补丁统一标题字号与关闭钮、视觉缩放），
         ; 因此不设 skipFontScale：正文声明基准字号→缩放到主题字号，标题由补丁强制为主题字号+2。
@@ -403,7 +424,6 @@ class RmtDialog {
         ; 与其它小弹窗（XamlWin.Create）统一：不置顶，属主已保证压在主窗口上方；
         ; 高度随内容（SizeToContent=Height），宽度按正文/按钮行算好。
         ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"', 'Title="' safeTitle '" ShowInTaskbar="' (startup ? "True" : "False") '"' posAttr ' Width="' winW '" SizeToContent="Height"')
-        ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
         ; 窗口自身底色从 Transparent 换成标题栏色：Viewbox 等比缩放留边时不会露出白条
         winEnd := InStr(ui.xaml, ">")
         if (winEnd) {
@@ -413,18 +433,11 @@ class RmtDialog {
         }
         if (fontFamily != "")
             ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' fontFamily '"')
-        ui.xaml := StrReplace(ui.xaml, 'CornerRadius="{DynamicResource WindowRadius}"', 'CornerRadius="{DynamicResource PanelRadius}"')
-        resources := '<CornerRadius x:Key="PanelRadius">8</CornerRadius>'
-        if (startup)
-            resources .= '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>'
-        ui.xaml := StrReplace(ui.xaml, '%resources%', resources)
 
         resultObj := { Button: "", Instance: ui, Options: options, ClickPoint: clickPoint }
         ownerDisabled := false
 
         ui.OnEvent("Window", "Closing", (state, ctrl, event) => RmtDialog._OnClosing(resultObj, owner))
-        ui.OnEvent("Window", "LoadedHwnd", (state, ctrl, event) => RmtDialog._OnLoad(ui, owner))
-        ui.OnEvent("BtnClosePanel", "Click", (state, ctrl, event) => RmtDialog._OnPick(ui, resultObj, "Closed", owner))
         if (IsObject(options)) {
             ui.OnEvent("DialogSkip", "Checked", (*) => options.Checked := true)
             ui.OnEvent("DialogSkip", "Unchecked", (*) => options.Checked := false)
@@ -437,7 +450,7 @@ class RmtDialog {
 
         RmtDialog._Trace("Show start owner=" owner " w=" winW " fs=" fs)
         ui._holdZOrder := !startup
-        if (!XamlWin.Open(ui, "", owner, startup ? 15000 : 0)) {
+        if (!XamlWin.OpenDialog(ui, owner, startup ? 15000 : 0)) {
             try ui.Update("Window", "Close", "")
             if (startup)
                 throw Error("未收到启动弹窗句柄")
@@ -477,11 +490,6 @@ class RmtDialog {
         }
         RmtDialog._Trace("Show done btn=" resultObj.Button)
         return resultObj.Button
-    }
-
-    static _OnLoad(ui, owner, state := "", ctrl := "", event := "") {
-        ; 落点已写进 XAML，这里不再挪窗口（挪了就是可见的跳动）
-        XamlWin.OnLoadTheme(ui)
     }
 
     static _OnClosing(resultObj, owner, state := "", ctrl := "", event := "") {

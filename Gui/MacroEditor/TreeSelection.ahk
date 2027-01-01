@@ -177,9 +177,11 @@
             try this.MacroTreeViewCon.Modify(itemID, "-Check")
             this.MultiSelectItems.Delete(itemID)
         }
+        TreeTargetPreview.SelectNode(this, isSelected ? itemID : 0)
     }
 
     ClearMultiSelection() {
+        TreeTargetPreview.Stop(this)
         if (!IsObject(this.MultiSelectItems))
             this.MultiSelectItems := Map()
         if (this.MultiSelectItems.Count == 0) {
