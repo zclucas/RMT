@@ -38,7 +38,7 @@ class SubMacroGui {
         this._macroTypes := []
         this._groupID := ""
         this._activeCall := ""
-        this._externalType := "触发宏"
+        this._externalType := "宏"
         this._targetType := ""
         try {
             this.Init(cmd)
@@ -189,26 +189,7 @@ class SubMacroGui {
     }
 
     static CanonicalMacroType(macroType, callKey := "") {
-        ; 启用、禁用的「宏」指具体条目，不是旧子宏表。
-        if (macroType == "宏" && (callKey == "启用" || callKey == "禁用"))
-            return "宏"
-        ; 合并后所有模块都在「宏」页签，同一个名字要按模块种类归一成该种类的标签。
-        ; 「宏」（原子宏表）没有单独类型，已并入触发宏，所以旧的「宏」也归到「触发宏」。
-        name := String(macroType)
-        kind := ""
-        for def in MacroKinds() {
-            if (name == def[1] || name == def[2]) {
-                kind := def[1]
-                break
-            }
-        }
-        if (kind == "")
-            kind := MacroKindOfName(name)
-        for def in MacroKinds() {
-            if (def[1] == kind)
-                return def[2]
-        }
-        return name
+        return String(macroType)
     }
 
     ; 操作方式固定，模块类型按操作筛选。流程跳转只作用于当前宏，当前宏不能触发或取消暂停自身。
@@ -224,20 +205,16 @@ class SubMacroGui {
         if (this.IsJump(callKey))
             return ["当前宏"]
         if (callKey == "启用" || callKey == "禁用")
-            return ["模块", "宏"]
+            return ["宏", "模块"]
         switch callKey {
             ; 1.2.2 已保存的组合允许原样回显，新增操作仍然排除当前宏。
             case "触发": types := savedType == "当前宏" ? ["当前宏"] : []
             case "暂停": types := ["当前宏", "其他宏"]
             case "取消暂停": types := savedType == "当前宏" ? ["当前宏", "其他宏"] : ["其他宏"]
             case "终止": types := ["当前宏", "其他宏"]
-            default: types := ["当前宏"]
+            default: return ["当前宏", "宏"]
         }
-        ; 与主界面的模块类型保持同一顺序，按键替换没有可操作的指令流。
-        for kind in FoldKinds() {
-            if (kind != "Replace")
-                types.Push(FoldKindLabel(kind))
-        }
+        types.Push("宏", "模块")
         return types
     }
 
@@ -388,7 +365,7 @@ class SubMacroGui {
             "插入到当前宏", 0xE751, "触发", 0xE724, "暂停", 0xE769, "取消暂停", 0xE768, "终止", 0xE71A,
             "启用", 0xE73E, "禁用", 0xE711,
             "循环-下一轮", 0xE893, "循环-跳出", 0xE8A7, "分支-跳出", 0xE011,
-            "当前宏", 0xE81D, "所有宏", 0xE71D, "其他宏", 0xE71D, "模块", 0xE8A9)
+            "当前宏", 0xE81D, "所有宏", 0xE71D, "其他宏", 0xE71D, "宏", 0xE81D, "模块", 0xE8A9)
         if (!group && !icons.Has(key)) {
             for kind in FoldKinds()
                 icons[FoldKindLabel(kind)] := Ord(FoldKindGlyph(kind))
@@ -405,13 +382,13 @@ class SubMacroGui {
     }
 
     ; 跳转强制选中当前宏。离开跳转时恢复可选的外部类型，避免把终止等操作默认指向自身。
-    static PreferredType(callKey, previousCall, selectedType, externalType := "触发宏") {
+    static PreferredType(callKey, previousCall, selectedType, externalType := "宏") {
         types := this.MacroTypes(callKey)
         if (types.Length == 1)
             return types[1]
         if (selectedType == "当前宏" && this.IsJump(previousCall))
             selectedType := externalType
-        return this.OptionIndex(types, selectedType) >= 0 ? selectedType : (this.OptionIndex(types, "触发宏") >= 0 ? "触发宏" : types[1])
+        return this.OptionIndex(types, selectedType) >= 0 ? selectedType : (this.OptionIndex(types, "宏") >= 0 ? "宏" : types[1])
     }
 
     static CountValue(text) {
