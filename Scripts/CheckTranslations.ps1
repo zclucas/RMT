@@ -13,8 +13,9 @@
 #   .\Scripts\CheckTranslations.ps1 -Lang English      # 仅检查指定语言包 (Lang\English.txt)
 #   .\Scripts\CheckTranslations.ps1 -Strict            # 严格模式：发现任何缺陷均退出码 1（供 PackRMT 打包调用）
 #   .\Scripts\CheckTranslations.ps1 -Clean             # 自动清理废弃冗余词条与内部重复项
-#   .\Scripts\CheckTranslations.ps1 -AppendMissing     # 自动追加漏翻词条至文件末尾（附默认值）
-#   .\Scripts\CheckTranslations.ps1 -Fix               # 一键修复：清理废弃项 + 补全缺漏项 + 二次复验
+#   .\Scripts\CheckTranslations.ps1 -AppendMissing     # 使用 RMT 内置翻译模型自动翻译并追加漏翻词条
+#   .\Scripts\CheckTranslations.ps1 -Fix               # 一键修复：清理废弃项 + 内置模型翻译补全缺漏项 + 二次复验
+#   .\Scripts\CheckTranslations.ps1 -Model path.gguf   # 指定本地翻译模型路径
 #   .\Scripts\CheckTranslations.ps1 -ExportMissing dir # 将各语言包的漏翻词条独立导出到指定目录
 # ==============================================================================
 
@@ -25,6 +26,7 @@ param (
     [switch]$Clean = $false,
     [switch]$AppendMissing = $false,
     [switch]$Fix = $false,
+    [string]$Model = "",
     [string]$ExportMissing = ""
 )
 
@@ -405,8 +407,161 @@ Write-Host "待检查语言包列表: $(($targetFiles | ForEach-Object { $_.Name
 $summaryList = [System.Collections.Generic.List[object]]::new()
 
 # ==============================================================================
+# 3.5 RMT 内置翻译模型（Plugins\Translate\x64\TranslateDll.dll）封装
+# ==============================================================================
+$script:TranslatorReady = $false
+$script:TranslatorInitTried = $false
+
+function Initialize-RmtTranslator {
+    if ($script:TranslatorInitTried) {
+        return $script:TranslatorReady
+    }
+    $script:TranslatorInitTried = $true
+
+    if (-not [Environment]::Is64BitProcess) {
+        Write-Host "  [失败] 内置翻译组件仅支持 64 位进程，无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    $pluginDir = Join-Path $Root "Plugins\Translate"
+    $dllPath = Join-Path $pluginDir "x64\TranslateDll.dll"
+    if (-not (Test-Path -LiteralPath $dllPath)) {
+        Write-Host "  [失败] 未找到内置翻译组件: $dllPath，无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    $modelPath = $Model
+    if ([string]::IsNullOrWhiteSpace($modelPath)) {
+        $modelDir = Join-Path $pluginDir "models"
+        $defaultModel = Join-Path $modelDir "Index-Translate-2B.Q4_K_M.gguf"
+        if (Test-Path -LiteralPath $defaultModel) {
+            $modelPath = $defaultModel
+        } elseif (Test-Path -LiteralPath $modelDir) {
+            $found = Get-ChildItem -LiteralPath $modelDir -Filter "*.gguf" -File | Sort-Object Length | Select-Object -First 1
+            if ($found) { $modelPath = $found.FullName }
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($modelPath) -or -not (Test-Path -LiteralPath $modelPath)) {
+        Write-Host "  [失败] 未找到本地翻译模型（Plugins\Translate\models\*.gguf），无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    if (-not ("RmtTranslateNative" -as [type])) {
+        $cs = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class RmtTranslateNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TranslateOptions {
+        public int structSize;
+        public int nCtx;
+        public int nThreads;
+        public int maxTokens;
+        public int nBatch;
+        public int nGpuLayers;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TranslateStats {
+        public int promptTokens;
+        public int outputTokens;
+        public int elapsedMs;
+        public int truncated;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
+
+    [DllImport("TranslateDll.dll", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int Translate_ApiVersion();
+
+    [DllImport("TranslateDll.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    public static extern int Translate_Load(string ggufPath, ref TranslateOptions opt);
+
+    [DllImport("TranslateDll.dll", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void Translate_Unload();
+
+    [DllImport("TranslateDll.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    public static extern int Translate_Run(
+        string text,
+        string target,
+        IntPtr glossaryItems,
+        int glossaryCount,
+        int timeoutMs,
+        [Out] StringBuilder outBuf,
+        int outChars,
+        ref TranslateStats stats);
+
+    [DllImport("TranslateDll.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Translate_LastError(byte[] buf, int bufSize);
+
+    public static bool LoadDll(string dllPath) {
+        return LoadLibraryExW(dllPath, IntPtr.Zero, 0x8) != IntPtr.Zero;
+    }
+
+    public static string LastError() {
+        byte[] buf = new byte[1024];
+        int n = Translate_LastError(buf, buf.Length);
+        return n > 0 ? Encoding.UTF8.GetString(buf, 0, n) : "";
+    }
+}
+'@
+        Add-Type -TypeDefinition $cs -Language CSharp
+    }
+
+    if (-not [RmtTranslateNative]::LoadDll($dllPath)) {
+        Write-Host "  [失败] 加载内置翻译组件失败: $dllPath，无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    $apiVer = [RmtTranslateNative]::Translate_ApiVersion()
+    if ($apiVer -ne 3) {
+        Write-Host "  [失败] 内置翻译组件 ABI 版本不匹配 (实际: $apiVer, 期望: 3)，无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    Write-Host "  正在加载 RMT 内置翻译模型: $(Split-Path -Leaf $modelPath) ..." -ForegroundColor Cyan
+    $opt = New-Object RmtTranslateNative+TranslateOptions
+    $opt.structSize = 24
+    $opt.nCtx = 2048
+    $opt.nThreads = 0
+    $opt.maxTokens = 512
+    $opt.nBatch = 512
+    $opt.nGpuLayers = -1
+
+    if ([RmtTranslateNative]::Translate_Load($modelPath, [ref]$opt) -ne 1) {
+        $err = [RmtTranslateNative]::LastError()
+        Write-Host "  [失败] 加载翻译模型失败: $err，无法翻译漏翻词条。" -ForegroundColor Red
+        return $false
+    }
+
+    $script:TranslatorReady = $true
+    Write-Host "  [OK] 内置翻译模型已就绪。" -ForegroundColor Green
+    return $true
+}
+
+function Invoke-RmtTranslate([string]$text, [string]$target) {
+    $outChars = 8192
+    $outBuf = [System.Text.StringBuilder]::new($outChars)
+    $stats = New-Object RmtTranslateNative+TranslateStats
+    $r = [RmtTranslateNative]::Translate_Run($text, $target, [IntPtr]::Zero, 0, 30000, $outBuf, $outChars, [ref]$stats)
+    if ($r -eq 1) {
+        $translated = $outBuf.ToString() -replace '\r?\n', ' '
+        $translated = $translated.Trim()
+        if ($translated -ne "") {
+            return $translated
+        }
+    }
+    return $null
+}
+
+# ==============================================================================
 # 4. 逐个语言包检查并执行修复（若启用）
 # ==============================================================================
+try {
 foreach ($file in $targetFiles) {
     Write-Host "--------------------------------------------------------" -ForegroundColor DarkCyan
     Write-Host "正在检查语言包: $($file.Name)" -ForegroundColor Cyan
@@ -414,7 +569,7 @@ foreach ($file in $targetFiles) {
 
     $result = Analyze-LangFile $file.FullName
 
-    Write-Host "  词条总数: $($result.LangKeys.Count)" -ForegroundColor Gray
+    Write-Host "  词条数: $($result.LangKeys.Count)" -ForegroundColor Gray
     
     if ($result.Missing.Count -eq 0) {
         Write-Host "  [OK] 漏翻: 0 项" -ForegroundColor Green
@@ -423,15 +578,15 @@ foreach ($file in $targetFiles) {
     }
 
     if ($result.Redundant.Count -eq 0) {
-        Write-Host "  [OK] 多翻(废弃): 0 项" -ForegroundColor Green
+        Write-Host "  [OK] 废弃: 0 项" -ForegroundColor Green
     } else {
-        Write-Host "  [FAIL] 多翻(废弃): $($result.Redundant.Count) 项 (语言包中残留，但在代码中已完全废弃)" -ForegroundColor Yellow
+        Write-Host "  [FAIL] 废弃: $($result.Redundant.Count) 项 (语言包中残留，但在代码中已完全废弃)" -ForegroundColor Yellow
     }
 
     if ($result.Duplicates.Count -eq 0) {
-        Write-Host "  [OK] 内部重复: 0 项" -ForegroundColor Green
+        Write-Host "  [OK] 重复: 0 项" -ForegroundColor Green
     } else {
-        Write-Host "  [FAIL] 内部重复: $($result.Duplicates.Count) 项 (同名 key 重复定义)" -ForegroundColor Yellow
+        Write-Host "  [FAIL] 重复: $($result.Duplicates.Count) 项 (同名 key 重复定义)" -ForegroundColor Yellow
     }
 
     # 导出漏翻词条（每个语言独立命名，避免相互覆盖）
@@ -510,25 +665,48 @@ foreach ($file in $targetFiles) {
     }
 
     if ($AppendMissing -and $result.Missing.Count -gt 0) {
-        Write-Host "`n  正在向 $($file.Name) 追加 $($result.Missing.Count) 个漏翻词条（附默认值）..." -ForegroundColor Cyan
-        
-        # 检查现有文件末尾是否已有换行，若无则先追加换行避免粘连
-        $currentBytes = [System.IO.File]::ReadAllBytes($file.FullName)
-        if ($currentBytes.Length -gt 0) {
-            $lastByte = $currentBytes[$currentBytes.Length - 1]
-            if ($lastByte -ne 10 -and $lastByte -ne 13) {
-                [System.IO.File]::AppendAllText($file.FullName, "`r`n", $utf8Bom)
+        if (-not (Initialize-RmtTranslator)) {
+            Write-Host "`n  [跳过] 内置翻译模型不可用，未向 $($file.Name) 追加原文占位词条。" -ForegroundColor Yellow
+        } else {
+            $targetLang = $file.BaseName
+            Write-Host "`n  正在使用 RMT 内置翻译模型为 $($file.Name) ($targetLang) 翻译 $($result.Missing.Count) 个漏翻词条..." -ForegroundColor Cyan
+
+            $appendLines = [System.Collections.Generic.List[string]]::new()
+            $translatedCount = 0
+            $failedTranslateCount = 0
+            for ($idx = 0; $idx -lt $result.Missing.Count; $idx++) {
+                $k = $result.Missing[$idx]
+                $translated = Invoke-RmtTranslate $k $targetLang
+                if ($null -ne $translated) {
+                    $escapedKey = $k.Replace('=', '\=')
+                    $appendLines.Add("$escapedKey=$translated")
+                    $translatedCount++
+                } else {
+                    $failedTranslateCount++
+                    Write-Host "    [跳过] 翻译失败，未写入原文: '$k'" -ForegroundColor DarkYellow
+                }
+                if (($idx + 1) % 20 -eq 0 -or ($idx + 1) -eq $result.Missing.Count) {
+                    Write-Host "    进度: $($idx + 1)/$($result.Missing.Count) (成功 $translatedCount, 失败 $failedTranslateCount)" -ForegroundColor DarkGray
+                }
+            }
+
+            if ($appendLines.Count -gt 0) {
+                # 检查现有文件末尾是否已有换行，若无则先追加换行避免粘连
+                $currentBytes = [System.IO.File]::ReadAllBytes($file.FullName)
+                if ($currentBytes.Length -gt 0) {
+                    $lastByte = $currentBytes[$currentBytes.Length - 1]
+                    if ($lastByte -ne 10 -and $lastByte -ne 13) {
+                        [System.IO.File]::AppendAllText($file.FullName, "`r`n", $utf8Bom)
+                    }
+                }
+                [System.IO.File]::AppendAllLines($file.FullName, $appendLines, $utf8Bom)
+                $fileModified = $true
+                Write-Host "  [OK] $($file.Name) 已追加 $translatedCount 个翻译词条。" -ForegroundColor Green
+            }
+            if ($failedTranslateCount -gt 0) {
+                Write-Host "  [警告] $($file.Name) 有 $failedTranslateCount 个词条翻译失败，已保留为漏翻状态。" -ForegroundColor Yellow
             }
         }
-
-        $appendLines = [System.Collections.Generic.List[string]]::new()
-        foreach ($k in $result.Missing) {
-            $escapedKey = $k.Replace('=', '\=')
-            $appendLines.Add("$escapedKey=$k")
-        }
-        [System.IO.File]::AppendAllLines($file.FullName, $appendLines, $utf8Bom)
-        $fileModified = $true
-        Write-Host "  [OK] $($file.Name) 漏翻词条追加完毕！" -ForegroundColor Green
     }
 
     # 若执行过修改，重新读取并二次验证，确保报告反映真实最终状态
@@ -548,6 +726,12 @@ foreach ($file in $targetFiles) {
     })
 
     Write-Host ""
+}
+} finally {
+    if ($script:TranslatorReady) {
+        [RmtTranslateNative]::Translate_Unload()
+        $script:TranslatorReady = $false
+    }
 }
 
 # ==============================================================================
@@ -571,12 +755,12 @@ if ($failedCount -gt 0) {
         Write-Host "--------------------------------------------------------" -ForegroundColor Red
         Write-Host " [打包错误] 有 $failedCount 个语言包未通过完整性检查，打包已被即时中断！" -ForegroundColor Red
         Write-Host " 提示: 请先运行 .\Scripts\CheckTranslations.ps1 查看详细未翻译词条，" -ForegroundColor Red
-        Write-Host "       或运行 .\Scripts\CheckTranslations.ps1 -Fix 自动同步词条。" -ForegroundColor Red
+        Write-Host "       或运行 .\Scripts\CheckTranslations.ps1 -Fix 清理废弃/重复项，并调用 RMT 内置翻译模型补全漏翻词条。" -ForegroundColor Red
         Write-Host "--------------------------------------------------------`n" -ForegroundColor Red
         $global:LASTEXITCODE = 1
         exit 1
     } else {
-        Write-Host "提示: 存在语言包未通过检查。运行 .\Scripts\CheckTranslations.ps1 -Fix 可一键自动清理废弃词条并补全缺漏项。`n" -ForegroundColor Yellow
+        Write-Host "提示: 存在语言包未通过检查。运行 .\Scripts\CheckTranslations.ps1 -Fix 可清理废弃/重复项，并调用 RMT 内置翻译模型补全漏翻词条。`n" -ForegroundColor Yellow
         $global:LASTEXITCODE = 1
         exit 1
     }
