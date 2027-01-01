@@ -1167,11 +1167,8 @@
         varMap := Map()
         try {
             ti := MySoftData.SpecialTableItem
-            if (IsObject(ti) && ti.Items.Length >= 1) {
-                if (IsObject(ti.Items[1].VariableMap))
-                    varMap := ti.Items[1].VariableMap
-                GetSmartReplaceVarText(ti, 1, &cond)
-            }
+            if (IsObject(ti) && ti.Items.Length >= 1 && IsObject(ti.Items[1].VariableMap))
+                varMap := ti.Items[1].VariableMap
         }
         return this._EvalBpCond(cond, varMap)
     }
@@ -1235,15 +1232,25 @@
             .Foreground("{DynamicResource TextSub}").Background("Transparent")
             .BorderBrush("Transparent").BorderThickness("0")
         opHelpBtn.InjectResources(btnStyle)
-        ops := ["&&", "||", "!", "==", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "%", "(", ")", "true", "false"]
-        opWrap := body.Add("WrapPanel").Margin("0,4,0,0")
-        for idx, op in ops {
-            opBtn := opWrap.Add("Button").Name("BpOp" idx).Content(op)
-                .MinWidth(32).Height(28).MinHeight(28).Margin("0,0,6,6").Padding("6,0")
-                .Cursor("Hand").HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
-                .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
-                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            opBtn.InjectResources(btnStyle)
+        opGroups := [
+            ["+", "-", "*", "/", "%", "(", ")"],
+            [">", "<", ">=", "<=", "==", "!=", "&&", "||", "!"],
+            ["true", "false"]
+        ]
+        opIdx := 0
+        opMap := []
+        for gIdx, group in opGroups {
+            row := body.Add("StackPanel").Orientation("Horizontal").Margin(gIdx == 1 ? "0,4,0,0" : "0,0,0,0")
+            for op in group {
+                opIdx++
+                opMap.Push(op)
+                opBtn := row.Add("Button").Name("BpOp" opIdx).Content(op)
+                    .MinWidth(32).Height(28).MinHeight(28).Margin("0,0,6,6").Padding("6,0")
+                    .Cursor("Hand").HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+                    .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+                    .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+                opBtn.InjectResources(btnStyle)
+            }
         }
 
         btnRow := body.Add("StackPanel").Orientation("Horizontal").HorizontalAlignment("Right").Margin("0,10,0,0")
@@ -1267,14 +1274,14 @@
             sel != "" ? dlg.Update("BpCondInput", "InsertText", sel) : 0
         ))
         dlg.OnEvent("BpOpHelp", "Click", (*) => this._ShowBpOpPrecedenceDialog(this.Hwnd()))
-        for idx, op in ops {
+        for idx, op in opMap {
             tok := (op == "&&" || op == "||" || op == "==" || op == "!=" || op == ">" || op == "<" || op == ">=" || op == "<=" || op == "+" || op == "-" || op == "*" || op == "/" || op == "%")
                 ? " " op " " : op
             dlg.OnEvent("BpOp" idx, "Click", ((t, *) => dlg.Update("BpCondInput", "InsertText", t)).Bind(tok))
         }
         dlg.OnEvent("BpCondOk", "Click", (*) => (
             val := Trim(dlg.Query("BpCondInput")),
-            val := (val == "true") ? "" : SmartEscapeVarText(TranslateBuiltinVarReferences(val)),
+            val := (val == "true") ? "" : TranslateBuiltinVarReferences(val),
             this.SetBreakpointCondition(itemId, val),
             (val != "" && !this.MacroTreeViewCon.IsBreakPoint(itemId)) ? (
                 this.MacroTreeViewCon.SetBreakPoint(itemId, true),
@@ -1498,6 +1505,22 @@
                 pos++
             }
             return str
+        }
+        if (ch == "{") {
+            closePos := InStr(s, "}", false, pos + 1)
+            if (closePos > pos + 1) {
+                varName := SubStr(s, pos + 1, closePos - pos - 1)
+                pos := closePos + 1
+                if (varMap.Has(varName))
+                    return varMap[varName]
+                ti := MySoftData.SpecialTableItem
+                if (IsObject(ti) && ti.Items.Length >= 1) {
+                    val := ""
+                    if (TryGetTabVarValue(&val, ti, 1, varName, false, false))
+                        return val
+                }
+                return ""
+            }
         }
         ; 标识符 / 数字
         tok := ""

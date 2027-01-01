@@ -21,11 +21,11 @@ class OperationSubGui {
         this._OpBtnPairs := [
             ["+", "BtnOpAdd", "+（加）"], ["-", "BtnOpSub", "-（减）"], ["*", "BtnOpMul", "*（乘）"],
             ["/", "BtnOpDiv", "/（除）"], ["%", "BtnOpMod", "%（取余）"],
-            ["^", "BtnOpPow", "^（乘方）"], ["√", "BtnOpSqrt", "平方根"], ["π", "BtnOpPi", "圆周率"], ["(", "BtnOpLParen", "(（左括号）"], [")", "BtnOpRParen", ")（右括号）"],
+            ["^", "BtnOpPow", "^（乘方）"], ["√", "BtnOpSqrt", "平方根"], ["(", "BtnOpLParen", "(（左括号）"], [")", "BtnOpRParen", ")（右括号）"],
             [">", "BtnOpGt", ">"], ["<", "BtnOpLt", "<"], [">=", "BtnOpGe", ">="], ["<=", "BtnOpLe", "<="],
             ["==", "BtnOpEq", "=="], ["!=", "BtnOpNe", "!="],
             ["&&", "BtnOpAnd", "&&"], ["||", "BtnOpOr", "||"], ["!", "BtnOpNot", "!"],
-            ["true", "BtnOpTrue", "true"], ["false", "BtnOpFalse", "false"]]
+            ["π", "BtnOpPi", "圆周率"], ["true", "BtnOpTrue", "true"], ["false", "BtnOpFalse", "false"]]
         ; 数值处理：Fluent/符号 / 控件名 / 函数名 / hover / 双参 / 字体
         fluent := "Segoe Fluent Icons, Segoe MDL2 Assets"
         symbol := "Segoe UI Symbol, Segoe UI, " fluent
@@ -129,14 +129,19 @@ class OperationSubGui {
             .Foreground("{DynamicResource TextSub}").Background("Transparent")
             .BorderBrush("Transparent").BorderThickness("0")
         opHelpBtn.InjectResources(btnStyle)
-        opRow := body.Add("WrapPanel").Margin("0,4,0,0")
-        for pair in this._OpBtnPairs {
-            opBtn := opRow.Add("Button").Name(pair[2]).Content(pair[1]).MinWidth(30).Height(30).MinHeight(30).Margin("0,0,6,6")
-                .Cursor("Hand").ToolTip(GetLang(pair[3])).Padding("6,0")
-                .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
-                .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
-                .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            opBtn.InjectResources(btnStyle)
+        ; 运算符：按算术与括号、比较逻辑、常量分行排列
+        opGroupRanges := [[1, 9], [10, 18], [19, 21]]
+        for gIdx, range in opGroupRanges {
+            opRow := body.Add("StackPanel").Orientation("Horizontal").Margin(gIdx == 1 ? "0,4,0,0" : "0,0,0,0")
+            Loop (range[2] - range[1] + 1) {
+                pair := this._OpBtnPairs[range[1] + A_Index - 1]
+                opBtn := opRow.Add("Button").Name(pair[2]).Content(pair[1]).MinWidth(30).Height(30).MinHeight(30).Margin("0,0,6,6")
+                    .Cursor("Hand").ToolTip(GetLang(pair[3])).Padding("6,0")
+                    .HorizontalContentAlignment("Center").VerticalContentAlignment("Center")
+                    .Foreground("{DynamicResource TextMain}").Background("{DynamicResource ControlBg}")
+                    .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
+                opBtn.InjectResources(btnStyle)
+            }
         }
 
         ; 数值处理：符号按钮；最大值/最小值用文本
