@@ -199,7 +199,7 @@ python -B Scripts/CheckMcpChanges.py
 
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
-| 版本与构建 | 已验证 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手；核对 1.3F9.2 产品版本及宿主握手；RMT 切换至 1.3F10，已同步 MCP 1.3F10.1，核对版本字段、产品版本、随包组件和宿主握手；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
+| 版本与构建 | 待更新 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手；核对 1.3F9.2 产品版本及宿主握手；RMT 切换至 1.3F10，已同步 MCP 1.3F10.1，核对版本字段、产品版本、随包组件和宿主握手；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；主程序及独立宏编辑器切换至 1.3F11，下一版同步 MCP 1.3F11.1，核对目录、产品版本和宿主握手 |
 | rmt_instruction_schema | 已验证 | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version；菜单入口与兼容名称分开，核对实际输出文件；rmt-current.json；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 回执改用 search_tools 引导查找直接操作，核对单条生成、结构参数冲突和失败清理 |
 | generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 验证 MCP 已拒绝的参数不得回退保存；检索加载配置工具后验证 spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理；核对旧搜索模式及后台鼠标转换 |

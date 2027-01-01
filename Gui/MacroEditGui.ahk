@@ -1,6 +1,6 @@
 #Requires AutoHotkey v2.0
 ; 本文件由主程序引入。单独打开时先加载同一套依赖，避免编辑器里的全局名被当成未赋值局部变量。
-global RMT_VERSION := "1.3F10"
+global RMT_VERSION := "1.3F11"
 #Include ..\Main\Shared\Paths.ahk
 #Include ..\Main\AssetUtil.ahk
 #Include ..\Main\GlobalUtil.ahk
