@@ -1566,7 +1566,10 @@ OnSubMacro(tableItem, cmd, index) {
     }
     isCall := Data.CallType == "插入到当前宏"
     targetID := Data.HasOwnProp("Serial") ? Data.Serial : ""
-    macroItem := Data.MacroType == "当前宏" ? tableItem : GetMacroTypeTargetTable(Data.MacroType, targetID)
+    tableSymbol := Data.HasOwnProp("TableSymbol") ? Data.TableSymbol : ""
+    macroItem := Data.MacroType == "当前宏" ? tableItem
+        : (Data.MacroType == "宏" && tableSymbol != "" ? (GetTableByID(tableSymbol) || GetTableBySymbol(tableSymbol))
+            : GetMacroTypeTargetTable(Data.MacroType, targetID))
     if (!macroItem) {
         if (isCall)
             throw Error(GetLang("宏不存在"))
