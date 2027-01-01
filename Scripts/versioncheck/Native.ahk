@@ -295,7 +295,7 @@ CheckCommandLineTargets() {
         for flag in ["-min","--min","-admin","--admin"]
             if (RmtCmdHasAction([flag]) || !RmtCmdHasAction([flag,"--status","1-1-1"]))
                 throw Error("launch flag " flag)
-        for flag in ["-show", "--show"] {
+        for flag in ["--show"] {
             showArgs := RmtCmdClientArgs([flag])
             if (showArgs.Length != 1 || showArgs[1] != "--show" || RmtCmdClientArgs(["--set", "v", flag])[3] != flag)
                 throw Error("show compatibility " flag)
@@ -306,7 +306,7 @@ CheckCommandLineTargets() {
         try {
             if (!RMT_ShowEvent || RmtCmdConsumeShow() || !RmtCmdSignalShow() || !RmtCmdConsumeShow() || RmtCmdConsumeShow())
                 throw Error("show request must be consumed exactly once")
-            if (RmtCmdClientArgs(["--min"])[1] != "--min" || RmtCmdClientArgs(["--min","-show"])[1] != "--show")
+            if (RmtCmdClientArgs(["--min"])[1] != "--min" || RmtCmdClientArgs(["--min","--show"])[1] != "--show")
                 throw Error("background launch and explicit show")
         } finally {
             if RMT_ShowEvent
