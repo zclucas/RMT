@@ -179,7 +179,7 @@ SafeReload(profileChanged := false) {
         if (MainSoftData.IsMinStart && RmtCmdConsumeShow())
             MainSoftData.IsMinStart := false
         if (MainSoftData.IsMinStart)
-            command .= " window min"
+            command .= " --min"
         Run(command, RmtPaths.Script())
     }
     catch as e {

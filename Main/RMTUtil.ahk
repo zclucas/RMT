@@ -2583,8 +2583,8 @@ HandleOpenArg() {
             MainSoftData.IsMinStart := true
             continue
         }
-        if (StrLower(arg) == "window" && argIndex < A_Args.Length && StrLower(A_Args[argIndex + 1]) == "min") {
-            MainSoftData.IsMinStart := true
+        if (flag == "--show") {
+            MainSoftData.IsMinStart := false
             continue
         }
         if (flag == "--admin") {

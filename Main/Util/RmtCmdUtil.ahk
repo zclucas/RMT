@@ -65,8 +65,10 @@ EnsureSingleInstance() {
     if (!DirExist(RMT_CmdQueueDir))
         DirCreate(RMT_CmdQueueDir)
 
-    if (RmtCmdIsHelp(A_Args))
-        RmtCmdEmit(RmtCmdHelpText(), 0)
+    if (RmtCmdHasMutuallyExclusiveWindowFlags(A_Args))
+        RmtCmdEmit(GetLang("参数冲突：--min 与 --show 不能同时使用"), 1)
+    if (helpText := RmtCmdHelpForArgs(A_Args))
+        RmtCmdEmit(helpText, 0)
     if (RmtCmdIsVersion(A_Args))
         RmtCmdEmit(RmtCmdVersionText(), 0)
 
@@ -78,6 +80,11 @@ EnsureSingleInstance() {
                 RmtCmdEmit("", 0)
             }
             if (RmtCmdHasAction(A_Args)) {
+                if (RmtCmdIsUnknownCommand(A_Args)) {
+                    cmdArgs := RmtCmdStripLaunchFlags(A_Args)
+                    RmtReleaseMutex(mutex)
+                    RmtCmdEmit(Format(GetLang("未知指令: {}，使用 rmt --help 查看"), cmdArgs[1]), 1)
+                }
                 ; 这次启动只做客户端：放开互斥，拉起常驻实例，转发指令后退出
                 RmtReleaseMutex(mutex)
                 if (!RmtCmdSpawnServer(A_Args) || !RmtCmdWaitReady(120000)) {
@@ -249,39 +256,95 @@ RmtCmdSame(a, b) {
     return StrLower(a) = StrLower(b)
 }
 
-; 旧开机启动项和已生成的启动脚本仍可能带单横线。
 RmtCmdLaunchFlag(arg) {
     switch StrLower(arg) {
-        case "--min", "-min": return "--min"
-        case "--admin", "-admin": return "--admin"
-        case "--elevated", "-elevated": return "--elevated"
+        case "--min": return "--min"
+        case "--show": return "--show"
+        case "--admin": return "--admin"
+        case "--elevated": return "--elevated"
     }
     return ""
+}
+
+RmtCmdHasMutuallyExclusiveWindowFlags(args) {
+    if !(args is Array)
+        return false
+    hasMin := false
+    hasShow := false
+    for a in args {
+        flag := RmtCmdLaunchFlag(a)
+        if (flag == "")
+            break
+        if (flag == "--min")
+            hasMin := true
+        else if (flag == "--show")
+            hasShow := true
+    }
+    return hasMin && hasShow
+}
+
+RmtCmdStripLaunchFlags(args) {
+    rest := []
+    if !(args is Array)
+        return rest
+    inCmd := false
+    for a in args {
+        if (!inCmd && RmtCmdLaunchFlag(a) != "")
+            continue
+        inCmd := true
+        rest.Push(a)
+    }
+    return rest
 }
 
 RmtCmdIsLaunchFlag(arg) {
     return RmtCmdLaunchFlag(arg) != ""
 }
 
+RmtCmdHelpForArgs(args) {
+    cmdArgs := RmtCmdStripLaunchFlags(args)
+    if (cmdArgs.Length < 1)
+        return ""
+    a := StrLower(Trim(cmdArgs[1]))
+    if (a = "--help" || a = "help")
+        return RmtCmdHelpText()
+    if (a = "macro" || a = "var") {
+        if (cmdArgs.Length < 2 || StrLower(Trim(cmdArgs[2])) = "--help" || StrLower(Trim(cmdArgs[2])) = "help") {
+            switch a {
+                case "macro": return RmtCmdMacroHelpText()
+                case "var": return RmtCmdVarHelpText()
+            }
+        }
+    }
+    return ""
+}
+
 RmtCmdIsHelp(args) {
-    if !(args is Array) || args.Length < 1
-        return false
-    a := StrLower(args[1])
-    return a = "--help"
+    return RmtCmdHelpForArgs(args) != ""
 }
 
 RmtCmdIsVersion(args) {
-    if !(args is Array) || args.Length < 1
+    cmdArgs := RmtCmdStripLaunchFlags(args)
+    if (cmdArgs.Length < 1)
         return false
-    a := StrLower(args[1])
+    a := StrLower(Trim(cmdArgs[1]))
     return a = "--version"
 }
 
 RmtCmdIsExit(args) {
-    if !(args is Array) || args.Length < 1
+    cmdArgs := RmtCmdStripLaunchFlags(args)
+    if (cmdArgs.Length < 1)
         return false
-    a := StrLower(args[1])
-    return a = "--exit"
+    a := StrLower(Trim(cmdArgs[1]))
+    return a = "exit" || a = "--exit"
+}
+
+RmtCmdIsUnknownCommand(args) {
+    cmdArgs := RmtCmdStripLaunchFlags(args)
+    if (cmdArgs.Length < 1)
+        return false
+    a := StrLower(Trim(cmdArgs[1]))
+    return !(a = "macro" || a = "var" || a = "exit" || a = "--exit" || a = "help" || a = "--help" || a = "--version")
 }
 
 RmtCmdVersionText() {
@@ -289,15 +352,9 @@ RmtCmdVersionText() {
     return "RMTv" RMT_VERSION
 }
 
-; 除启动开关外，还有需要执行的指令
+; 除全局启动选项外，还有需要执行的指令
 RmtCmdHasAction(args) {
-    if !(args is Array)
-        return false
-    for a in args {
-        if (SubStr(a, 1, 1) = "-" && !RmtCmdIsLaunchFlag(a))
-            return true
-    }
-    return false
+    return RmtCmdStripLaunchFlags(args).Length > 0
 }
 
 ; 仅有提权标记时关掉旧实例并接管；普通双击或任务栏入口不能终止原进程。
@@ -311,19 +368,27 @@ RmtCmdIsTakeover(args) {
     return true
 }
 
-; 转发给常驻实例的参数。--min / --admin / --elevated 由启动过程消化。
+; 转发给常驻实例的参数。--min / --show 若与命令组合会先调整窗口状态再执行命令。
 RmtCmdClientArgs(args) {
     action := []
     hasMin := false
+    hasShow := false
     for a in args {
         flag := action.Length ? "" : RmtCmdLaunchFlag(a)
         if (flag == "--min")
             hasMin := true
+        else if (flag == "--show")
+            hasShow := true
         else if (flag == "")
             action.Push(a)
     }
-    if (action.Length)
+    if (action.Length) {
+        if (hasMin)
+            action.InsertAt(1, "--min")
+        else if (hasShow)
+            action.InsertAt(1, "--show")
         return action
+    }
     if (hasMin)
         return ["--min"]
     return ["--show"]
@@ -671,43 +736,42 @@ RmtCmdDispatch(args) {
     global MySoftData, MainSoftData
     if !(args is Array) || args.Length < 1
         return RmtCmdFail("缺少指令，使用 rmt --help 查看")
-    top := StrLower(Trim(args[1]))
-    switch top {
-        case "--help", "-h", "help":
-            return RmtCmdOk(RmtCmdHelpText())
-        case "--version", "-v":
-            return RmtCmdOk(RmtCmdVersionText())
-        case "exit":
-            SetTimer(() => ExitApp(), -50)
-            return RmtCmdOk()
-        case "window":
-            return RmtCmdWindowDispatch(args)
-        case "macro":
-            return RmtCmdMacroDispatch(args)
-        case "var":
-            return RmtCmdVarDispatch(args)
-        default:
-            return RmtCmdFail("未知指令: " args[1] "，使用 rmt --help 查看")
-    }
-}
-
-RmtCmdWindowDispatch(args) {
-    global MainSoftData
-    if (args.Length < 2)
-        return RmtCmdOk(RmtCmdWindowHelpText())
-    sub := StrLower(Trim(args[2]))
-    switch sub {
-        case "--help", "-h", "help":
-            return RmtCmdOk(RmtCmdWindowHelpText())
-        case "show":
-            RefreshGui()
-            return RmtCmdOk()
-        case "min":
+    if (RmtCmdHasMutuallyExclusiveWindowFlags(args))
+        return RmtCmdFail(GetLang("参数冲突：--min 与 --show 不能同时使用"))
+    idx := 1
+    while (idx <= args.Length) {
+        flag := RmtCmdLaunchFlag(args[idx])
+        if (flag == "")
+            break
+        if (flag == "--min") {
             MainSoftData.IsMinStart := true
             RmtCmdHideMain()
+        } else if (flag == "--show") {
+            MainSoftData.IsMinStart := false
+            RefreshGui()
+        }
+        idx += 1
+    }
+    if (idx > args.Length)
+        return RmtCmdOk()
+    rest := []
+    loop args.Length - idx + 1
+        rest.Push(args[idx + A_Index - 1])
+    top := StrLower(Trim(rest[1]))
+    switch top {
+        case "--help", "help":
+            return RmtCmdOk(RmtCmdHelpText())
+        case "--version":
+            return RmtCmdOk(RmtCmdVersionText())
+        case "exit", "--exit":
+            SetTimer(() => ExitApp(), -50)
             return RmtCmdOk()
+        case "macro":
+            return RmtCmdMacroDispatch(rest)
+        case "var":
+            return RmtCmdVarDispatch(rest)
         default:
-            return RmtCmdFail("未知子命令: window " args[2] "，使用 rmt window --help 查看")
+            return RmtCmdFail(Format(GetLang("未知指令: {}，使用 rmt --help 查看"), rest[1]))
     }
 }
 
@@ -784,7 +848,7 @@ RmtCmdStatusAll() {
 
 RmtCmdMacroOp(cmd, args) {
     if (args.Length < 2) {
-        if (cmd = "kill" || cmd = "pause" || cmd = "resume" || cmd = "status")
+        if (cmd = "kill" || cmd = "pause" || cmd = "resume")
             return RmtCmdFail("用法: rmt macro " cmd " <g-m-n|all>")
         return RmtCmdFail("用法: rmt macro " cmd " <g-m-n>")
     }
@@ -800,8 +864,6 @@ RmtCmdMacroOp(cmd, args) {
             case "resume":
                 SetPauseState(false)
                 return RmtCmdOk()
-            case "status":
-                return RmtCmdStatusAll()
             default:
                 return RmtCmdFail("用法: rmt macro " cmd " <g-m-n>")
         }
@@ -1047,28 +1109,28 @@ RmtCmdFormatArray(arr) {
 }
 
 RmtCmdHelpText() {
-    return GetLang("用法:") " rmt <" GetLang("命令") ">`n"
+    return GetLang("用法: rmt [全局选项] [命令] [参数] [命令选项]") "`n"
+        . "`n"
+        . GetLang("全局选项:") "`n"
+        . "  --help                     " GetLang("显示所有指令及其作用。") "`n"
+        . "  --version                  " GetLang("显示当前版本。") "`n"
+        . "  --min                      " GetLang("最小化 RMT 主窗口。") "`n"
+        . "  --show                     " GetLang("显示 RMT 主窗口。") "`n"
+        . "  --admin                    " GetLang("以管理员权限执行 RMT。") "`n"
         . "`n"
         . GetLang("命令:") "`n"
-        . "  --help, -h                 " GetLang("显示所有指令及其作用。") "`n"
-        . "  --version, -v              " GetLang("显示当前版本。") "`n"
+        . "  macro <subcmd>             " GetLang("宏管理。") "`n"
+        . "  var <subcmd>               " GetLang("全局变量管理。") "`n"
         . "  exit                       " GetLang("退出 RMT。") "`n"
         . "`n"
-        . "  window min | show          " "窗口控制（rmt window --help）`n"
-        . "  macro <subcmd> ...         " "宏控制（rmt macro --help）`n"
-        . "  var <subcmd> ...           " "全局变量管理（rmt var --help）`n"
+        . GetLang("更多信息:") "`n"
+        . "  rmt macro --help           " GetLang("查看宏管理命令。") "`n"
+        . "  rmt var --help             " GetLang("查看变量管理命令。") "`n"
         . "`n"
         . GetLang("退出码:") "`n"
         . "  0                          " GetLang("执行成功。") "`n"
         . "  1                          " GetLang("执行失败。") "`n"
         . "  2                          " GetLang("执行超时。")
-}
-
-RmtCmdWindowHelpText() {
-    return "用法: rmt window <min|show>`n"
-        . "`n"
-        . "  min                        " GetLang("隐藏主窗口，在后台继续执行。") "`n"
-        . "  show                       " GetLang("显示主窗口。")
 }
 
 RmtCmdMacroHelpText() {
@@ -1080,7 +1142,7 @@ RmtCmdMacroHelpText() {
         . "  resume <g-m-n|all>         继续指定宏或全部宏。`n"
         . "  enable <g-m-n>             " GetLang("启用指定宏。") "`n"
         . "  disable <g-m-n>            " GetLang("禁用指定宏。") "`n"
-        . "  status <g-m-n|all>         查询指定宏或全部宏的状态：`n"
+        . "  status <g-m-n>             查询指定宏的状态：`n"
         . "                               0 = " GetLang("闲置（包含已禁用）") "`n"
         . "                               1 = " GetLang("正在运行") "`n"
         . "                               2 = " GetLang("已暂停")
@@ -1258,20 +1320,12 @@ RmtCmdLauncherText() {
         exe := RmtPaths.ScriptFile
         return "@echo off`r`nsetlocal EnableExtensions`r`n"
             . "set `"RMT_EXE=" . exe . "`"`r`n"
-            . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
-            . "    start `"`" `"%RMT_EXE%`" --min`r`n"
-            . "    exit /b 0`r`n"
-            . ")`r`n"
             . "`"%RMT_EXE%`" %*`r`n"
             . tail
     }
     return "@echo off`r`nsetlocal EnableExtensions`r`n"
         . "set `"RMT_HOST=" . RmtPaths.Interpreter . "`"`r`n"
         . "set `"RMT_SCRIPT=" . RmtPaths.ScriptFile . "`"`r`n"
-        . "if /I `"%~1`"==`"--min`" if `"%~2`"==`"`" (`r`n"
-        . "    start `"`" `"%RMT_HOST%`" `"%RMT_SCRIPT%`" --min`r`n"
-        . "    exit /b 0`r`n"
-        . ")`r`n"
         . "`"%RMT_HOST%`" `"%RMT_SCRIPT%`" %*`r`n"
         . tail
 }
