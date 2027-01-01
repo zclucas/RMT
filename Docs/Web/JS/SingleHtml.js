@@ -398,8 +398,12 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 .content tr:nth-child(even){background:#fafbfd}
 .content img{display:block;max-width:100%;height:auto;border-radius:6px;border:1px solid #e0e0e0;padding:4px;background:#fff;margin:10px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 .content code{background:#f0f2f6;padding:2px 7px;border-radius:4px;font-family:Consolas,"Microsoft YaHei",monospace;font-size:0.92em;color:#c7254e}
-.content pre{background:#f8f9fc;border:1px solid #e4e7ef;border-radius:8px;padding:16px 18px;overflow-x:auto;margin:14px 0;font-family:Consolas,"Microsoft YaHei",monospace;font-size:13.2px}
+.content pre{position:relative;background:#f8f9fc;border:1px solid #e4e7ef;border-radius:8px;padding:16px 18px;overflow-x:auto;margin:14px 0;font-family:Consolas,"Microsoft YaHei",monospace;font-size:13.2px}
 .content pre code{background:none;padding:0;color:inherit;font-family:inherit}
+.code-copy-btn{position:absolute;top:8px;right:8px;padding:3px 9px;font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;font-size:12px;line-height:1.4;color:#4a5568;background:#fff;border:1px solid #d0d8e8;border-radius:4px;cursor:pointer;opacity:0;transition:opacity .15s,background .15s,color .15s}
+.content pre:hover .code-copy-btn,.content pre:focus-within .code-copy-btn,.code-copy-btn.is-copied{opacity:1}
+.code-copy-btn:hover{background:#eef3ff;color:#2c3e70;border-color:#a8bef5}
+.code-copy-btn.is-copied{color:#1b6e3f;border-color:#8cd1a9;background:#edf9f2}
 .content blockquote{border-left:4px solid #4a6cf7;margin:14px 0;padding:10px 18px;background:#f5f7ff;color:#556;border-radius:0 6px 6px 0}
 .content hr{border:none;border-top:2px solid #eee;margin:32px 0}
 .content strong{color:#1a1a2e}
@@ -545,12 +549,71 @@ function applyHashRoute(){
   showPage(findPageIndexByRoute(hash), false);
 }
 
+function copyText(text){
+  if(navigator.clipboard && window.isSecureContext){
+    return navigator.clipboard.writeText(text).catch(function(){ return fallbackCopy(text); });
+  }
+  return fallbackCopy(text);
+}
+
+function fallbackCopy(text){
+  return new Promise(function(resolve, reject){
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try{
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok ? resolve() : reject(new Error('copy failed'));
+    }catch(err){
+      document.body.removeChild(ta);
+      reject(err);
+    }
+  });
+}
+
+function initCodeCopyButtons(){
+  document.querySelectorAll('.content pre').forEach(function(pre){
+    if(pre.querySelector('.code-copy-btn')) return;
+    const code = pre.querySelector('code');
+    if(!code) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'code-copy-btn';
+    btn.textContent = '复制';
+    btn.addEventListener('click', function(){
+      copyText(code.textContent || '').then(function(){
+        btn.textContent = '已复制';
+        btn.classList.add('is-copied');
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(function(){
+          btn.textContent = '复制';
+          btn.classList.remove('is-copied');
+        }, 1500);
+      }).catch(function(){
+        btn.textContent = '失败';
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(function(){ btn.textContent = '复制'; }, 1500);
+      });
+    });
+    pre.appendChild(btn);
+  });
+}
+
 window.showPage = showPage;
 window.toggleNavGroup = toggleNavGroup;
 window.expandNavGroup = expandNavGroup;
 window.findPageIndexByRoute = findPageIndexByRoute;
 window.addEventListener('hashchange', applyHashRoute);
-window.addEventListener('DOMContentLoaded', applyHashRoute);
+window.addEventListener('DOMContentLoaded', function(){
+  initCodeCopyButtons();
+  applyHashRoute();
+});
+initCodeCopyButtons();
 applyHashRoute();
 </script>
 <script>
