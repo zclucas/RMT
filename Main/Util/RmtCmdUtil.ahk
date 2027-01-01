@@ -306,10 +306,10 @@ RmtCmdHelpForArgs(args) {
     if (cmdArgs.Length < 1)
         return ""
     a := StrLower(Trim(cmdArgs[1]))
-    if (a = "--help" || a = "help")
+    if (a = "--help")
         return RmtCmdHelpText()
     if (a = "macro" || a = "var") {
-        if (cmdArgs.Length < 2 || StrLower(Trim(cmdArgs[2])) = "--help" || StrLower(Trim(cmdArgs[2])) = "help") {
+        if (cmdArgs.Length < 2 || StrLower(Trim(cmdArgs[2])) = "--help") {
             switch a {
                 case "macro": return RmtCmdMacroHelpText()
                 case "var": return RmtCmdVarHelpText()
@@ -336,7 +336,7 @@ RmtCmdIsExit(args) {
     if (cmdArgs.Length < 1)
         return false
     a := StrLower(Trim(cmdArgs[1]))
-    return a = "exit" || a = "--exit"
+    return a = "exit"
 }
 
 RmtCmdIsUnknownCommand(args) {
@@ -344,7 +344,7 @@ RmtCmdIsUnknownCommand(args) {
     if (cmdArgs.Length < 1)
         return false
     a := StrLower(Trim(cmdArgs[1]))
-    return !(a = "macro" || a = "var" || a = "exit" || a = "--exit" || a = "help" || a = "--help" || a = "--version")
+    return !(a = "macro" || a = "var" || a = "exit" || a = "--help" || a = "--version")
 }
 
 RmtCmdVersionText() {
@@ -759,11 +759,11 @@ RmtCmdDispatch(args) {
         rest.Push(args[idx + A_Index - 1])
     top := StrLower(Trim(rest[1]))
     switch top {
-        case "--help", "help":
+        case "--help":
             return RmtCmdOk(RmtCmdHelpText())
         case "--version":
             return RmtCmdOk(RmtCmdVersionText())
-        case "exit", "--exit":
+        case "exit":
             SetTimer(() => ExitApp(), -50)
             return RmtCmdOk()
         case "macro":
@@ -780,7 +780,7 @@ RmtCmdMacroDispatch(args) {
         return RmtCmdOk(RmtCmdMacroHelpText())
     sub := StrLower(Trim(args[2]))
     switch sub {
-        case "--help", "-h", "help":
+        case "--help":
             return RmtCmdOk(RmtCmdMacroHelpText())
         case "run", "kill", "pause", "resume", "enable", "disable", "status":
             subArgs := [sub]
@@ -800,7 +800,7 @@ RmtCmdVarDispatch(args) {
     loop args.Length - 2
         subArgs.Push(args[A_Index + 2])
     switch sub {
-        case "--help", "-h", "help":
+        case "--help":
             return RmtCmdOk(RmtCmdVarHelpText())
         case "set":
             return RmtCmdSetVar(subArgs)

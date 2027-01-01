@@ -2575,16 +2575,19 @@ HandleOpenArg() {
         return
     }
 
+    hasWinFlag := false
     loop A_Args.Length {
         argIndex := A_Index
         arg := A_Args[argIndex]
         flag := RmtCmdLaunchFlag(arg)
         if (flag == "--min") {
             MainSoftData.IsMinStart := true
+            hasWinFlag := true
             continue
         }
         if (flag == "--show") {
             MainSoftData.IsMinStart := false
+            hasWinFlag := true
             continue
         }
         if (flag == "--admin") {
@@ -2596,18 +2599,17 @@ HandleOpenArg() {
         if (flag == "--elevated") {
             continue
         }
-        ; §3 命令行：首个其它 "-" 参数视为命令起始，收集该命令及其全部参数，
+        ; 窗口控制（--min / --show）独立于功能命令，不再接受混写
+        if (hasWinFlag)
+            return
+        ; 首个非全局启动选项视为命令起始，收集该命令及其全部参数，
         ; 启动完成后由 RmtRunStartupCommands() 统一执行（依赖表/线程池/UI 就绪）
-        if (SubStr(arg, 1, 1) == "-") {
-            if (!MySoftData.HasProp("StartupCmdArr"))
-                MySoftData.StartupCmdArr := []
-            MySoftData.StartupCmdArr := []
-            MySoftData.StartupCmdArr.Push(arg)
-            loop A_Args.Length - argIndex {
-                MySoftData.StartupCmdArr.Push(A_Args[argIndex + A_Index])
-            }
-            break
+        MySoftData.StartupCmdArr := []
+        MySoftData.StartupCmdArr.Push(arg)
+        loop A_Args.Length - argIndex {
+            MySoftData.StartupCmdArr.Push(A_Args[argIndex + A_Index])
         }
+        break
     }
 }
 
