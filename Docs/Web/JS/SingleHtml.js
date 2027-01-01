@@ -397,9 +397,9 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 .content th{background:#eaf0fe;font-weight:600;color:#2c3e70}
 .content tr:nth-child(even){background:#fafbfd}
 .content img{display:block;max-width:100%;height:auto;border-radius:6px;border:1px solid #e0e0e0;padding:4px;background:#fff;margin:10px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
-.content code{background:#f0f2f6;padding:2px 7px;border-radius:4px;font-size:0.92em;color:#c7254e}
-.content pre{background:#f8f9fc;border:1px solid #e4e7ef;border-radius:8px;padding:16px 18px;overflow-x:auto;margin:14px 0;font-size:13.2px}
-.content pre code{background:none;padding:0;color:inherit}
+.content code{background:#f0f2f6;padding:2px 7px;border-radius:4px;font-family:Consolas,"Microsoft YaHei",monospace;font-size:0.92em;color:#c7254e}
+.content pre{background:#f8f9fc;border:1px solid #e4e7ef;border-radius:8px;padding:16px 18px;overflow-x:auto;margin:14px 0;font-family:Consolas,"Microsoft YaHei",monospace;font-size:13.2px}
+.content pre code{background:none;padding:0;color:inherit;font-family:inherit}
 .content blockquote{border-left:4px solid #4a6cf7;margin:14px 0;padding:10px 18px;background:#f5f7ff;color:#556;border-radius:0 6px 6px 0}
 .content hr{border:none;border-top:2px solid #eee;margin:32px 0}
 .content strong{color:#1a1a2e}
@@ -410,7 +410,7 @@ body{font-family:"Microsoft YaHei","PingFang SC",Arial,sans-serif;background:#f5
 .page[data-group="指令手册"] .content td{vertical-align:top;overflow-wrap:anywhere}
 .content .cmd-config-screenshots img{width:auto;max-width:min(100%,640px);max-height:min(400px,48vh);margin-inline:auto;padding:0;box-shadow:none}
 :is([data-route$="-按键"],[data-route$="-按键检测"]) .content .cmd-config-screenshots img{max-width:100%}
-.page[data-group="指令手册"] .content :not(pre)>code{background:#e5edff;color:#142c56;font-family:Consolas,"Microsoft YaHei",monospace;font-size:1em;font-weight:600;overflow-wrap:anywhere}
+.page[data-group="指令手册"] .content :not(pre)>code{background:#e5edff;color:#142c56;font-size:1em;font-weight:600;overflow-wrap:anywhere}
 .hidden{display:none!important}
 </style>
 <style>${searchCss}</style>
