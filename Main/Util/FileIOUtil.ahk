@@ -9,8 +9,8 @@ class FileManagerCommand {
         "写入Excel", ["单元格", "行号自增", "列号自增", "指定区域-行", "指定区域-列"])
     static Categories := ["文件操作", "文件夹操作", "文件信息", "文件压缩"]
     static Actions := Map(
-        "文件操作", ["创建", "复制", "移动", "重命名", "移至回收站"],
-        "文件夹操作", ["创建", "复制", "移动", "重命名", "移至回收站", "获取文件列表", "获取文件夹列表", "获取所有文件列表"],
+        "文件操作", ["打开", "创建", "复制", "移动", "重命名", "移至回收站"],
+        "文件夹操作", ["打开", "创建", "复制", "移动", "重命名", "移至回收站", "获取文件列表", "获取文件夹列表", "获取所有文件列表"],
         "文件信息", ["是否存在", "文件名", "文件主名", "扩展名", "所在目录", "文件大小", "创建时间", "修改时间", "访问时间"],
         "文件压缩", ["压缩文件", "压缩文件夹", "解压文件"])
 
@@ -65,6 +65,10 @@ class FileManagerCommand {
                 throw OSError(267, , source)
             if (this.IsList(kind, action))
                 return this.List(source, action, recursive)
+            if (action == "打开") {
+                Run(source)
+                return ""
+            }
             RmtFileTools.Guard(source)
             if (action == "移至回收站") {
                 FileRecycle(source)
