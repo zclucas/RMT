@@ -731,7 +731,7 @@ class TreeTargetPreview extends MouseMovePreview {
             case "移动", "增量移动":
                 if (number == "" && args.Length < 3)
                     return
-            case "鼠标", "后台鼠标", "搜索", "搜索Combo", "搜索All", "搜索Pro", "抓图", "变量提取", "YOLO", "AI判断", "等待", "提示":
+            case "鼠标", "后台鼠标":
                 if (number == "")
                     return
             default:
@@ -772,12 +772,7 @@ class TreeTargetPreview extends MouseMovePreview {
                 return
             if !IsObject(p)
                 return this.Stop(ed)
-            frame := ""
-            if p.HasOwnProp("Areas") {
-                for r in p.Areas
-                    frame .= r[1] "," r[2] "," r[3] "," r[4] "|"
-            } else
-                frame := p.X1 "," p.Y1 "," p.X2 "," p.Y2
+            frame := p.X1 "," p.Y1 "," p.X2 "," p.Y2
             if (frame == s.Frame)
                 return
             Critical("On")
@@ -796,14 +791,16 @@ class TreeTargetPreview extends MouseMovePreview {
     static _Origin(s, data, client := true) {
         s.Follow := true
         info := ResolveEditorBindWindow(s.Editor.WindowBindingContext, data.WinInfo)
-        hwnd := GetHwndList(info, false)[1]
-        if (WinGetMinMax(hwnd) == -1)
-            throw TargetError()
+        if (Trim(info) == "" || info == "{所有窗口}")
+            return ""
+        targets := GetHwndList(info, false)
+        if (!targets.Length || !(hwnd := targets[1]) || !DllCall("IsWindowVisible", "Ptr", hwnd) || WinGetMinMax(hwnd) == -1)
+            return ""
         if client
-            WinGetClientPos(&x, &y, &w, &h, hwnd)
+            WinGetClientPos(&x, &y,,, hwnd)
         else
-            WinGetPos(&x, &y, &w, &h, hwnd)
-        return {X:x, Y:y, W:w, H:h}
+            WinGetPos(&x, &y,,, hwnd)
+        return {X:x, Y:y}
     }
 
     static _Target(s) {
@@ -819,16 +816,6 @@ class TreeTargetPreview extends MouseMovePreview {
                 x := Integer(d ? d.DeltaX : a[2]) * count
                 y := Integer(d ? d.DeltaY : a[3]) * count
                 mode := "相对移动"
-            case "提示":
-                if (d.Type == "区域高亮" && d.RegionMode == "显示") {
-                    x := PromptRangeAxis(d.PosX, d.EndPosX, v => v)
-                    y := PromptRangeAxis(d.PosY, d.EndPosY, v => v)
-                    return {Areas:[[x[1], y[1], x[2], y[2]]]}
-                }
-                if (!(d.Type == "倒计时" && CountDownShows(d.CountDownMode))
-                    && !(d.Type == "自由贴" && (d.PasteMode == "文本" || d.PasteMode == "图片") && d.PastePosition == "固定位置"))
-                    return ""
-                x := d.PosX, y := d.PosY, mode := "绝对移动"
             case "鼠标", "后台鼠标":
                 mode := CmdEnumMoveMode(d.MouseMoveMode)
                 operation := MouseOperationType(d)
@@ -837,13 +824,16 @@ class TreeTargetPreview extends MouseMovePreview {
                 action := MMProExecuteAction(d)
                 x := d.PosVarX, y := d.PosVarY
                 if (mode == "绝对移动") {
-                    if (operation != "屏幕")
+                    if (operation != "屏幕") {
                         origin := this._Origin(s, d, operation == "后台窗口" || MouseUsesClient(d))
+                        if !IsObject(origin)
+                            return ""
+                    }
                     if (action == "A到B拖拽")
                         endX := d.EndPosVarX, endY := d.EndPosVarY
                 }
             default:
-                return this._Areas(s)
+                return ""
         }
         if (mode != "绝对移动" && mode != "相对移动")
             return ""
@@ -855,54 +845,6 @@ class TreeTargetPreview extends MouseMovePreview {
         if (mode == "绝对移动" && action != "A到B拖拽" && action != "拖拽")
             p.X1 := p.X2, p.Y1 := p.Y2
         return p
-    }
-
-    static _Areas(s) {
-        data := s.Data, areas := []
-        targets := data.HasOwnProp("SearchTargetArr") ? GetSearchTargetArr(data) : [data]
-        for d in targets {
-            switch s.Cmd {
-                case "等待":
-                    if (CmdEnumWait(d.WaitType) != "等待屏幕变化")
-                        return ""
-                    source := "屏幕"
-                case "AI判断":
-                    source := AiDecision.SourceName(d.Source)
-                    if !AiDecision.UsesRegion(source)
-                        return ""
-                case "抓图":
-                    source := CmdEnumZh(d.ScreenShotType, CmdEnumShotNames())
-                    if (source == "自定义截图")
-                        return ""
-                case "变量提取":
-                    source := CmdEnumZh(d.ExtractType, CmdEnumExtractNames())
-                    if (source == "剪切板")
-                        return ""
-                case "YOLO":
-                    source := CurrentCommandChoice(d.Source, Yolo.Sources)
-                    if (source == "图片文件")
-                        return ""
-                default:
-                    source := CmdEnumSearch(d.SearchType)
-            }
-            window := InStr(source, "窗口") == 1
-            origin := window ? this._Origin(s, d) : {X:0, Y:0}
-            if (s.Cmd == "AI判断") {
-                r := AiDecision.ParseRegion(window ? d.WindowRegion : d.Region, window)
-                if window
-                    AiDecision.CheckWindowRegion(r, origin.W, origin.H)
-            } else if (s.Cmd == "YOLO")
-                r := window ? Yolo.ParseRegion(d.Region, origin.W, origin.H) : Yolo.ParseRegion(d.Region)
-            else
-                r := [d.StartPosX, d.StartPosY, d.EndPosX, d.EndPosY]
-            for v in r
-                if !IsNumber(v)
-                    return ""
-            w := Abs(r[3]-r[1]), h := Abs(r[4]-r[2])
-            if (w && h)
-                areas.Push([Min(r[1],r[3])+origin.X, Min(r[2],r[4])+origin.Y, w, h])
-        }
-        return areas.Length ? {Areas:areas} : ""
     }
 }
 
