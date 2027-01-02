@@ -4,17 +4,21 @@
 
 ## 本轮基线
 
-若梦课堂仅为工具页和编辑器标题栏增加视频入口。五位主题编号只用于视频清单，不写入宏配置，不改变指令参数、执行语义或 MCP 工具。
+本版调整命令行帮助与列对齐，宏参数和配置结构不变。
 
-- RMT 源码基线 `f9c16d0d57fe8760601ec29f893f1d146d6991b4`
+- RMT 源码基线 `fe5d246ca9f46e74731d517358f1c959ac483f85`
 - MCP 源码基线 `7c7a91f0ea4df735adf331cd037558cfdb5c3745`
-- 随包版本为 MCP 1.3F10.1，构建自隔离副本 MCP@9e9c3e7，三份 DLL 的 SHA-256 与构建产物一致。配套仓库远端基线暂保留到同步完成。
+- 随包版本为 MCP 1.3F11.1，构建自隔离副本 MCP@792644e，三份 DLL 的 SHA-256 与构建产物一致。配套仓库远端基线暂保留到同步完成。
 
 ## 版本号规则
 
 MCP 版本为 `RMT_VERSION.修订号`。例如 RMT 1.3F8 的第一个修订为 `1.3F8.1`，下一个为 `1.3F8.2`。同版修改 `src/Directory.Build.props` 的 `McpRevision`。切换软件版本后用 `scripts/Sync-RmtCatalog.ps1` 更新目录，修订号自动回到 1。同步两仓库的说明，核对 DLL 和 EXE 产品版本、握手及指令查询。配置包仍写软件版本。
 
-## 最近一次验收 · MCP 1.3F10.1
+## 最近一次验收 · MCP 1.3F11.1
+
+RMT@fe5d246c 与 MCP@792644e。目录仅变更软件和配置版本。定向 859 项、全量 3335 项通过，宿主握手、14 个工具、生成回读、导出及重启通过。
+
+## 历史验收 · MCP 1.3F10.1
 
 RMT@f9c16d0d 与 MCP@9e9c3e7。按 v1.3F9 重查 46 项指令差异，逐项结论见[指令变更清单](指令变更清单.md)。课堂入口不改变配置，桌宠显示编号和定位不进入指令参数。
 
@@ -161,7 +165,7 @@ python -B Scripts/CheckMcpChanges.py
 | 输出 | — | 输出 | OutputGui.ahk,CursorOutputTip.ahk | 剪切板、悬浮显示、变量和转义，核对发送内容的字面花括号与变量同名行为；异步开窗，不改变指令格式；核对发送和粘贴内容的多语言回读，枚举不变。时间轴发送和粘贴改为原子显示，核对内容及编号依赖，输出方式不变；Gui/OutputGui.ahk |
 | 提示 | — | 提示,倒计时 | PromptGui.ahk,PromptUtil.ahk,CountDownUtil.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；提示类型、时长、倒计时结束分支；异步开窗，指令参数和执行逻辑不变。时间轴各类提示均以原子显示，移除时间轴调时，核对持续时长、等待方式和倒计时子宏，执行不变。显示倒计时浮层时附带桌宠提醒，仅影响动画，参数、计时及结束分支不变；Gui/PromptGui.ahk |
 | 循环 | — | 循环,流程控制 | LoopGui.ahk,CompareUtil.ahk | 循环体、次数、退出条件；逻辑树共享粘贴拒绝直接及间接自引用；异步开窗，不改变指令格式。时间轴固定占位 200 ms，核对单行编辑 LoopBody、同号同步、跨层剪贴和撤销。仅改时间轴显示与编辑，LoopCount、条件、执行逻辑和 MCP 参数不变；Gui/LoopGui.ahk |
-| 宏操作 | 已验证 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式；旧 MacroSerial 转 Serial，所有宏转其他宏，旧跳转和分支尾兼容；回填原跳转，核对启用禁用在编辑器及宏图中按 TableSymbol、FoldID、Serial 定位，不新增选项。时间轴中触发和调用可展开编辑共享目标正文，其他动作为普通原子。核对 Serial、CallType、InsertCount、同目标多处引用和保存回退，200 ms 仅作显示占位，不改指令格式和执行逻辑；Gui/SubMacroGui.ahk、Main/Util/MacroUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
+| 宏操作 | 已验证 | 宏操作 | SubMacroGui.ahk,TableLocator.ahk | 目标 Serial、FoldID 和调用类型；异步开窗，不改变指令格式；旧 MacroSerial 转 Serial，所有宏转其他宏，旧跳转和分支尾兼容；回填原跳转，核对启用禁用在编辑器及宏图中按 TableSymbol、FoldID、Serial 定位，不新增选项。时间轴中触发和调用可展开编辑共享目标正文，其他动作为普通原子。核对 Serial、CallType、InsertCount、同目标多处引用和保存回退，200 ms 仅作显示占位，不改指令格式和执行逻辑；Gui/SubMacroGui.ahk、Main/Util/MacroUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；F11 复核目录版本与 F10 随包指南、生成及回读；RMT@fe5d246c MCP@792644e 目录、生成回读和宿主验证通过 |
 | 变量 | — | 变量 | VariableGui.ahk,VariableAssignment.ahk | 核对 ValueTypeArr 的自动、str、int、float、arr、多行对应和非法类型，保留前导零；赋值、随机数、作用域和多行数组；异步开窗，不改变指令格式。时间轴复制带备注的编号原子时保留配置，内联赋值格式不变；Gui/VariableGui.ahk |
 | 变量提取 | — | 变量提取 | ExVariable*Gui.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；来源、占位符和输出变量；F1 窗口框选自动填写默认目标，核对窗口信息、客户区坐标和已有绑定保留；核对统一判断提示、选项编号与接口参数；异步开窗，指令参数和执行逻辑不变；窗口 OCR 最小化按未命中处理，核对恢复后重试；模板字段未读全时阻止确认，仅改编辑器取值；核对宏图窗口来源的多语言回读，枚举不变。时间轴复制带备注的编号原子时保留提取配置，来源和输出变量不变；Gui/ExVariableGui.ahk |
 | 如果 | — | 如果,流程控制 | CompareGui.ahk,CompareUtil.ahk | 操作数版本、真假分支；异步开窗，指令参数和执行逻辑不变；补齐缺省的结果开关、变量名与真假值，保留已有值。仅调整时间轴显示和编辑，核对 200 ms 占位、真假分支写回和撤销，条件及执行逻辑不变；Gui/CompareGui.ahk |
@@ -169,13 +173,13 @@ python -B Scripts/CheckMcpChanges.py
 | 流程控制 | — | 流程控制,循环,如果,区块注释 | FlowControlGui.ahk,FlowControl.cs | 内联动作、层数、带下划线变量；异步开窗，不改变指令格式；核对旧宏操作跳转和迁移分支尾的单层标志。时间轴按普通原子显示，核对四种动作、层数变量与剪贴顺序，仅改时间轴显示和编辑，执行逻辑及 MCP 参数不变；Gui/FlowControlGui.ahk |
 | 运算 | — | 运算 | Operation*Gui.ahk,ExpressUtil.ahk,Expression.cs | 核对布尔常量、比较、短路求值、表达式和结果数组；异步开窗，不改变指令格式。时间轴复制带备注的编号原子时保留配置，表达式和结果不变；Gui/OperationGui.ahk、Gui/OperationSubGui.ahk |
 | 运行 | — | 运行,运行Pro | RunGui.ahk,RunOptions.cs | 四种模式、旧名、工作目录、输入输出和环境变量；验证不等待模式传递环境、文件输入回读及缺失时拒绝启动。时间轴按普通原子显示，核对编辑后等待模式、程序路径和工作目录保持一致，未改指令参数和执行逻辑；核对仅接收标准输出、重复非空变量与旧格式默认名；核对旧运行Pro 与运行同号时的序号分配、宏引用和输入输出位置 |
-| 文件读写 | 已验证 | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后文件操作和路径保持一致，未改指令参数和执行逻辑；仅界面，重名询问的系统弹窗失败时使用 XAML，核对关闭仍跳过、Excel 读写参数不变；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
+| 文件读写 | 已验证 | 文件读写,Excel | FileIOGui.ahk,FileIOUtil.ahk | 文件管理、编码、覆盖策略和目标路径；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后文件操作和路径保持一致，未改指令参数和执行逻辑；仅界面，重名询问的系统弹窗失败时使用 XAML，核对关闭仍跳过、Excel 读写参数不变；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；F11 复核目录版本与 F10 随包指南、生成及回读；RMT@fe5d246c MCP@792644e 目录、生成回读和宿主验证通过 |
 | Excel | — | Excel,文件读写 | FileIOGui.ahk,FileIOUtil.ahk,*ExcelUtil.ahk | 核对直接读写回执 sheet_name 与实际工作表，验证序号、名称及旧组件兼容；工作表、行列范围和条件标记；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后工作簿、工作表和单元格保持一致，未改指令参数和执行逻辑；仅界面，重名询问的系统弹窗失败时使用 XAML，核对关闭仍跳过、Excel 读写参数不变 |
 | 网络请求 | — | 网络请求 | HttpRequestGui.ahk,HttpRequestUtil.ahk | 核对 AI 工具 BodyType 枚举、Headers 逐行格式和 JSON 正文；URL、Header、Body、超时与响应；异步开窗，不改变指令格式。时间轴按普通原子显示，核对编辑后请求方法、超时和结果变量保持一致，未改指令参数和执行逻辑；Gui/HttpRequestGui.ahk |
 | 浏览器 | — | 浏览器 | Browser*.ahk,CommandStorage.cs | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；直接操作先读当前标签页与元素状态，核对只查不点击；动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变；旧 UseCDP 转 UseDebugProtocol，显式关闭按普通模式打开，验证 Firefox 枚举。时间轴按普通原子显示，核对编辑后浏览器动作和目标选择器保持一致，未改指令参数和执行逻辑；Gui/BrowserGui.ahk |
 | 文本处理 | — | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式；核对文本提取和处理模式的多语言回读，枚举不变。时间轴复制带备注的编号原子时保留配置，文本处理参数不变；Gui/TextOpsGui.ahk |
 | 数组 | — | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗及数组错误提示本地化，字段与执行语义不变；核对操作类型和参数类型的多语言回读，枚举不变。时间轴复制带备注的编号原子时保留配置，索引和操作类型不变；Gui/ArrayGui.ahk |
-| RMT指令 | 待更新 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 核对 -show、--show 互通、跨目录唤醒与后台重启，不重放宏。验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位。时间轴按普通原子显示，核对编辑后启用、禁用键鼠和内联动作保持一致，未改指令参数和执行逻辑；Gui/RMTCMDGui.ahk、Main/Util/RmtCmdUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；CLI 仅调整帮助文案与列对齐，复核命令参数及生成回读 |
+| RMT指令 | 已验证 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 核对 -show、--show 互通、跨目录唤醒与后台重启，不重放宏。验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位。时间轴按普通原子显示，核对编辑后启用、禁用键鼠和内联动作保持一致，未改指令参数和执行逻辑；Gui/RMTCMDGui.ahk、Main/Util/RmtCmdUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；CLI 仅调整帮助文案与列对齐，复核命令参数及生成回读；RMT@fe5d246c MCP@792644e 目录、生成回读和宿主验证通过 |
 | 窗口信息 | — | 窗口信息,窗口操作 | WindowManageGui.ahk,WindowBinding.ahk | 匹配方式和结果变量顺序；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变。时间轴仅改为普通原子显示，核对剪贴后信息类型和结果变量顺序不变，未改指令参数和执行逻辑；Gui/WindowManageGui.ahk |
 | 窗口操作 | — | 窗口操作,窗口管理 | WindowManageGui.ahk,WindowBinding.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；位置、尺寸和透明度；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变。时间轴仅改为普通原子显示，核对剪贴后动作、位置和尺寸不变，未改指令参数和执行逻辑；Gui/WindowManageGui.ahk |
 | 按键检测 | — | 按键检测,手柄检测 | KeyCheckGui.ahk | 键名、状态和组合条件；异步开窗，不改变指令格式。时间轴显示独立原子，核对带备注复制保留检测条件和结果变量，配置格式与检测逻辑不变；Gui/KeyCheckGui.ahk |
@@ -199,8 +203,8 @@ python -B Scripts/CheckMcpChanges.py
 
 | 名称 | 状态 | 回归组 | 关联文件 | 变化与验收重点 |
 |---|---|---|---|---|
-| 版本与构建 | 待更新 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手；核对 1.3F9.2 产品版本及宿主握手；RMT 切换至 1.3F10，已同步 MCP 1.3F10.1，核对版本字段、产品版本、随包组件和宿主握手；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；主程序及独立宏编辑器切换至 1.3F11，下一版同步 MCP 1.3F11.1，核对目录、产品版本和宿主握手 |
-| rmt_instruction_schema | 已验证 | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version；菜单入口与兼容名称分开，核对实际输出文件；rmt-current.json；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
+| 版本与构建 | 已验证 | 工具 | Directory.Build.props,RMTMcps.*.csproj,build.ps1,Sync-RmtCatalog.ps1 | 软件版本与修订号、握手、产品版本和部署目标；RMT 1.3F9 与 MCP 1.3F9.1 已核对原生字段、随包 DLL 和宿主握手；核对 1.3F9.2 产品版本及宿主握手；RMT 切换至 1.3F10，已同步 MCP 1.3F10.1，核对版本字段、产品版本、随包组件和宿主握手；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；主程序及独立宏编辑器切换至 1.3F11，下一版同步 MCP 1.3F11.1，核对目录、产品版本和宿主握手；RMT@fe5d246c MCP@792644e 目录、生成回读和宿主验证通过 |
+| rmt_instruction_schema | 已验证 | 工具 | AiInstructionBuilder.ahk | 按需加载后核对 kind 原样传递、指令发现、默认值、枚举、示例及目录和单条查询的 mcp_version 与 rmt_version；菜单入口与兼容名称分开，核对实际输出文件；rmt-current.json；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；F11 复核目录版本与 F10 随包指南、生成及回读；RMT@fe5d246c MCP@792644e 目录、生成回读和宿主验证通过 |
 | generate_rmt_instruction | — | 工具 | AiInstructionBuilder.ahk | 回执改用 search_tools 引导查找直接操作，核对单条生成、结构参数冲突和失败清理 |
 | generate_rmt_config | — | 工具 | MacroTableStorage.ahk,CommandData.ahk,Configuration.cs,ProfileExport.cs | 验证 MCP 已拒绝的参数不得回退保存；检索加载配置工具后验证 spec 与 spec_json 互斥、配置原名与映射、触发键与宏回读、旧名、工作目录与包内未引用配置清理；核对旧搜索模式及后台鼠标转换 |
 | parse_rmt | — | 工具 | FolderPackager.ahk,IniImportUtil.ahk | 导入、解包、旧配置、清理后回读和损坏包；核对旧 INI 数字宏类型与 MacroSerial 目标解析 |
