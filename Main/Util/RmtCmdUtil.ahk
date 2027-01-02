@@ -1108,6 +1108,19 @@ RmtCmdFormatArray(arr) {
     return "[" FormatArrayText(arr) "]"
 }
 
+RmtCmdPadCol(text, width := 27) {
+    col := 0
+    Loop Parse, text
+        col += (Ord(A_LoopField) > 0x7F) ? 2 : 1
+    pad := width - col
+    if (pad < 1)
+        pad := 1
+    spaces := ""
+    Loop pad
+        spaces .= " "
+    return text . spaces
+}
+
 RmtCmdHelpText() {
     return GetLang("用法: rmt [全局选项] [命令] [参数] [命令选项]") "`n"
         . "`n"
@@ -1119,9 +1132,9 @@ RmtCmdHelpText() {
         . "  --admin                    " GetLang("以管理员身份运行 RMT。") "`n"
         . "`n"
         . GetLang("命令:") "`n"
-        . "  macro <子命令>             " GetLang("宏管理。") "`n"
-        . "  var  <子命令>              " GetLang("全局变量管理。") "`n"
-        . "  exit                       " GetLang("退出 RMT。") "`n"
+        . "  " RmtCmdPadCol("macro <" GetLang("子命令") ">") GetLang("宏管理。") "`n"
+        . "  " RmtCmdPadCol("var <" GetLang("子命令") ">") GetLang("全局变量管理。") "`n"
+        . "  " RmtCmdPadCol("exit") GetLang("退出 RMT。") "`n"
         . "`n"
         . GetLang("更多信息:") "`n"
         . "  rmt macro --help           " GetLang("查看宏管理帮助。") "`n"
@@ -1134,25 +1147,25 @@ RmtCmdHelpText() {
 }
 
 RmtCmdMacroHelpText() {
-    return "用法: rmt macro <子命令> [参数]`n"
+    return GetLang("用法: rmt macro <子命令> [参数]") "`n"
         . "`n"
-        . "子命令:`n"
+        . GetLang("子命令:") "`n"
         . "  run <g-m-n>                " GetLang("启动指定宏。") "`n"
-        . "  kill <g-m-n|all>           终止指定宏或全部宏。`n"
-        . "  pause <g-m-n|all>          暂停指定宏或全部宏。`n"
-        . "  resume <g-m-n|all>         恢复指定宏或全部宏。`n"
+        . "  kill <g-m-n|all>           " GetLang("终止指定宏或全部宏。") "`n"
+        . "  pause <g-m-n|all>          " GetLang("暂停指定宏或全部宏。") "`n"
+        . "  resume <g-m-n|all>         " GetLang("恢复指定宏或全部宏。") "`n"
         . "  enable <g-m-n>             " GetLang("启用指定宏。") "`n"
         . "  disable <g-m-n>            " GetLang("禁用指定宏。") "`n"
-        . "  status <g-m-n>             查询指定宏的状态：`n"
+        . "  status <g-m-n>             " GetLang("查询指定宏的状态：") "`n"
         . "                               0 = " GetLang("闲置（包含已禁用）") "`n"
         . "                               1 = " GetLang("运行中") "`n"
         . "                               2 = " GetLang("已暂停")
 }
 
 RmtCmdVarHelpText() {
-    return "用法: rmt var <子命令> [参数]`n"
+    return GetLang("用法: rmt var <子命令> [参数]") "`n"
         . "`n"
-        . "子命令:`n"
+        . GetLang("子命令:") "`n"
         . "  set <name> <value> [--type=str|int|float|arr]`n"
         . "                             " GetLang("设置全局变量；不存在时自动新增。") "`n"
         . "                             " GetLang("未指定 --type 时，自动推断变量类型。") "`n"
