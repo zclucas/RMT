@@ -390,7 +390,7 @@ const clips = {
  sleep: ['Sleep/RMT_Sleep_Loop.webp',6,36,1000/12,'呼呼睡觉'],
  doze: ['Doze/RMT_Doze_Loop.webp',6,60,1000/12,'抱膝打瞌睡'],
  read: ['Read/RMT_Read_Loop.webp',2,readTimeline.length,1000/24,'趴着看书'],
- dizzy: ['Idle/RMT_Dizzy.webp',4,72,1000/24,'晕头转向'],
+ dizzy: ['Idle/RMT_Dizzy.webp',4,136,1000/24,'晕头转向'],
  idle: ['Idle/RMT_idle_Pink.webp',6,18,1000/12,'呼吸'],
  idleBlink: ['Idle/RMT_Idle_V2_Blink_12-14.webp',3,3,1000/12,'呼吸眨眼'],
  miniIdle: ['Mini/Idle/RMT_idle_Pink.webp',6,18,1000/12,'外设待机呼吸'],
@@ -439,7 +439,7 @@ for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of (wi
  const intro=enter?key+'-in':null, outro=exit?key+'-out':null;
  const newChibi=path.startsWith('Q版/主题/'),sceneAction=newChibi&&sceneThemes.has(group);
  // 场景单次动作保留一轮，可循环的中段预览三轮。
- const previewRounds=(sceneAction && (rounds>1 || reviewCycles.has(id)))||pack==='ChibiHunt'||style==='mini'?3:rounds;
+ const previewRounds=(sceneAction && (rounds>1 || reviewCycles.has(id)))||style==='mini'?3:rounds;
  actions[key]=[name,intro,outro,previewRounds];
  clips[key]=[path,cols,loop,ms,intro||outro?(previewRounds>1?'循环':'本体'):name,enter,count];
  if(intro)clips[intro]=[path,cols,enter,ms,'进入',0,count];
@@ -450,7 +450,8 @@ for(const [group,id,name,path,cols,fps,enter,loop,exit,rounds,style,pack] of (wi
  if(sceneAction)$('sceneFilter').hidden=false;
  register(key,group,style,pack,batch);
 }
-for(const [id,name] of [['GuildIdle','赤巾巡林'],['FrostIdle','霜鳞守望']]){
+{
+ const id='GuildIdle',name='赤巾巡林';
  const key='pet-'+id;
  actions[key]=[name,null,null,3];
  clips[key]=['Idle/RMT_'+id+'.webp',8,36,1000/12,'猎装待机',0,36];
@@ -466,7 +467,7 @@ function defaults(key,part=''){
  const ms=clips[clipKey(part||key.replace('clip-',''))][3];
  const single=part||key==='shoot'||key==='dizzy'||key.startsWith('clip-');
  // 完整主题动作按预览轮数初始化，手动编排仍可调整到 1～10 轮。
- const loops=single?1:key==='run'?4:Math.min(10,actions[key]?.[3]??3);
+ const loops=single?1:key==='run'?5:key==='iaido'?2:Math.min(10,actions[key]?.[3]??3);
  return {key,part,loops,ms,transition:key==='sit'?1000/12:ms};
 }
 function linkedAction(){
@@ -854,9 +855,9 @@ function build(keepFrame=false){
     const replace=blink&&first>=0&&j>=first&&j<first+3;
     let imageKey=replace?source+'Blink':source, imageFrame=replace?j-first:frame;
     if(source==='dizzy'){
-     if(j<4||j>=68){
+     if(j<4||j>=132){
       imageKey='idleBlink';
-      imageFrame=j<2?0:j>=70?2:1;
+      imageFrame=j<2?0:j>=134?2:1;
      }else imageFrame=(j-4)%32;
     }
     let delay=ms;

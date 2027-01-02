@@ -539,6 +539,7 @@ CustomTrayMenu() {
 
 class TrayMenuGui {
     static ui := ""
+    static _watch := ""
     static _open := false
 
     static OnTrayNotify(wParam, lParam, msg, hwnd) {
@@ -552,6 +553,10 @@ class TrayMenuGui {
         if (!this._open && !IsObject(this.ui))
             return
         this._open := false
+        if (IsObject(this._watch)) {
+            SetTimer(this._watch, 0)
+            this._watch := ""
+        }
         if (IsObject(this.ui)) {
             try this.ui.Update("Window", "Close", "")
             this.ui := ""
@@ -588,7 +593,7 @@ class TrayMenuGui {
 
         root := XAML_Generator("Border").Background("{DynamicResource DropdownBg}")
             .BorderBrush("{DynamicResource ControlBorder}").BorderThickness("1")
-            .CornerRadius("8").Padding("4").Margin("6").MinWidth("140")
+            .CornerRadius("8").Padding("4").Margin("6,6,6,0").MinWidth("140")
         stack := root.Add("StackPanel").Orientation("Vertical")
 
         items := [
@@ -611,23 +616,24 @@ class TrayMenuGui {
                 btn.FontWeight("SemiBold")
         }
 
-        CoordMode("Mouse", "Screen")
-        MouseGetPos(&mx, &my)
-        dipX := PhysToDip(mx) - 70
-        dipY := PhysToDip(my) - 210
+        UIMacroScreen.Cursor(&mx, &my)
+        area := this._MenuArea(mx, my)
 
         tmp := StrReplace(XAML_TEMPLATE, "%CaptionHeight%", "0")
         ui := XAMLHost(StrReplace(tmp, "%app%", root.ToStringAndRelease()), "", "")
         ui.xaml := StrReplace(ui.xaml, 'Width="940" Height="700"',
-            Format('ShowInTaskbar="False" Topmost="True" SizeToContent="WidthAndHeight" Left="{}" Top="{}"', dipX, dipY))
+            Format('ShowInTaskbar="False" Topmost="True" Opacity="0" SizeToContent="WidthAndHeight" Left="{}" Top="{}"'
+                , PhysToDip(mx), PhysToDip(my)))
         ui.xaml := StrReplace(ui.xaml, 'ResizeMode="CanResize"', 'ResizeMode="NoResize"')
         ui.xaml := StrReplace(ui.xaml, 'AllowsTransparency="False"', 'AllowsTransparency="True"')
         ui.xaml := StrReplace(ui.xaml, 'WindowStartupLocation="CenterScreen"', 'WindowStartupLocation="Manual"')
         ui.xaml := StrReplace(ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' ff '"')
-        ui.xaml := StrReplace(ui.xaml, '%resources%', menuStyle '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>')
+        ui.xaml := StrReplace(ui.xaml, '%resources%', menuStyle
+            . '<sys:Boolean x:Key="RmtRevealTimeout">True</sys:Boolean>'
+            . '<sys:Boolean x:Key="RmtPanelPositionPending">True</sys:Boolean>')
 
-        ui.OnEvent("Window", "LoadedHwnd", (*) => XamlWin.OnLoadTheme(ui))
-        ui.OnEvent("Window", "Deactivated", (*) => this.Close())
+        ui.OnEvent("Window", "LoadedHwnd", (*) => this._PositionMenu(ui, mx, area))
+        ui.OnEvent("Window", "Deactivated", (*) => (this.ui == ui && this.Close()))
         ui.OnEvent("TrayShow", "Click", (*) => (this.Close(), RefreshGui()))
         ui.OnEvent("TrayLog", "Click", (*) => (this.Close(), LogCenterGui.ShowGui()))
         ui.OnEvent("TraySuspend", "Click", (*) => (this.Close(), OnSuspendHotkey()))
@@ -636,6 +642,8 @@ class TrayMenuGui {
         ui.OnEvent("TrayExit", "Click", (*) => (this.Close(), ExitApp()))
 
         this.ui := ui
+        this._watch := ObjBindMethod(this, "_WatchMenu", ui)
+        SetTimer(this._watch, 15)
         try {
             if (XamlWin.OpenNoWait(ui, "", 0)) {
                 SetTimer(ObjBindMethod(this, "_CheckMenu", ui), -2500)
@@ -643,6 +651,67 @@ class TrayMenuGui {
             }
         }
         this._CheckMenu(ui)
+    }
+
+    ; 从托盘打开时窗口可能未获焦，点击桌面或任务栏也未必触发 Deactivated。
+    static _WatchMenu(ui) {
+        if (this.ui != ui)
+            return
+        if (GetKeyState("Escape", "P")) {
+            this.Close()
+            return
+        }
+        if !(GetKeyState("LButton", "P") || GetKeyState("RButton", "P") || GetKeyState("MButton", "P"))
+            return
+        UIMacroScreen.Cursor(&x, &y)
+        target := UIMacroScreen.WindowAt(x, y)
+        if (ui.wpfHwnd && DllCall("user32\GetAncestor", "Ptr", target, "UInt", 2, "Ptr") == ui.wpfHwnd)
+            return
+        if (this.ui == ui)
+            this.Close()
+    }
+
+    static _MenuArea(mx, my) {
+        area := UIMacroScreen.MonitorRectAt(mx, my, true)
+        ; 自动隐藏时工作区仍占满屏幕，右键时读取已展开的任务栏边界。
+        screen := UIMacroScreen.MonitorRectAt(mx, my)
+        if (area["bottom"] < screen["bottom"])
+            return area
+        for cls in ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"] {
+            for hwnd in WinGetList("ahk_class " cls) {
+                try bar := UIMacroScreen.Rect(hwnd)
+                catch
+                    continue
+                if (bar["left"] <= mx && mx < bar["right"] && bar["bottom"] >= screen["bottom"]
+                    && bar["top"] > screen["top"] && bar["top"] < screen["bottom"]) {
+                    area["bottom"] := bar["top"]
+                    return area
+                }
+            }
+        }
+        return area
+    }
+
+    static _PositionMenu(ui, mx, area) {
+        if (!this._open || this.ui != ui)
+            return
+        XamlWin.OnLoadTheme(ui)
+        ; 首帧显示前按实际外框定位，底边无透明留白，紧贴任务栏上沿。
+        try {
+            rect := UIMacroScreen.Rect(ui.wpfHwnd)
+            w := rect["right"] - rect["left"], h := rect["bottom"] - rect["top"]
+            x := Max(area["left"], Min(mx - w // 2, area["right"] - w))
+            y := Max(area["top"], area["bottom"] - h)
+            if (!UIMacroScreen.Move(ui.wpfHwnd, x, y))
+                throw OSError()
+            ui.Update("Window", "Opacity", "1")
+            ui.Update("Window", "CompletePanelPosition", "")
+        } catch {
+            if (this.ui == ui) {
+                this.Close()
+                A_TrayMenu.Show()
+            }
+        }
     }
 
     static _CheckMenu(ui) {

@@ -241,6 +241,9 @@ class XAMLHost {
         val := StrReplace(valueStr, "`r", "&#x0D;")
         val := StrReplace(val, "`n", "&#x0A;")
         payload := controlName "|" propertyName "|" val
+        ; 大段文本赋值返回时，x86 WPF 可能仍在排版。为紧接着的查询预留时间和空间。
+        if (propertyName = "Text" && StrLen(val) >= 65536)
+            this._largeTextUpdate := {tick: A_TickCount, bytes: StrPut(val, "UTF-8")}
         ; 收集模式：仅拼接不发送，由 EndCollect 统一投递（建窗后补主题与样式）
         if (this.HasOwnProp("_collectBuf")) {
             this._collectBuf .= (this._collectBuf == "" ? "" : "`n") payload
@@ -3130,7 +3133,7 @@ class XAMLHost {
             return 1
         }
 
-        if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|") && !InStr(payload, "MRESPONSE|") && !InStr(payload, "MRESPONSE2|"))
+        if (!InStr(payload, "EVENT|") && !InStr(payload, "DAEMON|"))
             return 0
 
         ; 字符串已复制到本进程。先释放等待建窗回执的发送线程，再反向发送首帧，
@@ -3155,35 +3158,6 @@ class XAMLHost {
 
         if (parts[1] == "DAEMON" && parts[2] == "Ready") {
             XAMLHost.daemonHwnd := Integer(parts[3])
-            return 1
-        }
-
-        ; Handle MQUERY responses (targeted query results)
-        if (parts[1] == "MRESPONSE" || parts[1] == "MRESPONSE2") {
-            winId := parts[2]
-            if !XAMLHost._instances.Has(winId)
-                return 0
-            inst := XAMLHost._instances[winId]
-            ; 只接受本轮查询；超时后的迟到回包不能污染下一次读数。
-            request := inst.HasOwnProp("_queryWaiting") ? inst._queryWaiting : false
-            if (parts[1] != "MRESPONSE2" || parts.Length < 4
-                || !IsObject(request) || parts[3] != String(request.id))
-                return 1
-            ; Parse length-prefixed state lines from lines[2..n]
-            resultMap := Map()
-            Loop lines.Length {
-                if (A_Index == 1 || lines[A_Index] == "")
-                    continue
-                pos := InStr(lines[A_Index], "=")
-                if pos {
-                    k := SubStr(lines[A_Index], 1, pos - 1)
-                    resultMap[k] := XAMLHost.DecodeValue(SubStr(lines[A_Index], pos + 1))
-                }
-            }
-            XAMLHost._daemonHealthyTick := A_TickCount
-            request.result := resultMap
-            if inst._queryWaiting == request
-                inst._queryWaiting := false
             return 1
         }
 
@@ -3610,36 +3584,67 @@ class XAMLHost {
             csv .= n ","
         csv := RTrim(csv, ",")
 
-        ; Send MQUERY to the WPF engine
-        ; 回包后、调用方取值前，窗口就绪回调可能再次查询。每次调用独立持有自己的结果。
-        request := {id: ++XAMLHost.queryCounter}
-        payload := "MQUERY2|" request.id "|" csv
-        buf := Buffer(StrPut(payload, "UTF-8"))
-        StrPut(payload, buf, "UTF-8")
-        cds := Buffer(A_PtrSize * 3)
-        NumPut("Ptr", 0, cds, 0)
-        NumPut("UInt", buf.Size, cds, A_PtrSize)
-        NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
+        ; 查询结果随同步消息完成，不依赖等待期间 AHK 能否接收反向 WM_COPYDATA。
+        this._queryWaiting := true
+        try data := this._ReadQueryData(csv)
+        catch as err {
+            try RMTLogDiag("窗口/Query", this.id " hwnd=" this.wpfHwnd " " err.What " " err.Message, "warn")
+            throw
+        } finally this._queryWaiting := false
 
-        this._queryWaiting := request
-        try {
-            ; 超大宏全量替换后，x86 可能仍在重排文本。只为正文读取预留排版时间。
-            XAMLHost.SendCopyData(this.wpfHwnd, cds, XAMLHost._ControlTimeout(csv))
-            startTick := A_TickCount
-            while (!request.HasOwnProp("result") && A_TickCount - startTick < 500)
-                Sleep(1)
-            if !request.HasOwnProp("result")
-                throw Error("界面查询未返回，请稍后重试。", "XAMLHost.Query")
-            result := request.result
-        } finally {
-            if this._queryWaiting == request
-                this._queryWaiting := false
+        XAMLHost._daemonHealthyTick := A_TickCount
+        result := Map()
+        for line in StrSplit(data, "`n", "`r") {
+            if (pos := InStr(line, "="))
+                result[SubStr(line, 1, pos - 1)] := XAMLHost.DecodeValue(SubStr(line, pos + 1))
         }
+        return names.Length == 1 && names[1] != "*" ? result.Get(names[1], "") : result
+    }
 
-        ; Single query returns a plain string; multi returns Map
-        if (names.Length == 1 && names[1] != "*")
-            return (Type(result) == "Map" && result.Has(names[1])) ? result[names[1]] : ""
-        return Type(result) == "Map" ? result : Map()
+    _ReadQueryData(csv) {
+        ; 每次请求独占映射，超时后即使引擎仍在写，也不会污染下一次查询。
+        capacity := 65536
+        timeoutMs := XAMLHost._ControlTimeout(csv)
+        if this.HasOwnProp("_largeTextUpdate") {
+            hint := this.DeleteProp("_largeTextUpdate")
+            if (A_TickCount - hint.tick < 8000) {
+                timeoutMs := 8000
+                capacity := hint.bytes + 1024
+            }
+        }
+        Loop 2 {
+            token := (++XAMLHost.queryCounter) "_" Random(1, 0x7FFFFFFF)
+            name := "RMT_XQ_" this.id "_" token
+            hMap := DllCall("kernel32\CreateFileMappingW", "Ptr", -1, "Ptr", 0, "UInt", 4
+                , "UInt", 0, "UInt", capacity, "Str", name, "Ptr")
+            if (!hMap)
+                throw OSError()
+            try {
+                if (A_LastError == 183)
+                    throw Error("界面查询缓冲区已被占用，请稍后重试。", "XAMLHost.Query")
+                payload := "MQUERY3|" token "|" capacity "|" csv
+                buf := Buffer(StrPut(payload, "UTF-8"))
+                StrPut(payload, buf, "UTF-8")
+                cds := Buffer(A_PtrSize * 3, 0)
+                NumPut("UInt", buf.Size, cds, A_PtrSize)
+                NumPut("Ptr", buf.Ptr, cds, A_PtrSize * 2)
+                ; 返回所需字节数（含结尾零），0 表示失败，不能当作空值保存。
+                size := XAMLHost.SendCopyData(this.wpfHwnd, cds, timeoutMs)
+                if (!size || size > 0x7FFFFFFF)
+                    throw Error("界面查询未返回，请稍后重试。", "XAMLHost.Query")
+                if (size > capacity) {
+                    capacity := size
+                    continue
+                }
+                p := DllCall("kernel32\MapViewOfFile", "Ptr", hMap, "UInt", 4
+                    , "UInt", 0, "UInt", 0, "UPtr", size, "Ptr")
+                if (!p)
+                    throw OSError()
+                try return StrGet(p, size, "UTF-8")
+                finally DllCall("kernel32\UnmapViewOfFile", "Ptr", p)
+            } finally DllCall("kernel32\CloseHandle", "Ptr", hMap)
+        }
+        throw Error("界面查询内容已变化，请稍后重试。", "XAMLHost.Query")
     }
 
     ; Show 前 Update/BatchUpdate 尚在队列里，初始化联动也必须能读到刚写入的值。

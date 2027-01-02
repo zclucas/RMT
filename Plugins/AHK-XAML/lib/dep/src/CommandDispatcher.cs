@@ -655,7 +655,18 @@ public partial class AhkWpfEngine
                 var cds = (COPYDATASTRUCT)Marshal.PtrToStructure(lParam, typeof(COPYDATASTRUCT));
                 byte[] bytes = new byte[cds.cbData];
                 Marshal.Copy(cds.lpData, bytes, 0, cds.cbData);
-                ProcessMessage(hwnd, Encoding.UTF8.GetString(bytes).TrimEnd('\0'));
+                string text = Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+                if (text.StartsWith("MQUERY3|", StringComparison.Ordinal))
+                {
+                    handled = true;
+                    try { return WriteQueryResult(text); }
+                    catch (Exception ex)
+                    {
+                        LogLine("error", "Engine:Query", winId + " " + ex.GetType().Name + " hr=" + ex.HResult);
+                        return IntPtr.Zero;
+                    }
+                }
+                ProcessMessage(hwnd, text);
             }
             catch { }
             handled = true;
@@ -1671,6 +1682,64 @@ public partial class AhkWpfEngine
         registerNames(element);
     }
 
+    // 直接向本次请求的映射写入结果，避免同步查询时反向 SendMessage 超时丢包。
+    private IntPtr WriteQueryResult(string text)
+    {
+        string[] fields = text.Split(new[] { '|' }, 4);
+        int capacity;
+        if (fields.Length != 4 || !int.TryParse(fields[2], out capacity)) return IntPtr.Zero;
+        string mapName = "RMT_XQ_" + winId + "_" + fields[1];
+        IntPtr map = OpenFileMappingW(AsyncMapWrite, false, mapName);
+        if (map == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+        try
+        {
+            string query = fields[3].Replace("&#x0A;", "\n").Replace("&#x0D;", "\r");
+            string stateData;
+            if (query.Trim() == "*")
+            {
+                stateData = CollectState();
+            }
+            else
+            {
+                string[] names = query.Split(',');
+                var values = new StringBuilder();
+                foreach (string name in names)
+                {
+                    string key = name.Trim();
+                    if (key == "Window>UiVisualScale" || key == "Window>UiBaseVisualScale"
+                        || key == "Window>UiBaseWidth" || key == "Window>UiBaseHeight")
+                    {
+                        double scale;
+                        if (key == "Window>UiBaseWidth" || key == "Window>UiBaseHeight")
+                            scale = GetUiBaseDimension(key == "Window>UiBaseWidth");
+                        else
+                        {
+                            scale = GetUiVisualScale();
+                            if (key == "Window>UiBaseVisualScale") scale /= _uiScaleFactor;
+                        }
+                        values.Append(key + "=" + BridgeUtil.LengthPrefix(scale.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n");
+                    }
+                    else values.Append(CollectStateFor(new[] { name }));
+                }
+                stateData = values.ToString();
+            }
+            byte[] bytes = Encoding.UTF8.GetBytes(stateData);
+            int size = checked(bytes.Length + 1);
+            // 映射不足时不写入部分数据，宿主按实际长度扩容再读。
+            if (size > capacity) return new IntPtr(size);
+            IntPtr view = MapViewOfFile(map, AsyncMapWrite, 0, 0, new UIntPtr((uint)size));
+            if (view == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+            try
+            {
+                Marshal.Copy(bytes, 0, view, bytes.Length);
+                Marshal.WriteByte(view, bytes.Length, 0);
+                return new IntPtr(size);
+            }
+            finally { UnmapViewOfFile(view); }
+        }
+        finally { CloseHandle(map); }
+    }
+
     private void ProcessMessage(IntPtr hwnd, string text)
     {
         string[] lines = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1845,48 +1914,6 @@ public partial class AhkWpfEngine
         if (parts[0] == "Window" && parts[1] == "ReleaseCapture")
         {
             try { System.Windows.Input.Mouse.Capture(null); } catch { }
-            return;
-        }
-
-        // MQUERY: batched targeted query — returns values for specific controls in one IPC call
-        // Format: MQUERY|ctrl1,ctrl2,ctrl3  or  MQUERY|*  (all tracked)
-        // MQUERY2|requestId|names echoes requestId so a late reply cannot satisfy a newer query.
-        if ((parts[0] == "MQUERY" && parts.Length >= 2) || (parts[0] == "MQUERY2" && parts.Length >= 3))
-        {
-            bool correlated = parts[0] == "MQUERY2";
-            string query = correlated ? parts[2] : (parts.Length >= 3 ? parts[1] + "|" + parts[2] : parts[1]);
-            string stateData;
-            if (query.Trim() == "*")
-            {
-                stateData = CollectState();
-            }
-            else
-            {
-                string[] names = query.Split(',');
-                var values = new StringBuilder();
-                foreach (string name in names)
-                {
-                    string key = name.Trim();
-                    if (key == "Window>UiVisualScale" || key == "Window>UiBaseVisualScale"
-                        || key == "Window>UiBaseWidth" || key == "Window>UiBaseHeight")
-                    {
-                        double scale;
-                        if (key == "Window>UiBaseWidth" || key == "Window>UiBaseHeight")
-                            scale = GetUiBaseDimension(key == "Window>UiBaseWidth");
-                        else
-                        {
-                            scale = GetUiVisualScale();
-                            if (key == "Window>UiBaseVisualScale") scale /= _uiScaleFactor;
-                        }
-                        values.Append(key + "=" + BridgeUtil.LengthPrefix(scale.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "\n");
-                    }
-                    else values.Append(CollectStateFor(new[] { name }));
-                }
-                stateData = values.ToString();
-            }
-            int count = stateData.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
-            SendToAhk((correlated ? "MRESPONSE2|" + winId + "|" + parts[1] : "MRESPONSE|" + winId)
-                + "|" + count + "\n" + stateData);
             return;
         }
 

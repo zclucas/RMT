@@ -193,7 +193,7 @@ function Copy-IfExist {
 function Get-RmtPetImages {
     $layout = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ResourceLayout.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $images = @($layout.pet_builtins)
-    if (@($images | Sort-Object -Unique).Count -ne 11 -or $images.Count -ne 11 -or
+    if (@($images | Sort-Object -Unique).Count -ne 10 -or $images.Count -ne 10 -or
         ($images -cnotmatch '^Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp$')) {
         throw 'ResourceLayout.json 的内置桌宠清单无效'
     }

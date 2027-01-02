@@ -282,7 +282,7 @@ class DownloadManagerGui {
 
     _StatusEntryVisible(entry) {
         ; 只隐藏列表入口，保留扩展登记供旧包识别和导入导出。
-        if (!PetHost.AnimeVisible && InStr(entry.id, "pet-anime") == 1)
+        if (InStr(entry.id, "pet-anime") == 1)
             return false
         if (this._statusDownloadTab == "downloaded")
             return entry.installed || (entry.HasOwnProp("petLocal") && entry.petLocal)

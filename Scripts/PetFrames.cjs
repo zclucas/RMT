@@ -82,17 +82,27 @@ function split(data, w, h) {
     }
     parts.push({id, area, left, top, right, bottom, x: sx/area, y: sy/area})
   }
-  const bodies = parts.filter(p => p.area >= 4400).sort((a,b) => b.area-a.area)
+  // Two characters share a cell. Measure their minimum component area relative to the cell.
+  const minBody = settings.paired ? Math.min(4400, Math.ceil(w*h/36*0.06)) : 4400
+  const bodies = parts.filter(p => p.area >= minBody).sort((a,b) => b.area-a.area)
     .slice(0,36).sort((a,b) => a.y-b.y)
   assert.equal(bodies.length, 36, 'Expected 36 separate bodies. Check for joined or absent poses')
   if (settings.gridHeight !== undefined) assert(Number.isInteger(settings.gridHeight) && settings.gridHeight > 0 && settings.gridHeight <= h)
-  const cell = p => Math.min(5, Math.floor(p.y*6/(settings.gridHeight ?? h)))*6 + Math.floor(p.x*6/w)
+  // 分镜上下留白不均时，在五条透明行间隙指定边界，不切开任何主体。
+  const cuts = settings.rowCuts
+  if (cuts !== undefined) {
+    assert(Array.isArray(cuts) && cuts.length === 5 && cuts.every((y,i) =>
+      Number.isInteger(y) && y > (cuts[i-1] ?? 0) && y < h &&
+      !parts.some(p => p.area >= 5 && p.top <= y && p.bottom >= y)), 'Check transparent row cuts')
+  }
+  const cell = p => (cuts ? cuts.filter(y => y < p.y).length :
+    Math.min(5, Math.floor(p.y*6/(settings.gridHeight ?? h))))*6 + Math.floor(p.x*6/w)
   const ordered = []
   if (settings.paired) {
     // Detached opponents can both rank among the largest 36 components.
     // Group whole components by cell, keeping the original spacing and occlusion.
     const groups = Array.from({length:36}, () => [])
-    for (const p of parts) if (p.area >= 4400) groups[cell(p)].push(p)
+    for (const p of parts) if (p.area >= minBody) groups[cell(p)].push(p)
     groups.forEach((group, index) => {
       assert(group.length, 'Missing pair at pose ' + index)
       const left = Math.min(...group.map(p => p.left)), right = Math.max(...group.map(p => p.right))
@@ -128,7 +138,8 @@ function split(data, w, h) {
       }
       if (target === index) buf.writeUInt32LE(data.readUInt32LE(i*4), (y*width+x)*4)
     }
-    return {buf, width, height, pivot: ordered[index].x-left+3, base: ordered[index].bottom-top+4}
+    return {buf, width, height, pivot: settings.paired && cuts ? width/2 : ordered[index].x-left+3,
+      base: settings.paired && cuts ? height-3 : ordered[index].bottom-top+4}
   })
 }
 

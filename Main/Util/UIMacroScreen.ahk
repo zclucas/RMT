@@ -121,7 +121,7 @@ class UIMacroScreen {
         }
     }
 
-    static MonitorRectAt(x, y) {
+    static MonitorRectAt(x, y, workArea := false) {
         previous := this._Enter()
         try {
             monitor := DllCall("user32\MonitorFromPoint", "Int64", this._PointBits(x, y), "UInt", 2, "Ptr")
@@ -129,8 +129,9 @@ class UIMacroScreen {
             NumPut("UInt", 40, info)
             if (!DllCall("user32\GetMonitorInfoW", "Ptr", monitor, "Ptr", info))
                 throw OSError()
-            return Map("left", NumGet(info, 4, "Int"), "top", NumGet(info, 8, "Int")
-                , "right", NumGet(info, 12, "Int"), "bottom", NumGet(info, 16, "Int"))
+            offset := workArea ? 20 : 4  ; MONITORINFO.rcWork / rcMonitor
+            return Map("left", NumGet(info, offset, "Int"), "top", NumGet(info, offset + 4, "Int")
+                , "right", NumGet(info, offset + 8, "Int"), "bottom", NumGet(info, offset + 12, "Int"))
         } finally {
             this._Leave(previous)
         }

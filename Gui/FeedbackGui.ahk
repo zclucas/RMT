@@ -240,6 +240,9 @@ class FeedbackGui {
         this.ui.xaml := StrReplace(this.ui.xaml, 'FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"', 'FontFamily="' MainSoftData.FontType '"')
         this.ui.xaml := StrReplace(this.ui.xaml, '%resources%', '<CornerRadius x:Key="PanelRadius">8</CornerRadius>')
 
+        ; BodyInput 已绑定 TextChanged，另外两项随点击事件一起取回。
+        this.ui.Track("TitleInput")
+        this.ui.Track("AttachCurrentConfig")
         this.ui.OnEvent("Window", "Closing", ObjBindMethod(this, "OnWindowClosing"))
         this.ui.OnEvent("Window", "LoadedHwnd", ObjBindMethod(this, "OnWindowLoad"))
         this.ui.OnEvent("BtnClosePanel", "Click", ObjBindMethod(this, "OnCancelClick"))
@@ -304,7 +307,6 @@ class FeedbackGui {
     }
 
     OnWindowLoad(state := unset, ctrl := unset, event := unset) {
-        this._UpdateCount()
         ; 拖放目标要等控件树起来再开，太早下发会被丢掉
         try this.ui.Update("FeedbackDropTarget", "EnableDropTarget", "RMTFeedbackFile")
         try {
@@ -339,7 +341,9 @@ class FeedbackGui {
             return
         }
         ; 写了东西还没发，别一个误点就丢
-        if (this._IsDirty()) {
+        if (!this._SaveDraft(state?))
+            return
+        if (this._HasDraft("bug") || this._HasDraft("idea")) {
             owner := 0
             try owner := this.ui.wpfHwnd
             if (!RmtDialog.Confirm(GetLang("内容还没提交，如果不提交问题将一直存在`n确定关闭？"), GetLang("关闭反馈"), owner))
@@ -352,11 +356,6 @@ class FeedbackGui {
         draft := this._drafts[kind]
         return (kind = "bug" && this._prefillError != "") || Trim(draft.title) != ""
             || draft.files.Length || this._BodyLength(draft.body, kind)
-    }
-
-    _IsDirty() {
-        this._SaveDraft()
-        return this._HasDraft("bug") || this._HasDraft("idea")
     }
 
     Close() {
@@ -374,34 +373,54 @@ class FeedbackGui {
     ; ===== 反馈类型 =====
 
     OnKindClick(kind, state := unset, ctrl := unset, event := unset) {
-        this._SetKind(kind)
+        this._SetKind(kind, state?)
     }
 
-    _SaveDraft() {
-        draft := this._drafts[this._kind]
-        draft.title := String(this.ui.Query("TitleInput>Text"))
-        draft.body := String(this.ui.Query("BodyInput>Text"))
+    _ReadForm(state := unset) {
+        ; 登录后续提等程序调用没有点击快照，合并读取。缺字段时不猜测是否附带配置。
+        try {
+            if !IsSet(state)
+                state := this.ui.Query("TitleInput", "BodyInput", "AttachCurrentConfig")
+            checked := state["AttachCurrentConfig"]
+            if (checked = "True" || checked = "False")
+                return {title: String(state["TitleInput"]), body: String(state["BodyInput"]), config: checked = "True"}
+        }
+        this._SetStatus(GetLang("请求超时，请重试"), "err")
+        return false
+    }
+
+    _SaveDraft(state := unset) {
+        draft := this._ReadForm(state?)
+        if (!draft)
+            return false
         draft.files := this._attachments
-        draft.config := this.ui.Query("AttachCurrentConfig>IsChecked") = "True"
+        this._drafts[this._kind] := draft
+        return true
     }
 
-    _SetKind(kind) {
+    _SetKind(kind, state := unset) {
         if (this._done || this._pending != "")
             return
         if (kind != this._kind) {
-            this._SaveDraft()
-            this._resumeSubmit := false
-            this._kind := kind
-            if (this._loginTick = "")
-                this._SetStatus(GetLang("反馈将公开发布到 RMT 论坛"))
-            draft := this._drafts[kind]
-            this.ui.Update("TitleInput", "Text", draft.title)
-            this.ui.Update("BodyInput", "Text", draft.body)
-            this.ui.Update("AttachCurrentConfig", "IsChecked", draft.config ? "True" : "False")
-            this._attachments := draft.files
-            this._SyncAttachments()
-            this._UpdateCount()
-        }
+            if (!this._SaveDraft(state?))
+                return
+            this._LoadDraft(kind)
+        } else
+            this._SyncKind()
+    }
+
+    _LoadDraft(kind) {
+        this._resumeSubmit := false
+        this._kind := kind
+        if (this._loginTick = "")
+            this._SetStatus(GetLang("反馈将公开发布到 RMT 论坛"))
+        draft := this._drafts[kind]
+        this.ui.Update("TitleInput", "Text", draft.title)
+        this.ui.Update("BodyInput", "Text", draft.body)
+        this.ui.Update("AttachCurrentConfig", "IsChecked", draft.config ? "True" : "False")
+        this._attachments := draft.files
+        this._SyncAttachments()
+        this._ShowCount(draft.body)
         this._SyncKind()
     }
 
@@ -434,17 +453,20 @@ class FeedbackGui {
             : [GetLang("复现步骤"), GetLang("实际结果"), GetLang("预期结果")]
     }
 
-    _InsertTemplate(*) {
+    _InsertTemplate(state, *) {
         if (this._pending != "" || this._done)
             return
-        body := String(this.ui.Query("BodyInput>Text"))
+        form := this._ReadForm(state)
+        if (!form)
+            return
+        body := form.body
         for i, label in FeedbackGui._Sections(this._kind) {
             heading := "**" label "**"
             if (!InStr(body, heading))
                 body .= (body != "" ? "`n`n" : "") heading "`n" (i = 1 && this._kind = "bug" ? "1. `n2. " : "")
         }
         this.ui.Update("BodyInput", "Text", body)
-        this._UpdateCount()
+        this._ShowCount(body)
     }
 
     _BodyLength(body, kind) {
@@ -453,10 +475,12 @@ class FeedbackGui {
         return StrLen(Trim(RegExReplace(body, "m)^\d+[.、]\h*", ""), " `t`r`n"))
     }
 
-    _UpdateCount(*) {
-        if (!IsObject(this.ui) || this.closed)
-            return
-        body := String(this.ui.Query("BodyInput>Text"))
+    _UpdateCount(state, *) {
+        if (IsObject(this.ui) && !this.closed && state.Has("BodyInput"))
+            this._ShowCount(state["BodyInput"])
+    }
+
+    _ShowCount(body) {
         n := this._BodyLength(body, this._kind)
         this.ui.Update("CountHint", "Text", n >= 10 ? String(n) : (n ? n " / " : "") Format(GetLang("至少 {1} 个字"), 10))
     }
@@ -621,8 +645,11 @@ class FeedbackGui {
             this._SetStatus(GetLang("正在提交，请稍候"))
             return
         }
-        title := Trim(String(this.ui.Query("TitleInput>Text")))
-        body := Trim(String(this.ui.Query("BodyInput>Text")))
+        form := this._ReadForm(state?)
+        if (!form)
+            return
+        title := Trim(form.title)
+        body := Trim(form.body)
         validationMessage := ""
         if (StrLen(title) < 4)
             validationMessage := GetLang("标题太短：一句话说清是什么问题（至少 4 个字）")
@@ -640,7 +667,7 @@ class FeedbackGui {
             this._BeginLogin()
             return
         }
-        this._includeCurrentConfig := this.ui.Query("AttachCurrentConfig>IsChecked") = "True"
+        this._includeCurrentConfig := form.config
         errorText := this._DiagnosticText()
         this._uploads := this._ScanBodyImgs(body)
         if (this._uploads.Length > FeedbackGui.MaxImgs) {
@@ -1096,13 +1123,10 @@ class FeedbackGui {
             this._done := false
             this._pending := ""
             this._SetBusy(false)
-            this.ui.Update("TitleInput", "Text", "")
-            this.ui.Update("BodyInput", "Text", "")
-            this.ui.Update("AttachCurrentConfig", "IsChecked", this._kind = "bug" ? "True" : "False")
-            this._attachments := []
+            this._drafts[this._kind] := {title: "", body: "", files: [], config: this._kind = "bug"}
             if (this._kind = "bug")
                 this._prefillError := ""
-            this._SetKind(other)
+            this._LoadDraft(other)
             this._SetStatus(GetLang("反馈将公开发布到 RMT 论坛"))
         } else
             this.Close()

@@ -4,5 +4,5 @@ Boomerang	8	24	8	65	3	7	1	回旋镖腾空接
 FallingSlash	8	24	13	45	3	10	1	腾空下劈
 TreasureMap	8	24	19	33	3	48	1	辨认藏宝图
 ScoutHorizon	8	24	14	55	3	15	0	举镜侦察
-DigTreasure	8	24	10	58	1	10	1	挥铲挖宝
-TreasureChest	8	24	10	66	1	8	0	开启宝箱
+DigTreasure	8	24	24	24	1	101	1	挥铲挖宝
+TreasureChest	8	24	24	24	1	106	0	开启宝箱

@@ -264,7 +264,7 @@ jobs:
             Where-Object Name -ne '图片资源.md' | ForEach-Object { 'Manual/' + $_.Name })
           $expected += 'Manual/README.md'
           $petImages = (Get-Content -LiteralPath 'Scripts/ResourceLayout.json' -Raw -Encoding UTF8 | ConvertFrom-Json).pet_builtins
-          if ($petImages.Count -ne 11) { throw '内置桌宠清单应包含 11 张图集' }
+          if ($petImages.Count -ne 10) { throw '内置桌宠清单应包含 10 张图集' }
 
           function Assert-RmtPackage($zipPath, $updater) {
             $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)

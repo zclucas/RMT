@@ -1,5 +1,5 @@
-SpinChop	8	24	11	23	1	11	1	乒乓削球
-NetBlock	8	24	11	24	1	10	1	排球拦网
-RopeSlam	8	24	11	26	1	5	1	战绳双甩
-RinkShot	8	24	13	20	1	18	1	冰球劲射
-HomeSwing	8	24	13	23	1	14	1	棒球强打
+SpinChop	8	24	1	42	3	2	1	乒乓削球
+NetBlock	8	24	2	41	3	2	1	排球拦网
+RopeSlam	8	24	1	39	4	2	1	战绳双甩
+RinkShot	8	24	1	49	3	1	1	冰球劲射
+HomeSwing	8	24	1	47	3	2	1	棒球强打

@@ -192,7 +192,7 @@ struct Frames {
     Bitmap *frame(int index) const;
 };
 Frames idleFrames,idleBlinkFrames;
-Frames huntIdles[2];
+Frames guildIdle;
 Frames actionFrames,followupFrames;
 constexpr ULONGLONG dozeDurationMs=30000;
 std::filesystem::path petRoot;
@@ -253,8 +253,7 @@ bool selectIdle();
 const Frames *hunterIdle(){
     if(peripheral || anime || collection==Collection::Chibi)return nullptr;
     selectIdle();
-    for(auto &frames:huntIdles)if(!frames.empty())return &frames;
-    return nullptr;
+    return guildIdle.empty()?nullptr:&guildIdle;
 }
 Bitmap *idleFrame(ULONGLONG elapsed){
     if(auto hunter=hunterIdle())return hunter->frame(int(elapsed%3000*12/1000));
@@ -462,10 +461,12 @@ struct ScaledFrame {
     std::vector<SampleSpan> horizontal,vertical;
     std::vector<__m128> rows;
     std::array<__m128*,cell> scanlines{};
-    void render(Bitmap *frame){
-        if(source==frame)return;
-        if(horizontal.size()!=size_t(width)){
-            float zoom=scale*1.05f;
+    bool closeUp=false;
+    void render(Bitmap *frame,bool hunt=false){
+        if(source==frame && hunt==closeUp)return;
+        if(horizontal.size()!=size_t(width) || hunt!=closeUp){
+            closeUp=hunt;
+            float zoom=scale*(hunt?1.12f:1.05f);
             horizontal=frameAxis(width*.5f-anchorX*zoom,zoom);
             vertical=frameAxis(width-anchorY*zoom,zoom);
             // 纵向滤波只读相邻几行，循环使用横向滤波结果。
@@ -592,7 +593,8 @@ struct Dizzy {
     int direction=0;
     bool legacy=false;
     static constexpr int fps=24,blink=4,columns=4,rows=8,period=columns*rows;
-    static constexpr int duration=(2*period+2*blink)*1000/fps;
+    static constexpr int spinFrames=4*period;
+    static constexpr int duration=(spinFrames+2*blink)*1000/fps;
 
     bool update(ULONGLONG now,float dx,float dy,bool busy){
         if(!poses.empty()){
@@ -620,9 +622,9 @@ struct Dizzy {
     Bitmap *frame(ULONGLONG now) const {
         // 起止各眨眼一次。逆时针倒放中间的循环，发饰一直在原来的一侧。
         int t=int((now-start)*fps/1000)-blink;
-        if(t<0 || t>=2*period){
+        if(t<0 || t>=spinFrames){
             if(idleBlinkFrames.empty())return idleFrames.frame(12);
-            return idleBlinkFrames.frame(t<-2?0:t>=2*period+2?2:1);
+            return idleBlinkFrames.frame(t<-2?0:t>=spinFrames+2?2:1);
         }
         int index=t%period;
         return poses.frame(direction>0?index:(period-index)%period);
@@ -793,7 +795,7 @@ struct Reading {
 // 每行对应一张图集，按起始、循环、收尾顺序排帧，末行透明补位不参与播放。
 struct Sequence {
     int fps=0,enter=0,loop=0,repeat=0,leave=0;
-    bool directional=false,continuous=false;
+    bool directional=false,continuous=false,hunt=false;
     int duration() const {return enter+loop*repeat+leave;}
     int frameIndex(int index) const {
         if(index<enter)return index;
@@ -934,7 +936,7 @@ Actions availableActions(std::string_view steps={}){
     return pool;
 }
 
-constexpr int soccerRunLoops=4;
+constexpr int soccerRunLoops=5;
 bool directionalAction(){
     return deskAction==DeskAction::Iaido || deskAction==DeskAction::Soccer
         || (deskAction==DeskAction::Sequence && sequence.directional);
@@ -945,6 +947,7 @@ unsigned actionFps(){
 }
 int actionCycleFrames(){
     if(deskAction==DeskAction::Sequence)return sequence.duration();
+    if(deskAction==DeskAction::Iaido)return 2*actionFrames.count;
     if(deskAction==DeskAction::Soccer)
         return soccerRunLoops*actionFrames.count+followupFrames.count;
     return actionFrames.count;
@@ -1009,7 +1012,7 @@ void character(ULONGLONG now){
         const int index=int(tick%actionCycleFrames());
         const int shotStart=soccerRunLoops*actionFrames.count;
         if(deskAction==DeskAction::Sequence)
-            currentFrame.render(actionFrames.frame(sequence.sample(tick)));
+            currentFrame.render(actionFrames.frame(sequence.sample(tick)),sequence.hunt);
         else if(deskAction==DeskAction::Soccer && index>=shotStart)
             currentFrame.render(followupFrames.frame(index-shotStart));
         else
@@ -2160,6 +2163,8 @@ void controller(Graphics &g,DWORD now){
 }
 static std::string activeKey,lastRandom,finishedManual,activeSource;
 static int activePack=0;
+static unsigned chainDepth=0;
+static bool adventure(int pack){return !anime && (pack==4 || pack==5);}
 static std::string packId(std::string name){
     for(char &c:name)if(c>='A' && c<='Z')c+='a'-'A';
     return "pet-"+name;
@@ -2212,7 +2217,7 @@ static struct {
 static bool manualPending=false;
 static std::string manualRow;
 
-// 同类提示只保留最近的一条，各标签独立冷却。队列不打断点播、场景和业务交互。
+// 同类提示只保留最近的一条，各标签独立冷却。用户对话可打断狩猎和冒险，后台提示仍等到空闲。
 struct Context {
     std::string_view tag;
     int group;
@@ -2433,6 +2438,7 @@ static void clearFrame(){
     attention=Attention{};
 }
 static void finishTemporary(){
+    chainDepth=0;
     responding=0;
     parts.clear();
     part=0;
@@ -2462,7 +2468,7 @@ static Request *foreground(ULONGLONG now){
     }
     // 短反馈一旦被遮住就过期，不排队等待下一次空闲。
     if(effect.serial && ((best && best->priority>effect.priority) ||
-        (effect.priority<55 && (manualPending || paused.pack || manualActive()))))effect={};
+        (effect.priority<55 && (manualPending || paused.pack || (manualActive() && !adventure(activePack))))))effect={};
     if(effect.serial && (!best || effect.priority>best->priority))best=&effect;
     // 即使前台仍在循环，新到达的后台阶段也只能恢复到中段。
     if(best)for(auto &other:states)if(other.serial && &other!=best)other.resume=true;
@@ -2628,6 +2634,7 @@ static bool playAction(const ActionEntry &entry){
     case DeskAction::Sequence:{
         Sequence next;
         if(!next.load(folder,entry.row,actionFrames))return false;
+        next.hunt=!anime && entry.pack==5;
         sequence=next;
         break;
     }
@@ -2647,7 +2654,7 @@ static bool startManual(const ActionEntry &entry){
     if(!playAction(entry))return false;
     manualRow=entry.row;
     if(deskAction==DeskAction::Sequence)
-        sequence.continuous=anime ? sequence.repeat>1 : loopAllowed(activeKey);
+        sequence.continuous=anime ? sequence.repeat>1 : !adventure(activePack) && loopAllowed(activeKey);
     return true;
 }
 static void resumeManual(){
@@ -2695,7 +2702,7 @@ static unsigned targetMs(bool story){
                 :std::uniform_int_distribution<unsigned>(10000,16000)(actionRng);
 }
 // 开播前核对整组的帧表和时长。旧版独立前作可省略或单独播放，残缺的续篇不能跳到结尾。
-static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending,unsigned prefixMs=0,bool contextual=false){
+static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool ending,unsigned prefixMs=0){
     parts.clear();
     part=0;
     if(!p.end.empty()){
@@ -2727,7 +2734,7 @@ static bool prepare(const PetProgram &p,const Actions &pool,bool automatic,bool 
                 return false;
             }
             if(automatic && loopAllowed(entry->key))++loops;
-            else if(!contextual)timing.repeat=1;
+            else if(!automatic)timing.repeat=1;
             duration+=(timing.duration()*1000+timing.fps/2)/timing.fps;
         }else if(entry->kind==DeskAction::Read)duration+=readingMs;
         else if(entry->kind==DeskAction::Doze)duration+=dozeDurationMs+6000;
@@ -2759,7 +2766,8 @@ static bool startPart(Request *r){
     }
     if(r){
         const bool hold=r!=&effect && part+1==parts.size();
-        sequence.repeat=1;
+        // 点击、通知和正常收尾遵循审定轮数。持续业务只在等待段循环。
+        if(r!=&effect)sequence.repeat=1;
         sequence.continuous=hold;
         if(hold && r->resume)actionStart-=(sequence.enter*1000+sequence.fps/2)/sequence.fps;
         responding=r->serial;
@@ -2806,7 +2814,7 @@ static bool chooseProgram(std::string_view tag,Request *r=nullptr,unsigned prefi
     }
     const auto pool=availableActions(wanted);
     for(auto p:choices){
-        if(!prepare(*p,pool,!r,r && r->ending,prefixMs,contextual))continue;
+        if(!prepare(*p,pool,!r,r && r->ending,prefixMs))continue;
         if(r && r->resume)part=parts.size()-1;
         if(!prefixMs && !startPart(r))continue;
         if(r)r->program=p;
@@ -2848,6 +2856,53 @@ static std::string_view idleTag(const SYSTEMTIME &local){
     seen[slot]=day;
     return slot==3?"Night":slot==1?"Lunch":"Meal";
 }
+// 只接续完整、已安装的同类片段。先走同一武器或主题的下一步，再从同包换组。
+static constexpr unsigned followChance(unsigned depth){
+    return depth==0?80:depth==1?50:depth==2?30:10;
+}
+static bool continueAdventure(bool manual){
+    if(!adventure(activePack) || activeKey.empty())return false;
+    if(std::uniform_int_distribution<unsigned>(0,99)(actionRng)>=followChance(chainDepth))return false;
+    const auto pack=activePack;
+    const auto previous=activeKey;
+    const auto pool=availableActions();
+    std::string_view family,earlier;
+    const auto token="|"+previous+"|";
+    for(auto group:petFamilies){
+        auto pos=group.find(token);
+        if(pos!=group.npos){earlier=group.substr(0,pos+1);family=group.substr(pos+token.size()-1);break;}
+    }
+    std::vector<const ActionEntry*> options;
+    for(const auto &entry:pool){
+        if(entry.pack!=pack || entry.key==previous)continue;
+        if(!manual && std::any_of(parts.begin(),parts.end(),[&](const auto &p){return p.key==entry.key;}))continue;
+        options.push_back(&entry);
+    }
+    std::shuffle(options.begin(),options.end(),actionRng);
+    auto rank=[&](const auto *entry){
+        const auto needle="|"+entry->key+"|";
+        const auto pos=family.find(needle);
+        return pos==family.npos && earlier.find(needle)!=earlier.npos?family.size():pos;
+    };
+    std::stable_sort(options.begin(),options.end(),[&](auto a,auto b){return rank(a)<rank(b);});
+    clearFrame();
+    for(const auto *entry:options){
+        if(manual){
+            if(!startManual(*entry))continue;
+            finishedManual=entry->key;
+        }else{
+            // 场景从入口开始，跳过中间段，避免从剧情中途切入。
+            const auto program=std::find_if(std::begin(petPrograms),std::end(petPrograms),[&](const auto &p){
+                auto list=p.steps;
+                return p.tags.find("|General|")!=p.tags.npos && takeStep(list)==entry->key;
+            });
+            if(program==std::end(petPrograms) || !prepare(*program,pool,true,false) || !startPart(nullptr))continue;
+        }
+        chainDepth=std::min(3u,chainDepth+1);
+        return true;
+    }
+    return false;
+}
 static bool updateReaction(ULONGLONG now){
     auto *r=foreground(now);
     if(r && responding==r->serial){
@@ -2882,13 +2937,35 @@ static void autoplay(ULONGLONG now,bool busy){
     if(resume && effect.serial==responding)effect={};
     if(updateReaction(now))return;
     busy|=working && !state(Source::Macro).serial;
+    if(!busy && !working && adventure(activePack)){
+        for(auto &cue:contexts){
+            if(cue.expires<=now || cue.fromWeather || cue.group==2 || cue.group==3)continue;
+            cue.expires=0;
+            // 缺少交互包时不要中断原动作。先核对候选，再由正常播放路径解码。
+            const std::string token="|"+std::string(cue.tag)+"|";
+            std::string wanted;
+            for(const auto &p:petPrograms)if(p.tags.find(token)!=p.tags.npos){
+                wanted+=p.steps;wanted+=',';
+            }
+            if(wanted.empty() || availableActions(wanted).empty())continue;
+            if(manualActive())finishedManual=activeKey;
+            finishTemporary();
+            if(playContext(cue,now))return;
+            break;
+        }
+    }
     if(paused.pack || manualPending)resumeManual();
     if(manualActive() && deskAction==DeskAction::Sequence && !sequence.continuous && now>=actionEnd()){
         finishedManual=activeKey;
+        if(!busy && !resume && continueAdventure(true))return;
         finishTemporary();
     }
     if(randomEnd && (now>=randomEnd || (deadline && now>=deadline) || busy || resume)){
-        if(!busy && !resume && now<deadline && nextPart(nullptr))return;
+        if(!busy && !resume && now<deadline){
+            if(part+1<parts.size()){
+                if(nextPart(nullptr))return;
+            }else if(continueAdventure(false))return;
+        }
         finishTemporary();
     }
     if(busy || resume || working || anyState() || deskAction!=DeskAction::Idle || !attention.dizzy.poses.empty()){
@@ -2968,7 +3045,7 @@ extern "C" void desk_close(){
     walk=Walk{};
     idleFrames=Frames{};
     idleBlinkFrames=Frames{};
-    for(auto &frames:huntIdles)frames=Frames{};
+    guildIdle=Frames{};
     selectedIdle=-1;
     playback=Playback{};
     currentFrame=ScaledFrame{};
@@ -2997,27 +3074,25 @@ extern "C" void desk_peripheral(){
 namespace {
 bool selectIdle(){
     const int target=peripheral || anime || collection==Collection::Chibi ? 0 :
-        collection==Collection::All ? int(idleTurn%3) : 1+int(idleTurn%2);
-    if(target==selectedIdle)return !idleFrames.empty() || !huntIdles[0].empty() || !huntIdles[1].empty();
+        collection==Collection::All ? int(idleTurn%2) : 1;
+    if(target==selectedIdle)return !idleFrames.empty() || !guildIdle.empty();
     const int size=peripheral?miniCell:cell;
     const auto folder=(peripheral?petRoot/L"Mini":petRoot)/L"Idle";
     auto load=[&](int n){
         if(n){
-            auto &frames=huntIdles[n-1];
-            if(frames.empty() && !loadFrames(folder/(n==1?L"RMT_GuildIdle.webp":L"RMT_FrostIdle.webp"),8,5,frames))return false;
-            huntIdles[2-n]=Frames{};
+            if(guildIdle.empty() && !loadFrames(folder/L"RMT_GuildIdle.webp",8,5,guildIdle))return false;
             idleFrames=Frames{};
             idleBlinkFrames=Frames{};
         }else{
             if(idleFrames.empty() && !loadFrames(folder/L"RMT_idle_Pink.webp",6,3,idleFrames,size))return false;
             if(idleBlinkFrames.empty())loadFrames(folder/L"RMT_Idle_V2_Blink_12-14.webp",3,1,idleBlinkFrames,size);
-            for(auto &frames:huntIdles)frames=Frames{};
+            guildIdle=Frames{};
         }
         playback.clip=nullptr;
         currentFrame.source=nullptr;
         return true;
     };
-    if(!load(target) && !(target && (load(3-target) || load(0))))return false;
+    if(!load(target) && !(target && load(0)))return false;
     selectedIdle=target;
     return true;
 }

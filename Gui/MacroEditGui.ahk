@@ -81,8 +81,7 @@ class MacroEditGui {
         this._tlAuto := Map()
         this._closed := true
         this._dragEnabled := false        ; 原生 OnMessage 拖拽保持禁用（拖拽由引擎内实现）
-        ; 命中测试/坐标换算都要查引擎，而鼠标事件回调本身运行在「引擎发给 AHK 的 send 消息」里，
-        ; 在里面同步发 MQUERY 拿不到应答。所以凡是需要查引擎的动作都转伪线程（-1 / -20）。
+        ; 命中测试和坐标换算转交定时器，避免在鼠标消息回调内阻塞引擎。
         this._extDragGui := ""            ; 左侧指令拖进树：被拖的 gui 实例
         this._rightClickCoord := ""
         this._rightDownHit := ""          ; 右键按下时引擎带回的命中行 Tag

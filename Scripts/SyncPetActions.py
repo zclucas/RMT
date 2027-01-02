@@ -386,8 +386,8 @@ def sync(update=False, output=None, packs=None):
     pet = ROOT / "Pet"
     layout = json.loads(policy.read_bytes())
     builtins = layout["pet_builtins"]
-    if len(builtins) != 11 or len({path.lower() for path in builtins}) != 11:
-        raise ValueError("主桌宠和外设动画共需 11 张互不重复的内置图集")
+    if len(builtins) != 10 or len({path.lower() for path in builtins}) != 10:
+        raise ValueError("主桌宠和外设动画共需 10 张互不重复的内置图集")
     for path in builtins:
         if (not re.fullmatch(r"Pet/(Idle|Mini/(Idle|Sit|WalkLeft))/RMT_[A-Za-z0-9_-]+\.webp", path)
                 or webp_size((ROOT / path).read_bytes()) is None):
@@ -454,6 +454,28 @@ def sync(update=False, output=None, packs=None):
     for folder in CHIBI_PACKS:
         ids = [row.partition("\t")[0] for row in manifests[folder]]
         header += f'    "|{"|".join(ids)}|",\n'
+    header += "};\n"
+    # 同一武器或剧情的候选按叙事顺序排列。首选紧接下一段，缺包时允许同组内跳选。
+    families = {}
+    for theme, key, *rest in preview:
+        if rest[-1] == "ChibiQuest":
+            families.setdefault(theme, []).append(key)
+    hunts = set(row.split("\t")[0] for row in manifests["ChibiHunt"])
+    for line in (pet / "hunt-groups.tsv").read_text(encoding="utf-8").splitlines():
+        name, stems = line.split("\t")
+        group = stems.split(",")
+        if name in families or len(group) < 2:
+            raise ValueError(f"狩猎衔接组无效 {name}")
+        for key in group:
+            if key not in hunts:
+                raise ValueError(f"狩猎衔接动作重复或不存在 {key}")
+            hunts.remove(key)
+        families[name] = group
+    if hunts:
+        raise ValueError(f"狩猎动作未登记衔接组 {sorted(hunts)}")
+    header += "constexpr std::string_view petFamilies[] = {\n"
+    for group in families.values():
+        header += f'    "|{"|".join(group)}|",\n'
     header += "};\n"
     header += mini_program_header(pet / "Mini/tags.tsv", mini_sources)
     sync_file(ROOT / "Plugins/PetHost/LegacyActions.h", header, update)

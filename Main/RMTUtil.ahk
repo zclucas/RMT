@@ -1139,7 +1139,11 @@ SetMacroMonitorCollapsed(value) {
 ; Click 只响应用户操作，底栏同步 IsChecked 不会反向触发显隐。
 OnOverlayClick(state, ctrl, event) {
     host := ctrl == "StatusPet" ? PetHost : PeripheralHost
-    host.SetVisible(MyMainWin.ui.Query(ctrl ">IsChecked") == "True")
+    checked := state.Get(ctrl, "")
+    if (checked = "True" || checked = "False")
+        host.SetVisible(checked = "True")
+    else
+        try MyMainWin.ui.Update(ctrl, "IsChecked", host.Hidden ? "False" : "True")
 }
 
 OnMonitorCheckChanged(state, ctrl, event) {

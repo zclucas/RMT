@@ -1,7 +1,7 @@
-DirtRush	8	24	12	28	1	10	1	越野摩托腾跃
-SlalomCarve	8	24	10	28	1	10	0	双板急回转
-ScooterPop	8	24	9	26	1	11	1	滑板车豚跳
-PaddleSprint	8	24	5	22	1	12	1	皮艇竞速
-BoostBoots	8	24	10	30	1	9	1	喷气靴升空
-KartSlide	8	24	11	26	1	10	1	卡丁车漂移
-LowSlide	8	24	10	23	1	10	1	疾跑滑铲
+DirtRush	8	24	1	48	3	1	1	越野摩托腾跃
+SlalomCarve	8	24	1	45	3	2	0	双板急回转
+ScooterPop	8	24	1	45	3	0	1	滑板车豚跳
+PaddleSprint	8	24	1	36	4	2	1	皮艇竞速
+BoostBoots	8	24	1	46	3	2	1	喷气靴升空
+KartSlide	8	24	1	44	3	2	1	卡丁车漂移
+LowSlide	8	24	1	41	3	1	1	疾跑滑铲

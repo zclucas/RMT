@@ -175,7 +175,7 @@ python -B Scripts/CheckMcpChanges.py
 | 浏览器 | — | 浏览器 | Browser*.ahk,CommandStorage.cs | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；直接操作先读当前标签页与元素状态，核对只查不点击；动作、选择器、标签页、结果变量、持久化目录、CDP 和无痕模式；核对 Firefox 路径识别、WebDriver BiDi 连接及标签页切换；异步开窗，修复页面工具保存时误读按键框，仅改编辑器取值，指令参数和执行逻辑不变；旧 UseCDP 转 UseDebugProtocol，显式关闭按普通模式打开，验证 Firefox 枚举。时间轴按普通原子显示，核对编辑后浏览器动作和目标选择器保持一致，未改指令参数和执行逻辑；Gui/BrowserGui.ahk |
 | 文本处理 | — | 文本处理 | TextOps*.ahk | 类型、参数模式、时间戳和数组输出；异步开窗，不改变指令格式；核对文本提取和处理模式的多语言回读，枚举不变。时间轴复制带备注的编号原子时保留配置，文本处理参数不变；Gui/TextOpsGui.ahk |
 | 数组 | — | 数组 | ArrayGui.ahk,ArrayUtil.ahk | 初始化、索引和嵌套值；异步开窗及数组错误提示本地化，字段与执行语义不变；核对操作类型和参数类型的多语言回读，枚举不变。时间轴复制带备注的编号原子时保留配置，索引和操作类型不变；Gui/ArrayGui.ahk |
-| RMT指令 | 已验证 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 核对 -show、--show 互通、跨目录唤醒与后台重启，不重放宏。验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位。时间轴按普通原子显示，核对编辑后启用、禁用键鼠和内联动作保持一致，未改指令参数和执行逻辑；Gui/RMTCMDGui.ahk、Main/Util/RmtCmdUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过 |
+| RMT指令 | 待更新 | RMT指令 | RMTCMDGui.ahk,RmtCmdUtil.ahk | 核对 -show、--show 互通、跨目录唤醒与后台重启，不重放宏。验证界面显示、旧宏控制动作及命令行按分组、模块、宏的显示顺序定位。时间轴按普通原子显示，核对编辑后启用、禁用键鼠和内联动作保持一致，未改指令参数和执行逻辑；Gui/RMTCMDGui.ahk、Main/Util/RmtCmdUtil.ahk；RMT@f9c16d0d MCP@9e9c3e7 目录重导出、生成回读及宿主验证通过；CLI 仅调整帮助文案与列对齐，复核命令参数及生成回读 |
 | 窗口信息 | — | 窗口信息,窗口操作 | WindowManageGui.ahk,WindowBinding.ahk | 匹配方式和结果变量顺序；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变。时间轴仅改为普通原子显示，核对剪贴后信息类型和结果变量顺序不变，未改指令参数和执行逻辑；Gui/WindowManageGui.ahk |
 | 窗口操作 | — | 窗口操作,窗口管理 | WindowManageGui.ahk,WindowBinding.ahk | 仅调整编辑器拾取与回填，坐标含义和指令参数不变；位置、尺寸和透明度；仅释放编辑窗口构建树，指令参数和执行逻辑不变；核对多语言动作分组回读，置顶模式不能误存为位置，动作枚举不变。时间轴仅改为普通原子显示，核对剪贴后动作、位置和尺寸不变，未改指令参数和执行逻辑；Gui/WindowManageGui.ahk |
 | 按键检测 | — | 按键检测,手柄检测 | KeyCheckGui.ahk | 键名、状态和组合条件；异步开窗，不改变指令格式。时间轴显示独立原子，核对带备注复制保留检测条件和结果变量，配置格式与检测逻辑不变；Gui/KeyCheckGui.ahk |
